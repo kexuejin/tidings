@@ -62,7 +62,7 @@ export class TeamStateStore {
     };
   }
 
-  setProjectPath(conversationId: string, projectPath: string): void {
+  setProjectPath(conversationId: string, projectPath: string | null): void {
     const current = this.getConversationSettings(conversationId);
     const now = Date.now();
     this.db
@@ -72,7 +72,7 @@ export class TeamStateStore {
          ON CONFLICT(conversation_id) DO UPDATE SET project_path = excluded.project_path, updated_at = excluded.updated_at`,
       )
       .run(conversationId, projectPath, current.mode, now);
-    // Changing bound project resets stale sessions so roles open sessions on the new repo.
+    // Changing or clearing bound project resets stale sessions so roles reopen in the right workspace/scratch context.
     this.db.prepare(`DELETE FROM role_sessions WHERE conversation_id = ?`).run(conversationId);
   }
 

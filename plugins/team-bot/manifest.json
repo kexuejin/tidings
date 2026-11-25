@@ -9,9 +9,10 @@
       "displayName": "Chief",
       "commands": [
         { "name": "bots", "description": "List team roles and backend status" },
-        { "name": "use", "description": "Bind the current conversation to a project path" },
+        { "name": "use", "description": "Optionally bind a project path (or '/use off' for scratch mode)" },
+        { "name": "unuse", "description": "Unbind project path and return to scratch mode" },
         { "name": "new", "description": "Start a fresh session for a role" },
-        { "name": "status", "description": "Show running jobs and bound project" },
+        { "name": "status", "description": "Show running jobs and workspace binding" },
         { "name": "stop", "description": "Cancel active jobs and halt handoffs" },
         { "name": "mode", "description": "Switch trigger mode (mention or chief)" }
       ]

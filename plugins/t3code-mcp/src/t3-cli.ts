@@ -1,12 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 
+export function resolveT3ScratchProject(explicit?: string): string {
+  if (explicit && explicit.trim().length > 0) return explicit.trim();
+  const envScratch = process.env.T3CODE_SCRATCH_PROJECT?.trim();
+  if (envScratch) return envScratch;
+  const homeBase = process.env.T3CODE_HOME?.trim() || join(homedir(), ".t3");
+  return join(homeBase, "scratch");
+}
+
 export interface T3TurnInput {
   project: string;
+  scratch?: boolean;
   threadId?: string;
   prompt: string;
   title?: string;
@@ -82,12 +91,15 @@ export class RealT3CliExecutor implements T3CliExecutor {
   }
 
   async probeHealth(projectPath?: string): Promise<{ healthy: boolean; detail: string }> {
-    const args = ["thread", "list", "--json"];
-    if (projectPath) {
-      args.push("--project", projectPath);
-    }
+    const targetProject = projectPath || resolveT3ScratchProject();
+    const args = ["thread", "list", "--json", "--project", targetProject];
     const res = await this.execSimple(args, 8000);
     if (res.exitCode === 0) {
+      return { healthy: true, detail: "t3 server reachable via thread list RPC" };
+    }
+    // Fallback to plain thread list if the scratch folder hasn't been registered yet.
+    const fallback = await this.execSimple(["thread", "list", "--json"], 8000);
+    if (fallback.exitCode === 0) {
       return { healthy: true, detail: "t3 server reachable via thread list RPC" };
     }
     const statusRes = await this.execSimple(["status"], 5000);
@@ -106,6 +118,14 @@ export class RealT3CliExecutor implements T3CliExecutor {
   runTurn(input: T3TurnInput): RunningHandle {
     let tempDir: string | null = null;
     let schemaPath: string | null = null;
+
+    if (input.scratch && input.project && !existsSync(input.project)) {
+      try {
+        mkdirSync(input.project, { recursive: true });
+      } catch {
+        // Best-effort creation of local scratch folder.
+      }
+    }
 
     if (input.outputSchema) {
       tempDir = mkdtempSync(join(tmpdir(), "tenon-t3-schema-"));
@@ -127,8 +147,8 @@ export class RealT3CliExecutor implements T3CliExecutor {
       } else if (input.model) {
         args.push("--model", input.model);
       }
-      if (input.worktree) args.push("--worktree", input.worktree);
-      if (input.branch) args.push("--branch", input.branch);
+      if (!input.scratch && input.worktree) args.push("--worktree", input.worktree);
+      if (!input.scratch && input.branch) args.push("--branch", input.branch);
     }
 
     if (schemaPath) {

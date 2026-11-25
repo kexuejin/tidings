@@ -223,12 +223,26 @@ export class TeamOrchestrator {
       case "use": {
         const project = args.join(" ").trim();
         if (!project) {
+          const cur = this.store.getConversationSettings(event.conversationId).projectPath;
+          const desc = cur ? `当前已绑定目录：\`${cur}\`` : "当前为无目录模式（默认 Scratch，无需绑定目录即可直接对话）";
           await this.emit(
             replyBot,
             event.conversationId,
-            "用法：`/use <项目路径或 T3 Project ID>`",
+            `${desc}\n用法：\`/use <项目路径或 T3 Project ID>\` 绑定目录，或 \`/use off\` 切回无目录模式。`,
             event.messageId,
             `${event.eventId}:use-help`,
+          );
+          return;
+        }
+        const lowered = project.toLowerCase();
+        if (lowered === "off" || lowered === "none" || lowered === "clear") {
+          this.store.setProjectPath(event.conversationId, null);
+          await this.emit(
+            replyBot,
+            event.conversationId,
+            "已解除目录绑定，恢复无目录（Scratch）模式（已重置旧角色会话）。",
+            event.messageId,
+            `${event.eventId}:use-clear`,
           );
           return;
         }
@@ -239,6 +253,18 @@ export class TeamOrchestrator {
           `已将当前会话绑定到项目：\`${project}\`（已重置旧角色会话）。`,
           event.messageId,
           `${event.eventId}:use-ok`,
+        );
+        return;
+      }
+
+      case "unuse": {
+        this.store.setProjectPath(event.conversationId, null);
+        await this.emit(
+          replyBot,
+          event.conversationId,
+          "已解除目录绑定，恢复无目录（Scratch）模式（已重置旧角色会话）。",
+          event.messageId,
+          `${event.eventId}:unuse-ok`,
         );
         return;
       }
@@ -296,7 +322,7 @@ export class TeamOrchestrator {
         const jobs = this.activeJobs.get(event.conversationId) ?? [];
         const lines = [
           `**当前会话状态**`,
-          `- 绑定项目：\`${settings.projectPath ?? "未绑定（请先 /use <路径>）"}\``,
+          `- 工作目录：${settings.projectPath ? `\`${settings.projectPath}\`` : "无（默认 Scratch 模式；仅需操作代码仓时用 `/use <路径>`）"}`,
           `- 触发模式：\`${settings.mode}\``,
           `- 运行中任务：${jobs.length}`,
         ];
@@ -346,7 +372,7 @@ export class TeamOrchestrator {
         await this.emit(
           replyBot,
           event.conversationId,
-          `未知命令 \`/${cmd}\`。支持：\`/bots\` \`/use\` \`/new\` \`/status\` \`/stop\` \`/mode\``,
+          `未知命令 \`/${cmd}\`。支持：\`/bots\` \`/use\` \`/unuse\` \`/new\` \`/status\` \`/stop\` \`/mode\``,
           event.messageId,
           `${event.eventId}:cmd-unknown`,
         );
@@ -356,16 +382,6 @@ export class TeamOrchestrator {
   private async runSingleRoleFlow(event: BotInboundEvent, roleId: string, prompt: string): Promise<void> {
     this.cancelledConversations.delete(event.conversationId);
     const project = this.store.getConversationSettings(event.conversationId).projectPath;
-    if (!project) {
-      await this.emit(
-        roleId,
-        event.conversationId,
-        "当前会话尚未绑定项目，请先发送 `/use <项目路径>`。",
-        event.messageId,
-        `${event.eventId}:no-project`,
-      );
-      return;
-    }
 
     const outcome = await this.executeRoleTurn({
       conversationId: event.conversationId,
@@ -381,22 +397,12 @@ export class TeamOrchestrator {
     this.cancelledConversations.delete(event.conversationId);
 
     const project = this.store.getConversationSettings(event.conversationId).projectPath;
-    if (!project) {
-      await this.emit(
-        chiefId,
-        event.conversationId,
-        "当前会话尚未绑定项目，请先发送 `/use <项目路径>` 后再派单。",
-        event.messageId,
-        `${event.eventId}:chief-no-project`,
-      );
-      return;
-    }
 
     const availableRoles = Object.keys(this.config.roles).filter((r) => r !== chiefId);
     const chiefPrompt = [
       this.withSkill(chiefId, ""),
       `Available specialist roles: ${availableRoles.join(", ")}`,
-      `Bound project: ${project}`,
+      `Bound project: ${project ?? "None (scratch / no directory bound)"}`,
       `User request:\n${userText}`,
       `IMPORTANT: Do NOT edit files or perform the coding task yourself. Return ONLY your routing decision matching the JSON schema.`,
     ].join("\n\n");
@@ -526,7 +532,11 @@ export class TeamOrchestrator {
       const reviewPrompt = [
         `Original user task:\n${userText}`,
         `Coder summary:\n${lastCoderSummary}`,
-        lastWorktreePath ? `Worktree path to inspect: ${lastWorktreePath}` : `Project path: ${project}`,
+        lastWorktreePath
+          ? `Worktree path to inspect: ${lastWorktreePath}`
+          : project
+            ? `Project path: ${project}`
+            : `Workspace: None (scratch mode)`,
         `Inspect the actual changes and return structured PASS/REJECT verdict.`,
       ].join("\n\n");
 
@@ -609,7 +619,7 @@ export class TeamOrchestrator {
   private async executeRoleTurn(params: {
     conversationId: string;
     roleId: string;
-    project: string;
+    project: string | null;
     prompt: string;
     outputSchema?: Record<string, unknown>;
   }): Promise<TurnOutcome> {
@@ -635,17 +645,17 @@ export class TeamOrchestrator {
 
     try {
       if (!binding) {
+        const useWorktree = Boolean(params.project) && role.isolation === "worktree";
         const opened = await this.runners.callTool(role.runner, "runner_open_session", {
-          project: params.project,
+          ...(params.project ? { project: params.project } : {}),
           target: role.target,
           provider: role.provider,
           model: role.model,
           options: role.options,
           title: `${params.roleId} · ${params.conversationId}`,
-          isolation:
-            role.isolation === "worktree"
-              ? { mode: "worktree", baseRef: role.baseRef ?? "main" }
-              : { mode: "none" },
+          isolation: useWorktree
+            ? { mode: "worktree", baseRef: role.baseRef ?? "main" }
+            : { mode: "none" },
         });
         const sessionId = String(opened.sessionId ?? "");
         if (!sessionId) throw new Error(`runner "${role.runner}" returned empty sessionId`);

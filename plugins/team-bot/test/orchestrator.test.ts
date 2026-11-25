@@ -306,3 +306,82 @@ test("chunkTextByBytes respects UTF-8 byte budget without splitting multibyte ch
   }
   assert.equal(chunks.join(""), big);
 });
+
+test("chatting works immediately in scratch mode without /use, and /use off unbinds cleanly", async () => {
+  const runners = new FakeMultiRunnerClient(["fast-llm", "t3code"]);
+  runners.turnHandler = (serverId) => {
+    if (serverId === "fast-llm") {
+      return {
+        status: "done",
+        text: "Direct answer",
+        structuredOutput: { action: "direct_reply", reply: "不用绑目录，直接聊！" },
+      };
+    }
+    return { status: "done", text: "coder scratch reply" };
+  };
+  const sender = new RecordingSender();
+  const store = new TeamStateStore(":memory:");
+  const orch = new TeamOrchestrator({
+    config: makeConfig(),
+    baseDir,
+    runners,
+    store,
+    sender,
+    chiefSchema,
+    reviewSchema,
+  });
+
+  // 1:1 DM to coder without calling /use first: opens scratch session with isolation=none.
+  await orch.handleEvent(
+    msgEvent({
+      botId: "coder",
+      conversationId: "bot:desktop-1:coder",
+      text: "帮我解释一下 Raft 选主",
+    }),
+  );
+  assert.equal(sender.messages.at(-1)!.text, "coder scratch reply");
+  const coderOpen = runners.calls.find(
+    (c) => c.serverId === "t3code" && c.toolName === "runner_open_session",
+  )!;
+  assert.equal(coderOpen.args.project, undefined);
+  assert.deepEqual(coderOpen.args.isolation, { mode: "none" });
+
+  // Chief chat without calling /use first: replies directly.
+  await orch.handleEvent(msgEvent({ botId: "chief", conversationId: "bot:desktop-1:chief", text: "你好" }));
+  assert.equal(sender.messages.at(-1)!.text, "不用绑目录，直接聊！");
+
+  // Explicitly bind a directory only when needed, then unbind back to scratch mode.
+  await orch.handleEvent(
+    msgEvent({
+      type: "command",
+      command: "use",
+      args: ["/repo/demo"],
+      conversationId: "bot:desktop-1:coder",
+    }),
+  );
+  assert.equal(store.getConversationSettings("bot:desktop-1:coder").projectPath, "/repo/demo");
+  await orch.handleEvent(
+    msgEvent({
+      botId: "coder",
+      conversationId: "bot:desktop-1:coder",
+      text: "改下 repo 文件",
+    }),
+  );
+  const boundOpen = runners.calls
+    .filter((c) => c.serverId === "t3code" && c.toolName === "runner_open_session")
+    .at(-1)!;
+  assert.equal(boundOpen.args.project, "/repo/demo");
+  assert.deepEqual(boundOpen.args.isolation, { mode: "worktree", baseRef: "main" });
+
+  await orch.handleEvent(
+    msgEvent({
+      type: "command",
+      command: "use",
+      args: ["off"],
+      conversationId: "bot:desktop-1:coder",
+    }),
+  );
+  assert.equal(store.getConversationSettings("bot:desktop-1:coder").projectPath, null);
+  assert.equal(store.listRoleSessions("bot:desktop-1:coder").length, 0);
+  store.close();
+});

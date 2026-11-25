@@ -2,11 +2,11 @@
 
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import type { RunningHandle, T3CliExecutor } from "./t3-cli.ts";
+import { resolveT3ScratchProject, type RunningHandle, type T3CliExecutor } from "./t3-cli.ts";
 
 export interface RunnerSessionRecord {
   sessionId: string;
-  project: string;
+  project: string | null;
   provider: string | null;
   model: string | null;
   options: string[];
@@ -48,6 +48,7 @@ export interface TargetConfig {
 export interface RunnerServiceConfig {
   dbPath?: string;
   defaultProject?: string;
+  scratchProject?: string;
   targets?: TargetConfig[];
 }
 
@@ -55,6 +56,7 @@ export class RunnerService {
   private readonly executor: T3CliExecutor;
   private readonly db: DatabaseSync;
   private readonly defaultProject?: string;
+  private readonly scratchProject: string;
   private readonly targets: TargetConfig[];
   private readonly jobs = new Map<string, RunnerJobRecord>();
   private readonly activeHandles = new Map<string, RunningHandle>();
@@ -62,7 +64,8 @@ export class RunnerService {
 
   constructor(executor: T3CliExecutor, config: RunnerServiceConfig = {}) {
     this.executor = executor;
-    this.defaultProject = config.defaultProject;
+    this.defaultProject = config.defaultProject?.trim() || undefined;
+    this.scratchProject = resolveT3ScratchProject(config.scratchProject);
     this.targets = config.targets ?? [
       { id: "default", label: "T3 Project Default Model" },
     ];
@@ -74,7 +77,7 @@ export class RunnerService {
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS runner_sessions (
         session_id TEXT PRIMARY KEY,
-        project TEXT NOT NULL,
+        project TEXT,
         provider TEXT,
         model TEXT,
         options_json TEXT NOT NULL,
@@ -123,10 +126,8 @@ export class RunnerService {
     const project =
       typeof args.project === "string" && args.project.trim().length > 0
         ? args.project.trim()
-        : this.defaultProject;
-    if (!project) {
-      throw new Error("runner_open_session requires a non-empty 'project' path or id");
-    }
+        : (this.defaultProject ?? null);
+    const isScratch = project === null;
 
     const targetId = typeof args.target === "string" ? args.target.trim() : "";
     const matchedTarget = targetId ? this.targets.find((t) => t.id === targetId) : undefined;
@@ -147,16 +148,19 @@ export class RunnerService {
       args.isolation && typeof args.isolation === "object"
         ? (args.isolation as Record<string, unknown>)
         : null;
-    const worktree =
-      isolation?.mode === "worktree"
+    // Scratch (no-project) threads are not backed by a Git repository, so never request a worktree.
+    const worktree = isScratch
+      ? null
+      : isolation?.mode === "worktree"
         ? typeof isolation.baseRef === "string" && isolation.baseRef.trim().length > 0
           ? isolation.baseRef.trim()
           : "main"
         : typeof args.worktree === "string" && args.worktree.trim().length > 0
           ? args.worktree.trim()
           : null;
-    const branch =
-      typeof isolation?.branch === "string" && isolation.branch.trim().length > 0
+    const branch = isScratch
+      ? null
+      : typeof isolation?.branch === "string" && isolation.branch.trim().length > 0
         ? isolation.branch.trim()
         : typeof args.branch === "string" && args.branch.trim().length > 0
           ? args.branch.trim()
@@ -193,6 +197,7 @@ export class RunnerService {
       sessionId,
       meta: {
         project,
+        scratch: isScratch,
         provider,
         model,
         worktree,
@@ -235,16 +240,18 @@ export class RunnerService {
     };
     this.jobs.set(jobId, job);
 
+    const isScratch = session.project === null;
     const handle = this.executor.runTurn({
-      project: session.project,
+      project: session.project ?? this.scratchProject,
+      scratch: isScratch,
       threadId: session.t3ThreadId ?? undefined,
       prompt,
       title: session.title ?? undefined,
       provider: session.provider ?? undefined,
       model: session.model ?? undefined,
       options: session.options,
-      worktree: session.t3ThreadId ? undefined : (session.worktree ?? undefined),
-      branch: session.t3ThreadId ? undefined : (session.branch ?? undefined),
+      worktree: session.t3ThreadId || isScratch ? undefined : (session.worktree ?? undefined),
+      branch: session.t3ThreadId || isScratch ? undefined : (session.branch ?? undefined),
       outputSchema,
     });
     this.activeHandles.set(jobId, handle);
@@ -368,7 +375,7 @@ export class RunnerService {
     if (!row) return null;
     return {
       sessionId: String(row.session_id),
-      project: String(row.project),
+      project: typeof row.project === "string" && row.project.length > 0 ? row.project : null,
       provider: typeof row.provider === "string" ? row.provider : null,
       model: typeof row.model === "string" ? row.model : null,
       options: JSON.parse(String(row.options_json)) as string[],
@@ -418,7 +425,8 @@ export const RUNNER_MCP_TOOLS = [
   },
   {
     name: "runner_open_session",
-    description: "Create a persistent execution session bound to a project and optional isolation/model.",
+    description:
+      "Create a persistent execution session. Omit 'project' for scratch (no-directory) conversations; pass 'project' only when working on a specific repository.",
     inputSchema: {
       type: "object",
       properties: {
@@ -437,7 +445,6 @@ export const RUNNER_MCP_TOOLS = [
           },
         },
       },
-      required: ["project"],
     },
   },
   {

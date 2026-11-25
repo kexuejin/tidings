@@ -126,6 +126,49 @@ test("runner lifecycle: open -> start_turn (worktree + schema) -> follow-up pres
   }
 });
 
+test("scratch (no-project) mode works without binding a directory and disables worktree", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "t3mcp-scratch-"));
+  const dbPath = join(dir, "state.sqlite");
+  const fakeScratch = join(dir, "scratch");
+  try {
+    const exec = new FakeT3Executor();
+    const service = new RunnerService(exec, { dbPath, scratchProject: fakeScratch });
+
+    // Omit 'project' completely even if caller asks for worktree isolation.
+    const opened = service.openSession({
+      isolation: { mode: "worktree", baseRef: "main", branch: "ignored" },
+      title: "casual chat",
+    });
+    const sessionId = String(opened.sessionId);
+    const meta = opened.meta as Record<string, unknown>;
+    assert.equal(meta.project, null);
+    assert.equal(meta.scratch, true);
+    assert.equal(meta.worktree, null);
+    assert.equal(meta.branch, null);
+
+    const started1 = service.startTurn({ sessionId, prompt: "hello without repo" });
+    const done1 = await waitForTerminal(service, String(started1.jobId));
+    assert.equal(done1.status, "done");
+    assert.equal(exec.calls[0].project, fakeScratch);
+    assert.equal(exec.calls[0].scratch, true);
+    assert.equal(exec.calls[0].worktree, undefined);
+    assert.equal(exec.calls[0].branch, undefined);
+
+    // Reopen from SQLite and verify follow-up preserves scratch mode + t3ThreadId.
+    service.close();
+    const reopened = new RunnerService(exec, { dbPath, scratchProject: fakeScratch });
+    const started2 = reopened.startTurn({ sessionId, prompt: "follow up" });
+    const done2 = await waitForTerminal(reopened, String(started2.jobId));
+    assert.equal(done2.status, "done");
+    assert.equal(exec.calls[1].threadId, "mcp:thread-1");
+    assert.equal(exec.calls[1].scratch, true);
+    assert.equal(exec.calls[1].project, fakeScratch);
+    reopened.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("exit=2 maps honestly to waiting_human with externalRef link", async () => {
   const exec = new FakeT3Executor();
   exec.nextResult = async () => ({

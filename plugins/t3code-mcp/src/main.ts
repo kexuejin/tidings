@@ -25,6 +25,7 @@ const executor = new RealT3CliExecutor(process.env.T3_BIN);
 const service = new RunnerService(executor, {
   dbPath,
   defaultProject: process.env.T3CODE_DEFAULT_PROJECT,
+  scratchProject: process.env.T3CODE_SCRATCH_PROJECT,
   targets: loadTargets(process.env.T3CODE_TARGETS_FILE),
 });
 
