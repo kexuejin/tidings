@@ -1,0 +1,826 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import type { RunnerClient } from "./mcp-client.ts";
+import type { TeamStateStore } from "./state-store.ts";
+
+export interface BotInboundEvent {
+  schemaVersion: number;
+  eventId: string;
+  type: "command" | "message" | "callback";
+  botId: string;
+  conversationId: string;
+  messageId: string;
+  senderId: string;
+  command?: string | null;
+  args?: string[] | null;
+  text?: string | null;
+  replyToMessageId?: string | null;
+  callbackId?: string | null;
+  callbackData?: string | null;
+  ts: number;
+}
+
+export interface BotOutboundMessage {
+  schemaVersion: 1;
+  botId: string;
+  conversationId: string;
+  replyToMessageId?: string | null;
+  text: string;
+  idempotencyKey: string;
+}
+
+export interface BotSender {
+  send(message: BotOutboundMessage): Promise<void>;
+}
+
+export interface RoleDefinition {
+  displayName: string;
+  runner: string;
+  target?: string;
+  provider?: string;
+  model?: string;
+  options?: string[];
+  isolation?: "none" | "worktree";
+  baseRef?: string;
+  skill?: string;
+}
+
+export interface TeamConfig {
+  maxHops: number;
+  pollIntervalMs: number;
+  turnTimeoutMs: number;
+  coordinatorBotId: string;
+  roles: Record<string, RoleDefinition>;
+}
+
+interface ActiveJobRef {
+  conversationId: string;
+  botId: string;
+  runnerServerId: string;
+  jobId: string;
+  startedAt: number;
+}
+
+interface TurnOutcome {
+  status: "done" | "waiting_human" | "failed" | "cancelled";
+  text: string;
+  structuredOutput: unknown;
+  question: string | null;
+  externalRef: string | null;
+  worktreePath: string | null;
+  branch: string | null;
+  error: string | null;
+}
+
+// Keep outbound text strictly below Tenon's 32 KiB group / 4 KiB DM wire budgets.
+const GROUP_CHUNK_BYTES = 28_000;
+const DM_CHUNK_BYTES = 3_500;
+
+export function chunkTextByBytes(text: string, maxBytes: number): string[] {
+  if (Buffer.byteLength(text, "utf8") <= maxBytes) return [text];
+  const chunks: string[] = [];
+  let current = "";
+  let currentBytes = 0;
+
+  for (const ch of text) {
+    const chBytes = Buffer.byteLength(ch, "utf8");
+    if (currentBytes + chBytes > maxBytes && current.length > 0) {
+      chunks.push(current);
+      current = ch;
+      currentBytes = chBytes;
+    } else {
+      current += ch;
+      currentBytes += chBytes;
+    }
+  }
+  if (current.length > 0) chunks.push(current);
+  return chunks;
+}
+
+export class TeamOrchestrator {
+  private readonly config: TeamConfig;
+  private readonly baseDir: string;
+  private readonly runners: RunnerClient;
+  private readonly store: TeamStateStore;
+  private readonly sender: BotSender;
+  private readonly chiefSchema: Record<string, unknown>;
+  private readonly reviewSchema: Record<string, unknown>;
+  private readonly activeJobs = new Map<string, ActiveJobRef[]>();
+  private readonly cancelledConversations = new Set<string>();
+
+  constructor(params: {
+    config: TeamConfig;
+    baseDir: string;
+    runners: RunnerClient;
+    store: TeamStateStore;
+    sender: BotSender;
+    chiefSchema: Record<string, unknown>;
+    reviewSchema: Record<string, unknown>;
+  }) {
+    this.config = params.config;
+    this.baseDir = params.baseDir;
+    this.runners = params.runners;
+    this.store = params.store;
+    this.sender = params.sender;
+    this.chiefSchema = params.chiefSchema;
+    this.reviewSchema = params.reviewSchema;
+  }
+
+  async handleEvent(event: BotInboundEvent): Promise<void> {
+    // Defense-in-depth echo guard: never react to bot-authored messages even if misrouted.
+    if (event.senderId.startsWith("bot:")) {
+      return;
+    }
+
+    if (event.type === "command") {
+      await this.handleCommand(event);
+      return;
+    }
+
+    if (event.type === "callback") {
+      await this.emit(
+        event.botId,
+        event.conversationId,
+        `已收到回调操作: \`${event.callbackData ?? ""}\``,
+        event.messageId,
+        `${event.eventId}:cb`,
+      );
+      return;
+    }
+
+    const text = (event.text ?? "").trim();
+    if (!text) return;
+
+    // Allow slash commands delivered inside plain message text as well.
+    if (text.startsWith("/")) {
+      const parts = text.slice(1).trim().split(/\s+/);
+      const command = parts[0]?.toLowerCase() ?? "";
+      const args = parts.slice(1);
+      await this.handleCommand({ ...event, type: "command", command, args });
+      return;
+    }
+
+    const roleId = this.resolveTargetBotId(event.botId);
+    if (!roleId) {
+      await this.emit(
+        this.config.coordinatorBotId,
+        event.conversationId,
+        `未知角色 \`${event.botId}\`。使用 \`/bots\` 查看可用角色。`,
+        event.messageId,
+        `${event.eventId}:unknown`,
+      );
+      return;
+    }
+
+    if (roleId === this.config.coordinatorBotId) {
+      await this.runChiefFlow(event, text);
+    } else {
+      await this.runSingleRoleFlow(event, roleId, text);
+    }
+  }
+
+  private resolveTargetBotId(botId: string): string | null {
+    if (this.config.roles[botId]) return botId;
+    return null;
+  }
+
+  private async handleCommand(event: BotInboundEvent): Promise<void> {
+    const cmd = (event.command ?? "").trim().toLowerCase();
+    const args = event.args ?? [];
+    const replyBot = this.resolveTargetBotId(event.botId) ?? this.config.coordinatorBotId;
+
+    switch (cmd) {
+      case "bots": {
+        const healthEntries = await Promise.all(
+          this.runners.listServerIds().map(async (serverId) => {
+            try {
+              const res = await this.runners.callTool(serverId, "runner_list_targets", {}, 8000);
+              return [serverId, res.healthy === true ? "online" : `degraded (${String(res.detail ?? "")})`] as const;
+            } catch (err) {
+              return [serverId, `offline (${err instanceof Error ? err.message : String(err)})`] as const;
+            }
+          }),
+        );
+        const healthMap = new Map(healthEntries);
+        const sessions = new Map(
+          this.store.listRoleSessions(event.conversationId).map((s) => [s.botId, s.sessionId]),
+        );
+        const lines = ["**团队角色清单**"];
+        for (const [id, role] of Object.entries(this.config.roles)) {
+          const runnerState = healthMap.get(role.runner) ?? "unconfigured";
+          const sess = sessions.get(id) ?? "未启动";
+          lines.push(
+            `- \`@${id}\` (${role.displayName}) · runner=\`${role.runner}\` [${runnerState}] · isolation=\`${role.isolation ?? "none"}\` · session=\`${sess}\``,
+          );
+        }
+        await this.emit(replyBot, event.conversationId, lines.join("\n"), event.messageId, `${event.eventId}:bots`);
+        return;
+      }
+
+      case "use": {
+        const project = args.join(" ").trim();
+        if (!project) {
+          await this.emit(
+            replyBot,
+            event.conversationId,
+            "用法：`/use <项目路径或 T3 Project ID>`",
+            event.messageId,
+            `${event.eventId}:use-help`,
+          );
+          return;
+        }
+        this.store.setProjectPath(event.conversationId, project);
+        await this.emit(
+          replyBot,
+          event.conversationId,
+          `已将当前会话绑定到项目：\`${project}\`（已重置旧角色会话）。`,
+          event.messageId,
+          `${event.eventId}:use-ok`,
+        );
+        return;
+      }
+
+      case "new": {
+        const target = args[0]?.replace(/^@/, "").trim();
+        if (target && !this.config.roles[target]) {
+          await this.emit(
+            replyBot,
+            event.conversationId,
+            `未知角色 \`${target}\`。`,
+            event.messageId,
+            `${event.eventId}:new-err`,
+          );
+          return;
+        }
+        const cleared = this.store.clearRoleSession(event.conversationId, target || undefined);
+        const scope = target ? `角色 \`@${target}\`` : "全部角色";
+        await this.emit(
+          replyBot,
+          event.conversationId,
+          `已重置${scope}会话（清理 ${cleared} 条旧绑定），下次发言将开启新线程。`,
+          event.messageId,
+          `${event.eventId}:new-ok`,
+        );
+        return;
+      }
+
+      case "mode": {
+        const next = args[0]?.trim().toLowerCase();
+        if (next !== "mention" && next !== "chief") {
+          const cur = this.store.getConversationSettings(event.conversationId).mode;
+          await this.emit(
+            replyBot,
+            event.conversationId,
+            `当前模式：\`${cur}\`。可用：\`/mode mention\` 或 \`/mode chief\``,
+            event.messageId,
+            `${event.eventId}:mode-help`,
+          );
+          return;
+        }
+        this.store.setMode(event.conversationId, next);
+        await this.emit(
+          replyBot,
+          event.conversationId,
+          `已切换群触发模式为：\`${next}\``,
+          event.messageId,
+          `${event.eventId}:mode-ok`,
+        );
+        return;
+      }
+
+      case "status": {
+        const settings = this.store.getConversationSettings(event.conversationId);
+        const jobs = this.activeJobs.get(event.conversationId) ?? [];
+        const lines = [
+          `**当前会话状态**`,
+          `- 绑定项目：\`${settings.projectPath ?? "未绑定（请先 /use <路径>）"}\``,
+          `- 触发模式：\`${settings.mode}\``,
+          `- 运行中任务：${jobs.length}`,
+        ];
+        for (const j of jobs) {
+          lines.push(`  - \`@${j.botId}\` · runner=\`${j.runnerServerId}\` · job=\`${j.jobId}\``);
+        }
+        await this.emit(replyBot, event.conversationId, lines.join("\n"), event.messageId, `${event.eventId}:status`);
+        return;
+      }
+
+      case "stop": {
+        this.cancelledConversations.add(event.conversationId);
+        const jobs = [...(this.activeJobs.get(event.conversationId) ?? [])];
+        if (jobs.length === 0) {
+          await this.emit(
+            replyBot,
+            event.conversationId,
+            "当前没有运行中的任务（已置停机标志）。",
+            event.messageId,
+            `${event.eventId}:stop-empty`,
+          );
+          return;
+        }
+        const notes: string[] = [];
+        for (const j of jobs) {
+          try {
+            const res = await this.runners.callTool(j.runnerServerId, "runner_cancel_job", { jobId: j.jobId }, 8000);
+            const ref = typeof res.externalRef === "string" ? ` (${res.externalRef})` : "";
+            const honest = res.backendStopGuaranteed === false ? "，注：已熔断后续交棒，底层远端回合可能仍在收尾" : "";
+            notes.push(`- 已中止 \`@${j.botId}\` job=\`${j.jobId}\`${honest}${ref}`);
+          } catch (err) {
+            notes.push(`- 中止 \`@${j.botId}\` 失败：${err instanceof Error ? err.message : String(err)}`);
+          }
+        }
+        this.activeJobs.delete(event.conversationId);
+        await this.emit(
+          replyBot,
+          event.conversationId,
+          `已触发熔断停止：\n${notes.join("\n")}`,
+          event.messageId,
+          `${event.eventId}:stop-ok`,
+        );
+        return;
+      }
+
+      default:
+        await this.emit(
+          replyBot,
+          event.conversationId,
+          `未知命令 \`/${cmd}\`。支持：\`/bots\` \`/use\` \`/new\` \`/status\` \`/stop\` \`/mode\``,
+          event.messageId,
+          `${event.eventId}:cmd-unknown`,
+        );
+    }
+  }
+
+  private async runSingleRoleFlow(event: BotInboundEvent, roleId: string, prompt: string): Promise<void> {
+    this.cancelledConversations.delete(event.conversationId);
+    const project = this.store.getConversationSettings(event.conversationId).projectPath;
+    if (!project) {
+      await this.emit(
+        roleId,
+        event.conversationId,
+        "当前会话尚未绑定项目，请先发送 `/use <项目路径>`。",
+        event.messageId,
+        `${event.eventId}:no-project`,
+      );
+      return;
+    }
+
+    const outcome = await this.executeRoleTurn({
+      conversationId: event.conversationId,
+      roleId,
+      project,
+      prompt: this.withSkill(roleId, prompt),
+    });
+    await this.reportOutcome(roleId, event.conversationId, event.messageId, `${event.eventId}:single`, outcome);
+  }
+
+  private async runChiefFlow(event: BotInboundEvent, userText: string): Promise<void> {
+    const chiefId = this.config.coordinatorBotId;
+    this.cancelledConversations.delete(event.conversationId);
+
+    const project = this.store.getConversationSettings(event.conversationId).projectPath;
+    if (!project) {
+      await this.emit(
+        chiefId,
+        event.conversationId,
+        "当前会话尚未绑定项目，请先发送 `/use <项目路径>` 后再派单。",
+        event.messageId,
+        `${event.eventId}:chief-no-project`,
+      );
+      return;
+    }
+
+    const availableRoles = Object.keys(this.config.roles).filter((r) => r !== chiefId);
+    const chiefPrompt = [
+      this.withSkill(chiefId, ""),
+      `Available specialist roles: ${availableRoles.join(", ")}`,
+      `Bound project: ${project}`,
+      `User request:\n${userText}`,
+      `IMPORTANT: Do NOT edit files or perform the coding task yourself. Return ONLY your routing decision matching the JSON schema.`,
+    ].join("\n\n");
+
+    const planOutcome = await this.executeRoleTurn({
+      conversationId: event.conversationId,
+      roleId: chiefId,
+      project,
+      prompt: chiefPrompt,
+      outputSchema: this.chiefSchema,
+    });
+
+    if (this.cancelledConversations.has(event.conversationId)) return;
+
+    if (planOutcome.status !== "done") {
+      await this.reportOutcome(chiefId, event.conversationId, event.messageId, `${event.eventId}:plan-err`, planOutcome);
+      return;
+    }
+
+    const plan =
+      planOutcome.structuredOutput && typeof planOutcome.structuredOutput === "object"
+        ? (planOutcome.structuredOutput as Record<string, unknown>)
+        : null;
+
+    const action = typeof plan?.action === "string" ? plan.action : "direct_reply";
+    const chiefReply = typeof plan?.reply === "string" && plan.reply.trim() ? plan.reply.trim() : planOutcome.text;
+
+    if (action === "direct_reply") {
+      await this.emit(chiefId, event.conversationId, chiefReply, event.messageId, `${event.eventId}:direct`);
+      return;
+    }
+
+    if (action === "ask_user") {
+      const q = typeof plan?.question === "string" && plan.question.trim() ? plan.question.trim() : chiefReply;
+      await this.emit(chiefId, event.conversationId, `需要你确认：\n${q}`, event.messageId, `${event.eventId}:ask`);
+      return;
+    }
+
+    const taskPrompt =
+      typeof plan?.task_prompt === "string" && plan.task_prompt.trim()
+        ? plan.task_prompt.trim()
+        : userText;
+
+    if (action === "dispatch") {
+      const targetRole =
+        typeof plan?.target_role === "string" && this.config.roles[plan.target_role]
+          ? plan.target_role
+          : availableRoles[0];
+      if (!targetRole) {
+        await this.emit(chiefId, event.conversationId, chiefReply, event.messageId, `${event.eventId}:no-worker`);
+        return;
+      }
+      await this.emit(
+        chiefId,
+        event.conversationId,
+        `${chiefReply}\n→ 派单给 \`@${targetRole}\` 执行中…`,
+        event.messageId,
+        `${event.eventId}:dispatch-ack`,
+      );
+      const workerOutcome = await this.executeRoleTurn({
+        conversationId: event.conversationId,
+        roleId: targetRole,
+        project,
+        prompt: this.withSkill(targetRole, taskPrompt),
+      });
+      if (this.cancelledConversations.has(event.conversationId)) return;
+      await this.reportOutcome(targetRole, event.conversationId, event.messageId, `${event.eventId}:worker`, workerOutcome);
+      return;
+    }
+
+    // Pipeline mode: coder -> reviewer loop bounded strictly by config.maxHops.
+    const coderRole = this.config.roles.coder ? "coder" : availableRoles[0];
+    const reviewerRole = this.config.roles.reviewer ? "reviewer" : null;
+    if (!coderRole) {
+      await this.emit(chiefId, event.conversationId, chiefReply, event.messageId, `${event.eventId}:no-coder`);
+      return;
+    }
+
+    await this.emit(
+      chiefId,
+      event.conversationId,
+      `${chiefReply}\n→ 启动协作流水线：\`@${coderRole}\`${reviewerRole ? ` → \`@${reviewerRole}\`` : ""}（上限 ${this.config.maxHops} 棒）`,
+      event.messageId,
+      `${event.eventId}:pipe-ack`,
+    );
+
+    let hops = 0;
+    let currentPrompt = taskPrompt;
+    let lastCoderSummary = "";
+    let lastWorktreePath: string | null = null;
+    let finalVerdict = "DONE";
+
+    while (hops < this.config.maxHops) {
+      if (this.cancelledConversations.has(event.conversationId)) return;
+
+      hops += 1;
+      const coderOutcome = await this.executeRoleTurn({
+        conversationId: event.conversationId,
+        roleId: coderRole,
+        project,
+        prompt: this.withSkill(coderRole, currentPrompt),
+      });
+      if (this.cancelledConversations.has(event.conversationId)) return;
+
+      await this.reportOutcome(
+        coderRole,
+        event.conversationId,
+        event.messageId,
+        `${event.eventId}:hop-${hops}-coder`,
+        coderOutcome,
+      );
+
+      if (coderOutcome.status !== "done") {
+        finalVerdict = `STOPPED (${coderOutcome.status})`;
+        break;
+      }
+
+      lastCoderSummary = coderOutcome.text;
+      lastWorktreePath = coderOutcome.worktreePath ?? lastWorktreePath;
+
+      if (!reviewerRole || hops >= this.config.maxHops) {
+        finalVerdict = reviewerRole ? "HALTED_MAX_HOPS" : "DONE";
+        break;
+      }
+
+      hops += 1;
+      const reviewPrompt = [
+        `Original user task:\n${userText}`,
+        `Coder summary:\n${lastCoderSummary}`,
+        lastWorktreePath ? `Worktree path to inspect: ${lastWorktreePath}` : `Project path: ${project}`,
+        `Inspect the actual changes and return structured PASS/REJECT verdict.`,
+      ].join("\n\n");
+
+      const reviewOutcome = await this.executeRoleTurn({
+        conversationId: event.conversationId,
+        roleId: reviewerRole,
+        project,
+        prompt: this.withSkill(reviewerRole, reviewPrompt),
+        outputSchema: this.reviewSchema,
+      });
+      if (this.cancelledConversations.has(event.conversationId)) return;
+
+      if (reviewOutcome.status !== "done") {
+        await this.reportOutcome(
+          reviewerRole,
+          event.conversationId,
+          event.messageId,
+          `${event.eventId}:hop-${hops}-rev-err`,
+          reviewOutcome,
+        );
+        finalVerdict = `REVIEW_ERROR (${reviewOutcome.status})`;
+        break;
+      }
+
+      const verdictObj =
+        reviewOutcome.structuredOutput && typeof reviewOutcome.structuredOutput === "object"
+          ? (reviewOutcome.structuredOutput as Record<string, unknown>)
+          : null;
+      const verdict = verdictObj?.verdict === "PASS" ? "PASS" : "REJECT";
+      const summary =
+        typeof verdictObj?.summary === "string" && verdictObj.summary.trim()
+          ? verdictObj.summary.trim()
+          : reviewOutcome.text;
+      const issues = Array.isArray(verdictObj?.issues)
+        ? verdictObj.issues.filter((i): i is string => typeof i === "string")
+        : [];
+
+      const reviewMsg = [
+        `**审查结论：${verdict}**`,
+        summary,
+        ...(issues.length > 0 ? ["问题清单：", ...issues.map((i) => `- ${i}`)] : []),
+      ].join("\n");
+      await this.emit(
+        reviewerRole,
+        event.conversationId,
+        reviewMsg,
+        event.messageId,
+        `${event.eventId}:hop-${hops}-rev`,
+      );
+
+      if (verdict === "PASS") {
+        finalVerdict = "PASS";
+        break;
+      }
+
+      if (hops >= this.config.maxHops) {
+        finalVerdict = "HALTED_MAX_HOPS";
+        break;
+      }
+
+      currentPrompt = [
+        `Reviewer rejected the previous change. Please fix all reported issues and re-verify:`,
+        ...issues.map((i) => `- ${i}`),
+        summary ? `Reviewer summary: ${summary}` : "",
+      ]
+        .filter(Boolean)
+        .join("\n");
+    }
+
+    if (this.cancelledConversations.has(event.conversationId)) return;
+
+    const closing =
+      finalVerdict === "HALTED_MAX_HOPS"
+        ? `协作已达最大交棒上限（${this.config.maxHops} 棒）自动熔断。请人工核查${lastWorktreePath ? ` \`${lastWorktreePath}\`` : ""} 后决定下一步。`
+        : `协作结束（状态：\`${finalVerdict}\`，共 ${hops} 棒）。${lastWorktreePath ? `\n工作区：\`${lastWorktreePath}\`` : ""}`;
+
+    await this.emit(chiefId, event.conversationId, closing, event.messageId, `${event.eventId}:pipe-close`);
+  }
+
+  private async executeRoleTurn(params: {
+    conversationId: string;
+    roleId: string;
+    project: string;
+    prompt: string;
+    outputSchema?: Record<string, unknown>;
+  }): Promise<TurnOutcome> {
+    const role = this.config.roles[params.roleId];
+    if (!role) {
+      return {
+        status: "failed",
+        text: "",
+        structuredOutput: null,
+        question: null,
+        externalRef: null,
+        worktreePath: null,
+        branch: null,
+        error: `role "${params.roleId}" not found`,
+      };
+    }
+
+    let binding = this.store.getRoleSession(params.conversationId, params.roleId);
+    // Hot-swap support: if roles.json switched this role to another runner server, open a fresh session on the new runner.
+    if (binding && binding.runnerServerId !== role.runner) {
+      binding = null;
+    }
+
+    try {
+      if (!binding) {
+        const opened = await this.runners.callTool(role.runner, "runner_open_session", {
+          project: params.project,
+          target: role.target,
+          provider: role.provider,
+          model: role.model,
+          options: role.options,
+          title: `${params.roleId} · ${params.conversationId}`,
+          isolation:
+            role.isolation === "worktree"
+              ? { mode: "worktree", baseRef: role.baseRef ?? "main" }
+              : { mode: "none" },
+        });
+        const sessionId = String(opened.sessionId ?? "");
+        if (!sessionId) throw new Error(`runner "${role.runner}" returned empty sessionId`);
+        this.store.saveRoleSession(params.conversationId, params.roleId, role.runner, sessionId);
+        binding = this.store.getRoleSession(params.conversationId, params.roleId)!;
+      }
+
+      const started = await this.runners.callTool(role.runner, "runner_start_turn", {
+        sessionId: binding.sessionId,
+        prompt: params.prompt,
+        ...(params.outputSchema ? { outputSchema: params.outputSchema } : {}),
+      });
+      const jobId = String(started.jobId ?? "");
+      if (!jobId) throw new Error(`runner "${role.runner}" returned empty jobId`);
+
+      const jobRef: ActiveJobRef = {
+        conversationId: params.conversationId,
+        botId: params.roleId,
+        runnerServerId: role.runner,
+        jobId,
+        startedAt: Date.now(),
+      };
+      this.trackActiveJob(jobRef);
+
+      const deadline = Date.now() + this.config.turnTimeoutMs;
+      try {
+        while (Date.now() < deadline) {
+          if (this.cancelledConversations.has(params.conversationId)) {
+            return {
+              status: "cancelled",
+              text: "",
+              structuredOutput: null,
+              question: null,
+              externalRef: null,
+              worktreePath: null,
+              branch: null,
+              error: null,
+            };
+          }
+          const polled = await this.runners.callTool(role.runner, "runner_poll_job", { jobId });
+          const status = String(polled.status ?? "failed");
+          if (status !== "running") {
+            return {
+              status:
+                status === "done" || status === "waiting_human" || status === "cancelled"
+                  ? status
+                  : "failed",
+              text: typeof polled.text === "string" ? polled.text : "",
+              structuredOutput: polled.structuredOutput ?? null,
+              question: typeof polled.question === "string" ? polled.question : null,
+              externalRef: typeof polled.externalRef === "string" ? polled.externalRef : null,
+              worktreePath: typeof polled.worktreePath === "string" ? polled.worktreePath : null,
+              branch: typeof polled.branch === "string" ? polled.branch : null,
+              error: typeof polled.error === "string" ? polled.error : null,
+            };
+          }
+          await new Promise((r) => setTimeout(r, this.config.pollIntervalMs));
+        }
+
+        await this.runners.callTool(role.runner, "runner_cancel_job", { jobId }).catch(() => {});
+        return {
+          status: "failed",
+          text: "",
+          structuredOutput: null,
+          question: null,
+          externalRef: null,
+          worktreePath: null,
+          branch: null,
+          error: `turn timed out after ${this.config.turnTimeoutMs}ms`,
+        };
+      } finally {
+        this.untrackActiveJob(jobRef);
+      }
+    } catch (err) {
+      return {
+        status: "failed",
+        text: "",
+        structuredOutput: null,
+        question: null,
+        externalRef: null,
+        worktreePath: null,
+        branch: null,
+        error: `runner "${role.runner}" error: ${err instanceof Error ? err.message : String(err)}`,
+      };
+    }
+  }
+
+  private async reportOutcome(
+    botId: string,
+    conversationId: string,
+    replyToMessageId: string,
+    keyBase: string,
+    outcome: TurnOutcome,
+  ): Promise<void> {
+    if (outcome.status === "cancelled") return;
+    if (outcome.status === "waiting_human") {
+      const linkLine = outcome.externalRef ? `\n线程链接：${outcome.externalRef}` : "";
+      await this.emit(
+        botId,
+        conversationId,
+        `任务正在等待人工响应：${outcome.question ?? ""}${linkLine}`,
+        replyToMessageId,
+        `${keyBase}:wait`,
+      );
+      return;
+    }
+    if (outcome.status === "failed") {
+      await this.emit(
+        botId,
+        conversationId,
+        `执行失败：${outcome.error ?? "unknown error"}`,
+        replyToMessageId,
+        `${keyBase}:fail`,
+      );
+      return;
+    }
+    const suffixParts: string[] = [];
+    if (outcome.branch) suffixParts.push(`branch: \`${outcome.branch}\``);
+    if (outcome.externalRef) suffixParts.push(`thread: ${outcome.externalRef}`);
+    const body =
+      suffixParts.length > 0
+        ? `${outcome.text}\n\n_${suffixParts.join(" · ")}_`
+        : outcome.text || "（完成，无文本输出）";
+    await this.emit(botId, conversationId, body, replyToMessageId, `${keyBase}:ok`);
+  }
+
+  private async emit(
+    botId: string,
+    conversationId: string,
+    text: string,
+    replyToMessageId: string | null,
+    keySeed: string,
+  ): Promise<void> {
+    const budget = conversationId.startsWith("group:") ? GROUP_CHUNK_BYTES : DM_CHUNK_BYTES;
+    const chunks = chunkTextByBytes(text, budget);
+    for (let i = 0; i < chunks.length; i++) {
+      const partText = chunks.length > 1 ? `[${i + 1}/${chunks.length}]\n${chunks[i]}` : chunks[i];
+      const idempotencyKey = createHash("sha256")
+        .update(`${keySeed}|${botId}|${conversationId}|${i}`)
+        .digest("hex")
+        .slice(0, 32);
+      await this.sender.send({
+        schemaVersion: 1,
+        botId,
+        conversationId,
+        replyToMessageId: i === 0 ? replyToMessageId : null,
+        text: partText,
+        idempotencyKey,
+      });
+    }
+  }
+
+  private withSkill(roleId: string, body: string): string {
+    const skillPath = this.config.roles[roleId]?.skill;
+    if (!skillPath) return body;
+    const full = resolve(this.baseDir, skillPath);
+    if (!existsSync(full)) return body;
+    const skillText = readFileSync(full, "utf8").trim();
+    return body ? `${skillText}\n\n---\n\n${body}` : skillText;
+  }
+
+  private trackActiveJob(ref: ActiveJobRef): void {
+    const list = this.activeJobs.get(ref.conversationId) ?? [];
+    list.push(ref);
+    this.activeJobs.set(ref.conversationId, list);
+  }
+
+  private untrackActiveJob(ref: ActiveJobRef): void {
+    const list = this.activeJobs.get(ref.conversationId);
+    if (!list) return;
+    const next = list.filter((item) => item.jobId !== ref.jobId);
+    if (next.length === 0) {
+      this.activeJobs.delete(ref.conversationId);
+    } else {
+      this.activeJobs.set(ref.conversationId, next);
+    }
+  }
+}

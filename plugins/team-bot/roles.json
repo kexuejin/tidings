@@ -1,0 +1,29 @@
+{
+  "maxHops": 4,
+  "pollIntervalMs": 500,
+  "turnTimeoutMs": 300000,
+  "coordinatorBotId": "chief",
+  "roles": {
+    "chief": {
+      "displayName": "Chief",
+      "runner": "t3code",
+      "target": "default",
+      "isolation": "none",
+      "skill": "skills/chief.md"
+    },
+    "coder": {
+      "displayName": "Coder",
+      "runner": "t3code",
+      "target": "default",
+      "isolation": "worktree",
+      "skill": "skills/coder.md"
+    },
+    "reviewer": {
+      "displayName": "Reviewer",
+      "runner": "t3code",
+      "target": "default",
+      "isolation": "none",
+      "skill": "skills/reviewer.md"
+    }
+  }
+}

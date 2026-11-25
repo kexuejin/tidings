@@ -1,0 +1,308 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import type { RunnerClient } from "../src/mcp-client.ts";
+import {
+  chunkTextByBytes,
+  TeamOrchestrator,
+  type BotInboundEvent,
+  type BotOutboundMessage,
+  type BotSender,
+  type TeamConfig,
+} from "../src/orchestrator.ts";
+import { TeamStateStore } from "../src/state-store.ts";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const baseDir = resolve(here, "..");
+const chiefSchema = JSON.parse(
+  readFileSync(join(baseDir, "schemas", "chief-route.schema.json"), "utf8"),
+) as Record<string, unknown>;
+const reviewSchema = JSON.parse(
+  readFileSync(join(baseDir, "schemas", "review-verdict.schema.json"), "utf8"),
+) as Record<string, unknown>;
+
+class RecordingSender implements BotSender {
+  public messages: BotOutboundMessage[] = [];
+  async send(message: BotOutboundMessage): Promise<void> {
+    this.messages.push(message);
+  }
+}
+
+class FakeMultiRunnerClient implements RunnerClient {
+  private readonly servers: string[];
+  public offlineServers = new Set<string>();
+  public calls: Array<{ serverId: string; toolName: string; args: Record<string, unknown> }> = [];
+  private seq = 1;
+  private jobs = new Map<string, Record<string, unknown>>();
+  public turnHandler: (
+    serverId: string,
+    sessionId: string,
+    args: Record<string, unknown>,
+  ) => Record<string, unknown> = () => ({ status: "done", text: "ok" });
+
+  constructor(servers: string[]) {
+    this.servers = servers;
+  }
+
+  listServerIds(): string[] {
+    return this.servers;
+  }
+
+  async callTool(
+    serverId: string,
+    toolName: string,
+    args: Record<string, unknown>,
+  ): Promise<Record<string, unknown>> {
+    this.calls.push({ serverId, toolName, args });
+    if (this.offlineServers.has(serverId)) {
+      throw new Error(`connect ECONNREFUSED ${serverId}`);
+    }
+    if (toolName === "runner_list_targets") {
+      return { healthy: true, detail: "ok" };
+    }
+    if (toolName === "runner_open_session") {
+      return { sessionId: `${serverId}_sess_${this.seq++}` };
+    }
+    if (toolName === "runner_start_turn") {
+      const jobId = `${serverId}_job_${this.seq++}`;
+      const outcome = this.turnHandler(serverId, String(args.sessionId), args);
+      this.jobs.set(jobId, outcome);
+      return { jobId, status: "running" };
+    }
+    if (toolName === "runner_poll_job") {
+      return this.jobs.get(String(args.jobId)) ?? { status: "failed", error: "missing job" };
+    }
+    if (toolName === "runner_cancel_job") {
+      return { cancelled: true, backendStopGuaranteed: false };
+    }
+    throw new Error(`unexpected tool ${toolName}`);
+  }
+}
+
+function makeConfig(overrides: Partial<TeamConfig> = {}): TeamConfig {
+  return {
+    maxHops: 4,
+    pollIntervalMs: 5,
+    turnTimeoutMs: 5000,
+    coordinatorBotId: "chief",
+    roles: {
+      chief: { displayName: "Chief", runner: "fast-llm", isolation: "none" },
+      coder: { displayName: "Coder", runner: "t3code", isolation: "worktree" },
+      reviewer: { displayName: "Reviewer", runner: "t3code", isolation: "none" },
+    },
+    ...overrides,
+  };
+}
+
+function msgEvent(overrides: Partial<BotInboundEvent>): BotInboundEvent {
+  return {
+    schemaVersion: 1,
+    eventId: `evt-${Math.random().toString(36).slice(2, 8)}`,
+    type: "message",
+    botId: "chief",
+    conversationId: "group:dev",
+    messageId: "m1",
+    senderId: "phone-user-1",
+    text: "hello",
+    ts: Date.now(),
+    ...overrides,
+  };
+}
+
+test("multi-runner coexistence & pipeline rework bounded by MAX_HOPS fuse", async () => {
+  const runners = new FakeMultiRunnerClient(["fast-llm", "t3code"]);
+  const sender = new RecordingSender();
+  const store = new TeamStateStore(":memory:");
+
+  let reviewCount = 0;
+  runners.turnHandler = (serverId, _sessionId, args) => {
+    if (serverId === "fast-llm") {
+      return {
+        status: "done",
+        text: "Routing to coder+reviewer",
+        structuredOutput: {
+          action: "pipeline",
+          reply: "已受理，开始开发与审查。",
+          task_prompt: "Implement subtract()",
+        },
+      };
+    }
+    if (args.outputSchema) {
+      reviewCount += 1;
+      // Always REJECT to verify MAX_HOPS=4 strictly halts rework instead of looping forever.
+      return {
+        status: "done",
+        text: "Rejected",
+        structuredOutput: {
+          verdict: "REJECT",
+          summary: `Reject round ${reviewCount}`,
+          issues: ["missing edge case"],
+        },
+      };
+    }
+    return {
+      status: "done",
+      text: "Updated calc.py",
+      worktreePath: "/tmp/wt/demo",
+      branch: "feat-demo",
+    };
+  };
+
+  const orch = new TeamOrchestrator({
+    config: makeConfig({ maxHops: 4 }),
+    baseDir,
+    runners,
+    store,
+    sender,
+    chiefSchema,
+    reviewSchema,
+  });
+
+  await orch.handleEvent(msgEvent({ type: "command", command: "use", args: ["/repo/demo"] }));
+  await orch.handleEvent(msgEvent({ botId: "chief", text: "Add subtract()" }));
+
+  // Verify fast-llm handled chief while t3code handled coder & reviewer without conflict.
+  const openServers = runners.calls
+    .filter((c) => c.toolName === "runner_open_session")
+    .map((c) => c.serverId);
+  assert.deepEqual(openServers, ["fast-llm", "t3code", "t3code"]);
+
+  // Verify MAX_HOPS=4 stopped after 2 coder turns + 2 reviewer turns and emitted fuse message.
+  assert.equal(reviewCount, 2);
+  const last = sender.messages.at(-1)!;
+  assert.equal(last.botId, "chief");
+  assert.match(last.text, /自动熔断/);
+  store.close();
+});
+
+test("echo guard ignores bot-authored senderId", async () => {
+  const runners = new FakeMultiRunnerClient(["fast-llm", "t3code"]);
+  const sender = new RecordingSender();
+  const store = new TeamStateStore(":memory:");
+  const orch = new TeamOrchestrator({
+    config: makeConfig(),
+    baseDir,
+    runners,
+    store,
+    sender,
+    chiefSchema,
+    reviewSchema,
+  });
+
+  await orch.handleEvent(msgEvent({ senderId: "bot:desktop-1:coder", text: "@chief loop" }));
+  assert.equal(sender.messages.length, 0);
+  assert.equal(runners.calls.length, 0);
+  store.close();
+});
+
+test("restart persistence & runner hot-swap with zero code changes", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "teambot-test-"));
+  const dbPath = join(dir, "team.sqlite");
+  try {
+    const runners = new FakeMultiRunnerClient(["fast-llm", "t3code"]);
+    const sender = new RecordingSender();
+    const store1 = new TeamStateStore(dbPath);
+    const orch1 = new TeamOrchestrator({
+      config: makeConfig(),
+      baseDir,
+      runners,
+      store: store1,
+      sender,
+      chiefSchema,
+      reviewSchema,
+    });
+
+    await orch1.handleEvent(msgEvent({ type: "command", command: "use", args: ["/repo/demo"] }));
+    await orch1.handleEvent(msgEvent({ botId: "coder", text: "turn 1" }));
+    store1.close();
+
+    // Reopen after simulated restart: coder continues same session on t3code.
+    const store2 = new TeamStateStore(dbPath);
+    const orch2 = new TeamOrchestrator({
+      config: makeConfig(),
+      baseDir,
+      runners,
+      store: store2,
+      sender,
+      chiefSchema,
+      reviewSchema,
+    });
+    await orch2.handleEvent(msgEvent({ botId: "coder", text: "turn 2" }));
+    const coderStarts = runners.calls.filter(
+      (c) => c.serverId === "t3code" && c.toolName === "runner_start_turn",
+    );
+    assert.equal(coderStarts.length, 2);
+    assert.equal(coderStarts[0].args.sessionId, coderStarts[1].args.sessionId);
+
+    // Hot-swap coder in roles config from t3code -> fast-llm without touching code.
+    const swappedConfig = makeConfig();
+    swappedConfig.roles.coder.runner = "fast-llm";
+    const orch3 = new TeamOrchestrator({
+      config: swappedConfig,
+      baseDir,
+      runners,
+      store: store2,
+      sender,
+      chiefSchema,
+      reviewSchema,
+    });
+    await orch3.handleEvent(msgEvent({ botId: "coder", text: "turn 3 on new runner" }));
+    const swappedStarts = runners.calls.filter(
+      (c) => c.serverId === "fast-llm" && c.toolName === "runner_start_turn",
+    );
+    assert.equal(swappedStarts.length, 1);
+    store2.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("fault isolation: t3code offline does not break chief on fast-llm", async () => {
+  const runners = new FakeMultiRunnerClient(["fast-llm", "t3code"]);
+  runners.offlineServers.add("t3code");
+  runners.turnHandler = (serverId) => {
+    if (serverId === "fast-llm") {
+      return {
+        status: "done",
+        text: "Chief still works",
+        structuredOutput: { action: "direct_reply", reply: "Chief 在线，正常回复。" },
+      };
+    }
+    throw new Error("should not reach");
+  };
+
+  const sender = new RecordingSender();
+  const store = new TeamStateStore(":memory:");
+  const orch = new TeamOrchestrator({
+    config: makeConfig(),
+    baseDir,
+    runners,
+    store,
+    sender,
+    chiefSchema,
+    reviewSchema,
+  });
+
+  await orch.handleEvent(msgEvent({ type: "command", command: "use", args: ["/repo/demo"] }));
+  await orch.handleEvent(msgEvent({ botId: "chief", text: "are you alive?" }));
+  assert.match(sender.messages.at(-1)!.text, /Chief 在线/);
+
+  await orch.handleEvent(msgEvent({ botId: "coder", text: "edit code" }));
+  assert.match(sender.messages.at(-1)!.text, /执行失败.*t3code/);
+  store.close();
+});
+
+test("chunkTextByBytes respects UTF-8 byte budget without splitting multibyte chars", () => {
+  const big = "你好世界".repeat(500); // 6000 UTF-8 bytes
+  const chunks = chunkTextByBytes(big, 1000);
+  assert.ok(chunks.length >= 6);
+  for (const c of chunks) {
+    assert.ok(Buffer.byteLength(c, "utf8") <= 1000);
+  }
+  assert.equal(chunks.join(""), big);
+});

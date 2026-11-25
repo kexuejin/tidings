@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "t3code": {
+      "transport": "streamable-http",
+      "url": "http://127.0.0.1:41201/mcp",
+      "headers": {},
+      "profile": "runner"
+    }
+  }
+}

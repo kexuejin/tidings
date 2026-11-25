@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "properties": {
+    "action": {
+      "type": "string",
+      "enum": ["direct_reply", "dispatch", "pipeline", "ask_user"]
+    },
+    "target_role": {
+      "type": "string"
+    },
+    "task_prompt": {
+      "type": "string"
+    },
+    "reply": {
+      "type": "string"
+    },
+    "question": {
+      "type": "string"
+    }
+  },
+  "required": ["action", "reply"],
+  "additionalProperties": false
+}

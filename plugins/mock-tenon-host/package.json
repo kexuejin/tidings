@@ -1,0 +1,14 @@
+{
+  "name": "tenon-mock-bot-host",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Local Mock Tenon Pure Bot Host for zero-conflict V1-A plugin verification",
+  "scripts": {
+    "repl": "node src/host.ts --repl",
+    "e2e": "node src/e2e-smoke.ts"
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  }
+}
