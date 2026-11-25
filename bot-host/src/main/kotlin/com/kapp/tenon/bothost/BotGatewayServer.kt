@@ -1,0 +1,341 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package com.kapp.tenon.bothost
+
+import com.sun.net.httpserver.HttpExchange
+import com.sun.net.httpserver.HttpServer
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import java.io.ByteArrayOutputStream
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.URI
+import java.net.URLDecoder
+import java.net.URLEncoder
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.time.Duration
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+
+@Serializable
+private data class HealthResponse(
+    val ok: Boolean,
+    val hostNodeId: String,
+    val botCount: Int,
+)
+
+@Serializable
+private data class ErrorResponse(
+    val ok: Boolean = false,
+    val error: String,
+    val detail: String? = null,
+)
+
+@Serializable
+private data class UpdatesResponse(
+    val ok: Boolean = true,
+    val updates: List<BotUpdateEnvelope>,
+)
+
+@Serializable
+private data class SendAckResponse(
+    val ok: Boolean = true,
+    val messageId: String,
+    val senderId: String? = null,
+    val duplicate: Boolean = false,
+)
+
+@Serializable
+private data class PublicCatalogResponse(
+    val ok: Boolean = true,
+    val hostNodeId: String,
+    val bots: List<PublicBotDescriptor>,
+)
+
+/**
+ * Local loopback HTTP Bot Gateway (pure IM Bot base + A2UI surface proxy).
+ *
+ * Routes:
+ * - GET  /healthz
+ * - GET  /v1/bots
+ * - GET  /v1/bot/updates?offset=<seq>&timeout=<sec>&limit=<n>
+ * - POST /v1/bot/send
+ * - GET  /v1/ui/surface?pluginId=<id>&page=<pageId>
+ */
+public class BotGatewayServer(
+    private val registry: BotRegistry,
+    private val bus: BotDeliveryBus,
+    private val mcpHost: McpHostManager = McpHostManager(),
+    private val bindHost: String = "127.0.0.1",
+    private val requestedPort: Int = 0,
+    private val maxLongPollSeconds: Long = 30L,
+) : AutoCloseable {
+
+    private val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
+    private val uiProxyClient: HttpClient = HttpClient.newBuilder()
+        .connectTimeout(Duration.ofSeconds(3))
+        .build()
+
+    private var server: HttpServer? = null
+    private var executor: ExecutorService? = null
+
+    public val port: Int
+        get() = server?.address?.port ?: error("BotGatewayServer is not started")
+
+    public val baseUrl: String
+        get() = "http://$bindHost:$port"
+
+    public fun start(): BotGatewayServer {
+        check(server == null) { "BotGatewayServer already started" }
+        val addr = InetSocketAddress(InetAddress.getByName(bindHost), requestedPort)
+        require(addr.address.isLoopbackAddress) {
+            "BotGatewayServer refuses to bind non-loopback address '$bindHost'"
+        }
+        val pool = Executors.newCachedThreadPool { r ->
+            Thread(r, "tenon-bot-gateway").apply { isDaemon = true }
+        }
+        val http = HttpServer.create(addr, 0)
+        http.executor = pool
+        http.createContext("/healthz") { ex -> handleSafely(ex, ::handleHealth) }
+        http.createContext("/v1/bots") { ex -> handleSafely(ex, ::handlePublicBots) }
+        http.createContext("/v1/bot/updates") { ex -> handleSafely(ex, ::handleUpdates) }
+        http.createContext("/v1/bot/send") { ex -> handleSafely(ex, ::handleSend) }
+        http.createContext("/v1/ui/surface") { ex -> handleSafely(ex, ::handleUiSurfaceProxy) }
+        http.start()
+        this.executor = pool
+        this.server = http
+        return this
+    }
+
+    override fun close() {
+        server?.stop(0)
+        server = null
+        executor?.shutdownNow()
+        executor = null
+    }
+
+    private fun handleSafely(exchange: HttpExchange, handler: (HttpExchange) -> Unit) {
+        try {
+            handler(exchange)
+        } catch (err: Exception) {
+            writeJson(
+                exchange,
+                500,
+                json.encodeToString(
+                    ErrorResponse.serializer(),
+                    ErrorResponse(error = "internal_error", detail = err.message),
+                ),
+            )
+        } finally {
+            exchange.close()
+        }
+    }
+
+    private fun handleHealth(exchange: HttpExchange) {
+        if (exchange.requestMethod != "GET") {
+            writeError(exchange, 405, "method_not_allowed")
+            return
+        }
+        val payload = HealthResponse(
+            ok = true,
+            hostNodeId = registry.hostNodeId,
+            botCount = registry.listPublicCatalog().size,
+        )
+        writeJson(exchange, 200, json.encodeToString(HealthResponse.serializer(), payload))
+    }
+
+    private fun handlePublicBots(exchange: HttpExchange) {
+        if (exchange.requestMethod != "GET") {
+            writeError(exchange, 405, "method_not_allowed")
+            return
+        }
+        val payload = PublicCatalogResponse(
+            hostNodeId = registry.hostNodeId,
+            bots = registry.listPublicCatalog(),
+        )
+        writeJson(exchange, 200, json.encodeToString(PublicCatalogResponse.serializer(), payload))
+    }
+
+    private fun handleUpdates(exchange: HttpExchange) {
+        if (exchange.requestMethod != "GET") {
+            writeError(exchange, 405, "method_not_allowed")
+            return
+        }
+        val principal = authenticateExchange(exchange)
+        if (principal == null) {
+            writeError(exchange, 401, "unauthorized", "Missing or invalid Bearer token")
+            return
+        }
+        val query = parseQuery(exchange.requestURI.rawQuery)
+        val afterOffset = query["offset"]?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+        val timeoutSec = query["timeout"]?.toLongOrNull()?.coerceIn(0L, maxLongPollSeconds) ?: 0L
+        val limit = query["limit"]?.toIntOrNull()?.coerceIn(1, 200) ?: 50
+
+        val botIds = when (principal) {
+            is TokenAuthPrincipal.SingleBot -> setOf(principal.botId)
+            is TokenAuthPrincipal.PluginBundle -> principal.allowedBotIds
+        }
+        val updates = bus.pollUpdates(
+            botIds = botIds,
+            afterOffset = afterOffset,
+            timeoutMs = timeoutSec * 1_000L,
+            limit = limit,
+        )
+        writeJson(exchange, 200, json.encodeToString(UpdatesResponse.serializer(), UpdatesResponse(updates = updates)))
+    }
+
+    private fun handleSend(exchange: HttpExchange) {
+        if (exchange.requestMethod != "POST") {
+            writeError(exchange, 405, "method_not_allowed")
+            return
+        }
+        val principal = authenticateExchange(exchange)
+        if (principal == null) {
+            writeError(exchange, 401, "unauthorized", "Missing or invalid Bearer token")
+            return
+        }
+        val raw = readBoundedBody(exchange, BotHostConstants.MAX_HTTP_BODY_BYTES)
+        if (raw == null) {
+            writeError(exchange, 413, "payload_too_large", "Body exceeds ${BotHostConstants.MAX_HTTP_BODY_BYTES} bytes")
+            return
+        }
+        val request = runCatching { json.decodeFromString(BotOutboundRequest.serializer(), raw) }.getOrNull()
+        if (request == null) {
+            writeError(exchange, 400, "invalid_json", "Request body is not a valid BotOutboundRequest")
+            return
+        }
+
+        when (val result = bus.acceptOutbound(principal, request)) {
+            is OutboundSendResult.Accepted -> {
+                val ack = SendAckResponse(
+                    messageId = result.message.messageId,
+                    senderId = result.message.senderId,
+                    duplicate = false,
+                )
+                writeJson(exchange, 200, json.encodeToString(SendAckResponse.serializer(), ack))
+            }
+            is OutboundSendResult.Duplicate -> {
+                val ack = SendAckResponse(
+                    messageId = result.messageId,
+                    duplicate = true,
+                )
+                writeJson(exchange, 200, json.encodeToString(SendAckResponse.serializer(), ack))
+            }
+            is OutboundSendResult.Rejected -> {
+                writeError(exchange, result.httpStatus, result.errorCode, result.detail)
+            }
+        }
+    }
+
+    private fun handleUiSurfaceProxy(exchange: HttpExchange) {
+        if (exchange.requestMethod != "GET") {
+            writeError(exchange, 405, "method_not_allowed")
+            return
+        }
+        val query = parseQuery(exchange.requestURI.rawQuery)
+        val pluginId = query["pluginId"]?.trim().orEmpty()
+        val page = query["page"]?.trim().orEmpty()
+        if (pluginId.isEmpty() || page.isEmpty()) {
+            writeError(exchange, 400, "missing_query_params", "Both pluginId and page query parameters are required")
+            return
+        }
+        val base = mcpHost.resolveUiEndpoint(pluginId)
+        if (base == null) {
+            writeError(exchange, 404, "ui_endpoint_not_found", "No UI surface endpoint registered for '$pluginId'")
+            return
+        }
+        val encodedPage = URLEncoder.encode(page, Charsets.UTF_8)
+        val target = "$base/ui/surface?page=$encodedPage"
+        val req = HttpRequest.newBuilder()
+            .uri(URI.create(target))
+            .timeout(Duration.ofSeconds(5))
+            .GET()
+            .build()
+        val upstream = runCatching {
+            uiProxyClient.send(req, HttpResponse.BodyHandlers.ofString(Charsets.UTF_8))
+        }.getOrElse { err ->
+            writeError(exchange, 502, "ui_upstream_unreachable", err.message)
+            return
+        }
+        if (upstream.statusCode() !in 200..299) {
+            writeError(exchange, 502, "ui_upstream_error", "Upstream returned HTTP ${upstream.statusCode()}")
+            return
+        }
+        // Validate A2UI payload before passing through to native Compose clients.
+        val parsed = runCatching { json.parseToJsonElement(upstream.body()) }.getOrNull()
+        if (parsed == null) {
+            writeError(exchange, 502, "invalid_ui_surface", "Upstream response is not valid JSON")
+            return
+        }
+        val surfaceArray: JsonArray? = when (parsed) {
+            is JsonArray -> parsed
+            is JsonObject -> parsed["a2ui"] as? JsonArray
+            else -> null
+        }
+        if (surfaceArray == null) {
+            writeError(exchange, 502, "invalid_ui_surface", "Upstream response must be an A2UI JSON array or {a2ui:[...]}")
+            return
+        }
+        val check = A2uiCardValidator.validate(surfaceArray)
+        if (check is BotValidationResult.Invalid) {
+            writeError(exchange, 502, check.code, check.message)
+            return
+        }
+        writeJson(exchange, 200, json.encodeToString(JsonElement.serializer(), parsed))
+    }
+
+    private fun authenticateExchange(exchange: HttpExchange): TokenAuthPrincipal? {
+        val header = exchange.requestHeaders.getFirst("Authorization")?.trim() ?: return null
+        if (!header.startsWith("Bearer ", ignoreCase = true)) return null
+        val token = header.substring(7).trim()
+        return registry.authenticate(token)
+    }
+
+    private fun readBoundedBody(exchange: HttpExchange, maxBytes: Int): String? {
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(4096)
+        val input = exchange.requestBody
+        var total = 0
+        while (true) {
+            val read = input.read(buf)
+            if (read < 0) break
+            total += read
+            if (total > maxBytes) return null
+            out.write(buf, 0, read)
+        }
+        return out.toString(Charsets.UTF_8)
+    }
+
+    private fun parseQuery(rawQuery: String?): Map<String, String> {
+        if (rawQuery.isNullOrBlank()) return emptyMap()
+        val result = LinkedHashMap<String, String>()
+        for (pair in rawQuery.split('&')) {
+            if (pair.isEmpty()) continue
+            val idx = pair.indexOf('=')
+            val key = if (idx >= 0) pair.substring(0, idx) else pair
+            val value = if (idx >= 0) pair.substring(idx + 1) else ""
+            result[URLDecoder.decode(key, Charsets.UTF_8)] = URLDecoder.decode(value, Charsets.UTF_8)
+        }
+        return result
+    }
+
+    private fun writeError(exchange: HttpExchange, status: Int, code: String, detail: String? = null) {
+        writeJson(
+            exchange,
+            status,
+            json.encodeToString(ErrorResponse.serializer(), ErrorResponse(error = code, detail = detail)),
+        )
+    }
+
+    private fun writeJson(exchange: HttpExchange, status: Int, body: String) {
+        val bytes = body.toByteArray(Charsets.UTF_8)
+        exchange.responseHeaders.set("Content-Type", "application/json; charset=utf-8")
+        exchange.sendResponseHeaders(status, bytes.size.toLong())
+        exchange.responseBody.use { it.write(bytes) }
+    }
+}

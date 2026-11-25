@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package com.kapp.tenon.bothost
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import java.nio.file.attribute.PosixFilePermissions
+import java.util.concurrent.locks.ReentrantReadWriteLock
+import kotlin.concurrent.read
+import kotlin.concurrent.write
+
+@Serializable
+public data class McpServerRegistration(
+    val serverId: String,
+    val profile: String,
+    val url: String,
+    val token: String = "",
+    val managedByPluginId: String? = null,
+)
+
+@Serializable
+public data class McpClientServerEntry(
+    val transport: String = "streamable-http",
+    val url: String,
+    val profile: String? = null,
+    val headers: Map<String, String> = emptyMap(),
+)
+
+@Serializable
+public data class StandardMcpConfigFile(
+    val mcpServers: Map<String, McpClientServerEntry>,
+)
+
+/**
+ * Manages registered MCP servers, plugin UI surface endpoints, explicit per-consumer
+ * MCP bindings, and owner-only (0600) standard `mcpServers` JSON file injection.
+ */
+public class McpHostManager {
+    private val lock = ReentrantReadWriteLock()
+    private val json = Json { prettyPrint = true; encodeDefaults = true }
+
+    private val serversById = LinkedHashMap<String, McpServerRegistration>()
+    private val bindingsByConsumer = HashMap<String, MutableSet<String>>()
+    private val uiSurfaceBaseUrlByPlugin = HashMap<String, String>()
+
+    public fun registerServer(registration: McpServerRegistration) = lock.write {
+        val id = registration.serverId.trim()
+        require(id.isNotEmpty()) { "serverId must not be blank" }
+        require(registration.url.startsWith("http://") || registration.url.startsWith("https://")) {
+            "MCP server URL must use http:// or https://"
+        }
+        serversById[id] = registration.copy(serverId = id)
+    }
+
+    public fun unregisterServer(serverId: String): Boolean = lock.write {
+        val removed = serversById.remove(serverId.trim()) != null
+        for (set in bindingsByConsumer.values) {
+            set.remove(serverId.trim())
+        }
+        removed
+    }
+
+    public fun listServers(): List<McpServerRegistration> = lock.read { serversById.values.toList() }
+
+    /**
+     * Grants [consumerPluginId] access to the specified list of [serverIds].
+     * Multiple servers sharing the same profile coexist cleanly by serverId namespace.
+     */
+    public fun bindConsumer(consumerPluginId: String, serverIds: Collection<String>) = lock.write {
+        val consumer = consumerPluginId.trim()
+        require(consumer.isNotEmpty()) { "consumerPluginId must not be blank" }
+        val resolved = LinkedHashSet<String>()
+        for (raw in serverIds) {
+            val id = raw.trim()
+            require(serversById.containsKey(id)) { "unknown MCP serverId '$id'" }
+            resolved += id
+        }
+        bindingsByConsumer[consumer] = resolved
+    }
+
+    public fun buildConfigForConsumer(consumerPluginId: String): StandardMcpConfigFile = lock.read {
+        val ids = bindingsByConsumer[consumerPluginId.trim()].orEmpty()
+        val map = LinkedHashMap<String, McpClientServerEntry>()
+        for (id in ids) {
+            val reg = serversById[id] ?: continue
+            val headers = if (reg.token.isNotBlank()) {
+                mapOf("Authorization" to "Bearer ${reg.token}")
+            } else {
+                emptyMap()
+            }
+            map[id] = McpClientServerEntry(
+                transport = "streamable-http",
+                url = reg.url,
+                profile = reg.profile,
+                headers = headers,
+            )
+        }
+        StandardMcpConfigFile(mcpServers = map)
+    }
+
+    /**
+     * Writes an owner-readable-only (0600) `TENON_MCP_CONFIG_FILE` containing only the
+     * MCP servers explicitly authorized for [consumerPluginId].
+     */
+    public fun writeInjectedConfig(consumerPluginId: String, targetFile: Path): Path {
+        val config = buildConfigForConsumer(consumerPluginId)
+        val parent = targetFile.parent
+        if (parent != null) Files.createDirectories(parent)
+        val encoded = json.encodeToString(StandardMcpConfigFile.serializer(), config)
+        val tmp = targetFile.resolveSibling("${targetFile.fileName}.tmp")
+        Files.writeString(tmp, encoded, Charsets.UTF_8)
+        applyOwnerOnlyPermissions(tmp)
+        Files.move(tmp, targetFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        applyOwnerOnlyPermissions(targetFile)
+        return targetFile
+    }
+
+    /**
+     * Registers a plugin's loopback A2UI page endpoint (for GET /v1/ui/surface proxying).
+     */
+    public fun registerUiEndpoint(pluginId: String, baseUrl: String) = lock.write {
+        val cleanId = pluginId.trim()
+        val cleanUrl = baseUrl.trim().trimEnd('/')
+        require(cleanId.isNotEmpty()) { "pluginId must not be blank" }
+        require(
+            cleanUrl.startsWith("http://127.0.0.1:") ||
+                cleanUrl.startsWith("http://localhost:") ||
+                cleanUrl.startsWith("http://[::1]:"),
+        ) { "UI surface endpoint must be loopback: '$cleanUrl'" }
+        uiSurfaceBaseUrlByPlugin[cleanId] = cleanUrl
+    }
+
+    public fun resolveUiEndpoint(pluginId: String): String? = lock.read {
+        uiSurfaceBaseUrlByPlugin[pluginId.trim()]
+    }
+
+    private fun applyOwnerOnlyPermissions(path: Path) {
+        runCatching {
+            Files.setPosixFilePermissions(path, PosixFilePermissions.fromString("rw-------"))
+        }
+    }
+}

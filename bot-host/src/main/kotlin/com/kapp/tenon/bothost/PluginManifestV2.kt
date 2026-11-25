@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package com.kapp.tenon.bothost
+
+import kotlinx.serialization.Serializable
+
+/**
+ * Declarative v2 plugin manifest (pure IM Bot + A2UI Page + standard MCP server/consumer).
+ * A plugin may expose 0..N bots, 0..N A2UI pages, an MCP server, and/or MCP consumers.
+ */
+@Serializable
+public data class PluginManifestV2(
+    val pluginId: String,
+    val name: String,
+    val version: String,
+    val entrypoint: String,
+    val bots: List<ManifestBotSpec> = emptyList(),
+    val ui: ManifestUiSpec? = null,
+    val mcp: ManifestMcpSpec? = null,
+)
+
+@Serializable
+public data class ManifestBotSpec(
+    val botId: String,
+    val displayName: String,
+    val privacyMode: BotPrivacyMode = BotPrivacyMode.MENTION_ONLY,
+    val commands: List<BotCommandSpec> = emptyList(),
+)
+
+@Serializable
+public data class ManifestUiSpec(
+    val a2uiCatalog: String = BotHostConstants.A2UI_CATALOG_ID,
+    val pages: List<ManifestUiPageSpec> = emptyList(),
+    val webFallback: String? = null,
+)
+
+@Serializable
+public data class ManifestUiPageSpec(
+    val id: String,
+    val title: String,
+    val placement: String = "plugin",
+)
+
+@Serializable
+public data class ManifestMcpSpec(
+    val server: ManifestMcpServerSpec? = null,
+    val consumes: List<ManifestMcpConsumeSpec> = emptyList(),
+)
+
+@Serializable
+public data class ManifestMcpServerSpec(
+    val transport: String = "streamable-http",
+    val profile: String,
+    val tools: List<String> = emptyList(),
+)
+
+@Serializable
+public data class ManifestMcpConsumeSpec(
+    val profile: String,
+    val required: Boolean = false,
+    val multiple: Boolean = true,
+)

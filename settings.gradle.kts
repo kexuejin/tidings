@@ -74,6 +74,9 @@ include(":agent-contract")
 // bot-im：进程外 bot 插件输出 → IM 普通文本消息的投影桥。独立成模块让桌面壳与 bot
 // 通道单向依赖它；编排主体移除后它仍是宿主 bot 消息通道的一部分。只依赖 agent-contract / core / app。
 include(":bot-im")
+// bot-host：新一代纯 IM Bot 底座与通用插件/MCP 托管宿主（JVM only，库模块）。
+// 零 agent/driver/worktree 领域耦合，只依赖 :core，渐进替代旧 :agentNode。
+include(":bot-host")
 // desktopApp：桌面栈（KMP Compose Desktop），与移动端共用同一份 KMP 代码
 // （:composeApp / :core / :agentNode）—— 桌面与移动不再各维护
 // 一套 UI 与业务实现。DMG/MSI/DEB 由本模块的打包任务产出，见

@@ -203,16 +203,16 @@ Tenon 无中心服务器，每一台运行桌面端或 `--headless` 的节点都
 - 用户在设置页（或 `plugin-mcp-bindings.json`）为各 Bot 插件勾选授权挂载的 MCP Server（支持本地托管与外部自定义 MCP）；
 - 宿主在启动消费方插件时，通过 `TENON_MCP_CONFIG_FILE`（`0600` 权限）注入标准 `mcpServers` JSON；多个同类 MCP Server 以 `serverId` 隔离共存，宿主不介入 MCP 数据面。
 
-### 3.6 现仓代码精确接缝
+### 3.6 落地路线与现仓代码接缝（新建 `:bot-host` 渐进替代 `:agentNode`）
 
-| 现仓模块 / 符号 | 最小改造点 |
+为避免在功能分支中与旧 `:agentNode`（含 20+ 个历史 CLI driver 及 300+ 处构建/门禁引用）大面积冲突，宿主侧采用**新建干净模块、渐进切换、最终在 `main` 退役旧模块**策略：
+
+| 模块 / 符号 | 改造职责 |
 |---|---|
-| `agentNode` · `PluginManifest` / `PluginRegistration` | 新增可选 `bots`、`ui`、`mcp`；取消对纯 Bot/纯 MCP 的 `leader`/`writeScope` 强绑 |
-| `agentNode` · 本地 Bot 注册表与 `ControlPlane` | 引入每 Bot 独立 `bot_token`；新增 `GET /v1/bot/updates`、`POST /v1/bot/send`、`GET /ui/surface` 代理与纯 `/bot/event` 投递 |
-| `agentNode` · `PluginHost` | 托管 MCP Server 进程并注入 `0600` 权限 `TENON_MCP_CONFIG_FILE` |
-| `bot-im` · `BotMessageBridge` | 支持动态 `botId`、A2UI 卡片透传与经宿主标准发消息通道广播到群和手机 |
-| `desktopApp` · `DesktopMinimalHosting` | 移除 `BOT_TASK_PLUGIN_ID` 硬编码；接通 `RelayController.onAgentPrompt` 到通用 Bot 路由并加回声隔离 |
-| `composeApp` · 新增 `A2uiSurfaceRenderer` 与群添加 Bot 弹窗 | 落地三端共享的 A2UI v0.9 原生渲染器（消息卡 + 插件配置页）；群资料「添加 Bot」按插件分组展示在线 Bot |
+| **`:bot-host`（新建纯净模块）** | 纯 IM Bot 底座与插件/MCP 托管宿主，零 `agent`/`driver`/`worktree` 耦合：本地 Bot 注册表（手工/插件建号 + 一 Bot 一 `bot_token`）、`BotGrantPolicy` 宿主机主权授权、`GET /v1/bot/updates` 长轮询 + `/bot/event` 推送、`POST /v1/bot/send`（文本/A2UI/原位 rev 校验/帧预算硬拒/回声隔离）、`McpHostManager`（`0600` 注入 `mcpServers`）与 `GET /v1/ui/surface` 代理 |
+| `:bot-im` · `BotMessageBridge` | 后续对接 `:bot-host` 的 `BotMessageSink`，把出站文本与 A2UI 卡片经宿主标准消息通道落库并广播到群与手机 |
+| `:desktopApp` · `DesktopMinimalHosting` | 后续挂载 `:bot-host` 同进程回环网关，接通 `RelayController` 入站事件与出站广播；待稳定后在 `main` 退役旧 `:agentNode` |
+| `:composeApp` · 新增 `A2uiSurfaceRenderer` 与群添加 Bot 弹窗 | 落地三端共享的 A2UI v0.9 原生渲染器（消息卡 + 插件页容器）；群资料「添加 Bot」按插件分组展示在线 Bot；旧写死「Agent 看板」留待 `main` 清理收口为纯底座 4 项导航 |
 
 ---
 
