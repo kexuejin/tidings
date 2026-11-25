@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+import { readFileSync, existsSync, mkdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { createMcpHttpServer } from "./mcp-http.ts";
+import { RunnerService, type TargetConfig } from "./runner-service.ts";
+import { RealT3CliExecutor } from "./t3-cli.ts";
+
+function loadTargets(configPath?: string): TargetConfig[] | undefined {
+  if (!configPath || !existsSync(configPath)) return undefined;
+  const parsed = JSON.parse(readFileSync(configPath, "utf8")) as { targets?: TargetConfig[] };
+  return Array.isArray(parsed.targets) ? parsed.targets : undefined;
+}
+
+const host = process.env.T3CODE_MCP_HOST ?? "127.0.0.1";
+const port = Number(process.env.T3CODE_MCP_PORT ?? "41201");
+const token = process.env.T3CODE_MCP_TOKEN ?? "";
+const dbPath = process.env.T3CODE_MCP_DB ?? join(process.cwd(), ".data", "t3code-mcp.sqlite");
+
+if (dbPath !== ":memory:") {
+  mkdirSync(dirname(dbPath), { recursive: true });
+}
+
+const executor = new RealT3CliExecutor(process.env.T3_BIN);
+const service = new RunnerService(executor, {
+  dbPath,
+  defaultProject: process.env.T3CODE_DEFAULT_PROJECT,
+  targets: loadTargets(process.env.T3CODE_TARGETS_FILE),
+});
+
+const server = createMcpHttpServer(service, { host, port, token });
+
+server.listen(port, host, () => {
+  console.log(`[t3code-mcp] listening on http://${host}:${port}/mcp (db=${dbPath})`);
+});
+
+const shutdown = () => {
+  server.close(() => {
+    service.close();
+    process.exit(0);
+  });
+};
+
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);

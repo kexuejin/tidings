@@ -1,0 +1,207 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { createMcpHttpServer } from "../src/mcp-http.ts";
+import { RunnerService } from "../src/runner-service.ts";
+import type { RunningHandle, T3CliExecutor, T3ThreadDetails, T3TurnInput, T3TurnResult } from "../src/t3-cli.ts";
+
+class FakeT3Executor implements T3CliExecutor {
+  public healthy = true;
+  public calls: T3TurnInput[] = [];
+  public nextResult: (input: T3TurnInput) => Promise<T3TurnResult> = async (input) => ({
+    exitCode: 0,
+    signal: null,
+    threadId: input.threadId ?? "mcp:thread-1",
+    runId: "run:1",
+    status: "completed",
+    reply: `ok:${input.prompt}`,
+    output: input.outputSchema ? { action: "dispatch", target_role: "coder" } : null,
+    error: null,
+    stderr: "",
+  });
+  public detailsByThread = new Map<string, T3ThreadDetails>([
+    [
+      "mcp:thread-1",
+      {
+        threadId: "mcp:thread-1",
+        status: "completed",
+        link: "https://app.t3.codes/threads/env/mcp%3Athread-1",
+        worktreePath: "/tmp/wt/branch-1",
+        branch: "branch-1",
+        pendingRequestCount: 0,
+        providerInstanceId: "fake",
+        model: "fake-model",
+      },
+    ],
+  ]);
+  public cancelCalls = 0;
+
+  async probeHealth(): Promise<{ healthy: boolean; detail: string }> {
+    return { healthy: this.healthy, detail: this.healthy ? "ok" : "server down" };
+  }
+
+  runTurn(input: T3TurnInput): RunningHandle {
+    this.calls.push(input);
+    let resolveFn!: (res: T3TurnResult) => void;
+    const promise = new Promise<T3TurnResult>((resolve) => {
+      resolveFn = resolve;
+    });
+    void this.nextResult(input).then((r) => resolveFn(r));
+    return {
+      promise,
+      cancel: () => {
+        this.cancelCalls += 1;
+        resolveFn({
+          exitCode: null,
+          signal: "SIGTERM",
+          threadId: input.threadId ?? "mcp:thread-1",
+          runId: null,
+          status: null,
+          reply: null,
+          output: null,
+          error: "cancelled",
+          stderr: "",
+        });
+      },
+    };
+  }
+
+  async showThread(threadId: string): Promise<T3ThreadDetails | null> {
+    return this.detailsByThread.get(threadId) ?? null;
+  }
+}
+
+async function waitForTerminal(service: RunnerService, jobId: string): Promise<Record<string, unknown>> {
+  for (let i = 0; i < 50; i++) {
+    const snap = service.pollJob({ jobId });
+    if (snap.status !== "running") return snap;
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  throw new Error(`job ${jobId} did not settle`);
+}
+
+test("runner lifecycle: open -> start_turn (worktree + schema) -> follow-up preserves t3ThreadId", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "t3mcp-test-"));
+  const dbPath = join(dir, "state.sqlite");
+  try {
+    const exec = new FakeT3Executor();
+    const service = new RunnerService(exec, { dbPath });
+
+    const opened = service.openSession({
+      project: "/repo/demo",
+      isolation: { mode: "worktree", baseRef: "main", branch: "feat-x" },
+    });
+    const sessionId = String(opened.sessionId);
+
+    const started1 = service.startTurn({
+      sessionId,
+      prompt: "first turn",
+      outputSchema: { type: "object" },
+    });
+    const done1 = await waitForTerminal(service, String(started1.jobId));
+    assert.equal(done1.status, "done");
+    assert.equal(done1.text, "ok:first turn");
+    assert.deepEqual(done1.structuredOutput, { action: "dispatch", target_role: "coder" });
+    assert.equal(done1.worktreePath, "/tmp/wt/branch-1");
+    assert.equal(exec.calls[0].worktree, "main");
+    assert.equal(exec.calls[0].branch, "feat-x");
+    assert.equal(exec.calls[0].threadId, undefined);
+
+    // Reopen service from SQLite to verify restart persistence of t3ThreadId.
+    service.close();
+    const reopened = new RunnerService(exec, { dbPath });
+    const started2 = reopened.startTurn({ sessionId, prompt: "second turn" });
+    const done2 = await waitForTerminal(reopened, String(started2.jobId));
+    assert.equal(done2.status, "done");
+    assert.equal(exec.calls[1].threadId, "mcp:thread-1");
+    assert.equal(exec.calls[1].worktree, undefined);
+    reopened.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("exit=2 maps honestly to waiting_human with externalRef link", async () => {
+  const exec = new FakeT3Executor();
+  exec.nextResult = async () => ({
+    exitCode: 2,
+    signal: null,
+    threadId: "mcp:thread-1",
+    runId: "run:2",
+    status: "waiting",
+    reply: null,
+    output: null,
+    error: null,
+    stderr: "Thread mcp:thread-1 is waiting for an answer. Open it in T3 Code to respond.",
+  });
+  const service = new RunnerService(exec);
+  const { sessionId } = service.openSession({ project: "/repo/demo" });
+  const { jobId } = service.startTurn({ sessionId: String(sessionId), prompt: "ambiguous" });
+  const snap = await waitForTerminal(service, String(jobId));
+  assert.equal(snap.status, "waiting_human");
+  assert.equal(snap.externalRef, "https://app.t3.codes/threads/env/mcp%3Athread-1");
+  assert.match(String(snap.question), /waiting for an answer/);
+  service.close();
+});
+
+test("cancel_job stops waiter and honestly reports backendStopGuaranteed=false", async () => {
+  const exec = new FakeT3Executor();
+  exec.nextResult = () => new Promise(() => {}); // Never settles unless cancelled.
+  const service = new RunnerService(exec);
+  const { sessionId } = service.openSession({ project: "/repo/demo" });
+  const { jobId } = service.startTurn({ sessionId: String(sessionId), prompt: "slow job" });
+
+  const cancelRes = service.cancelJob({ jobId: String(jobId) });
+  assert.equal(cancelRes.cancelled, true);
+  assert.equal(cancelRes.backendStopGuaranteed, false);
+  assert.equal(exec.cancelCalls, 1);
+  assert.equal(service.pollJob({ jobId: String(jobId) }).status, "cancelled");
+  service.close();
+});
+
+test("MCP HTTP server enforces Bearer token auth and exposes 5 vendor-neutral tools", async () => {
+  const exec = new FakeT3Executor();
+  const service = new RunnerService(exec);
+  const server = createMcpHttpServer(service, { token: "secret-123" });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as AddressInfo;
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    // Reverse check: missing token is rejected with 401.
+    const unauth = await fetch(`${baseUrl}/mcp`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+    });
+    assert.equal(unauth.status, 401);
+
+    // Authorized tools/list returns all 5 vendor-neutral runner_* tools (no vendor prefix).
+    const listed = await fetch(`${baseUrl}/mcp`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer secret-123",
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" }),
+    });
+    assert.equal(listed.status, 200);
+    const listBody = (await listed.json()) as { result: { tools: Array<{ name: string }> } };
+    const names = listBody.result.tools.map((t) => t.name).sort();
+    assert.deepEqual(names, [
+      "runner_cancel_job",
+      "runner_list_targets",
+      "runner_open_session",
+      "runner_poll_job",
+      "runner_start_turn",
+    ]);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    service.close();
+  }
+});

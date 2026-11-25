@@ -1,0 +1,14 @@
+{
+  "name": "tenon-plugin-t3code-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Vendor-neutral Runner MCP server backed by the official T3 Code CLI",
+  "scripts": {
+    "start": "node src/main.ts",
+    "test": "node --test test/*.test.ts"
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  }
+}

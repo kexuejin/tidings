@@ -1,0 +1,15 @@
+{
+  "pluginId": "t3code-mcp",
+  "name": "T3 Code Runner",
+  "version": "0.1.0",
+  "entrypoint": "node src/main.ts",
+  "bots": [],
+  "mcp": {
+    "server": {
+      "transport": "streamable-http",
+      "path": "/mcp",
+      "profile": "runner"
+    },
+    "consumes": []
+  }
+}
