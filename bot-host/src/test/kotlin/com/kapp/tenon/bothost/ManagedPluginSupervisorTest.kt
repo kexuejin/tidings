@@ -1,0 +1,185 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package com.kapp.tenon.bothost
+
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermissions
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * Full real-process supervisor test:
+ * ManagedPluginSupervisor starts BOTH real Node.js plugins (`t3code-mcp` + `team-bot`)
+ * directly from their manifest.json files, wires 0600 MCP config + tokens, and runs
+ * `/bots` and a scratch (no-directory) DM end-to-end through Kotlin BotGatewayServer.
+ */
+class ManagedPluginSupervisorTest {
+
+    @Test
+    fun supervisorBootsRealT3codeMcpAndTeamBotAndCompletesScratchTurn() {
+        val repoRoot = findRepoRoot()
+        val t3McpDir = File(repoRoot, "plugins/t3code-mcp").toPath()
+        val teamBotDir = File(repoRoot, "plugins/team-bot").toPath()
+        val dataRoot = Files.createTempDirectory("tenon-supervisor-e2e-")
+
+        // Deterministic fake `t3` CLI script so the test never depends on external network/LLM state.
+        val fakeT3 = dataRoot.resolve("fake-t3.sh")
+        Files.writeString(
+            fakeT3,
+            """
+            #!/bin/sh
+            if [ "${'$'}1" = "thread" ] && [ "${'$'}2" = "list" ]; then
+              echo '[]'
+              exit 0
+            fi
+            if [ "${'$'}1" = "thread" ] && [ "${'$'}2" = "start" ]; then
+              cat >/dev/null
+              echo '{"threadId":"t3-sup-1","runId":"r-1","status":"completed","reply":"scratch-ok-from-supervised-stack"}'
+              exit 0
+            fi
+            if [ "${'$'}1" = "thread" ] && [ "${'$'}2" = "show" ]; then
+              echo '{"thread":{"threadId":"t3-sup-1","status":"completed","link":"https://app.t3.codes/threads/e/t3-sup-1","pendingRequestCount":0}}'
+              exit 0
+            fi
+            echo '{}'
+            exit 0
+            """.trimIndent() + "\n",
+            Charsets.UTF_8,
+        )
+        Files.setPosixFilePermissions(fakeT3, PosixFilePermissions.fromString("rwxr-xr-x"))
+
+        val rolesFile = dataRoot.resolve("roles.json")
+        Files.writeString(
+            rolesFile,
+            """{
+                "maxHops": 4,
+                "pollIntervalMs": 20,
+                "turnTimeoutMs": 10000,
+                "coordinatorBotId": "chief",
+                "roles": {
+                    "chief": { "displayName": "Chief", "runner": "t3code", "isolation": "none" },
+                    "coder": { "displayName": "Coder", "runner": "t3code", "isolation": "worktree" },
+                    "reviewer": { "displayName": "Reviewer", "runner": "t3code", "isolation": "none" }
+                }
+            }""",
+            Charsets.UTF_8,
+        )
+
+        val registry = BotRegistry(hostNodeId = "desk-sup")
+        val grants = BotGrantPolicy(setOf("owner-phone"))
+        val mcpHost = McpHostManager()
+        val delivered = CopyOnWriteArrayList<BotDeliveredMessage>()
+        val botsCmdLatch = CountDownLatch(1)
+        val dmLatch = CountDownLatch(1)
+
+        val sink = BotMessageSink { msg ->
+            delivered += msg
+            if (msg.conversationId == "group:ops") botsCmdLatch.countDown()
+            if (msg.conversationId == "bot:desk-sup:coder") dmLatch.countDown()
+        }
+
+        val bus = BotDeliveryBus(registry = registry, grantPolicy = grants, sink = sink)
+        val gateway = BotGatewayServer(registry = registry, bus = bus, mcpHost = mcpHost).start()
+        val supervisor = ManagedPluginSupervisor(
+            registry = registry,
+            mcpHost = mcpHost,
+            dataRootDir = dataRoot.resolve("plugins-data"),
+            controlUrlProvider = { gateway.baseUrl },
+        )
+
+        try {
+            // 1. Boot real t3code-mcp directly from plugins/t3code-mcp/manifest.json.
+            val t3Handle = supervisor.startPlugin(
+                PluginLaunchOptions(
+                    pluginDir = t3McpDir,
+                    mcpServerId = "t3code",
+                    extraEnv = mapOf("T3_BIN" to fakeT3.toAbsolutePath().toString()),
+                ),
+            )
+            assertEquals(ManagedPluginState.RUNNING, t3Handle.state)
+            assertEquals("t3code", t3Handle.mcpServerId)
+            assertEquals(1, mcpHost.listServers().size)
+
+            // 2. Boot real team-bot directly from plugins/team-bot/manifest.json bound to "t3code".
+            val teamHandle = supervisor.startPlugin(
+                PluginLaunchOptions(
+                    pluginDir = teamBotDir,
+                    boundMcpServerIds = listOf("t3code"),
+                    extraEnv = mapOf("TEAM_BOT_ROLES_FILE" to rolesFile.toAbsolutePath().toString()),
+                ),
+            )
+            assertEquals(ManagedPluginState.RUNNING, teamHandle.state)
+            assertEquals(setOf("chief", "coder", "reviewer"), teamHandle.registeredBotIds.toSet())
+
+            // 3. Dispatch /bots command and verify live MCP health check reports t3code [online].
+            assertIs<InboundDispatchResult.DeliveredWebhook>(
+                bus.dispatchInbound(
+                    BotInboundEvent(
+                        eventId = "sup-evt-1",
+                        type = "command",
+                        botId = "chief",
+                        conversationId = "group:ops",
+                        messageId = "m-1",
+                        senderId = "owner-phone",
+                        command = "bots",
+                        ts = 1_700_000_010_000L,
+                    ),
+                ),
+            )
+            assertTrue(botsCmdLatch.await(15, TimeUnit.SECONDS), "expected /bots reply; delivered=$delivered")
+            val botsReply = delivered.first { it.conversationId == "group:ops" }
+            assertTrue("[online]" in botsReply.text, "expected t3code runner [online], got: ${botsReply.text}")
+
+            // 4. Dispatch 1:1 DM to @coder WITHOUT /use -> full 3-process scratch round-trip.
+            assertIs<InboundDispatchResult.DeliveredWebhook>(
+                bus.dispatchInbound(
+                    BotInboundEvent(
+                        eventId = "sup-evt-2",
+                        type = "message",
+                        botId = "coder",
+                        conversationId = "bot:desk-sup:coder",
+                        messageId = "m-2",
+                        senderId = "owner-phone",
+                        text = "Hello without binding a directory",
+                        ts = 1_700_000_011_000L,
+                    ),
+                ),
+            )
+            assertTrue(dmLatch.await(15, TimeUnit.SECONDS), "expected scratch DM reply; delivered=$delivered")
+            val dmReply = delivered.first { it.conversationId == "bot:desk-sup:coder" }
+            assertEquals("bot:desk-sup:coder", dmReply.senderId)
+            assertTrue(
+                "scratch-ok-from-supervised-stack" in dmReply.text,
+                "unexpected DM reply: ${dmReply.text}",
+            )
+
+            // 5. Clean shutdown stops all plugins and unregisters MCP servers.
+            supervisor.stopAll()
+            assertNull(supervisor.status("t3code-mcp"))
+            assertNull(supervisor.status("team-bot"))
+            assertTrue(mcpHost.listServers().isEmpty())
+        } finally {
+            supervisor.close()
+            gateway.close()
+            dataRoot.toFile().deleteRecursively()
+        }
+    }
+
+    private fun findRepoRoot(): File {
+        var cur = File(System.getProperty("user.dir")).absoluteFile
+        while (cur.parentFile != null) {
+            if (File(cur, "settings.gradle.kts").isFile && File(cur, "plugins/t3code-mcp").isDirectory) {
+                return cur
+            }
+            cur = cur.parentFile
+        }
+        error("Could not locate repository root")
+    }
+}

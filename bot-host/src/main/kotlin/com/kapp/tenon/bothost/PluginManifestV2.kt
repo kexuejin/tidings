@@ -50,6 +50,7 @@ public data class ManifestMcpSpec(
 @Serializable
 public data class ManifestMcpServerSpec(
     val transport: String = "streamable-http",
+    val path: String = "/mcp",
     val profile: String,
     val tools: List<String> = emptyList(),
 )

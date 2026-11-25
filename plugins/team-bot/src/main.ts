@@ -13,9 +13,10 @@ const baseDir = resolve(here, "..");
 
 const rolesPath = process.env.TEAM_BOT_ROLES_FILE ?? join(baseDir, "roles.json");
 const mcpPath = process.env.TENON_MCP_CONFIG_FILE ?? process.env.TEAM_BOT_MCP_FILE ?? join(baseDir, "mcp.json");
-const dbPath = process.env.TEAM_BOT_DB ?? join(baseDir, ".data", "team-bot.sqlite");
-const host = process.env.TEAM_BOT_HOST ?? "127.0.0.1";
-const port = Number(process.env.TEAM_BOT_PORT ?? "41301");
+const dataDir = process.env.TENON_DATA_DIR ?? join(baseDir, ".data");
+const dbPath = process.env.TEAM_BOT_DB ?? join(dataDir, "team-bot.sqlite");
+const host = process.env.TENON_PLUGIN_HOST ?? process.env.TEAM_BOT_HOST ?? "127.0.0.1";
+const port = Number(process.env.TENON_BOT_PORT ?? process.env.TENON_PLUGIN_PORT ?? process.env.TEAM_BOT_PORT ?? "41301");
 const tenonControlUrl = process.env.TENON_CONTROL_URL ?? "http://127.0.0.1:41100";
 const tenonPluginToken = process.env.TENON_PLUGIN_TOKEN ?? "";
 

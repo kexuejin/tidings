@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package com.kapp.tenon.ui.a2ui
+
+import com.kapp.tenon.core.protocol.Limits
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+
+class A2uiDocumentParserTest {
+
+    @Test
+    fun parsesValidV09SurfaceWithDataBindingsAndAllControlledComponentFamilies() {
+        val raw = """
+            [
+              {
+                "createSurface": {
+                  "surfaceId": "board-1",
+                  "catalogId": "$A2UI_V09_CATALOG_ID",
+                  "rootId": "root"
+                }
+              },
+              {
+                "updateComponents": {
+                  "surfaceId": "board-1",
+                  "components": [
+                    { "id": "root", "component": "Card", "title": "Plugin Board", "children": ["tabs", "actions"] },
+                    {
+                      "id": "tabs",
+                      "component": "Tabs",
+                      "tabs": [
+                        { "id": "t1", "label": "Overview", "child": "overview" },
+                        { "id": "t2", "label": "Settings", "child": "form" }
+                      ]
+                    },
+                    { "id": "overview", "component": "Column", "children": ["status", "prog", "kv", "code", "file"] },
+                    { "id": "status", "component": "Badge", "label": { "path": "/state" }, "tone": "success" },
+                    { "id": "prog", "component": "Progress", "value": { "path": "/percent" }, "label": "Step 2/3" },
+                    { "id": "kv", "component": "KeyValue", "label": "Branch", "value": { "path": "/git/branch" } },
+                    { "id": "code", "component": "CodeBlock", "code": "val x = 1", "language": "kotlin" },
+                    { "id": "file", "component": "FileRef", "path": "src/Main.kt", "line": 42 },
+                    { "id": "form", "component": "Column", "children": ["sw", "sel", "inp", "div"] },
+                    { "id": "sw", "component": "Switch", "label": "Auto sync", "bindingPath": "autoSync", "defaultChecked": true },
+                    {
+                      "id": "sel",
+                      "component": "Select",
+                      "label": "Mode",
+                      "bindingPath": "mode",
+                      "options": [{ "value": "fast", "label": "Fast" }, { "value": "safe", "label": "Safe" }]
+                    },
+                    { "id": "inp", "component": "TextInput", "label": "Prefix", "bindingPath": "prefix" },
+                    { "id": "div", "component": "Divider" },
+                    { "id": "actions", "component": "Row", "children": ["btn", "confirm"] },
+                    { "id": "btn", "component": "Button", "label": "Refresh", "actionId": "refresh", "tone": "primary" },
+                    {
+                      "id": "confirm",
+                      "component": "ConfirmAction",
+                      "label": "Reset",
+                      "confirmPrompt": "Confirm reset?",
+                      "actionId": "reset"
+                    }
+                  ]
+                }
+              },
+              {
+                "updateDataModel": {
+                  "surfaceId": "board-1",
+                  "value": {
+                    "state": "RUNNING",
+                    "percent": 60,
+                    "git": { "branch": "feat/a2ui" }
+                  }
+                }
+              }
+            ]
+        """.trimIndent()
+
+        val result = assertIs<A2uiParseResult.Valid>(A2uiDocumentParser.parseRaw(raw))
+        val doc = result.document
+        assertEquals("board-1", doc.surfaceId)
+        assertEquals("root", doc.rootId)
+        assertEquals(16, doc.components.size)
+
+        val badge = assertIs<A2uiNode.Badge>(doc.components["status"])
+        assertEquals("RUNNING", A2uiDocumentParser.resolveString(badge.label, doc.dataModel))
+
+        val prog = assertIs<A2uiNode.Progress>(doc.components["prog"])
+        assertEquals(0.6f, A2uiDocumentParser.resolveProgress(prog.value, doc.dataModel))
+
+        val kv = assertIs<A2uiNode.KeyValue>(doc.components["kv"])
+        assertEquals("feat/a2ui", A2uiDocumentParser.resolveString(kv.value, doc.dataModel))
+    }
+
+    @Test
+    fun rejectsOversizedUnsupportedCatalogDuplicateDanglingAndCyclicSurfaces() {
+        // 1. Oversized (> 24 KiB)
+        val huge = """[{"createSurface":{"surfaceId":"s","catalogId":"$A2UI_V09_CATALOG_ID"}},{"updateComponents":{"surfaceId":"s","components":[{"id":"root","component":"Text","text":"${"x".repeat(Limits.CARD_BYTES)}"}]}}]"""
+        assertEquals("card_budget_exceeded", assertIs<A2uiParseResult.Invalid>(A2uiDocumentParser.parseRaw(huge)).reasonCode)
+
+        // 2. Unsupported catalog
+        val badCat = """[{"createSurface":{"surfaceId":"s","catalogId":"https://evil.invalid/v1"}}]"""
+        assertEquals("unsupported_catalog", assertIs<A2uiParseResult.Invalid>(A2uiDocumentParser.parseRaw(badCat)).reasonCode)
+
+        // 3. Duplicate component id in batch
+        val dup = """[{"createSurface":{"surfaceId":"s","catalogId":"$A2UI_V09_CATALOG_ID"}},{"updateComponents":{"surfaceId":"s","components":[{"id":"root","component":"Divider"},{"id":"root","component":"Divider"}]}}]"""
+        assertEquals("duplicate_component_id", assertIs<A2uiParseResult.Invalid>(A2uiDocumentParser.parseRaw(dup)).reasonCode)
+
+        // 4. Dangling child reference
+        val dangling = """[{"createSurface":{"surfaceId":"s","catalogId":"$A2UI_V09_CATALOG_ID"}},{"updateComponents":{"surfaceId":"s","components":[{"id":"root","component":"Column","children":["missing"]}]}}]"""
+        assertEquals("dangling_child_ref", assertIs<A2uiParseResult.Invalid>(A2uiDocumentParser.parseRaw(dangling)).reasonCode)
+
+        // 5. Cycle in component graph
+        val cycle = """[{"createSurface":{"surfaceId":"s","catalogId":"$A2UI_V09_CATALOG_ID"}},{"updateComponents":{"surfaceId":"s","components":[{"id":"root","component":"Column","children":["a"]},{"id":"a","component":"Column","children":["root"]}]}}]"""
+        assertEquals("cyclic_component_graph", assertIs<A2uiParseResult.Invalid>(A2uiDocumentParser.parseRaw(cycle)).reasonCode)
+
+        // 6. Unknown component type parses safely as A2uiNode.Unknown instead of crashing
+        val unknown = """[{"createSurface":{"surfaceId":"s","catalogId":"$A2UI_V09_CATALOG_ID"}},{"updateComponents":{"surfaceId":"s","components":[{"id":"root","component":"FutureWidget"}]}}]"""
+        val valid = assertIs<A2uiParseResult.Valid>(A2uiDocumentParser.parseRaw(unknown))
+        val node = assertIs<A2uiNode.Unknown>(valid.document.components["root"])
+        assertTrue(node.rawType == "FutureWidget")
+    }
+}

@@ -2398,4 +2398,8 @@
     <string name="sched_validation_tz">时区不合法</string>
     <string name="sched_validation_policy">错过窗口策略不合法</string>
     <string name="sched_hint_failclosed">默认不自动触发；只有「立即运行一次」会真的派单。</string>
+    <string name="a2ui_fallback_badge">卡片降级显示</string>
+    <string name="a2ui_confirm_label">确认</string>
+    <string name="a2ui_cancel_label">取消</string>
+    <string name="a2ui_unknown_component">未支持组件：%1$s</string>
 </resources>

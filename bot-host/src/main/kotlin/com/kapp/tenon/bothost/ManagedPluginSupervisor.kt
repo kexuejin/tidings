@@ -1,0 +1,329 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package com.kapp.tenon.bothost
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import java.nio.file.attribute.PosixFilePermissions
+import java.security.SecureRandom
+import java.time.Duration
+import java.util.Base64
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.LockSupport
+
+public enum class ManagedPluginState {
+    STARTING,
+    RUNNING,
+    STOPPED,
+    FAILED,
+}
+
+public data class PluginLaunchOptions(
+    val pluginDir: Path,
+    /** Optional alias for registering an MCP server (defaults to manifest.pluginId). */
+    val mcpServerId: String? = null,
+    /** Explicit MCP server IDs authorized for this consumer plugin. */
+    val boundMcpServerIds: List<String> = emptyList(),
+    /** Optional non-secret environment overrides (e.g., custom roles file or binary override). */
+    val extraEnv: Map<String, String> = emptyMap(),
+    val startupTimeoutMs: Long = 10_000L,
+)
+
+public data class ManagedPluginHandle(
+    val pluginId: String,
+    val manifest: PluginManifestV2,
+    val port: Int,
+    val state: ManagedPluginState,
+    val mcpServerId: String? = null,
+    val registeredBotIds: List<String> = emptyList(),
+    val recentLogs: List<String> = emptyList(),
+)
+
+@Serializable
+private data class InjectedBotTokensFile(
+    val pluginId: String,
+    val pluginToken: String,
+    val botTokens: Map<String, String>,
+)
+
+/**
+ * Generic process supervisor for out-of-process Tenon plugins (MCP servers, Bot plugins, or hybrid).
+ *
+ * Responsibilities:
+ * - Reads declarative [PluginManifestV2] (`manifest.json`) without any hardcoded plugin names.
+ * - Allocates loopback ports, mints scoped bearer tokens, writes 0600 `TENON_MCP_CONFIG_FILE`
+ *   and `TENON_BOT_TOKENS_FILE`, launches child processes, verifies `/healthz`, and wires
+ *   endpoints into [BotRegistry] and [McpHostManager].
+ */
+public class ManagedPluginSupervisor(
+    private val registry: BotRegistry,
+    private val mcpHost: McpHostManager,
+    private val dataRootDir: Path,
+    private val controlUrlProvider: () -> String,
+    private val entrypointResolver: (List<String>) -> List<String> = { it },
+) : AutoCloseable {
+
+    private val json = Json { prettyPrint = true; encodeDefaults = true; ignoreUnknownKeys = true }
+    private val random = SecureRandom()
+    private val http: HttpClient = HttpClient.newBuilder()
+        .connectTimeout(Duration.ofSeconds(2))
+        .build()
+
+    private class RunningPlugin(
+        val pluginId: String,
+        val manifest: PluginManifestV2,
+        val port: Int,
+        val process: Process,
+        val mcpServerId: String?,
+        val registeredBotIds: List<String>,
+        val logRing: ArrayDeque<String>,
+        val logThread: Thread,
+        @Volatile var state: ManagedPluginState,
+    )
+
+    private val running = ConcurrentHashMap<String, RunningPlugin>()
+
+    public fun loadManifest(pluginDir: Path): PluginManifestV2 {
+        val manifestFile = pluginDir.resolve("manifest.json")
+        require(Files.isRegularFile(manifestFile)) {
+            "manifest.json not found in '${pluginDir.toAbsolutePath()}'"
+        }
+        return json.decodeFromString(PluginManifestV2.serializer(), Files.readString(manifestFile, Charsets.UTF_8))
+    }
+
+    public fun startPlugin(options: PluginLaunchOptions): ManagedPluginHandle {
+        val manifest = loadManifest(options.pluginDir)
+        val pluginId = manifest.pluginId.trim()
+        require(pluginId.isNotEmpty()) { "manifest.pluginId must not be blank" }
+        check(!running.containsKey(pluginId)) { "plugin '$pluginId' is already running" }
+
+        val argv = splitEntrypoint(manifest.entrypoint)
+        require(argv.isNotEmpty()) { "manifest.entrypoint must not be blank" }
+
+        val port = allocateLoopbackPort()
+        val pluginDataDir = dataRootDir.resolve(pluginId)
+        Files.createDirectories(pluginDataDir)
+
+        val env = LinkedHashMap<String, String>()
+        env["TENON_PLUGIN_ID"] = pluginId
+        env["TENON_PLUGIN_HOST"] = "127.0.0.1"
+        env["TENON_PLUGIN_PORT"] = port.toString()
+        env["TENON_DATA_DIR"] = pluginDataDir.toAbsolutePath().toString()
+        env["TENON_CONTROL_URL"] = controlUrlProvider()
+
+        val mcpServerSpec = manifest.mcp?.server
+        var registeredServerId: String? = null
+        var mintedMcpToken: String? = null
+        if (mcpServerSpec != null) {
+            val serverId = options.mcpServerId?.trim()?.takeIf { it.isNotEmpty() } ?: pluginId
+            val token = mintSecret("tmcp")
+            env["TENON_MCP_PORT"] = port.toString()
+            env["TENON_MCP_TOKEN"] = token
+            registeredServerId = serverId
+            mintedMcpToken = token
+        }
+
+        val registeredBotIds = ArrayList<String>()
+        if (manifest.bots.isNotEmpty()) {
+            val webhookUrl = "http://127.0.0.1:$port/bot/event"
+            val creds = registry.registerPluginBots(
+                pluginId = pluginId,
+                botSpecs = manifest.bots,
+                deliveryMode = BotDeliveryMode.WEBHOOK,
+                webhookUrl = webhookUrl,
+            )
+            registeredBotIds += creds.bots.map { it.bot.botId }
+            val tokensFile = pluginDataDir.resolve("bot-tokens.json")
+            writeOwnerOnlyFile(
+                tokensFile,
+                json.encodeToString(
+                    InjectedBotTokensFile.serializer(),
+                    InjectedBotTokensFile(
+                        pluginId = pluginId,
+                        pluginToken = creds.pluginToken,
+                        botTokens = creds.bots.associate { it.bot.botId to it.botToken },
+                    ),
+                ),
+            )
+            env["TENON_BOT_PORT"] = port.toString()
+            env["TENON_PLUGIN_TOKEN"] = creds.pluginToken
+            env["TENON_BOT_TOKENS_FILE"] = tokensFile.toAbsolutePath().toString()
+        }
+
+        if (options.boundMcpServerIds.isNotEmpty()) {
+            mcpHost.bindConsumer(pluginId, options.boundMcpServerIds)
+            val mcpConfigFile = mcpHost.writeInjectedConfig(pluginId, pluginDataDir.resolve("mcp-servers.json"))
+            env["TENON_MCP_CONFIG_FILE"] = mcpConfigFile.toAbsolutePath().toString()
+        }
+
+        if (manifest.ui != null) {
+            mcpHost.registerUiEndpoint(pluginId, "http://127.0.0.1:$port")
+        }
+
+        // Apply caller overrides last (cannot override pluginId or loopback host).
+        for ((k, v) in options.extraEnv) {
+            if (k != "TENON_PLUGIN_ID" && k != "TENON_PLUGIN_HOST") {
+                env[k] = v
+            }
+        }
+
+        val resolvedArgv = entrypointResolver(argv)
+        val pb = ProcessBuilder(resolvedArgv)
+            .directory(options.pluginDir.toFile())
+            .redirectErrorStream(true)
+        pb.environment().putAll(env)
+
+        val process = pb.start()
+        val logRing = ArrayDeque<String>(64)
+        val logThread = Thread({
+            process.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
+                reader.lineSequence().forEach { line ->
+                    synchronized(logRing) {
+                        if (logRing.size >= 64) logRing.removeFirst()
+                        logRing.addLast(line)
+                    }
+                }
+            }
+        }, "tenon-plugin-log-$pluginId").apply {
+            isDaemon = true
+            start()
+        }
+
+        val entry = RunningPlugin(
+            pluginId = pluginId,
+            manifest = manifest,
+            port = port,
+            process = process,
+            mcpServerId = registeredServerId,
+            registeredBotIds = registeredBotIds,
+            logRing = logRing,
+            logThread = logThread,
+            state = ManagedPluginState.STARTING,
+        )
+        running[pluginId] = entry
+
+        val healthy = waitForHealthz("http://127.0.0.1:$port/healthz", process, options.startupTimeoutMs)
+        if (!healthy) {
+            entry.state = ManagedPluginState.FAILED
+            val logs = synchronized(logRing) { logRing.toList() }
+            stopPlugin(pluginId)
+            error(
+                "plugin '$pluginId' failed health check on port $port " +
+                    "(alive=${process.isAlive}): ${logs.takeLast(12).joinToString(" | ")}",
+            )
+        }
+
+        if (mcpServerSpec != null && registeredServerId != null && mintedMcpToken != null) {
+            val normalizedPath = if (mcpServerSpec.path.startsWith("/")) mcpServerSpec.path else "/${mcpServerSpec.path}"
+            mcpHost.registerServer(
+                McpServerRegistration(
+                    serverId = registeredServerId,
+                    profile = mcpServerSpec.profile,
+                    url = "http://127.0.0.1:$port$normalizedPath",
+                    token = mintedMcpToken,
+                    managedByPluginId = pluginId,
+                ),
+            )
+        }
+
+        entry.state = ManagedPluginState.RUNNING
+        return snapshotOf(entry)
+    }
+
+    public fun stopPlugin(pluginId: String): Boolean {
+        val entry = running.remove(pluginId.trim()) ?: return false
+        if (entry.mcpServerId != null) {
+            mcpHost.unregisterServer(entry.mcpServerId)
+        }
+        entry.process.destroy()
+        if (!entry.process.waitFor(3, TimeUnit.SECONDS)) {
+            entry.process.destroyForcibly()
+            entry.process.waitFor(3, TimeUnit.SECONDS)
+        }
+        entry.logThread.join(500)
+        entry.state = ManagedPluginState.STOPPED
+        return true
+    }
+
+    public fun status(pluginId: String): ManagedPluginHandle? {
+        val entry = running[pluginId.trim()] ?: return null
+        return snapshotOf(entry)
+    }
+
+    public fun listManaged(): List<ManagedPluginHandle> = running.values.map(::snapshotOf)
+
+    public fun stopAll() {
+        for (id in running.keys.toList()) {
+            stopPlugin(id)
+        }
+    }
+
+    override fun close() {
+        stopAll()
+    }
+
+    private fun snapshotOf(entry: RunningPlugin): ManagedPluginHandle {
+        val liveState = when {
+            entry.state == ManagedPluginState.RUNNING && !entry.process.isAlive -> ManagedPluginState.FAILED
+            else -> entry.state
+        }
+        val logs = synchronized(entry.logRing) { entry.logRing.toList() }
+        return ManagedPluginHandle(
+            pluginId = entry.pluginId,
+            manifest = entry.manifest,
+            port = entry.port,
+            state = liveState,
+            mcpServerId = entry.mcpServerId,
+            registeredBotIds = entry.registeredBotIds,
+            recentLogs = logs,
+        )
+    }
+
+    private fun waitForHealthz(url: String, process: Process, timeoutMs: Long): Boolean {
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs.coerceAtLeast(500L))
+        while (System.nanoTime() < deadline) {
+            if (!process.isAlive) return false
+            val ok = runCatching {
+                val res = http.send(
+                    HttpRequest.newBuilder().uri(URI.create(url)).timeout(Duration.ofMillis(500)).GET().build(),
+                    HttpResponse.BodyHandlers.discarding(),
+                )
+                res.statusCode() == 200
+            }.getOrDefault(false)
+            if (ok) return true
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(40))
+        }
+        return false
+    }
+
+    private fun allocateLoopbackPort(): Int =
+        ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
+
+    private fun splitEntrypoint(entrypoint: String): List<String> =
+        entrypoint.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+
+    private fun mintSecret(prefix: String): String {
+        val bytes = ByteArray(24)
+        random.nextBytes(bytes)
+        val encoded = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+        return "${prefix}_$encoded"
+    }
+
+    private fun writeOwnerOnlyFile(target: Path, content: String) {
+        val tmp = target.resolveSibling("${target.fileName}.tmp")
+        Files.writeString(tmp, content, Charsets.UTF_8)
+        runCatching { Files.setPosixFilePermissions(tmp, PosixFilePermissions.fromString("rw-------")) }
+        Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        runCatching { Files.setPosixFilePermissions(target, PosixFilePermissions.fromString("rw-------")) }
+    }
+}

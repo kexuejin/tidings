@@ -12,10 +12,11 @@ function loadTargets(configPath?: string): TargetConfig[] | undefined {
   return Array.isArray(parsed.targets) ? parsed.targets : undefined;
 }
 
-const host = process.env.T3CODE_MCP_HOST ?? "127.0.0.1";
-const port = Number(process.env.T3CODE_MCP_PORT ?? "41201");
-const token = process.env.T3CODE_MCP_TOKEN ?? "";
-const dbPath = process.env.T3CODE_MCP_DB ?? join(process.cwd(), ".data", "t3code-mcp.sqlite");
+const host = process.env.TENON_PLUGIN_HOST ?? process.env.T3CODE_MCP_HOST ?? "127.0.0.1";
+const port = Number(process.env.TENON_MCP_PORT ?? process.env.TENON_PLUGIN_PORT ?? process.env.T3CODE_MCP_PORT ?? "41201");
+const token = process.env.TENON_MCP_TOKEN ?? process.env.T3CODE_MCP_TOKEN ?? "";
+const dataDir = process.env.TENON_DATA_DIR ?? join(process.cwd(), ".data");
+const dbPath = process.env.T3CODE_MCP_DB ?? join(dataDir, "t3code-mcp.sqlite");
 
 if (dbPath !== ":memory:") {
   mkdirSync(dirname(dbPath), { recursive: true });

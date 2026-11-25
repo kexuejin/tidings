@@ -1,0 +1,582 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package com.kapp.tenon.ui.a2ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryScrollableTabRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import com.kapp.tenon.generated.resources.Res
+import com.kapp.tenon.generated.resources.a2ui_cancel_label
+import com.kapp.tenon.generated.resources.a2ui_confirm_label
+import com.kapp.tenon.generated.resources.a2ui_fallback_badge
+import com.kapp.tenon.generated.resources.a2ui_unknown_component
+import com.kapp.tenon.ui.theme.LocalAppSpacing
+import com.kapp.tenon.ui.theme.ShapeRoles
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import org.jetbrains.compose.resources.stringResource
+
+/**
+ * Unified native Compose Multiplatform renderer for A2UI v0.9 surfaces (Desktop / Android / iOS).
+ *
+ * Serves both in-chat Message Surfaces (progress cards, approvals, summaries) and standalone
+ * Plugin Page Surfaces (boards, settings forms) using only Tenon design-system tokens.
+ * Invalid or oversized surfaces never render blank: they fail visibly with [fallbackText].
+ */
+@Composable
+public fun A2uiSurfaceRenderer(
+    envelopes: JsonArray,
+    fallbackText: String,
+    modifier: Modifier = Modifier,
+    onAction: (A2uiActionEvent) -> Unit = {},
+) {
+    val parsed = remember(envelopes) { A2uiDocumentParser.parse(envelopes) }
+    A2uiParsedSurfaceRenderer(
+        result = parsed,
+        fallbackText = fallbackText,
+        modifier = modifier,
+        onAction = onAction,
+    )
+}
+
+@Composable
+public fun A2uiSurfaceRenderer(
+    rawJson: String,
+    fallbackText: String,
+    modifier: Modifier = Modifier,
+    onAction: (A2uiActionEvent) -> Unit = {},
+) {
+    val parsed = remember(rawJson) { A2uiDocumentParser.parseRaw(rawJson) }
+    A2uiParsedSurfaceRenderer(
+        result = parsed,
+        fallbackText = fallbackText,
+        modifier = modifier,
+        onAction = onAction,
+    )
+}
+
+@Composable
+public fun A2uiParsedSurfaceRenderer(
+    result: A2uiParseResult,
+    fallbackText: String,
+    modifier: Modifier = Modifier,
+    onAction: (A2uiActionEvent) -> Unit = {},
+) {
+    when (result) {
+        is A2uiParseResult.Invalid -> A2uiFallbackCard(
+            fallbackText = fallbackText,
+            reasonCode = result.reasonCode,
+            modifier = modifier,
+        )
+        is A2uiParseResult.Valid -> A2uiValidSurface(
+            document = result.document,
+            modifier = modifier,
+            onAction = onAction,
+        )
+    }
+}
+
+@Composable
+private fun A2uiFallbackCard(
+    fallbackText: String,
+    reasonCode: String,
+    modifier: Modifier = Modifier,
+) {
+    val spacing = LocalAppSpacing.current
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = ShapeRoles.ListCard,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(spacing.xxs, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(
+            modifier = Modifier.padding(spacing.md),
+            verticalArrangement = Arrangement.spacedBy(spacing.xs),
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Surface(
+                    shape = MaterialTheme.shapes.extraSmall,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                ) {
+                    Text(
+                        text = stringResource(Res.string.a2ui_fallback_badge),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(horizontal = spacing.sm, vertical = spacing.xxs),
+                    )
+                }
+                Text(
+                    text = reasonCode,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (fallbackText.isNotBlank()) {
+                Text(
+                    text = fallbackText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun A2uiValidSurface(
+    document: A2uiSurfaceDocument,
+    modifier: Modifier = Modifier,
+    onAction: (A2uiActionEvent) -> Unit,
+) {
+    val liveData = remember(document.surfaceId, document.dataModel) {
+        mutableStateMapOf<String, JsonElement>().apply {
+            putAll(document.dataModel)
+        }
+    }
+
+    fun emitAction(actionId: String) {
+        onAction(
+            A2uiActionEvent(
+                surfaceId = document.surfaceId,
+                actionId = actionId,
+                dataModel = JsonObject(liveData.toMap()),
+            ),
+        )
+    }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        RenderNode(
+            nodeId = document.rootId,
+            document = document,
+            liveData = liveData,
+            onDataChange = { path, value -> liveData[path.trim().trim('/')] = value },
+            onEmitAction = ::emitAction,
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RenderNode(
+    nodeId: String,
+    document: A2uiSurfaceDocument,
+    liveData: Map<String, JsonElement>,
+    onDataChange: (String, JsonElement) -> Unit,
+    onEmitAction: (String) -> Unit,
+) {
+    val node = document.components[nodeId] ?: return
+    val spacing = LocalAppSpacing.current
+
+    when (node) {
+        is A2uiNode.Column -> {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(spacing.sm),
+            ) {
+                for (childId in node.children) {
+                    RenderNode(childId, document, liveData, onDataChange, onEmitAction)
+                }
+            }
+        }
+
+        is A2uiNode.Row -> {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                verticalArrangement = Arrangement.spacedBy(spacing.xs),
+            ) {
+                for (childId in node.children) {
+                    RenderNode(childId, document, liveData, onDataChange, onEmitAction)
+                }
+            }
+        }
+
+        is A2uiNode.Card -> {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = ShapeRoles.ListCard,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                border = BorderStroke(spacing.xxs, MaterialTheme.colorScheme.outlineVariant),
+            ) {
+                Column(
+                    modifier = Modifier.padding(spacing.md),
+                    verticalArrangement = Arrangement.spacedBy(spacing.sm),
+                ) {
+                    if (!node.title.isNullOrBlank()) {
+                        Text(
+                            text = node.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    for (childId in node.children) {
+                        RenderNode(childId, document, liveData, onDataChange, onEmitAction)
+                    }
+                }
+            }
+        }
+
+        is A2uiNode.ListContainer -> {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(spacing.xs),
+            ) {
+                for (childId in node.children) {
+                    RenderNode(childId, document, liveData, onDataChange, onEmitAction)
+                }
+            }
+        }
+
+        is A2uiNode.Tabs -> {
+            if (node.tabs.isEmpty()) return
+            var selectedIndex by remember(node.id) { mutableIntStateOf(0) }
+            val clamped = selectedIndex.coerceIn(0, node.tabs.lastIndex)
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(spacing.sm),
+            ) {
+                PrimaryScrollableTabRow(selectedTabIndex = clamped) {
+                    node.tabs.forEachIndexed { idx, tab ->
+                        Tab(
+                            selected = idx == clamped,
+                            onClick = { selectedIndex = idx },
+                            text = { Text(tab.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        )
+                    }
+                }
+                RenderNode(node.tabs[clamped].childId, document, liveData, onDataChange, onEmitAction)
+            }
+        }
+
+        is A2uiNode.Divider -> {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        }
+
+        is A2uiNode.Text -> {
+            val resolved = A2uiDocumentParser.resolveString(node.text, liveData)
+            val textStyle = when (node.style) {
+                A2uiTextStyle.HEADLINE -> MaterialTheme.typography.titleLarge
+                A2uiTextStyle.TITLE -> MaterialTheme.typography.titleSmall
+                A2uiTextStyle.BODY -> MaterialTheme.typography.bodyMedium
+                A2uiTextStyle.CAPTION -> MaterialTheme.typography.bodySmall
+            }
+            Text(
+                text = resolved,
+                style = textStyle,
+                color = toneTextColor(node.tone),
+            )
+        }
+
+        is A2uiNode.Badge -> {
+            val label = A2uiDocumentParser.resolveString(node.label, liveData)
+            val (container, content) = toneBadgeColors(node.tone)
+            Surface(
+                shape = MaterialTheme.shapes.extraSmall,
+                color = container,
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = content,
+                    modifier = Modifier.padding(horizontal = spacing.sm, vertical = spacing.xxs),
+                )
+            }
+        }
+
+        is A2uiNode.Progress -> {
+            val fraction = A2uiDocumentParser.resolveProgress(node.value, liveData)
+            val label = node.label?.let { A2uiDocumentParser.resolveString(it, liveData) }
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(spacing.xs),
+            ) {
+                if (!label.isNullOrBlank()) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (fraction != null) {
+                    LinearProgressIndicator(
+                        progress = { fraction },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+            }
+        }
+
+        is A2uiNode.KeyValue -> {
+            val k = A2uiDocumentParser.resolveString(node.label, liveData)
+            val v = A2uiDocumentParser.resolveString(node.value, liveData)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = k,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = v,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+        }
+
+        is A2uiNode.CodeBlock -> {
+            val code = A2uiDocumentParser.resolveString(node.code, liveData)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.small,
+                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            ) {
+                Column(
+                    modifier = Modifier.padding(spacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(spacing.xxs),
+                ) {
+                    if (!node.language.isNullOrBlank()) {
+                        Text(
+                            text = node.language,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Text(
+                        text = code,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+        }
+
+        is A2uiNode.FileRef -> {
+            val path = A2uiDocumentParser.resolveString(node.path, liveData)
+            val display = if (node.line != null) "$path:${node.line}" else path
+            Surface(
+                shape = MaterialTheme.shapes.extraSmall,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            ) {
+                Text(
+                    text = display,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = spacing.sm, vertical = spacing.xs),
+                )
+            }
+        }
+
+        is A2uiNode.Button -> {
+            val label = A2uiDocumentParser.resolveString(node.label, liveData)
+            if (node.tone == A2uiTone.MUTED || node.tone == A2uiTone.DEFAULT) {
+                OutlinedButton(onClick = { onEmitAction(node.actionId) }) {
+                    Text(text = label)
+                }
+            } else {
+                val (container, content) = toneButtonColors(node.tone)
+                Button(
+                    onClick = { onEmitAction(node.actionId) },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = container,
+                        contentColor = content,
+                    ),
+                ) {
+                    Text(text = label)
+                }
+            }
+        }
+
+        is A2uiNode.Switch -> {
+            val label = A2uiDocumentParser.resolveString(node.label, liveData)
+            val checked = A2uiDocumentParser.resolveBoolean(node.bindingPath, node.defaultChecked, liveData)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Switch(
+                    checked = checked,
+                    onCheckedChange = { onDataChange(node.bindingPath, JsonPrimitive(it)) },
+                )
+            }
+        }
+
+        is A2uiNode.Select -> {
+            val label = A2uiDocumentParser.resolveString(node.label, liveData)
+            val current = A2uiDocumentParser.resolveStringPath(node.bindingPath, node.defaultValue, liveData)
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(spacing.xs),
+            ) {
+                if (label.isNotBlank()) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(spacing.xs),
+                ) {
+                    for (opt in node.options) {
+                        FilterChip(
+                            selected = opt.value == current,
+                            onClick = { onDataChange(node.bindingPath, JsonPrimitive(opt.value)) },
+                            label = { Text(opt.label) },
+                        )
+                    }
+                }
+            }
+        }
+
+        is A2uiNode.TextInput -> {
+            val label = A2uiDocumentParser.resolveString(node.label, liveData)
+            val current = A2uiDocumentParser.resolveStringPath(node.bindingPath, node.defaultValue, liveData)
+            OutlinedTextField(
+                value = current,
+                onValueChange = { onDataChange(node.bindingPath, JsonPrimitive(it)) },
+                label = if (label.isNotBlank()) ({ Text(label) }) else null,
+                placeholder = if (node.placeholder.isNotBlank()) ({ Text(node.placeholder) }) else null,
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+            )
+        }
+
+        is A2uiNode.ConfirmAction -> {
+            val label = A2uiDocumentParser.resolveString(node.label, liveData)
+            val prompt = A2uiDocumentParser.resolveString(node.confirmPrompt, liveData)
+            var armed by remember(node.id) { mutableStateOf(false) }
+            if (!armed) {
+                val (container, content) = toneButtonColors(node.tone)
+                Button(
+                    onClick = { armed = true },
+                    colors = ButtonDefaults.buttonColors(containerColor = container, contentColor = content),
+                ) {
+                    Text(text = label)
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.errorContainer, MaterialTheme.shapes.small)
+                        .padding(spacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(spacing.xs),
+                ) {
+                    Text(
+                        text = prompt,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(spacing.sm)) {
+                        Button(
+                            onClick = {
+                                armed = false
+                                onEmitAction(node.actionId)
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError,
+                            ),
+                        ) {
+                            Text(text = stringResource(Res.string.a2ui_confirm_label))
+                        }
+                        OutlinedButton(onClick = { armed = false }) {
+                            Text(text = stringResource(Res.string.a2ui_cancel_label))
+                        }
+                    }
+                }
+            }
+        }
+
+        is A2uiNode.Unknown -> {
+            Text(
+                text = stringResource(Res.string.a2ui_unknown_component, node.rawType),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun toneTextColor(tone: A2uiTone): Color = when (tone) {
+    A2uiTone.DEFAULT -> MaterialTheme.colorScheme.onSurface
+    A2uiTone.PRIMARY -> MaterialTheme.colorScheme.primary
+    A2uiTone.MUTED -> MaterialTheme.colorScheme.onSurfaceVariant
+    A2uiTone.SUCCESS -> MaterialTheme.colorScheme.primary
+    A2uiTone.WARNING -> MaterialTheme.colorScheme.onSecondaryContainer
+    A2uiTone.DANGER -> MaterialTheme.colorScheme.error
+}
+
+@Composable
+private fun toneBadgeColors(tone: A2uiTone): Pair<Color, Color> = when (tone) {
+    A2uiTone.DEFAULT, A2uiTone.MUTED ->
+        MaterialTheme.colorScheme.surfaceContainerHighest to MaterialTheme.colorScheme.onSurfaceVariant
+    A2uiTone.PRIMARY, A2uiTone.SUCCESS ->
+        MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
+    A2uiTone.WARNING ->
+        MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
+    A2uiTone.DANGER ->
+        MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
+}
+
+@Composable
+private fun toneButtonColors(tone: A2uiTone): Pair<Color, Color> = when (tone) {
+    A2uiTone.DANGER -> MaterialTheme.colorScheme.error to MaterialTheme.colorScheme.onError
+    A2uiTone.WARNING -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
+    else -> MaterialTheme.colorScheme.primary to MaterialTheme.colorScheme.onPrimary
+}
