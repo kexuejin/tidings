@@ -4,6 +4,7 @@ package com.kapp.tenon.core.transport
 
 import com.kapp.tenon.core.protocol.DeviceTrustPolicies
 import com.kapp.tenon.core.protocol.Profile
+import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -17,6 +18,9 @@ import kotlin.test.assertTrue
  * 那次的同款）。两个坑都在这里钉住。
  */
 class DeviceTrustPolicyStoreTest {
+
+    @Before
+    fun requireLuciolaNative() = LuciolaNativeGuard.assumeAvailable()
 
     private fun profile(nodeId: String) = Profile.mobile(
         nodeId = nodeId,

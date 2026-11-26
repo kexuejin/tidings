@@ -4,6 +4,7 @@ package com.kapp.tenon.core.transport
 
 import com.kapp.tenon.core.protocol.DeviceTrustPolicies
 import com.kapp.tenon.core.protocol.Profile
+import org.junit.Before
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -17,6 +18,9 @@ import kotlin.test.assertTrue
  * 一一对应。判据错一格的表现是**静默的**：局域网里陌生人直接进信任库，或者用户批了却永远连不上。
  */
 class SecretlessPairingAdmissionTest {
+
+    @Before
+    fun requireLuciolaNative() = LuciolaNativeGuard.assumeAvailable()
 
     private val peerKey = ByteArray(32) { (it + 1).toByte() }
     private val peerNode = "peer-node-1"
