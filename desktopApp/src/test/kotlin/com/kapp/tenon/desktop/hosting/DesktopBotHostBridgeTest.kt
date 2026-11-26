@@ -194,4 +194,37 @@ class DesktopBotHostBridgeTest {
             dir.toFile().deleteRecursively()
         }
     }
+
+    @Test
+    fun bridgeCatalogDiscoversPluginsInsideConfiguredSearchDirs() {
+        val dir = Files.createTempDirectory("tenon-desktop-catalog-scan-")
+        val pluginDir = dir.resolve("plugins").resolve("demo-bot")
+        Files.createDirectories(pluginDir)
+        Files.writeString(
+            pluginDir.resolve("manifest.json"),
+            """{
+                "pluginId": "demo-bot",
+                "name": "Demo Bot",
+                "version": "1.0.0",
+                "entrypoint": "node src/main.ts",
+                "bots": [{ "botId": "demo", "displayName": "Demo" }]
+            }""",
+            Charsets.UTF_8,
+        )
+        val bridge = DesktopBotHostBridge(
+            hostNodeId = "desk-scan",
+            dataDirectory = dir,
+            appendToConversation = {},
+            pluginSearchDirs = listOf(dir.resolve("plugins")),
+        )
+        try {
+            val found = bridge.catalog.scanCatalog()
+            assertEquals(1, found.size)
+            assertEquals("demo-bot", found[0].pluginId)
+            assertEquals("Demo Bot", found[0].name)
+        } finally {
+            bridge.close()
+            dir.toFile().deleteRecursively()
+        }
+    }
 }

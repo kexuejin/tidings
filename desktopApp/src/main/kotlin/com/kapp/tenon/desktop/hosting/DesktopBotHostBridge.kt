@@ -12,6 +12,7 @@ import com.kapp.tenon.bothost.BotRegistry
 import com.kapp.tenon.bothost.InboundDispatchResult
 import com.kapp.tenon.bothost.ManagedPluginSupervisor
 import com.kapp.tenon.bothost.McpHostManager
+import com.kapp.tenon.bothost.PluginCatalogManager
 import com.kapp.tenon.domain.RelayController
 import com.kapp.tenon.domain.model.MessageUi
 import kotlinx.serialization.json.JsonObject
@@ -35,6 +36,7 @@ public class DesktopBotHostBridge(
     dataDirectory: Path,
     private val appendToConversation: (MessageUi) -> Unit,
     initialOwnerNodeIds: Set<String> = setOf(hostNodeId),
+    pluginSearchDirs: List<Path> = listOf(dataDirectory.resolve("plugins")),
     bindPort: Int = 0,
     private val clock: () -> Long = System::currentTimeMillis,
 ) : AutoCloseable {
@@ -44,12 +46,14 @@ public class DesktopBotHostBridge(
         hostNodeId: String,
         dataDirectory: Path,
         initialOwnerNodeIds: Set<String> = setOf(hostNodeId),
+        pluginSearchDirs: List<Path> = listOf(dataDirectory.resolve("plugins")),
         bindPort: Int = 0,
     ) : this(
         hostNodeId = hostNodeId,
         dataDirectory = dataDirectory,
         appendToConversation = { msg -> controller.appendMessage(msg, incoming = true) },
         initialOwnerNodeIds = initialOwnerNodeIds,
+        pluginSearchDirs = pluginSearchDirs,
         bindPort = bindPort,
     )
 
@@ -86,8 +90,18 @@ public class DesktopBotHostBridge(
         controlUrlProvider = { gateway.baseUrl },
     )
 
-    public fun start(): DesktopBotHostBridge {
+    public val catalog: PluginCatalogManager = PluginCatalogManager(
+        searchDirs = pluginSearchDirs,
+        supervisor = supervisor,
+        mcpHost = mcpHost,
+        stateFile = dataDirectory.resolve("bot-host-plugins.json"),
+    )
+
+    public fun start(restoreEnabled: Boolean = true): DesktopBotHostBridge {
         gateway.start()
+        if (restoreEnabled) {
+            runCatching { catalog.restoreEnabledPlugins() }
+        }
         return this
     }
 

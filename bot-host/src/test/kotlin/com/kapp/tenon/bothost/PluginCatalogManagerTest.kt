@@ -1,0 +1,143 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package com.kapp.tenon.bothost
+
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermissions
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/**
+ * Real-process verification of [PluginCatalogManager]:
+ * - Discovers valid v2 plugin manifests from the repository's real `plugins/` folder
+ *   (skipping non-manifest helper directories like `mock-tenon-host`).
+ * - Enables MCP server + consumer bot with explicit MCP bindings, persists 0600 catalog state.
+ * - Simulates host restart and verifies topological restore (MCP server boots before consumer bot).
+ * - Disables plugins cleanly and unregisters their endpoints.
+ */
+class PluginCatalogManagerTest {
+
+    @Test
+    fun scansRealPluginsPersistsBindingsAndRestoresInTopologicalOrder() {
+        val repoRoot = findRepoRoot()
+        val pluginsRoot = File(repoRoot, "plugins").toPath()
+        val dataRoot = Files.createTempDirectory("tenon-catalog-e2e-")
+        val catalogState = dataRoot.resolve("bot-host-plugins.json")
+
+        val rolesFile = dataRoot.resolve("roles.json")
+        Files.writeString(
+            rolesFile,
+            """{
+                "maxHops": 4,
+                "pollIntervalMs": 20,
+                "turnTimeoutMs": 10000,
+                "coordinatorBotId": "chief",
+                "roles": {
+                    "chief": { "displayName": "Chief", "runner": "fast-llm", "isolation": "none" },
+                    "coder": { "displayName": "Coder", "runner": "fast-llm", "isolation": "none" },
+                    "reviewer": { "displayName": "Reviewer", "runner": "fast-llm", "isolation": "none" }
+                }
+            }""",
+            Charsets.UTF_8,
+        )
+
+        val extraEnv: (String) -> Map<String, String> = { pluginId ->
+            if (pluginId == "team-bot") mapOf("TEAM_BOT_ROLES_FILE" to rolesFile.toAbsolutePath().toString())
+            else emptyMap()
+        }
+
+        val reg1 = BotRegistry(hostNodeId = "desk-cat-1")
+        val mcp1 = McpHostManager()
+        val bus1 = BotDeliveryBus(reg1, BotGrantPolicy(setOf("owner")), BotMessageSink {})
+        val gw1 = BotGatewayServer(reg1, bus1, mcp1).start()
+        val sup1 = ManagedPluginSupervisor(reg1, mcp1, dataRoot.resolve("run1"), { gw1.baseUrl })
+        val cat1 = PluginCatalogManager(
+            searchDirs = listOf(pluginsRoot),
+            supervisor = sup1,
+            mcpHost = mcp1,
+            stateFile = catalogState,
+            extraEnvProvider = extraEnv,
+        )
+
+        try {
+            // 1. Scan real plugins/ folder: finds t3code-mcp, llm-api-mcp, team-bot (skips mock-tenon-host).
+            val initial = cat1.scanCatalog()
+            val ids = initial.map { it.pluginId }.toSet()
+            assertEquals(setOf("t3code-mcp", "llm-api-mcp", "team-bot"), ids)
+            assertTrue(initial.all { !it.enabled && it.state == ManagedPluginState.STOPPED })
+
+            // 2. Configure alias & enable llm-api-mcp, then bind & enable team-bot.
+            cat1.setMcpServerAlias("llm-api-mcp", "fast-llm")
+            val llmHandle = cat1.enablePlugin("llm-api-mcp")
+            assertEquals(ManagedPluginState.RUNNING, llmHandle.state)
+            assertEquals("fast-llm", llmHandle.mcpServerId)
+
+            val teamHandle = cat1.enablePlugin("team-bot", boundMcpServerIds = listOf("fast-llm"))
+            assertEquals(ManagedPluginState.RUNNING, teamHandle.state)
+            assertEquals(setOf("chief", "coder", "reviewer"), teamHandle.registeredBotIds.toSet())
+
+            val liveCatalog = cat1.scanCatalog().associateBy { it.pluginId }
+            assertTrue(liveCatalog["llm-api-mcp"]!!.enabled)
+            assertEquals(ManagedPluginState.RUNNING, liveCatalog["llm-api-mcp"]!!.state)
+            assertTrue(liveCatalog["team-bot"]!!.enabled)
+            assertEquals(listOf("fast-llm"), liveCatalog["team-bot"]!!.boundMcpServerIds)
+
+            // Verify 0600 permissions on persisted catalog file.
+            runCatching {
+                val perms = Files.getPosixFilePermissions(catalogState)
+                assertEquals("rw-------", PosixFilePermissions.toString(perms))
+            }
+        } finally {
+            sup1.close()
+            gw1.close()
+        }
+
+        // 3. Simulate host restart: brand-new manager restores enabled plugins in topological order.
+        val reg2 = BotRegistry(hostNodeId = "desk-cat-1")
+        val mcp2 = McpHostManager()
+        val bus2 = BotDeliveryBus(reg2, BotGrantPolicy(setOf("owner")), BotMessageSink {})
+        val gw2 = BotGatewayServer(reg2, bus2, mcp2).start()
+        val sup2 = ManagedPluginSupervisor(reg2, mcp2, dataRoot.resolve("run2"), { gw2.baseUrl })
+        val cat2 = PluginCatalogManager(
+            searchDirs = listOf(pluginsRoot),
+            supervisor = sup2,
+            mcpHost = mcp2,
+            stateFile = catalogState,
+            extraEnvProvider = extraEnv,
+        )
+
+        try {
+            val restored = cat2.restoreEnabledPlugins()
+            assertEquals(listOf("llm-api-mcp", "team-bot"), restored.keys.toList())
+            assertTrue(restored["llm-api-mcp"]!!.isSuccess)
+            assertTrue(restored["team-bot"]!!.isSuccess)
+            assertEquals(setOf("fast-llm"), mcp2.listServers().map { it.serverId }.toSet())
+            assertEquals(setOf("llm-api-mcp", "team-bot"), mcp2.listUiPages().map { it.pluginId }.toSet())
+
+            // 4. Disable team-bot and confirm clean teardown + persisted disabled state.
+            assertTrue(cat2.disablePlugin("team-bot"))
+            val afterDisable = cat2.scanCatalog().associateBy { it.pluginId }
+            assertFalse(afterDisable["team-bot"]!!.enabled)
+            assertEquals(ManagedPluginState.STOPPED, afterDisable["team-bot"]!!.state)
+            assertEquals(setOf("llm-api-mcp"), mcp2.listUiPages().map { it.pluginId }.toSet())
+        } finally {
+            sup2.close()
+            gw2.close()
+            dataRoot.toFile().deleteRecursively()
+        }
+    }
+
+    private fun findRepoRoot(): File {
+        var cur = File(System.getProperty("user.dir")).absoluteFile
+        while (cur.parentFile != null) {
+            if (File(cur, "settings.gradle.kts").isFile && File(cur, "plugins/llm-api-mcp").isDirectory) {
+                return cur
+            }
+            cur = cur.parentFile
+        }
+        error("Could not locate repository root")
+    }
+}

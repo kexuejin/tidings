@@ -254,10 +254,18 @@ class DesktopMinimalHosting(
             }
             // 新一代纯 Bot 底座回环网关（独立随机回环端口，不与旧 8788 控制面冲突）。
             runCatching {
+                val botHostDataDir = File(dataDir, "bot-host").toPath()
+                val searchDirs = buildList {
+                    add(pluginsDir.toPath())
+                    add(botHostDataDir.resolve("plugins"))
+                    val cwdPlugins = File(System.getProperty("user.dir"), "plugins")
+                    if (cwdPlugins.isDirectory) add(cwdPlugins.toPath())
+                }.distinct()
                 val newBotHost = DesktopBotHostBridge(
                     controller = controller,
                     hostNodeId = runtime.nodeId,
-                    dataDirectory = File(dataDir, "bot-host").toPath(),
+                    dataDirectory = botHostDataDir,
+                    pluginSearchDirs = searchDirs,
                     bindPort = 0,
                 ).start()
                 botHostBridge = newBotHost

@@ -2209,4 +2209,12 @@ Collaboration channel connected; project directory events and progress will sync
     <string name="a2ui_unknown_component">Unsupported component: %1$s</string>
     <string name="a2ui_page_loading">Loading plugin page…</string>
     <string name="a2ui_page_retry">Retry</string>
+    <string name="bot_host_plugins_section_title">Managed Bot &amp; MCP Plugins</string>
+    <string name="bot_host_plugins_refresh">Refresh</string>
+    <string name="bot_host_plugin_state_running">Running</string>
+    <string name="bot_host_plugin_state_stopped">Stopped</string>
+    <string name="bot_host_plugin_state_failed">Failed</string>
+    <string name="bot_host_plugin_mcp_bindings">Authorized MCP Servers</string>
+    <string name="bot_host_plugin_no_mcp_servers">Enable an MCP server plugin first (e.g. t3code-mcp or llm-api-mcp)</string>
+    <string name="bot_host_plugin_pages_title">Plugin Pages</string>
 </resources>

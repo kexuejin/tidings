@@ -2404,4 +2404,12 @@
     <string name="a2ui_unknown_component">未支持组件：%1$s</string>
     <string name="a2ui_page_loading">正在加载插件页面…</string>
     <string name="a2ui_page_retry">重试</string>
+    <string name="bot_host_plugins_section_title">受管 Bot 与 MCP 插件</string>
+    <string name="bot_host_plugins_refresh">刷新目录</string>
+    <string name="bot_host_plugin_state_running">运行中</string>
+    <string name="bot_host_plugin_state_stopped">已停止</string>
+    <string name="bot_host_plugin_state_failed">异常</string>
+    <string name="bot_host_plugin_mcp_bindings">授权挂载的 MCP 服务</string>
+    <string name="bot_host_plugin_no_mcp_servers">请先启用至少一个 MCP 服务插件（如 t3code-mcp 或 llm-api-mcp）</string>
+    <string name="bot_host_plugin_pages_title">插件独立页面</string>
 </resources>
