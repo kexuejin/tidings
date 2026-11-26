@@ -99,8 +99,20 @@ class PluginCatalogManagerTest {
             assertTrue(liveCatalog["llm-api-mcp"]!!.enabled)
             assertEquals(ManagedPluginState.RUNNING, liveCatalog["llm-api-mcp"]!!.state)
             assertTrue(liveCatalog["team-bot"]!!.enabled)
+            assertTrue(liveCatalog["team-bot"]!!.pinnedToNav)
+            val teamBoardPage = liveCatalog["team-bot"]!!.manifest.ui!!.pages.first { it.id == "board" }
+            assertEquals("nav", teamBoardPage.placement)
+            assertEquals("看板", teamBoardPage.navLabel)
+            assertEquals("kanban", teamBoardPage.icon)
             assertEquals(listOf("fast-llm"), liveCatalog["team-bot"]!!.boundMcpServerIds)
             assertEquals("deepseek-chat", liveCatalog["team-bot"]!!.agentBinding.model)
+
+            var listenerCalls = 0
+            val listenerHandle = cat1.addChangeListener { listenerCalls += 1 }
+            cat1.setPluginPinnedToNav("team-bot", false)
+            assertEquals(1, listenerCalls)
+            assertFalse(cat1.scanCatalog().first { it.pluginId == "team-bot" }.pinnedToNav)
+            listenerHandle.close()
 
             // Verify 0600 permissions on persisted catalog file.
             runCatching {
@@ -135,6 +147,9 @@ class PluginCatalogManagerTest {
             assertEquals(setOf("llm-api-mcp", "team-bot"), mcp2.listUiPages().map { it.pluginId }.toSet())
             assertEquals("gpt-4.1-mini", cat2.getDefaultAgentBinding().model)
             assertEquals("deepseek-chat", cat2.effectiveAgentBindingFor("team-bot").model)
+            assertFalse(cat2.scanCatalog().first { it.pluginId == "team-bot" }.pinnedToNav)
+            cat2.setPluginPinnedToNav("team-bot", true)
+            assertTrue(cat2.scanCatalog().first { it.pluginId == "team-bot" }.pinnedToNav)
 
             // 4. Disable team-bot and confirm clean teardown + persisted disabled state.
             assertTrue(cat2.disablePlugin("team-bot"))

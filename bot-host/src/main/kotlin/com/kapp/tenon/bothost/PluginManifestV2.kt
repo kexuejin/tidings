@@ -43,6 +43,8 @@ public data class ManifestUiPageSpec(
     val id: String,
     val title: String,
     val placement: String = "plugin",
+    val navLabel: String? = null,
+    val icon: String? = null,
 )
 
 @Serializable

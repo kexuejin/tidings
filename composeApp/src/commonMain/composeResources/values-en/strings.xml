@@ -2263,4 +2263,9 @@ Collaboration channel connected; project directory events and progress will sync
     <string name="bot_host_plugin_agent_saved">Agent configuration updated</string>
     <string name="bot_host_no_runners_running">No running agent runners yet. Enable T3 Code or LLM API below first.</string>
     <string name="bot_host_group_seats_card_title">Group Seats</string>
+    <string name="bot_host_open_workspace">Open Panel</string>
+    <string name="bot_host_pin_to_sidebar">Pin to Sidebar</string>
+    <string name="bot_host_sidebar_pinned_badge">In Sidebar</string>
+    <string name="bot_host_workspace_manage_settings">Manage Plugin</string>
+    <string name="bot_host_workspace_plugin_stopped">This plugin is currently stopped. Enable it in Settings.</string>
 </resources>

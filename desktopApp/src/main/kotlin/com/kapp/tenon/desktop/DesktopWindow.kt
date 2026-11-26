@@ -55,10 +55,13 @@ import com.kapp.tenon.domain.NodeSlice
 import com.kapp.tenon.domain.SettingsSlice
 import com.kapp.tenon.domain.ChromeSlice
 import com.kapp.tenon.domain.TransferSlice
+import com.kapp.tenon.bothost.ManagedPluginState
 import com.kapp.tenon.desktop.hosting.DesktopMinimalHosting
 import com.kapp.tenon.domain.conversations
 import com.kapp.tenon.ui.theme.AppTheme
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Collections
 
@@ -271,6 +274,28 @@ internal class DesktopHost(
     /** 输入法自检请求计数（消费方：设置窗的 ImeSmokePane 装配处）。 */
     var showImeSmokeTicks by mutableStateOf(0)
         private set
+
+    /** 从设置窗或外部请求直达主窗口侧边栏的某个插件工作区。 */
+    var pluginNavTicks by mutableStateOf(0)
+        private set
+    var requestedPluginNavId by mutableStateOf<String?>(null)
+        private set
+
+    /** 从插件全幅工作区顶栏点「插件管理」时，直达设置窗中该插件的管理详情。 */
+    var requestedSettingsPluginId by mutableStateOf<String?>(null)
+
+    fun requestPluginWorkspace(pluginId: String) {
+        requestedPluginNavId = pluginId
+        pluginNavTicks++
+        settingsOpen = false
+        requestShowMain()
+    }
+
+    fun openPluginSettings(pluginId: String? = null) {
+        requestedSettingsPluginId = pluginId
+        settingsInitialNav = DesktopSettingsNav.Plugins
+        settingsOpen = true
+    }
 
     /**
      * 托盘菜单项的统一落点。
@@ -747,6 +772,38 @@ private fun DesktopMainWindow(
                 // 文件卡片「拖出去」要原生 AWT 窗口句柄，而 FrameWindowScope.window
                 // 只在这一层可见，所以从这里往下提供，不必改 DesktopShell 的签名。
                 val windowSize = rememberDesktopWindowSizeDp()
+                val activeBotHost = host.hosting.botHostBridge
+                var pluginCatalogRev by remember(activeBotHost) { mutableIntStateOf(0) }
+                var pluginNavItems by remember(activeBotHost) { mutableStateOf<List<DesktopPluginNavItem>>(emptyList()) }
+                DisposableEffect(activeBotHost) {
+                    val handle = activeBotHost?.catalog?.addChangeListener {
+                        pluginCatalogRev++
+                    }
+                    onDispose { handle?.close() }
+                }
+                LaunchedEffect(activeBotHost, pluginCatalogRev) {
+                    pluginNavItems = if (activeBotHost == null) {
+                        emptyList()
+                    } else {
+                        withContext(Dispatchers.IO) {
+                            activeBotHost.catalog.scanCatalog().mapNotNull { entry ->
+                                if (entry.state != ManagedPluginState.RUNNING || !entry.pinnedToNav) {
+                                    return@mapNotNull null
+                                }
+                                val navPage = entry.manifest.ui?.pages?.firstOrNull { it.placement == "nav" }
+                                    ?: return@mapNotNull null
+                                val shortLabel = navPage.navLabel?.trim()?.takeIf { it.isNotEmpty() }
+                                    ?: navPage.title.take(4)
+                                DesktopPluginNavItem(
+                                    pluginId = entry.pluginId,
+                                    defaultPageId = navPage.id,
+                                    label = shortLabel,
+                                    iconKey = navPage.icon?.trim()?.takeIf { it.isNotEmpty() } ?: "terminal",
+                                )
+                            }
+                        }
+                    }
+                }
                 CompositionLocalProvider(LocalAwtWindow provides window) {
                     ProvideDesktopFileDragSource {
                         DesktopShell(
@@ -759,6 +816,23 @@ private fun DesktopMainWindow(
                             avatarSlice = avatarSlice,
                             controller = controller,
                             pluginCatalog = controller.pluginCatalog,
+                            pluginNavItems = pluginNavItems,
+                            externalPluginNavRequest = host.pluginNavTicks to host.requestedPluginNavId,
+                            renderPluginNavPage = if (activeBotHost != null) {
+                                { pluginNav ->
+                                    DesktopPluginWorkspacePane(
+                                        pluginId = pluginNav.pluginId,
+                                        defaultPageId = pluginNav.defaultPageId,
+                                        bridge = activeBotHost,
+                                        onOpenPluginSettings = { targetPluginId ->
+                                            host.openPluginSettings(targetPluginId)
+                                        },
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                }
+                            } else {
+                                null
+                            },
                             desktopBadges = remember(chatSlice, agentSlice) {
                                 desktopNavBadges(chatSlice, agentSlice)
                             },

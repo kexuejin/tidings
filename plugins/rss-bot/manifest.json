@@ -19,7 +19,7 @@
   "ui": {
     "a2uiCatalog": "https://tenon.app/catalogs/relay-v0.9.json",
     "pages": [
-      { "id": "digest", "title": "RSS 摘要", "placement": "nav" },
+      { "id": "digest", "title": "RSS 摘要", "navLabel": "摘要", "icon": "rss", "placement": "nav" },
       { "id": "settings", "title": "RSS 订阅管理", "placement": "plugin" }
     ]
   },

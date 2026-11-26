@@ -1111,8 +1111,8 @@ internal fun DesktopSettingsPane(
     chatSlice: ChatSlice,
 ) {
     var selectedNav by remember { mutableStateOf(DesktopSettingsNav.Identity) }
-    // 托盘「有待批准」那条直达：进来就落在指的那一页，并且读完即清空。
-    LaunchedEffect(Unit) {
+    // 托盘「有待批准」或插件工作区「插件管理」直达：进来或已开窗时都能切到指定页，读完即清空。
+    LaunchedEffect(host.settingsInitialNav) {
         host.settingsInitialNav?.let {
             selectedNav = it
             host.settingsInitialNav = null
@@ -1302,6 +1302,11 @@ internal fun DesktopSettingsPane(
                                                     controller.requestFocus(senderId)
                                                     host.requestShowMain()
                                                     host.settingsOpen = false
+                                                },
+                                                initialDetailPluginId = host.requestedSettingsPluginId,
+                                                onClearInitialDetail = { host.requestedSettingsPluginId = null },
+                                                onOpenPluginWorkspace = { pluginId ->
+                                                    host.requestPluginWorkspace(pluginId)
                                                 },
                                                 modifier = Modifier.fillMaxSize(),
                                             )

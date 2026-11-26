@@ -3,6 +3,8 @@
 package com.kapp.tenon.ui.desktop
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -22,6 +24,7 @@ import com.kapp.tenon.ui.components.NavCountBadge
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -32,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 import com.kapp.tenon.domain.AgentSlice
@@ -45,11 +49,17 @@ import androidx.compose.ui.text.font.FontWeight
 import com.kapp.tenon.domain.model.FileCardUi
 import com.kapp.tenon.domain.model.TransferState
 import com.kapp.tenon.generated.resources.Res
+import com.kapp.tenon.generated.resources.ic_bot
 import com.kapp.tenon.generated.resources.ic_chat_bubble
 import com.kapp.tenon.generated.resources.ic_folder
+import com.kapp.tenon.generated.resources.ic_grid
+import com.kapp.tenon.generated.resources.ic_groups
 import com.kapp.tenon.generated.resources.ic_hdd
 import com.kapp.tenon.generated.resources.ic_lan_search
+import com.kapp.tenon.generated.resources.ic_list
 import com.kapp.tenon.generated.resources.ic_settings
+import com.kapp.tenon.generated.resources.ic_terminal
+import com.kapp.tenon.generated.resources.ic_window
 import com.kapp.tenon.generated.resources.screen_settings
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
@@ -94,11 +104,35 @@ public fun desktopNavBadges(chat: ChatSlice, agent: AgentSlice, now: Long = 0L):
 }
 
 /**
- * Medium（600–999px）的 64px 竖排导航。
+ * 侧边栏动态注册的插件工作区入口（由宿主把 `manifest.ui.pages` 中 `placement == "nav"` 的已启用插件投影进来）。
+ * `:composeApp` 保持零 `:bot-host` 依赖，只消费这一组纯 UI 描述数据。
+ */
+public data class DesktopPluginNavItem(
+    val pluginId: String,
+    val defaultPageId: String,
+    val label: String,
+    val iconKey: String = "terminal",
+    val badge: Int = 0,
+)
+
+/** 将插件 manifest 声明的语义图标键映射到内置 stroke 图标，未知键一律回退到终端图标。 */
+@Composable
+public fun desktopPluginNavIcon(iconKey: String): androidx.compose.ui.graphics.painter.Painter = when (iconKey.trim().lowercase()) {
+    "kanban", "board", "grid" -> painterResource(Res.drawable.ic_grid)
+    "rss", "feed", "digest", "list" -> painterResource(Res.drawable.ic_list)
+    "bot", "agent" -> painterResource(Res.drawable.ic_bot)
+    "groups", "team" -> painterResource(Res.drawable.ic_groups)
+    "folder", "project", "projects" -> painterResource(Res.drawable.ic_folder)
+    "window", "app", "workspace" -> painterResource(Res.drawable.ic_window)
+    else -> painterResource(Res.drawable.ic_terminal)
+}
+
+/**
+ * Medium（600–999px）及桌面宽窗的 64px 竖排导航。
  *
- * 桌面原型把三个视图当平级：导航条**属于壳**，不属于会话面板 —— 它改的是外层的
- * `view`，而会话面板看不到那个状态。所以这里必须由壳把 [onViewChange] 递下来，
- * 让「文件/节点」两个按钮自己就能切，而不是依赖顶上工具栏的视图切换器。
+ * 桌面原型把四个核心视图当平级：导航条**属于壳**，不属于会话面板 —— 它改的是外层的
+ * `view`，而会话面板看不到那个状态。中部分隔线下方可动态挂载已启用且声明了
+ * `placement == "nav"` 的插件入口，底部固定「设置」。
  */
 @Composable
 public fun NavigationRail(
@@ -106,6 +140,9 @@ public fun NavigationRail(
     onViewChange: (DesktopView) -> Unit,
     badges: Map<DesktopView, Int> = emptyMap(),
     onOpenSettings: (() -> Unit)? = null,
+    pluginItems: List<DesktopPluginNavItem> = emptyList(),
+    selectedPluginId: String? = null,
+    onSelectPlugin: ((DesktopPluginNavItem) -> Unit)? = null,
 ) {
     val sp = LocalAppSpacing.current
     Column(
@@ -114,7 +151,7 @@ public fun NavigationRail(
             .fillMaxHeight()
             .background(MaterialTheme.colorScheme.surface)
             .padding(horizontal = sp.sm6)
-            // 竖导是一组互斥页签：缺 selectableGroup 时读屏不报「第 2 个，共 5 个」。
+            // 竖导是一组互斥页签：缺 selectableGroup 时读屏不报「第 2 个，共 N 个」。
             .selectableGroup(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(sp.oxs3),
@@ -124,10 +161,36 @@ public fun NavigationRail(
             RailButton(
                 label = stringResource(desktopViewLabel(item)),
                 icon = desktopViewIcon(item),
-                selected = item == view,
+                selected = selectedPluginId == null && item == view,
                 onClick = { onViewChange(item) },
                 badge = badges[item] ?: 0,
             )
+        }
+        if (pluginItems.isNotEmpty() && onSelectPlugin != null) {
+            HorizontalDivider(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = sp.sm, vertical = sp.xs),
+                color = MaterialTheme.colorScheme.outlineVariant,
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(sp.oxs3),
+            ) {
+                pluginItems.forEach { pluginItem ->
+                    RailButton(
+                        label = pluginItem.label,
+                        icon = desktopPluginNavIcon(pluginItem.iconKey),
+                        selected = selectedPluginId == pluginItem.pluginId,
+                        onClick = { onSelectPlugin(pluginItem) },
+                        badge = pluginItem.badge,
+                    )
+                }
+            }
         }
         if (onOpenSettings != null) {
             Spacer(Modifier.weight(1f))
@@ -191,6 +254,8 @@ public fun RailButton(
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                 color = tint,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

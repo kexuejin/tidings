@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -89,6 +90,8 @@ import com.kapp.tenon.generated.resources.bot_host_follow_runner_default
 import com.kapp.tenon.generated.resources.bot_host_group_seats_card_title
 import com.kapp.tenon.generated.resources.bot_host_no_runners_running
 import com.kapp.tenon.generated.resources.bot_host_open_web_console
+import com.kapp.tenon.generated.resources.bot_host_open_workspace
+import com.kapp.tenon.generated.resources.bot_host_pin_to_sidebar
 import com.kapp.tenon.generated.resources.bot_host_plugin_agent_card_title
 import com.kapp.tenon.generated.resources.bot_host_plugin_agent_inherit_hint
 import com.kapp.tenon.generated.resources.bot_host_plugin_agent_model_label
@@ -105,11 +108,15 @@ import com.kapp.tenon.generated.resources.bot_host_plugins_refresh
 import com.kapp.tenon.generated.resources.bot_host_plugins_section_title
 import com.kapp.tenon.generated.resources.bot_host_section_bots
 import com.kapp.tenon.generated.resources.bot_host_section_runners
+import com.kapp.tenon.generated.resources.bot_host_sidebar_pinned_badge
 import com.kapp.tenon.generated.resources.bot_host_tab_botfather
 import com.kapp.tenon.generated.resources.bot_host_tab_plugins
+import com.kapp.tenon.generated.resources.bot_host_workspace_manage_settings
+import com.kapp.tenon.generated.resources.bot_host_workspace_plugin_stopped
 import com.kapp.tenon.generated.resources.ic_arrow_back
 import com.kapp.tenon.generated.resources.ic_chevd
 import com.kapp.tenon.generated.resources.ic_external
+import com.kapp.tenon.generated.resources.ic_settings
 import com.kapp.tenon.ui.a2ui.PluginA2uiPageHost
 import com.kapp.tenon.ui.components.AppButton
 import com.kapp.tenon.ui.components.AppButtonSize
@@ -238,6 +245,211 @@ private fun buildUnifiedAgentCatalog(
 }
 
 /**
+ * Standalone full-width workspace pane rendered directly inside the main DesktopShell
+ * when a user selects a sidebar-registered plugin (`manifest.ui.pages[].placement == "nav"`).
+ * Keeps daily plugin operations (e.g. Kanban board, projects, prompts, RSS digest) one click away
+ * from Conversations, while delegating lifecycle/permissions management to Settings.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun DesktopPluginWorkspacePane(
+    pluginId: String,
+    defaultPageId: String,
+    bridge: DesktopBotHostBridge?,
+    onOpenPluginSettings: (pluginId: String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (bridge == null) return
+    val spacing = LocalAppSpacing.current
+    val uriHandler = LocalUriHandler.current
+    val client = remember(bridge) { DesktopPluginA2uiClient { bridge.gateway.baseUrl } }
+
+    var refreshNonce by remember(bridge, pluginId) { mutableIntStateOf(0) }
+    var entry by remember(bridge, pluginId) { mutableStateOf<DiscoveredPluginEntry?>(null) }
+    var uiInfo by remember(bridge, pluginId) { mutableStateOf<RegisteredUiPluginPages?>(null) }
+    var selectedPageId by remember(pluginId, defaultPageId) { mutableStateOf(defaultPageId) }
+
+    LaunchedEffect(bridge, pluginId, refreshNonce) {
+        val scanned = withContext(Dispatchers.IO) { bridge.catalog.scanCatalog() }
+        val pages = client.listRegisteredPages().associateBy { it.pluginId }
+        entry = scanned.firstOrNull { it.pluginId == pluginId }
+        uiInfo = pages[pluginId]
+    }
+
+    val currentEntry = entry
+    val declaredPages = uiInfo?.pages ?: currentEntry?.manifest?.ui?.pages.orEmpty()
+    val effectivePageId = if (declaredPages.any { it.id == selectedPageId }) {
+        selectedPageId
+    } else {
+        declaredPages.firstOrNull { it.id == defaultPageId }?.id
+            ?: declaredPages.firstOrNull()?.id
+            ?: defaultPageId
+    }
+    val isRunning = currentEntry?.state == ManagedPluginState.RUNNING
+    val dotColor = when (currentEntry?.state) {
+        ManagedPluginState.RUNNING -> MaterialTheme.colorScheme.primary
+        ManagedPluginState.FAILED -> MaterialTheme.colorScheme.error
+        else -> MaterialTheme.colorScheme.outline
+    }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        // Workspace header bar (Title + sub-page tabs + Web Console / Refresh / Manage)
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = MaterialTheme.colorScheme.surface,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = spacing.lg, vertical = spacing.md),
+                verticalArrangement = Arrangement.spacedBy(spacing.sm),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        val title = currentEntry?.name ?: pluginId
+                        PluginIconTile(
+                            letter = title.firstOrNull()?.uppercase() ?: "P",
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            statusDotColor = dotColor,
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(spacing.xxs)) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                currentEntry?.version?.takeIf { it.isNotBlank() }?.let { ver ->
+                                    PillBadge(
+                                        text = "v$ver",
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            val desc = currentEntry?.manifest?.description.orEmpty()
+                            if (desc.isNotBlank()) {
+                                Text(
+                                    text = desc,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val webUrl = uiInfo?.webUrl
+                        if (isRunning && !webUrl.isNullOrBlank()) {
+                            AppOutlinedButton(
+                                text = stringResource(Res.string.bot_host_open_web_console),
+                                onClick = { runCatching { uriHandler.openUri(webUrl) } },
+                                leadingIcon = Res.drawable.ic_external,
+                                size = AppButtonSize.Compact,
+                            )
+                        }
+                        AppOutlinedButton(
+                            text = stringResource(Res.string.bot_host_plugins_refresh),
+                            onClick = { refreshNonce += 1 },
+                            size = AppButtonSize.Compact,
+                        )
+                        AppOutlinedButton(
+                            text = stringResource(Res.string.bot_host_workspace_manage_settings),
+                            onClick = { onOpenPluginSettings(pluginId) },
+                            leadingIcon = Res.drawable.ic_settings,
+                            size = AppButtonSize.Compact,
+                        )
+                    }
+                }
+
+                if (declaredPages.size > 1) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+                        verticalArrangement = Arrangement.spacedBy(spacing.xs),
+                    ) {
+                        for (page in declaredPages) {
+                            CompactTogglePill(
+                                label = page.title,
+                                selected = effectivePageId == page.id,
+                                onClick = { selectedPageId = page.id },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+        // Full-bleed scrollable A2UI content area
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = spacing.lg, vertical = spacing.md),
+        ) {
+            if (currentEntry != null && !isRunning) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = LocalCardShape.current,
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(Dp.Hairline, MaterialTheme.colorScheme.outlineVariant),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(spacing.lg),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(Res.string.bot_host_workspace_plugin_stopped),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        AppButton(
+                            text = stringResource(Res.string.bot_host_workspace_manage_settings),
+                            onClick = { onOpenPluginSettings(pluginId) },
+                            size = AppButtonSize.Compact,
+                        )
+                    }
+                }
+            } else {
+                key(pluginId, effectivePageId, refreshNonce) {
+                    PluginA2uiPageHost(
+                        pluginId = pluginId,
+                        pageId = effectivePageId,
+                        client = client,
+                        scrollable = false,
+                        autoRefreshIntervalMs = if (effectivePageId == "board") 3_000L else 0L,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
  * Product-grade Desktop Settings -> Plugins workbench backed by the pure `:bot-host` module:
  * 1. Global Default Agent Runner & Model card (clean native dropdowns populated from live runner MCPs).
  * 2. Grouped directory separating Agent Runners (MCP) and Bots/Plugins — scannable rows with zero chip clutter.
@@ -252,6 +464,9 @@ internal fun DesktopPluginPagesSection(
     controller: RelayController? = null,
     groups: List<GroupMeta> = emptyList(),
     onOpenBotChat: ((senderId: String) -> Unit)? = null,
+    initialDetailPluginId: String? = null,
+    onClearInitialDetail: (() -> Unit)? = null,
+    onOpenPluginWorkspace: ((pluginId: String) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     if (bridge == null) return
@@ -298,6 +513,24 @@ internal fun DesktopPluginPagesSection(
         registeredBots = bots
         controller?.let { bridge.syncRegisteredBotsTo(it) }
         registeredUiPlugins = uiPlugins
+    }
+
+    // Jump straight to a plugin's management detail page when opened from its sidebar workspace header.
+    LaunchedEffect(initialDetailPluginId, catalogEntries) {
+        val targetId = initialDetailPluginId?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+        val matched = catalogEntries.firstOrNull { it.pluginId == targetId } ?: return@LaunchedEffect
+        val hasAgentOrPerms = matched.manifest.mcp?.consumes?.isNotEmpty() == true || matched.manifest.bots.isNotEmpty()
+        val hasNavPage = matched.manifest.ui?.pages?.any { it.placement == "nav" } == true
+        val initialTab = if (hasNavPage && hasAgentOrPerms) {
+            DETAIL_TAB_AGENT_PERMS
+        } else {
+            registeredUiPlugins[matched.pluginId]?.pages?.firstOrNull()?.id
+                ?: matched.manifest.ui?.pages?.firstOrNull()?.id
+                ?: DETAIL_TAB_AGENT_PERMS
+        }
+        activeTab = PluginWorkbenchTab.PLUGINS
+        activeDetail = ActivePluginDetail(matched.pluginId, initialTab)
+        onClearInitialDetail?.invoke()
     }
 
     fun togglePluginEnabled(entry: DiscoveredPluginEntry, enable: Boolean) {
@@ -376,6 +609,26 @@ internal fun DesktopPluginPagesSection(
                 },
                 onRefresh = { refreshNonce += 1 },
                 onOpenWebConsole = { url -> runCatching { uriHandler.openUri(url) } },
+                onOpenWorkspace = if (
+                    onOpenPluginWorkspace != null &&
+                    declaredPages.any { it.placement == "nav" }
+                ) {
+                    { onOpenPluginWorkspace(entry.pluginId) }
+                } else {
+                    null
+                },
+                onTogglePinnedToNav = if (declaredPages.any { it.placement == "nav" }) {
+                    { pinned ->
+                        scope.launch {
+                            withContext(Dispatchers.IO) {
+                                bridge.catalog.setPluginPinnedToNav(entry.pluginId, pinned)
+                            }
+                            refreshNonce += 1
+                        }
+                    }
+                } else {
+                    null
+                },
                 onToggleEnabled = { enable -> togglePluginEnabled(entry, enable) },
                 onSaveAgentOverride = { nextBinding ->
                     scope.launch {
@@ -564,14 +817,31 @@ internal fun DesktopPluginPagesSection(
                         } else {
                             null
                         }
+                        val hasNavPage = entry.manifest.ui?.pages?.any { it.placement == "nav" } == true
                         CleanPluginDirectoryRow(
                             entry = entry,
                             agentSummaryTag = agentTag,
+                            showSidebarBadge = hasNavPage && entry.pinnedToNav,
                             busy = busyPluginId == entry.pluginId,
+                            onOpenWorkspace = if (
+                                onOpenPluginWorkspace != null &&
+                                hasNavPage &&
+                                entry.state == ManagedPluginState.RUNNING &&
+                                entry.pinnedToNav
+                            ) {
+                                { onOpenPluginWorkspace(entry.pluginId) }
+                            } else {
+                                null
+                            },
                             onConfigure = {
-                                val firstPage = registeredUiPlugins[entry.pluginId]?.pages?.firstOrNull()?.id
-                                    ?: entry.manifest.ui?.pages?.firstOrNull()?.id
-                                    ?: DETAIL_TAB_AGENT_PERMS
+                                val hasAgentOrPerms = entry.manifest.mcp?.consumes?.isNotEmpty() == true || entry.manifest.bots.isNotEmpty()
+                                val firstPage = if (hasNavPage && hasAgentOrPerms) {
+                                    DETAIL_TAB_AGENT_PERMS
+                                } else {
+                                    registeredUiPlugins[entry.pluginId]?.pages?.firstOrNull()?.id
+                                        ?: entry.manifest.ui?.pages?.firstOrNull()?.id
+                                        ?: DETAIL_TAB_AGENT_PERMS
+                                }
                                 activeDetail = ActivePluginDetail(entry.pluginId, firstPage)
                             },
                             onToggleEnabled = { enable -> togglePluginEnabled(entry, enable) },
@@ -895,7 +1165,9 @@ private fun GlobalDefaultAgentCard(
 private fun CleanPluginDirectoryRow(
     entry: DiscoveredPluginEntry,
     agentSummaryTag: String?,
+    showSidebarBadge: Boolean = false,
     busy: Boolean,
+    onOpenWorkspace: (() -> Unit)? = null,
     onConfigure: () -> Unit,
     onToggleEnabled: (Boolean) -> Unit,
 ) {
@@ -973,6 +1245,13 @@ private fun CleanPluginDirectoryRow(
                             containerColor = badgeContainer,
                             contentColor = badgeContent,
                         )
+                        if (showSidebarBadge) {
+                            PillBadge(
+                                text = stringResource(Res.string.bot_host_sidebar_pinned_badge),
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                        }
                         if (!agentSummaryTag.isNullOrBlank()) {
                             PillBadge(
                                 text = agentSummaryTag,
@@ -993,6 +1272,13 @@ private fun CleanPluginDirectoryRow(
                     horizontalArrangement = Arrangement.spacedBy(spacing.sm),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    if (onOpenWorkspace != null) {
+                        AppButton(
+                            text = stringResource(Res.string.bot_host_open_workspace),
+                            onClick = onOpenWorkspace,
+                            size = AppButtonSize.Compact,
+                        )
+                    }
                     AppOutlinedButton(
                         text = stringResource(Res.string.bot_host_configure_action),
                         onClick = onConfigure,
@@ -1040,6 +1326,8 @@ private fun PluginDetailView(
     onSelectTab: (String) -> Unit,
     onRefresh: () -> Unit,
     onOpenWebConsole: (String) -> Unit,
+    onOpenWorkspace: (() -> Unit)? = null,
+    onTogglePinnedToNav: ((Boolean) -> Unit)? = null,
     onToggleEnabled: (Boolean) -> Unit,
     onSaveAgentOverride: (AgentModelBinding) -> Unit,
     onToggleMcpBinding: (String) -> Unit,
@@ -1122,9 +1410,33 @@ private fun PluginDetailView(
                 horizontalArrangement = Arrangement.spacedBy(spacing.xs),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (onTogglePinnedToNav != null) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(Res.string.bot_host_pin_to_sidebar),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        AppSwitch(
+                            checked = entry.pinnedToNav,
+                            enabled = !busy,
+                            onCheckedChange = onTogglePinnedToNav,
+                        )
+                    }
+                }
+                if (isRunning && onOpenWorkspace != null && entry.pinnedToNav) {
+                    AppButton(
+                        text = stringResource(Res.string.bot_host_open_workspace),
+                        onClick = onOpenWorkspace,
+                        size = AppButtonSize.Compact,
+                    )
+                }
                 val webUrl = uiInfo?.webUrl
                 if (isRunning && !webUrl.isNullOrBlank()) {
-                    AppButton(
+                    AppOutlinedButton(
                         text = stringResource(Res.string.bot_host_open_web_console),
                         onClick = { onOpenWebConsole(webUrl) },
                         leadingIcon = Res.drawable.ic_external,

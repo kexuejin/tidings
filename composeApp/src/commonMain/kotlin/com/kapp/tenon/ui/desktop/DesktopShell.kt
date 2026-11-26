@@ -334,6 +334,12 @@ public fun DesktopShell(
      * 与设置页插件管理共用**同一个端口和同一个投影**，不另造目录、不另写解析。
      */
     pluginCatalog: PluginCatalog = NoLocalControlPlaneCatalog,
+    /** 侧边栏动态挂载的插件工作区入口（已启用且声明 `placement == "nav"` 的插件）。 */
+    pluginNavItems: List<DesktopPluginNavItem> = emptyList(),
+    /** 外部请求跳到某个侧边栏插件工作区（递增计数 + 目标 pluginId）。 */
+    externalPluginNavRequest: Pair<Int, String?> = 0 to null,
+    /** 选中侧边栏插件入口时由宿主渲染该插件的全幅工作区页面。 */
+    renderPluginNavPage: (@Composable (DesktopPluginNavItem) -> Unit)? = null,
     actions: DesktopShellActions,
     modifier: Modifier = Modifier,
 
@@ -358,6 +364,24 @@ public fun DesktopShell(
     // 写回 view，仍复用既定窗格代码（不重写、不删）。
     var mobileTab by rememberSaveable(stateSaver = MobileTabSaver) { mutableStateOf(MobileTab.Conversations) }
 
+    // 侧边栏当前选中的插件工作区（null 表示显示 Tenon 原生四视图之一）。
+    var selectedPluginNavId by rememberSaveable { mutableStateOf<String?>(null) }
+    val activePluginNav = remember(selectedPluginNavId, pluginNavItems) {
+        selectedPluginNavId?.let { id -> pluginNavItems.firstOrNull { it.pluginId == id } }
+    }
+    LaunchedEffect(selectedPluginNavId, pluginNavItems) {
+        if (selectedPluginNavId != null && pluginNavItems.none { it.pluginId == selectedPluginNavId }) {
+            selectedPluginNavId = null
+        }
+    }
+    LaunchedEffect(externalPluginNavRequest) {
+        val (ticks, targetPluginId) = externalPluginNavRequest
+        if (ticks > 0 && !targetPluginId.isNullOrBlank()) {
+            selectedPluginNavId = targetPluginId
+            mobileTab = MobileTab.Conversations
+        }
+    }
+
     // 底导 Bot/插件页的真数据：插件名走设置页同一个 catalog 端口（三态），
     // Bot 名走已上报会话的 alias / agentKind。静态预览里 LaunchedEffect 不执行，
     // 结果停在 null → 加载态，绝不当成「已加载且为 0」。
@@ -368,11 +392,17 @@ public fun DesktopShell(
     // 深链进来时把用户送到「节点」视图：新加的节点就在那里，留在会话列表会让人
     // 以为链接没生效。
     LaunchedEffect(externalNodesRequest) {
-        if (externalNodesRequest > 0) view = DesktopView.Nodes
+        if (externalNodesRequest > 0) {
+            selectedPluginNavId = null
+            view = DesktopView.Nodes
+        }
     }
     // 托盘菜单「收到的文件」同理：只报请求，路由仍归 shell。
     LaunchedEffect(externalFilesRequest) {
-        if (externalFilesRequest > 0) view = DesktopView.Files
+        if (externalFilesRequest > 0) {
+            selectedPluginNavId = null
+            view = DesktopView.Files
+        }
     }
     // 菜单五组的窗口层表达（WP-D4）：与托盘同一形状 —— 只报请求，路由仍归 shell。
     var selectedPeerId by rememberSaveable { mutableStateOf(initialPeerId) }
@@ -481,10 +511,14 @@ public fun DesktopShell(
     // 那是"挑一个工作区建群"，这是"就这一行工作区建群"，两个动作不能共用一个开关。
     var groupCreatePromptFor by remember { mutableStateOf<WorkspaceUi?>(null) }
     LaunchedEffect(externalConversationsRequest) {
-        if (externalConversationsRequest > 0) view = DesktopView.Conversations
+        if (externalConversationsRequest > 0) {
+            selectedPluginNavId = null
+            view = DesktopView.Conversations
+        }
     }
     LaunchedEffect(externalSearchRequest) {
         if (externalSearchRequest > 0) {
+            selectedPluginNavId = null
             searching = true
             pendingFocusSearch = true
         }
@@ -494,7 +528,7 @@ public fun DesktopShell(
     // 同一条变化线也把"正看着谁"推给控制器：桌面壳不走 `nav`，控制器自己看不见选中项，
     // 不推的话停在一个会话上收消息会留下一个不消的未读（手机/平板是同一条规矩）。
     // 当视图不在会话页时视为空，切回会话页时恢复并清空未读。
-    val currentVisibleConvId = if (view == DesktopView.Conversations) selectedPeerId else null
+    val currentVisibleConvId = if (activePluginNav == null && view == DesktopView.Conversations) selectedPeerId else null
     LaunchedEffect(currentVisibleConvId) {
         actions.onSelectionChange(currentVisibleConvId)
         controller.setVisibleConversation(currentVisibleConvId)
@@ -504,6 +538,7 @@ public fun DesktopShell(
     // （App 层调 `consumeFocusRequest`），所以这里只认非空的那一帧。
     LaunchedEffect(focusPeerId) {
         val target = focusPeerId ?: return@LaunchedEffect
+        selectedPluginNavId = null
         view = DesktopView.Conversations
         selectedPeerId = target
         selectedWsId = null
@@ -842,10 +877,9 @@ public fun DesktopShell(
                 now = now,
             )
         }
-        // 工具栏只在宽档画：视图切换交给左侧竖导，这里只留搜索与四个动作按钮，
-        // 搜索框加四个按钮在 Compact 的宽度下会把工具栏挤到换行。
-        // Compact 靠底部三段导航返回列表，没有这一行也不缺入口。
-        if (sizeClass != DesktopWindowSizeClass.Compact) {
+        // 工具栏只在宽档且处于原生视图（或平板需要溢出菜单）时画：
+        // 插件全幅工作区自带顶栏与子页签，隐藏会话工具栏可释放 46px 垂直空间并避免误导性的灰置按钮。
+        if (sizeClass != DesktopWindowSizeClass.Compact && (activePluginNav == null || overflowItems.isNotEmpty())) {
             DesktopToolbar(
                 sizeClass = sizeClass,
                 query = query,
@@ -1070,19 +1104,42 @@ public fun DesktopShell(
                 DesktopWindowSizeClass.Expanded,
                 DesktopWindowSizeClass.Medium,
                 -> Row(Modifier.fillMaxSize()) {
-                    NavigationRail(view = view, onViewChange = { view = it; mobileTab = MobileTab.Conversations }, badges = desktopBadges, onOpenSettings = actions.onOpenSettings)
+                    NavigationRail(
+                        view = view,
+                        onViewChange = {
+                            selectedPluginNavId = null
+                            view = it
+                            mobileTab = MobileTab.Conversations
+                        },
+                        badges = desktopBadges,
+                        onOpenSettings = actions.onOpenSettings,
+                        pluginItems = pluginNavItems,
+                        selectedPluginId = activePluginNav?.pluginId,
+                        onSelectPlugin = { pluginItem ->
+                            selectedPluginNavId = pluginItem.pluginId
+                            mobileTab = MobileTab.Conversations
+                        },
+                    )
                     Box(Modifier.weight(1f).fillMaxHeight()) {
-                        if (mobileTab == MobileTab.Conversations) viewContent() else MobileTabScreen(
-                            tab = mobileTab,
-                            botNames = bottomNavBotNames,
-                            pluginNames = mobilePluginUi.names,
-                            pluginFailure = mobilePluginUi.failure,
-                            pluginsLoading = mobilePluginUi.load == MobileCatalogLoad.LOADING,
-                            onOpenSecondary = { next ->
-                                view = next
-                                mobileTab = MobileTab.Conversations
-                            },
-                        )
+                        val currentPlugin = activePluginNav
+                        if (currentPlugin != null && renderPluginNavPage != null) {
+                            renderPluginNavPage(currentPlugin)
+                        } else if (mobileTab == MobileTab.Conversations) {
+                            viewContent()
+                        } else {
+                            MobileTabScreen(
+                                tab = mobileTab,
+                                botNames = bottomNavBotNames,
+                                pluginNames = mobilePluginUi.names,
+                                pluginFailure = mobilePluginUi.failure,
+                                pluginsLoading = mobilePluginUi.load == MobileCatalogLoad.LOADING,
+                                onOpenSecondary = { next ->
+                                    selectedPluginNavId = null
+                                    view = next
+                                    mobileTab = MobileTab.Conversations
+                                },
+                            )
+                        }
                     }
                     // A5 的桌面常驻审批面：Wide 且工作区视图时，审批队列 + 免批表入口
                     // 常驻第三栏（原来埋在二级下钻里）。其余视图

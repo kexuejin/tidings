@@ -8,6 +8,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.PosixFilePermissions
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.locks.ReentrantReadWriteLock
 import kotlin.concurrent.read
 import kotlin.concurrent.write
@@ -40,6 +41,7 @@ private data class PersistedCatalogState(
     val consumerMcpBindings: Map<String, List<String>> = emptyMap(),
     val defaultAgent: AgentModelBinding = AgentModelBinding(),
     val pluginAgentBindings: Map<String, AgentModelBinding> = emptyMap(),
+    val unpinnedNavPlugins: Set<String> = emptySet(),
 )
 
 public data class DiscoveredPluginEntry(
@@ -56,6 +58,7 @@ public data class DiscoveredPluginEntry(
     val agentBinding: AgentModelBinding = AgentModelBinding(),
     val registeredBotIds: List<String> = emptyList(),
     val lastError: String? = null,
+    val pinnedToNav: Boolean = true,
 )
 
 /**
@@ -78,10 +81,41 @@ public class PluginCatalogManager(
     private val consumerMcpBindings = LinkedHashMap<String, List<String>>()
     private var defaultAgent: AgentModelBinding = AgentModelBinding()
     private val pluginAgentBindings = LinkedHashMap<String, AgentModelBinding>()
+    private val unpinnedNavPlugins = LinkedHashSet<String>()
     private val lastErrorByPlugin = HashMap<String, String>()
+    private val changeListeners = CopyOnWriteArrayList<() -> Unit>()
 
     init {
         loadStateIfPresent()
+    }
+
+    public fun addChangeListener(listener: () -> Unit): AutoCloseable {
+        changeListeners.add(listener)
+        return AutoCloseable { changeListeners.remove(listener) }
+    }
+
+    private fun notifyChanged() {
+        for (listener in changeListeners) {
+            runCatching { listener() }
+        }
+    }
+
+    /**
+     * Controls whether a plugin declaring `placement == "nav"` pages is shown in the desktop sidebar.
+     * Defaults to true (pinned) unless explicitly unpinned by the user.
+     */
+    public fun setPluginPinnedToNav(pluginId: String, pinned: Boolean) {
+        val cleanId = pluginId.trim()
+        require(cleanId.isNotEmpty()) { "pluginId must not be blank" }
+        lock.write {
+            if (pinned) {
+                unpinnedNavPlugins.remove(cleanId)
+            } else {
+                unpinnedNavPlugins.add(cleanId)
+            }
+            persistStateLocked()
+        }
+        notifyChanged()
     }
 
     /**
@@ -109,6 +143,7 @@ public class PluginCatalogManager(
                     agentBinding = pluginAgentBindings[manifest.pluginId] ?: AgentModelBinding(),
                     registeredBotIds = live?.registeredBotIds.orEmpty(),
                     lastError = lastErrorByPlugin[manifest.pluginId],
+                    pinnedToNav = manifest.pluginId !in unpinnedNavPlugins,
                 )
             }.sortedWith(compareByDescending<DiscoveredPluginEntry> { it.manifest.mcp?.server != null }.thenBy { it.pluginId })
         }
@@ -282,7 +317,7 @@ public class PluginCatalogManager(
             }
             mergedEnv.putAll(extraEnvProvider(cleanId))
             mergedEnv.putAll(extraEnv)
-            supervisor.startPlugin(
+            val handle = supervisor.startPlugin(
                 PluginLaunchOptions(
                     pluginDir = discovered.first,
                     mcpServerId = alias,
@@ -290,10 +325,13 @@ public class PluginCatalogManager(
                     extraEnv = mergedEnv,
                 ),
             )
+            notifyChanged()
+            handle
         } catch (err: Throwable) {
             lock.write {
                 lastErrorByPlugin[cleanId] = err.message ?: err.javaClass.simpleName
             }
+            notifyChanged()
             throw err
         }
     }
@@ -309,6 +347,7 @@ public class PluginCatalogManager(
             lastErrorByPlugin.remove(cleanId)
             persistStateLocked()
         }
+        notifyChanged()
         return stopped
     }
 
@@ -364,6 +403,7 @@ public class PluginCatalogManager(
         consumerMcpBindings.putAll(snap.consumerMcpBindings)
         defaultAgent = snap.defaultAgent.normalized()
         pluginAgentBindings.putAll(snap.pluginAgentBindings.mapValues { it.value.normalized() })
+        unpinnedNavPlugins.addAll(snap.unpinnedNavPlugins)
     }
 
     private fun persistStateLocked() {
@@ -376,6 +416,7 @@ public class PluginCatalogManager(
             consumerMcpBindings = consumerMcpBindings.toMap(),
             defaultAgent = defaultAgent,
             pluginAgentBindings = pluginAgentBindings.toMap(),
+            unpinnedNavPlugins = unpinnedNavPlugins.toSet(),
         )
         val encoded = json.encodeToString(PersistedCatalogState.serializer(), snap)
         val tmp = path.resolveSibling("${path.fileName}.tmp")

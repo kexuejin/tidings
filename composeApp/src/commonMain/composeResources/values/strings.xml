@@ -2458,4 +2458,9 @@
     <string name="bot_host_plugin_agent_saved">已更新智能体配置</string>
     <string name="bot_host_no_runners_running">尚未启动任何智能体引擎，请先启用 T3 Code 或 LLM API 引擎</string>
     <string name="bot_host_group_seats_card_title">群聊入驻</string>
+    <string name="bot_host_open_workspace">打开面板</string>
+    <string name="bot_host_pin_to_sidebar">固定到侧栏</string>
+    <string name="bot_host_sidebar_pinned_badge">侧栏入口</string>
+    <string name="bot_host_workspace_manage_settings">插件管理</string>
+    <string name="bot_host_workspace_plugin_stopped">该插件当前未运行，请前往设置启用。</string>
 </resources>
