@@ -34,6 +34,12 @@ public data class StandardMcpConfigFile(
     val mcpServers: Map<String, McpClientServerEntry>,
 )
 
+@Serializable
+public data class RegisteredUiPluginPages(
+    val pluginId: String,
+    val pages: List<ManifestUiPageSpec>,
+)
+
 /**
  * Manages registered MCP servers, plugin UI surface endpoints, explicit per-consumer
  * MCP bindings, and owner-only (0600) standard `mcpServers` JSON file injection.
@@ -45,6 +51,7 @@ public class McpHostManager {
     private val serversById = LinkedHashMap<String, McpServerRegistration>()
     private val bindingsByConsumer = HashMap<String, MutableSet<String>>()
     private val uiSurfaceBaseUrlByPlugin = HashMap<String, String>()
+    private val uiPagesByPlugin = LinkedHashMap<String, List<ManifestUiPageSpec>>()
 
     public fun registerServer(registration: McpServerRegistration) = lock.write {
         val id = registration.serverId.trim()
@@ -119,9 +126,13 @@ public class McpHostManager {
     }
 
     /**
-     * Registers a plugin's loopback A2UI page endpoint (for GET /v1/ui/surface proxying).
+     * Registers a plugin's loopback A2UI page endpoint (for GET /v1/ui/surface & POST /v1/ui/action).
      */
-    public fun registerUiEndpoint(pluginId: String, baseUrl: String) = lock.write {
+    public fun registerUiEndpoint(
+        pluginId: String,
+        baseUrl: String,
+        pages: List<ManifestUiPageSpec> = emptyList(),
+    ) = lock.write {
         val cleanId = pluginId.trim()
         val cleanUrl = baseUrl.trim().trimEnd('/')
         require(cleanId.isNotEmpty()) { "pluginId must not be blank" }
@@ -131,10 +142,23 @@ public class McpHostManager {
                 cleanUrl.startsWith("http://[::1]:"),
         ) { "UI surface endpoint must be loopback: '$cleanUrl'" }
         uiSurfaceBaseUrlByPlugin[cleanId] = cleanUrl
+        uiPagesByPlugin[cleanId] = pages
+    }
+
+    public fun unregisterUiEndpoint(pluginId: String) = lock.write {
+        val cleanId = pluginId.trim()
+        uiSurfaceBaseUrlByPlugin.remove(cleanId)
+        uiPagesByPlugin.remove(cleanId)
     }
 
     public fun resolveUiEndpoint(pluginId: String): String? = lock.read {
         uiSurfaceBaseUrlByPlugin[pluginId.trim()]
+    }
+
+    public fun listUiPages(): List<RegisteredUiPluginPages> = lock.read {
+        uiPagesByPlugin.map { (pluginId, pages) ->
+            RegisteredUiPluginPages(pluginId = pluginId, pages = pages)
+        }
     }
 
     private fun applyOwnerOnlyPermissions(path: Path) {

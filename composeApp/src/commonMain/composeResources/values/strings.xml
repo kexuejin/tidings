@@ -2402,4 +2402,6 @@
     <string name="a2ui_confirm_label">确认</string>
     <string name="a2ui_cancel_label">取消</string>
     <string name="a2ui_unknown_component">未支持组件：%1$s</string>
+    <string name="a2ui_page_loading">正在加载插件页面…</string>
+    <string name="a2ui_page_retry">重试</string>
 </resources>

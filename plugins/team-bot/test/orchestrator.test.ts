@@ -385,3 +385,55 @@ test("chatting works immediately in scratch mode without /use, and /use off unbi
   assert.equal(store.listRoleSessions("bot:desktop-1:coder").length, 0);
   store.close();
 });
+
+test("A2UI board/settings pages and save_settings action persist role runner/model config", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "teambot-ui-"));
+  const rolesFile = join(dir, "roles.json");
+  try {
+    const runners = new FakeMultiRunnerClient(["fast-llm", "t3code"]);
+    const sender = new RecordingSender();
+    const store = new TeamStateStore(":memory:");
+    const cfg = makeConfig({ maxHops: 4 });
+    const orch = new TeamOrchestrator({
+      config: cfg,
+      baseDir,
+      rolesFilePath: rolesFile,
+      runners,
+      store,
+      sender,
+      chiefSchema,
+      reviewSchema,
+    });
+
+    const boardSurface = orch.getUiSurface("board");
+    assert.ok(Array.isArray(boardSurface) && boardSurface.length === 3);
+
+    const settingsSurface = orch.getUiSurface("settings");
+    assert.ok(Array.isArray(settingsSurface) && settingsSurface.length === 3);
+
+    const saved = await orch.handleUiAction({
+      surfaceId: "team-bot-settings",
+      actionId: "save_settings",
+      dataModel: {
+        maxHops: "6",
+        role_coder_runner: "fast-llm",
+        role_coder_provider: "openai",
+        role_coder_model: "gpt-5-codex",
+        role_coder_isolation: "none",
+      },
+    });
+    assert.equal(saved.ok, true);
+    assert.equal(cfg.maxHops, 6);
+    assert.equal(cfg.roles.coder.runner, "fast-llm");
+    assert.equal(cfg.roles.coder.provider, "openai");
+    assert.equal(cfg.roles.coder.model, "gpt-5-codex");
+    assert.equal(cfg.roles.coder.isolation, "none");
+
+    const onDisk = JSON.parse(readFileSync(rolesFile, "utf8")) as TeamConfig;
+    assert.equal(onDisk.maxHops, 6);
+    assert.equal(onDisk.roles.coder.model, "gpt-5-codex");
+    store.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

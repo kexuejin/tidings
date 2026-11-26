@@ -72,6 +72,39 @@ export function createTeamBotServer(orchestrator: TeamOrchestrator): Server {
       return;
     }
 
+    if (url.startsWith("/ui/surface") && method === "GET") {
+      const parsedUrl = new URL(url, "http://127.0.0.1");
+      const page = parsedUrl.searchParams.get("page") ?? "board";
+      const a2ui = orchestrator.getUiSurface(page);
+      writeJson(res, 200, a2ui);
+      return;
+    }
+
+    if (url === "/ui/action" && method === "POST") {
+      const raw = await readBoundedBody(req, MAX_EVENT_BODY_BYTES);
+      if (raw === null) {
+        writeJson(res, 413, { ok: false, error: "payload_too_large" });
+        return;
+      }
+      let payload: Record<string, unknown>;
+      try {
+        payload = JSON.parse(raw) as Record<string, unknown>;
+      } catch {
+        writeJson(res, 400, { ok: false, error: "invalid_json" });
+        return;
+      }
+      const outcome = await orchestrator.handleUiAction({
+        surfaceId: typeof payload.surfaceId === "string" ? payload.surfaceId : undefined,
+        actionId: typeof payload.actionId === "string" ? payload.actionId : undefined,
+        dataModel:
+          payload.dataModel && typeof payload.dataModel === "object"
+            ? (payload.dataModel as Record<string, unknown>)
+            : undefined,
+      });
+      writeJson(res, 200, outcome);
+      return;
+    }
+
     if (url === "/bot/event" && method === "POST") {
       const raw = await readBoundedBody(req, MAX_EVENT_BODY_BYTES);
       if (raw === null) {

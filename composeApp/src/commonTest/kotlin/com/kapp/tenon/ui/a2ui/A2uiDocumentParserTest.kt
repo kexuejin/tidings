@@ -3,9 +3,17 @@
 package com.kapp.tenon.ui.a2ui
 
 import com.kapp.tenon.core.protocol.Limits
+import com.kapp.tenon.domain.model.ChatRowKind
+import com.kapp.tenon.domain.model.MessageUi
+import com.kapp.tenon.feature.chat.RowDecision
+import com.kapp.tenon.feature.chat.latestRevCardMessageIds
+import com.kapp.tenon.feature.chat.resolveRow
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class A2uiDocumentParserTest {
@@ -119,5 +127,39 @@ class A2uiDocumentParserTest {
         val valid = assertIs<A2uiParseResult.Valid>(A2uiDocumentParser.parseRaw(unknown))
         val node = assertIs<A2uiNode.Unknown>(valid.document.components["root"])
         assertTrue(node.rawType == "FutureWidget")
+    }
+
+    @Test
+    fun resolveRowFoldsInPlaceA2uiCardRevisionsAndRoutesLatestToA2uiRenderer() {
+        val rev1Card = Json.parseToJsonElement(
+            """{
+                "cardId": "pipe-1",
+                "rev": 1,
+                "a2ui": [
+                  {"createSurface":{"surfaceId":"pipe-1","catalogId":"$A2UI_V09_CATALOG_ID","rootId":"root"}},
+                  {"updateComponents":{"surfaceId":"pipe-1","components":[{"id":"root","component":"Text","text":"Step 1"}]}}
+                ]
+            }""",
+        ).jsonObject
+        val rev2Card = Json.parseToJsonElement(
+            """{
+                "cardId": "pipe-1",
+                "rev": 2,
+                "a2ui": [
+                  {"createSurface":{"surfaceId":"pipe-1","catalogId":"$A2UI_V09_CATALOG_ID","rootId":"root"}},
+                  {"updateComponents":{"surfaceId":"pipe-1","components":[{"id":"root","component":"Text","text":"Done"}]}}
+                ]
+            }""",
+        ).jsonObject
+
+        val m1 = MessageUi(id = "m1", peerId = "group:dev", mine = false, text = "Step 1", at = 1L, card = rev1Card)
+        val m2 = MessageUi(id = "m2", peerId = "group:dev", mine = false, text = "Done", at = 2L, card = rev2Card)
+        val visible = latestRevCardMessageIds(listOf(m1, m2))
+
+        assertEquals(RowDecision.Hidden, resolveRow(m1, visible, "unreadable"))
+        val latest = assertIs<RowDecision.Render>(resolveRow(m2, visible, "unreadable"))
+        assertEquals(ChatRowKind.AgentCard, latest.kind)
+        val a2ui = assertNotNull(latest.a2ui)
+        assertIs<A2uiParseResult.Valid>(A2uiDocumentParser.parse(a2ui))
     }
 }

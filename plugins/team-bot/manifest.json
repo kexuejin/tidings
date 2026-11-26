@@ -28,6 +28,13 @@
       "commands": []
     }
   ],
+  "ui": {
+    "a2uiCatalog": "https://tenon.app/catalogs/relay-v0.9.json",
+    "pages": [
+      { "id": "board", "title": "Team Board", "placement": "nav" },
+      { "id": "settings", "title": "Team Settings", "placement": "plugin" }
+    ]
+  },
   "mcp": {
     "server": null,
     "consumes": [

@@ -5,6 +5,7 @@ package com.kapp.tenon.feature.chat
 import com.kapp.tenon.domain.model.ChatRowKind
 import com.kapp.tenon.domain.model.ChatRowKinds
 import com.kapp.tenon.domain.model.MessageUi
+import kotlinx.serialization.json.JsonArray
 
 /**
  * 行级判定注册表（轮 16 / WP3）。
@@ -20,8 +21,12 @@ import com.kapp.tenon.domain.model.MessageUi
  */
 sealed interface RowDecision {
 
-    /** 按 [kind] 找渲染块；[card] 只有声明式卡那一行会带。 */
-    data class Render(val kind: ChatRowKind, val card: AgentCardUi? = null) : RowDecision
+    /** 按 [kind] 找渲染块；[card] 为旧式声明卡，[a2ui] 为 A2UI v0.9 声明式表面。 */
+    data class Render(
+        val kind: ChatRowKind,
+        val card: AgentCardUi? = null,
+        val a2ui: JsonArray? = null,
+    ) : RowDecision
 
     /** 旧 rev 原位收起：这一行刻意什么都不画，加占位都会把「收起」变成「换个方式显示」。 */
     data object Hidden : RowDecision
@@ -60,7 +65,8 @@ private class CardRowAdapter : MessageRowAdapter {
         if (ChatRowKinds.of(context.message) != kind) return null
         // 三态判据不在这里重算，仍问 cardRowOutcome —— 新增卡片行为只有一处要改。
         return when (val outcome = cardRowOutcome(context.message, context.visibleCardIds)) {
-            is CardRowOutcome.Render -> RowDecision.Render(kind, outcome.card)
+            is CardRowOutcome.Render -> RowDecision.Render(kind, card = outcome.card)
+            is CardRowOutcome.RenderA2ui -> RowDecision.Render(kind, a2ui = outcome.a2ui)
             CardRowOutcome.Hidden -> RowDecision.Hidden
             is CardRowOutcome.FallbackToText -> RowDecision.Delegate(
                 kind = ChatRowKind.Bubble,

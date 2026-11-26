@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { RunnerClient } from "./mcp-client.ts";
 import type { TeamStateStore } from "./state-store.ts";
+
+const A2UI_CATALOG_ID = "https://tenon.app/catalogs/relay-v0.9.json";
 
 export interface BotInboundEvent {
   schemaVersion: number;
@@ -29,7 +31,16 @@ export interface BotOutboundMessage {
   conversationId: string;
   replyToMessageId?: string | null;
   text: string;
+  a2ui?: unknown[];
+  surfaceUpdate?: { surfaceId: string; rev: number };
+  inlineControls?: Array<{ kind: "button"; label: string; callbackData: string }>;
   idempotencyKey: string;
+}
+
+export interface UiActionPayload {
+  surfaceId?: string;
+  actionId?: string;
+  dataModel?: Record<string, unknown>;
 }
 
 export interface BotSender {
@@ -103,6 +114,7 @@ export function chunkTextByBytes(text: string, maxBytes: number): string[] {
 export class TeamOrchestrator {
   private readonly config: TeamConfig;
   private readonly baseDir: string;
+  private readonly rolesFilePath?: string;
   private readonly runners: RunnerClient;
   private readonly store: TeamStateStore;
   private readonly sender: BotSender;
@@ -110,10 +122,12 @@ export class TeamOrchestrator {
   private readonly reviewSchema: Record<string, unknown>;
   private readonly activeJobs = new Map<string, ActiveJobRef[]>();
   private readonly cancelledConversations = new Set<string>();
+  private lastUiNotice = "";
 
   constructor(params: {
     config: TeamConfig;
     baseDir: string;
+    rolesFilePath?: string;
     runners: RunnerClient;
     store: TeamStateStore;
     sender: BotSender;
@@ -122,11 +136,338 @@ export class TeamOrchestrator {
   }) {
     this.config = params.config;
     this.baseDir = params.baseDir;
+    this.rolesFilePath = params.rolesFilePath;
     this.runners = params.runners;
     this.store = params.store;
     this.sender = params.sender;
     this.chiefSchema = params.chiefSchema;
     this.reviewSchema = params.reviewSchema;
+  }
+
+  /**
+   * Builds a declarative A2UI v0.9 Page Surface for either 'board' or 'settings'.
+   */
+  getUiSurface(pageId: string): unknown[] {
+    if (pageId === "settings") {
+      return this.buildSettingsSurface();
+    }
+    return this.buildBoardSurface();
+  }
+
+  /**
+   * Handles interactive actions posted from Tenon's native A2UI renderer (e.g. saving role
+   * runner/model/maxHops config or refreshing/stopping board jobs) and returns refreshed A2UI.
+   */
+  async handleUiAction(payload: UiActionPayload): Promise<{ ok: boolean; notice: string; a2ui: unknown[] }> {
+    const actionId = typeof payload.actionId === "string" ? payload.actionId.trim() : "";
+    const data = payload.dataModel && typeof payload.dataModel === "object" ? payload.dataModel : {};
+
+    if (actionId === "save_settings") {
+      const rawMaxHops = Number(data.maxHops);
+      if (Number.isInteger(rawMaxHops) && rawMaxHops >= 1 && rawMaxHops <= 12) {
+        this.config.maxHops = rawMaxHops;
+      }
+      const availableRunners = new Set(this.runners.listServerIds());
+      for (const [roleId, role] of Object.entries(this.config.roles)) {
+        const nextRunner = data[`role_${roleId}_runner`];
+        if (typeof nextRunner === "string" && nextRunner.trim()) {
+          if (availableRunners.size === 0 || availableRunners.has(nextRunner.trim())) {
+            role.runner = nextRunner.trim();
+          }
+        }
+        const nextProvider = data[`role_${roleId}_provider`];
+        if (typeof nextProvider === "string") {
+          role.provider = nextProvider.trim() || undefined;
+        }
+        const nextModel = data[`role_${roleId}_model`];
+        if (typeof nextModel === "string") {
+          role.model = nextModel.trim() || undefined;
+        }
+        const nextIso = data[`role_${roleId}_isolation`];
+        if (nextIso === "none" || nextIso === "worktree") {
+          role.isolation = nextIso;
+        }
+      }
+      if (this.rolesFilePath) {
+        writeFileSync(this.rolesFilePath, JSON.stringify(this.config, null, 2) + "\n", "utf8");
+      }
+      this.lastUiNotice = "Settings saved";
+      return { ok: true, notice: this.lastUiNotice, a2ui: this.buildSettingsSurface() };
+    }
+
+    if (actionId === "stop_all_jobs") {
+      for (const [convId, jobs] of this.activeJobs.entries()) {
+        this.cancelledConversations.add(convId);
+        for (const j of jobs) {
+          await this.runners.callTool(j.runnerServerId, "runner_cancel_job", { jobId: j.jobId }, 5000).catch(() => {});
+        }
+      }
+      this.activeJobs.clear();
+      this.lastUiNotice = "Stopped all running jobs";
+      return { ok: true, notice: this.lastUiNotice, a2ui: this.buildBoardSurface() };
+    }
+
+    this.lastUiNotice = "";
+    const page = payload.surfaceId === "team-bot-settings" ? "settings" : "board";
+    return { ok: true, notice: "Refreshed", a2ui: this.getUiSurface(page) };
+  }
+
+  private buildBoardSurface(): unknown[] {
+    const runningJobs = [...this.activeJobs.values()].flat();
+    const runnerIds = this.runners.listServerIds();
+    const roleIds = Object.keys(this.config.roles);
+
+    const components: Array<Record<string, unknown>> = [
+      {
+        id: "root",
+        component: "Column",
+        children: ["summary_card", "roles_card", "actions_row"],
+      },
+      {
+        id: "summary_card",
+        component: "Card",
+        title: "Team Bot Live Board",
+        children: ["state_badge", "kv_running", "kv_runners", "kv_max_hops"],
+      },
+      {
+        id: "state_badge",
+        component: "Badge",
+        label: { path: "/boardState" },
+        tone: runningJobs.length > 0 ? "warning" : "success",
+      },
+      { id: "kv_running", component: "KeyValue", label: "Active Jobs", value: { path: "/activeJobCount" } },
+      { id: "kv_runners", component: "KeyValue", label: "Mounted Runners", value: { path: "/runners" } },
+      { id: "kv_max_hops", component: "KeyValue", label: "Max Hops", value: { path: "/maxHops" } },
+      {
+        id: "roles_card",
+        component: "Card",
+        title: "Configured Roles",
+        children: roleIds.map((id) => `role_kv_${id}`),
+      },
+      ...roleIds.map((id) => {
+        const r = this.config.roles[id];
+        return {
+          id: `role_kv_${id}`,
+          component: "KeyValue",
+          label: `@${id} (${r.displayName})`,
+          value: `${r.runner}${r.model ? ` / ${r.model}` : ""} [${r.isolation ?? "none"}]`,
+        };
+      }),
+      {
+        id: "actions_row",
+        component: "Row",
+        children: runningJobs.length > 0 ? ["btn_refresh", "btn_stop_all"] : ["btn_refresh"],
+      },
+      { id: "btn_refresh", component: "Button", label: "Refresh", actionId: "refresh_board", tone: "muted" },
+      ...(runningJobs.length > 0
+        ? [
+            {
+              id: "btn_stop_all",
+              component: "ConfirmAction",
+              label: "Stop All",
+              confirmPrompt: "Cancel all active jobs and halt handoffs?",
+              actionId: "stop_all_jobs",
+              tone: "danger",
+            },
+          ]
+        : []),
+    ];
+
+    return [
+      {
+        createSurface: {
+          surfaceId: "team-bot-board",
+          catalogId: A2UI_CATALOG_ID,
+          rootId: "root",
+        },
+      },
+      {
+        updateComponents: {
+          surfaceId: "team-bot-board",
+          components,
+        },
+      },
+      {
+        updateDataModel: {
+          surfaceId: "team-bot-board",
+          value: {
+            boardState: this.lastUiNotice || (runningJobs.length > 0 ? "WORKING" : "IDLE"),
+            activeJobCount: String(runningJobs.length),
+            runners: runnerIds.join(", ") || "none",
+            maxHops: String(this.config.maxHops),
+          },
+        },
+      },
+    ];
+  }
+
+  private buildSettingsSurface(): unknown[] {
+    const runnerIds = this.runners.listServerIds();
+    const runnerOptions = (runnerIds.length > 0 ? runnerIds : ["t3code"]).map((id) => ({
+      value: id,
+      label: id,
+    }));
+    const roleIds = Object.keys(this.config.roles);
+
+    const dataModel: Record<string, unknown> = {
+      maxHops: String(this.config.maxHops),
+      notice: this.lastUiNotice || "Configure runner, model, and isolation per role",
+    };
+
+    const roleCards: Array<Record<string, unknown>> = [];
+    for (const roleId of roleIds) {
+      const r = this.config.roles[roleId];
+      dataModel[`role_${roleId}_runner`] = r.runner;
+      dataModel[`role_${roleId}_provider`] = r.provider ?? "";
+      dataModel[`role_${roleId}_model`] = r.model ?? "";
+      dataModel[`role_${roleId}_isolation`] = r.isolation ?? "none";
+
+      roleCards.push(
+        {
+          id: `cfg_card_${roleId}`,
+          component: "Card",
+          title: `@${roleId} (${r.displayName})`,
+          children: [
+            `cfg_runner_${roleId}`,
+            `cfg_provider_${roleId}`,
+            `cfg_model_${roleId}`,
+            `cfg_iso_${roleId}`,
+          ],
+        },
+        {
+          id: `cfg_runner_${roleId}`,
+          component: "Select",
+          label: "Runner MCP Server",
+          bindingPath: `role_${roleId}_runner`,
+          options: runnerOptions,
+          defaultValue: r.runner,
+        },
+        {
+          id: `cfg_provider_${roleId}`,
+          component: "TextInput",
+          label: "Provider (optional)",
+          bindingPath: `role_${roleId}_provider`,
+          placeholder: "e.g. antigravity / openai",
+          defaultValue: r.provider ?? "",
+        },
+        {
+          id: `cfg_model_${roleId}`,
+          component: "TextInput",
+          label: "Model (optional)",
+          bindingPath: `role_${roleId}_model`,
+          placeholder: "Default model if empty",
+          defaultValue: r.model ?? "",
+        },
+        {
+          id: `cfg_iso_${roleId}`,
+          component: "Select",
+          label: "Workspace Isolation",
+          bindingPath: `role_${roleId}_isolation`,
+          options: [
+            { value: "none", label: "None" },
+            { value: "worktree", label: "Git Worktree" },
+          ],
+          defaultValue: r.isolation ?? "none",
+        },
+      );
+    }
+
+    const components: Array<Record<string, unknown>> = [
+      {
+        id: "root",
+        component: "Column",
+        children: ["header_card", ...roleIds.map((id) => `cfg_card_${id}`), "btn_save"],
+      },
+      {
+        id: "header_card",
+        component: "Card",
+        title: "Team Bot Settings",
+        children: ["cfg_notice", "cfg_max_hops"],
+      },
+      { id: "cfg_notice", component: "Text", text: { path: "/notice" }, style: "caption", tone: "muted" },
+      {
+        id: "cfg_max_hops",
+        component: "TextInput",
+        label: "Max Pipeline Hops (1-12)",
+        bindingPath: "maxHops",
+        defaultValue: String(this.config.maxHops),
+      },
+      ...roleCards,
+      { id: "btn_save", component: "Button", label: "Save Settings", actionId: "save_settings", tone: "primary" },
+    ];
+
+    return [
+      {
+        createSurface: {
+          surfaceId: "team-bot-settings",
+          catalogId: A2UI_CATALOG_ID,
+          rootId: "root",
+        },
+      },
+      {
+        updateComponents: {
+          surfaceId: "team-bot-settings",
+          components,
+        },
+      },
+      {
+        updateDataModel: {
+          surfaceId: "team-bot-settings",
+          value: dataModel,
+        },
+      },
+    ];
+  }
+
+  private buildPipelineProgressA2ui(params: {
+    surfaceId: string;
+    phase: string;
+    progress: number;
+    tone: "primary" | "warning" | "success" | "danger";
+    summary: string;
+    branch?: string | null;
+  }): unknown[] {
+    return [
+      {
+        createSurface: {
+          surfaceId: params.surfaceId,
+          catalogId: A2UI_CATALOG_ID,
+          rootId: "root",
+        },
+      },
+      {
+        updateComponents: {
+          surfaceId: params.surfaceId,
+          components: [
+            {
+              id: "root",
+              component: "Card",
+              title: "Team Pipeline",
+              children: params.branch
+                ? ["badge", "prog", "summary", "branch_kv"]
+                : ["badge", "prog", "summary"],
+            },
+            { id: "badge", component: "Badge", label: { path: "/phase" }, tone: params.tone },
+            { id: "prog", component: "Progress", value: { path: "/progress" }, label: { path: "/phase" } },
+            { id: "summary", component: "Text", text: { path: "/summary" }, style: "body" },
+            ...(params.branch
+              ? [{ id: "branch_kv", component: "KeyValue", label: "Branch", value: { path: "/branch" } }]
+              : []),
+          ],
+        },
+      },
+      {
+        updateDataModel: {
+          surfaceId: params.surfaceId,
+          value: {
+            phase: params.phase,
+            progress: params.progress,
+            summary: params.summary,
+            ...(params.branch ? { branch: params.branch } : {}),
+          },
+        },
+      },
+    ];
   }
 
   async handleEvent(event: BotInboundEvent): Promise<void> {
@@ -481,12 +822,24 @@ export class TeamOrchestrator {
       return;
     }
 
+    const pipelineSurfaceId = `pipe-${event.eventId}`;
+    let pipelineRev = 1;
     await this.emit(
       chiefId,
       event.conversationId,
       `${chiefReply}\n→ 启动协作流水线：\`@${coderRole}\`${reviewerRole ? ` → \`@${reviewerRole}\`` : ""}（上限 ${this.config.maxHops} 棒）`,
       event.messageId,
       `${event.eventId}:pipe-ack`,
+      {
+        a2ui: this.buildPipelineProgressA2ui({
+          surfaceId: pipelineSurfaceId,
+          phase: `Running @${coderRole}`,
+          progress: 25,
+          tone: "primary",
+          summary: chiefReply,
+        }),
+        surfaceUpdate: { surfaceId: pipelineSurfaceId, rev: pipelineRev },
+      },
     );
 
     let hops = 0;
@@ -613,7 +966,25 @@ export class TeamOrchestrator {
         ? `协作已达最大交棒上限（${this.config.maxHops} 棒）自动熔断。请人工核查${lastWorktreePath ? ` \`${lastWorktreePath}\`` : ""} 后决定下一步。`
         : `协作结束（状态：\`${finalVerdict}\`，共 ${hops} 棒）。${lastWorktreePath ? `\n工作区：\`${lastWorktreePath}\`` : ""}`;
 
-    await this.emit(chiefId, event.conversationId, closing, event.messageId, `${event.eventId}:pipe-close`);
+    pipelineRev += 1;
+    await this.emit(
+      chiefId,
+      event.conversationId,
+      closing,
+      event.messageId,
+      `${event.eventId}:pipe-close`,
+      {
+        a2ui: this.buildPipelineProgressA2ui({
+          surfaceId: pipelineSurfaceId,
+          phase: finalVerdict,
+          progress: 100,
+          tone: finalVerdict === "PASS" || finalVerdict === "DONE" ? "success" : "warning",
+          summary: closing,
+          branch: lastWorktreePath,
+        }),
+        surfaceUpdate: { surfaceId: pipelineSurfaceId, rev: pipelineRev },
+      },
+    );
   }
 
   private async executeRoleTurn(params: {
@@ -788,6 +1159,11 @@ export class TeamOrchestrator {
     text: string,
     replyToMessageId: string | null,
     keySeed: string,
+    extras?: {
+      a2ui?: unknown[];
+      surfaceUpdate?: { surfaceId: string; rev: number };
+      inlineControls?: Array<{ kind: "button"; label: string; callbackData: string }>;
+    },
   ): Promise<void> {
     const budget = conversationId.startsWith("group:") ? GROUP_CHUNK_BYTES : DM_CHUNK_BYTES;
     const chunks = chunkTextByBytes(text, budget);
@@ -803,6 +1179,9 @@ export class TeamOrchestrator {
         conversationId,
         replyToMessageId: i === 0 ? replyToMessageId : null,
         text: partText,
+        ...(i === 0 && extras?.a2ui ? { a2ui: extras.a2ui } : {}),
+        ...(i === 0 && extras?.surfaceUpdate ? { surfaceUpdate: extras.surfaceUpdate } : {}),
+        ...(i === 0 && extras?.inlineControls ? { inlineControls: extras.inlineControls } : {}),
         idempotencyKey,
       });
     }

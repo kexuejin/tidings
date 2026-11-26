@@ -2207,4 +2207,6 @@ Collaboration channel connected; project directory events and progress will sync
     <string name="a2ui_confirm_label">Confirm</string>
     <string name="a2ui_cancel_label">Cancel</string>
     <string name="a2ui_unknown_component">Unsupported component: %1$s</string>
+    <string name="a2ui_page_loading">Loading plugin page…</string>
+    <string name="a2ui_page_retry">Retry</string>
 </resources>

@@ -48,6 +48,7 @@ import com.kapp.tenon.generated.resources.Res
 import com.kapp.tenon.ui.components.DayDivider
 import com.kapp.tenon.ui.components.TimelineSeparator
 import com.kapp.tenon.ui.components.ScreenHistoryCard
+import com.kapp.tenon.ui.a2ui.A2uiSurfaceRenderer
 import com.kapp.tenon.ui.theme.ComponentSizes
 import com.kapp.tenon.ui.theme.LocalAppSpacing
 import com.kapp.tenon.ui.EmptyState
@@ -281,6 +282,16 @@ internal fun ChatMessageList(
                                 contentAlignment = if (message.mine) Alignment.CenterEnd else Alignment.CenterStart,
                             ) {
                                 ScreenHistoryCard(record = screenRecord, now = now)
+                            }
+                        } else if (render?.kind == ChatRowKind.AgentCard && render.a2ui != null) {
+                            Box(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentAlignment = if (message.mine) Alignment.CenterEnd else Alignment.CenterStart,
+                            ) {
+                                A2uiSurfaceRenderer(
+                                    envelopes = render.a2ui,
+                                    fallbackText = message.text,
+                                )
                             }
                         } else if (render?.kind == ChatRowKind.AgentCard) {
                             val card = checkNotNull(render.card)

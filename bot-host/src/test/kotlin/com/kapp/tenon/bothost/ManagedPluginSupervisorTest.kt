@@ -3,8 +3,13 @@
 package com.kapp.tenon.bothost
 
 import java.io.File
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
 import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermissions
+import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -160,7 +165,58 @@ class ManagedPluginSupervisorTest {
                 "unexpected DM reply: ${dmReply.text}",
             )
 
-            // 5. Clean shutdown stops all plugins and unregisters MCP servers.
+            // 5. Verify A2UI plugin pages catalog, board/settings fetch, and live save_settings action.
+            val http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build()
+            val pagesRes = http.send(
+                HttpRequest.newBuilder().uri(URI.create("${gateway.baseUrl}/v1/ui/pages")).GET().build(),
+                HttpResponse.BodyHandlers.ofString(Charsets.UTF_8),
+            )
+            assertEquals(200, pagesRes.statusCode())
+            assertTrue("board" in pagesRes.body() && "settings" in pagesRes.body(), "unexpected pages: ${pagesRes.body()}")
+
+            val boardRes = http.send(
+                HttpRequest.newBuilder()
+                    .uri(URI.create("${gateway.baseUrl}/v1/ui/surface?pluginId=team-bot&page=board"))
+                    .GET()
+                    .build(),
+                HttpResponse.BodyHandlers.ofString(Charsets.UTF_8),
+            )
+            assertEquals(200, boardRes.statusCode())
+            assertTrue("team-bot-board" in boardRes.body(), "unexpected board surface: ${boardRes.body()}")
+
+            val settingsRes = http.send(
+                HttpRequest.newBuilder()
+                    .uri(URI.create("${gateway.baseUrl}/v1/ui/surface?pluginId=team-bot&page=settings"))
+                    .GET()
+                    .build(),
+                HttpResponse.BodyHandlers.ofString(Charsets.UTF_8),
+            )
+            assertEquals(200, settingsRes.statusCode())
+            assertTrue("team-bot-settings" in settingsRes.body(), "unexpected settings surface: ${settingsRes.body()}")
+
+            val saveRes = http.send(
+                HttpRequest.newBuilder()
+                    .uri(URI.create("${gateway.baseUrl}/v1/ui/action?pluginId=team-bot"))
+                    .header("Content-Type", "application/json")
+                    .POST(
+                        HttpRequest.BodyPublishers.ofString(
+                            """{
+                                "surfaceId":"team-bot-settings",
+                                "actionId":"save_settings",
+                                "dataModel":{"maxHops":"6","role_coder_model":"gpt-5-codex"}
+                            }""",
+                            Charsets.UTF_8,
+                        ),
+                    )
+                    .build(),
+                HttpResponse.BodyHandlers.ofString(Charsets.UTF_8),
+            )
+            assertEquals(200, saveRes.statusCode())
+            assertTrue("Settings saved" in saveRes.body(), "unexpected save response: ${saveRes.body()}")
+            val persistedRoles = Files.readString(rolesFile, Charsets.UTF_8)
+            assertTrue("gpt-5-codex" in persistedRoles && "\"maxHops\": 6" in persistedRoles)
+
+            // 6. Clean shutdown stops all plugins and unregisters MCP servers.
             supervisor.stopAll()
             assertNull(supervisor.status("t3code-mcp"))
             assertNull(supervisor.status("team-bot"))

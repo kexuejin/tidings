@@ -260,13 +260,24 @@ fun latestRevCardMessageIds(messages: List<MessageUi>): Set<String> {
  */
 sealed interface CardRowOutcome {
     data class Render(val card: AgentCardUi) : CardRowOutcome
+    data class RenderA2ui(val a2ui: JsonArray, val fallbackText: String) : CardRowOutcome
     data class FallbackToText(val text: String) : CardRowOutcome
     data object Hidden : CardRowOutcome
 }
 
 /** 见 [CardRowOutcome] 的 KDoc：`visibleCardMessageIds` 来自 [latestRevCardMessageIds]。 */
 fun cardRowOutcome(message: MessageUi, visibleCardMessageIds: Set<String>): CardRowOutcome {
-    val card = parseAgentCard(message.renderCard) ?: return CardRowOutcome.FallbackToText(message.text)
+    val raw = message.renderCard
+    val a2ui = raw?.get("a2ui") as? JsonArray
+    if (a2ui != null) {
+        val hasIdentity = raw["cardId"] is JsonPrimitive && (raw["rev"] as? JsonPrimitive)?.content?.toIntOrNull() != null
+        return if (!hasIdentity || message.id in visibleCardMessageIds) {
+            CardRowOutcome.RenderA2ui(a2ui = a2ui, fallbackText = message.text)
+        } else {
+            CardRowOutcome.Hidden
+        }
+    }
+    val card = parseAgentCard(raw) ?: return CardRowOutcome.FallbackToText(message.text)
     return if (message.id in visibleCardMessageIds) CardRowOutcome.Render(card) else CardRowOutcome.Hidden
 }
 

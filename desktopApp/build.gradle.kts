@@ -28,6 +28,8 @@ dependencies {
     implementation(project(":agentNode"))
     // bot→IM 投影桥（最小装配的 bot 通道）。桌面壳直接看见它。
     implementation(project(":bot-im"))
+    // 新一代纯 IM Bot 底座与受管插件/MCP 宿主，渐进替代旧 :agentNode。
+    implementation(project(":bot-host"))
     implementation(compose.desktop.currentOs)
     // `@Preview` 注解本身。桌面壳原先一个 Preview 都没有，提取出独立组件后无法在 IDE 里
     // 单独看一个 pane；`composeApp` 把这个依赖声明在自己的 androidMain 里，

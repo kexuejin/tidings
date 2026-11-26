@@ -57,6 +57,12 @@ private data class PublicCatalogResponse(
     val bots: List<PublicBotDescriptor>,
 )
 
+@Serializable
+private data class UiPagesCatalogResponse(
+    val ok: Boolean = true,
+    val plugins: List<RegisteredUiPluginPages>,
+)
+
 /**
  * Local loopback HTTP Bot Gateway (pure IM Bot base + A2UI surface proxy).
  *
@@ -105,7 +111,9 @@ public class BotGatewayServer(
         http.createContext("/v1/bots") { ex -> handleSafely(ex, ::handlePublicBots) }
         http.createContext("/v1/bot/updates") { ex -> handleSafely(ex, ::handleUpdates) }
         http.createContext("/v1/bot/send") { ex -> handleSafely(ex, ::handleSend) }
+        http.createContext("/v1/ui/pages") { ex -> handleSafely(ex, ::handleUiPagesCatalog) }
         http.createContext("/v1/ui/surface") { ex -> handleSafely(ex, ::handleUiSurfaceProxy) }
+        http.createContext("/v1/ui/action") { ex -> handleSafely(ex, ::handleUiActionProxy) }
         http.start()
         this.executor = pool
         this.server = http
@@ -232,6 +240,15 @@ public class BotGatewayServer(
         }
     }
 
+    private fun handleUiPagesCatalog(exchange: HttpExchange) {
+        if (exchange.requestMethod != "GET") {
+            writeError(exchange, 405, "method_not_allowed")
+            return
+        }
+        val payload = UiPagesCatalogResponse(plugins = mcpHost.listUiPages())
+        writeJson(exchange, 200, json.encodeToString(UiPagesCatalogResponse.serializer(), payload))
+    }
+
     private fun handleUiSurfaceProxy(exchange: HttpExchange) {
         if (exchange.requestMethod != "GET") {
             writeError(exchange, 405, "method_not_allowed")
@@ -266,8 +283,56 @@ public class BotGatewayServer(
             writeError(exchange, 502, "ui_upstream_error", "Upstream returned HTTP ${upstream.statusCode()}")
             return
         }
-        // Validate A2UI payload before passing through to native Compose clients.
-        val parsed = runCatching { json.parseToJsonElement(upstream.body()) }.getOrNull()
+        forwardValidatedUiPayload(exchange, upstream.body())
+    }
+
+    private fun handleUiActionProxy(exchange: HttpExchange) {
+        if (exchange.requestMethod != "POST") {
+            writeError(exchange, 405, "method_not_allowed")
+            return
+        }
+        val query = parseQuery(exchange.requestURI.rawQuery)
+        val pluginId = query["pluginId"]?.trim().orEmpty()
+        if (pluginId.isEmpty()) {
+            writeError(exchange, 400, "missing_query_params", "pluginId query parameter is required")
+            return
+        }
+        val base = mcpHost.resolveUiEndpoint(pluginId)
+        if (base == null) {
+            writeError(exchange, 404, "ui_endpoint_not_found", "No UI surface endpoint registered for '$pluginId'")
+            return
+        }
+        val rawBody = readBoundedBody(exchange, BotHostConstants.MAX_HTTP_BODY_BYTES)
+        if (rawBody == null) {
+            writeError(exchange, 413, "payload_too_large", "Body exceeds ${BotHostConstants.MAX_HTTP_BODY_BYTES} bytes")
+            return
+        }
+        val parsedBody = runCatching { json.parseToJsonElement(rawBody) }.getOrNull() as? JsonObject
+        if (parsedBody == null) {
+            writeError(exchange, 400, "invalid_json", "Action body must be a JSON object")
+            return
+        }
+        val req = HttpRequest.newBuilder()
+            .uri(URI.create("$base/ui/action"))
+            .timeout(Duration.ofSeconds(5))
+            .header("Content-Type", "application/json; charset=utf-8")
+            .POST(HttpRequest.BodyPublishers.ofString(rawBody, Charsets.UTF_8))
+            .build()
+        val upstream = runCatching {
+            uiProxyClient.send(req, HttpResponse.BodyHandlers.ofString(Charsets.UTF_8))
+        }.getOrElse { err ->
+            writeError(exchange, 502, "ui_upstream_unreachable", err.message)
+            return
+        }
+        if (upstream.statusCode() !in 200..299) {
+            writeError(exchange, 502, "ui_upstream_error", "Upstream returned HTTP ${upstream.statusCode()}")
+            return
+        }
+        forwardValidatedUiPayload(exchange, upstream.body())
+    }
+
+    private fun forwardValidatedUiPayload(exchange: HttpExchange, rawBody: String) {
+        val parsed = runCatching { json.parseToJsonElement(rawBody) }.getOrNull()
         if (parsed == null) {
             writeError(exchange, 502, "invalid_ui_surface", "Upstream response is not valid JSON")
             return
@@ -277,13 +342,14 @@ public class BotGatewayServer(
             is JsonObject -> parsed["a2ui"] as? JsonArray
             else -> null
         }
-        if (surfaceArray == null) {
-            writeError(exchange, 502, "invalid_ui_surface", "Upstream response must be an A2UI JSON array or {a2ui:[...]}")
-            return
-        }
-        val check = A2uiCardValidator.validate(surfaceArray)
-        if (check is BotValidationResult.Invalid) {
-            writeError(exchange, 502, check.code, check.message)
+        if (surfaceArray != null) {
+            val check = A2uiCardValidator.validate(surfaceArray)
+            if (check is BotValidationResult.Invalid) {
+                writeError(exchange, 502, check.code, check.message)
+                return
+            }
+        } else if (parsed !is JsonObject) {
+            writeError(exchange, 502, "invalid_ui_surface", "Upstream response must be an A2UI JSON array or object")
             return
         }
         writeJson(exchange, 200, json.encodeToString(JsonElement.serializer(), parsed))

@@ -167,7 +167,7 @@ public class ManagedPluginSupervisor(
         }
 
         if (manifest.ui != null) {
-            mcpHost.registerUiEndpoint(pluginId, "http://127.0.0.1:$port")
+            mcpHost.registerUiEndpoint(pluginId, "http://127.0.0.1:$port", manifest.ui.pages)
         }
 
         // Apply caller overrides last (cannot override pluginId or loopback host).
@@ -244,6 +244,9 @@ public class ManagedPluginSupervisor(
         val entry = running.remove(pluginId.trim()) ?: return false
         if (entry.mcpServerId != null) {
             mcpHost.unregisterServer(entry.mcpServerId)
+        }
+        if (entry.manifest.ui != null) {
+            mcpHost.unregisterUiEndpoint(entry.pluginId)
         }
         entry.process.destroy()
         if (!entry.process.waitFor(3, TimeUnit.SECONDS)) {

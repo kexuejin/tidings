@@ -39,6 +39,7 @@ const sender = new HttpBotSender(tenonControlUrl, tenonPluginToken);
 const orchestrator = new TeamOrchestrator({
   config,
   baseDir,
+  rolesFilePath: rolesPath,
   runners,
   store,
   sender,
