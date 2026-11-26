@@ -3,6 +3,7 @@
 package com.kapp.tenon.ui.a2ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -38,6 +40,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -46,12 +49,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.kapp.tenon.core.fs.readFileBytes
 import com.kapp.tenon.feature.chat.MarkdownMessage
 import com.kapp.tenon.generated.resources.Res
 import com.kapp.tenon.generated.resources.a2ui_cancel_label
@@ -59,12 +66,16 @@ import com.kapp.tenon.generated.resources.a2ui_confirm_label
 import com.kapp.tenon.generated.resources.a2ui_fallback_badge
 import com.kapp.tenon.generated.resources.a2ui_unknown_component
 import com.kapp.tenon.generated.resources.ic_down
+import com.kapp.tenon.generated.resources.ic_external
+import com.kapp.tenon.platform.decodeImageBytes
+import com.kapp.tenon.platform.fetchRemoteImageBytes
 import com.kapp.tenon.ui.components.AppButton
 import com.kapp.tenon.ui.components.AppButtonSize
 import com.kapp.tenon.ui.components.AppButtonTone
 import com.kapp.tenon.ui.components.AppOutlinedButton
 import com.kapp.tenon.ui.components.AppSwitch
 import com.kapp.tenon.ui.components.PressableSurface
+import com.kapp.tenon.ui.theme.ComponentSizes
 import com.kapp.tenon.ui.theme.IconSizes
 import com.kapp.tenon.ui.theme.LocalAppSpacing
 import com.kapp.tenon.ui.theme.LocalCardShape
@@ -644,6 +655,136 @@ private fun RenderNode(
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(horizontal = spacing.sm, vertical = spacing.xs),
                 )
+            }
+        }
+
+        is A2uiNode.Link -> {
+            val label = A2uiDocumentParser.resolveString(node.label, liveData)
+            val url = A2uiDocumentParser.resolveString(node.url, liveData).trim()
+            val subtitle = node.subtitle?.let { A2uiDocumentParser.resolveString(it, liveData) }
+                ?.takeIf { it.isNotBlank() }
+            val safe = A2uiDocumentParser.isSafeExternalUrl(url)
+            val uriHandler = LocalUriHandler.current
+            val hostPreview = if (safe) {
+                url.substringAfter("://").substringBefore('/')
+            } else {
+                null
+            }
+            val subText = subtitle ?: hostPreview
+            PressableSurface(
+                onClick = {
+                    if (safe) {
+                        runCatching { uriHandler.openUri(url) }
+                    }
+                },
+                enabled = safe,
+                shape = MaterialTheme.shapes.small,
+                color = MaterialTheme.colorScheme.background,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), MaterialTheme.shapes.small),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = spacing.md10, vertical = spacing.sm),
+                    horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(spacing.xxs),
+                    ) {
+                        Text(
+                            text = label.ifBlank { url },
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = if (safe) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (!subText.isNullOrBlank()) {
+                            Text(
+                                text = subText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    if (safe) {
+                        Icon(
+                            painter = painterResource(Res.drawable.ic_external),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(IconSizes.Inline),
+                        )
+                    }
+                }
+            }
+        }
+
+        is A2uiNode.Image -> {
+            val src = A2uiDocumentParser.resolveString(node.src, liveData).trim()
+            val alt = node.alt?.let { A2uiDocumentParser.resolveString(it, liveData) }.orEmpty()
+            val caption = node.caption?.let { A2uiDocumentParser.resolveString(it, liveData) }.orEmpty()
+            val bitmap by produceState<ImageBitmap?>(initialValue = null, key1 = src) {
+                value = when {
+                    src.startsWith("data:image/", ignoreCase = true) ->
+                        A2uiDocumentParser.decodeDataImageUri(src)?.let { decodeImageBytes(it) }
+                    A2uiDocumentParser.isSafeExternalUrl(src) ->
+                        fetchRemoteImageBytes(src)?.let { decodeImageBytes(it) }
+                    src.startsWith("/") ->
+                        readFileBytes(src)?.let { decodeImageBytes(it) }
+                    else -> null
+                }
+            }
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(spacing.xs),
+            ) {
+                val decoded = bitmap
+                if (decoded != null) {
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Image(
+                            bitmap = decoded,
+                            contentDescription = alt.ifBlank { caption.ifBlank { null } },
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = ComponentSizes.MessageAvatarPhone * 7),
+                        )
+                    }
+                } else {
+                    val fallbackLabel = alt.ifBlank { caption }
+                    if (fallbackLabel.isNotBlank()) {
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = fallbackLabel,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = spacing.md, vertical = spacing.sm),
+                            )
+                        }
+                    }
+                }
+                if (decoded != null && caption.isNotBlank()) {
+                    Text(
+                        text = caption,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
 

@@ -213,4 +213,55 @@ class A2uiDocumentParserTest {
         val badDrawer = """[{"createSurface":{"surfaceId":"s","catalogId":"$A2UI_V09_CATALOG_ID"}},{"updateComponents":{"surfaceId":"s","components":[{"id":"root","component":"Collapsible","title":"Bad","child":"ghost"}]}}]"""
         assertEquals("dangling_child_ref", assertIs<A2uiParseResult.Invalid>(A2uiDocumentParser.parseRaw(badDrawer)).reasonCode)
     }
+
+    @Test
+    fun parsesLinkAndImageAndEnforcesSafeSchemesAndDataUriDecoding() {
+        val tinyPngBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+        val dataUri = "data:image/png;base64,$tinyPngBase64"
+        val raw = """
+            [
+              {"createSurface":{"surfaceId":"media-1","catalogId":"$A2UI_V09_CATALOG_ID","rootId":"root"}},
+              {
+                "updateComponents": {
+                  "surfaceId": "media-1",
+                  "components": [
+                    {"id":"root","component":"Card","title":"Release Preview","children":["img","lnk"]},
+                    {"id":"img","component":"Image","src":{"path":"/thumb"},"alt":"1px preview","caption":"Pixel 6 capture"},
+                    {"id":"lnk","component":"Link","label":"Open PR #418","url":"https://github.com/example/repo/pull/418","subtitle":"GitHub"}
+                  ]
+                }
+              },
+              {"updateDataModel":{"surfaceId":"media-1","value":{"thumb":"$dataUri"}}}
+            ]
+        """.trimIndent()
+
+        val valid = assertIs<A2uiParseResult.Valid>(A2uiDocumentParser.parseRaw(raw))
+        val doc = valid.document
+        val img = assertIs<A2uiNode.Image>(doc.components["img"])
+        val resolvedSrc = A2uiDocumentParser.resolveString(img.src, doc.dataModel)
+        assertEquals(dataUri, resolvedSrc)
+        val decoded = assertNotNull(A2uiDocumentParser.decodeDataImageUri(resolvedSrc))
+        assertTrue(decoded.size > 10)
+        assertEquals("1px preview", A2uiDocumentParser.resolveString(img.alt, doc.dataModel))
+        assertEquals("Pixel 6 capture", A2uiDocumentParser.resolveString(img.caption, doc.dataModel))
+
+        val lnk = assertIs<A2uiNode.Link>(doc.components["lnk"])
+        assertEquals("Open PR #418", A2uiDocumentParser.resolveString(lnk.label, doc.dataModel))
+        assertEquals("https://github.com/example/repo/pull/418", A2uiDocumentParser.resolveString(lnk.url, doc.dataModel))
+        assertEquals("GitHub", A2uiDocumentParser.resolveString(lnk.subtitle, doc.dataModel))
+
+        // URL scheme allowlist enforcement
+        assertTrue(A2uiDocumentParser.isSafeExternalUrl("https://tenon.app/docs"))
+        assertTrue(A2uiDocumentParser.isSafeExternalUrl("http://127.0.0.1:4173/relay.html"))
+        assertTrue(!A2uiDocumentParser.isSafeExternalUrl("javascript:alert(1)"))
+        assertTrue(!A2uiDocumentParser.isSafeExternalUrl("file:///etc/passwd"))
+        assertTrue(!A2uiDocumentParser.isSafeExternalUrl("intent://scan/#Intent;end"))
+        assertTrue(!A2uiDocumentParser.isSafeExternalUrl("https://"))
+        assertTrue(!A2uiDocumentParser.isSafeExternalUrl("https://example.com/a b"))
+
+        // Malformed or non-image data URIs return null
+        assertEquals(null, A2uiDocumentParser.decodeDataImageUri("data:text/html;base64,PGgxPmg8L2gxPg=="))
+        assertEquals(null, A2uiDocumentParser.decodeDataImageUri("https://example.com/a.png"))
+        assertEquals(null, A2uiDocumentParser.decodeDataImageUri(dataUri, maxBytes = 4))
+    }
 }

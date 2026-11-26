@@ -16,3 +16,11 @@ import androidx.compose.ui.graphics.ImageBitmap
  * 不要弹错误 —— 一个后缀是 `.png` 的文本文件不该让聊天界面报错。
  */
 expect fun decodeImageBytes(bytes: ByteArray): ImageBitmap?
+
+/**
+ * 拉取远端 `http://` / `https://` 图片字节（供 A2UI `Image` 原语使用）。
+ *
+ * 契约：**不抛异常**；仅放行 `http://` 与 `https://`，严格限制最大字节数与超时，
+ * 离线、超时、超限或非图片场景一律静默返回 null，由界面平滑回退到 `alt` / `caption`。
+ */
+expect suspend fun fetchRemoteImageBytes(url: String, maxBytes: Int = 2 * 1024 * 1024): ByteArray?

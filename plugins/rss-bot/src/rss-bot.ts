@@ -217,12 +217,22 @@ export class RssBotService {
   }
 
   private buildDigestCard(surfaceId: string, items: FeedItem[]): unknown[] {
-    const itemNodes = items.map((it, idx) => ({
-      id: `item_${idx}`,
-      component: "KeyValue",
-      label: `[${it.feedName}]`,
-      value: it.title,
-    }));
+    const itemNodes = items.map((it, idx) =>
+      it.link && /^https?:\/\//i.test(it.link)
+        ? {
+            id: `item_${idx}`,
+            component: "Link",
+            label: it.title,
+            url: it.link,
+            subtitle: it.feedName,
+          }
+        : {
+            id: `item_${idx}`,
+            component: "KeyValue",
+            label: `[${it.feedName}]`,
+            value: it.title,
+          },
+    );
     return [
       { createSurface: { surfaceId, catalogId: A2UI_CATALOG_ID, rootId: "root" } },
       {
@@ -254,12 +264,22 @@ export class RssBotService {
     const items = this.latestItems;
     const itemNodes =
       items.length > 0
-        ? items.map((it, idx) => ({
-            id: `dig_${idx}`,
-            component: "KeyValue",
-            label: `[${it.feedName}]`,
-            value: it.title,
-          }))
+        ? items.map((it, idx) =>
+            it.link && /^https?:\/\//i.test(it.link)
+              ? {
+                  id: `dig_${idx}`,
+                  component: "Link",
+                  label: it.title,
+                  url: it.link,
+                  subtitle: it.feedName,
+                }
+              : {
+                  id: `dig_${idx}`,
+                  component: "KeyValue",
+                  label: `[${it.feedName}]`,
+                  value: it.title,
+                },
+          )
         : [{ id: "dig_empty", component: "Text", text: "No cached entries yet. Click Fetch Latest.", tone: "muted" }];
     return [
       { createSurface: { surfaceId: "rss-digest-page", catalogId: A2UI_CATALOG_ID, rootId: "root" } },

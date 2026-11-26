@@ -3,6 +3,8 @@
 package com.kapp.tenon.ui.a2ui
 
 import com.kapp.tenon.core.protocol.Limits
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -109,6 +111,20 @@ public sealed class A2uiNode {
         override val id: String,
         val path: JsonElement,
         val line: Int? = null,
+    ) : A2uiNode()
+
+    public data class Link(
+        override val id: String,
+        val label: JsonElement,
+        val url: JsonElement,
+        val subtitle: JsonElement? = null,
+    ) : A2uiNode()
+
+    public data class Image(
+        override val id: String,
+        val src: JsonElement,
+        val alt: JsonElement? = null,
+        val caption: JsonElement? = null,
     ) : A2uiNode()
 
     public data class Button(
@@ -360,6 +376,34 @@ public object A2uiDocumentParser {
         return if (el.isString) el.content else el.toString()
     }
 
+    /** 仅放行显式 `http://` / `https://` 外链，拦截 `javascript:` / `file:` / `intent:` 等危险协议。 */
+    public fun isSafeExternalUrl(raw: String): Boolean {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty() || trimmed.any { it.isWhitespace() || it.code < 0x20 }) return false
+        val lower = trimmed.lowercase()
+        val afterScheme = when {
+            lower.startsWith("https://") -> trimmed.substring(8)
+            lower.startsWith("http://") -> trimmed.substring(7)
+            else -> return false
+        }
+        val host = afterScheme.substringBefore('/').substringBefore('?').substringBefore('#')
+        return host.isNotEmpty()
+    }
+
+    /** 解码内联 `data:image/<type>;base64,...` 图像字节，受最大字节上限约束，失败返回 null。 */
+    @OptIn(ExperimentalEncodingApi::class)
+    public fun decodeDataImageUri(raw: String, maxBytes: Int = 512 * 1024): ByteArray? {
+        val trimmed = raw.trim()
+        if (!trimmed.startsWith("data:image/", ignoreCase = true)) return null
+        val marker = ";base64,"
+        val markerIdx = trimmed.indexOf(marker, ignoreCase = true)
+        if (markerIdx < 0) return null
+        val b64 = trimmed.substring(markerIdx + marker.length).filterNot { it.isWhitespace() }
+        if (b64.isEmpty()) return null
+        if ((b64.length * 3) / 4 > maxBytes) return null
+        return runCatching { Base64.decode(b64) }.getOrNull()?.takeIf { it.size <= maxBytes }
+    }
+
     private fun resolveElement(value: JsonElement, dataModel: Map<String, JsonElement>): JsonElement {
         if (value is JsonObject) {
             val path = value.str("path")
@@ -456,6 +500,18 @@ public object A2uiDocumentParser {
                 id = id,
                 path = obj["path"] ?: JsonPrimitive(""),
                 line = (obj["line"] as? JsonPrimitive)?.content?.toIntOrNull(),
+            )
+            "Link" -> A2uiNode.Link(
+                id = id,
+                label = obj["label"] ?: obj["text"] ?: obj["title"] ?: obj["url"] ?: obj["href"] ?: JsonPrimitive(""),
+                url = obj["url"] ?: obj["href"] ?: JsonPrimitive(""),
+                subtitle = obj["subtitle"] ?: obj["description"],
+            )
+            "Image" -> A2uiNode.Image(
+                id = id,
+                src = obj["src"] ?: obj["url"] ?: JsonPrimitive(""),
+                alt = obj["alt"],
+                caption = obj["caption"],
             )
             "Button" -> A2uiNode.Button(
                 id = id,
