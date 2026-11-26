@@ -5,6 +5,8 @@ package com.kapp.tenon.core.transport
 import com.kapp.tenon.core.fs.makeDirectories
 import com.kapp.tenon.core.fs.pathJoin
 import com.kapp.tenon.core.fs.sanitizeRelativePath
+import com.kapp.tenon.core.createCoreLock
+import com.kapp.tenon.core.withLock
 import com.kapp.tenon.core.protocol.Codec
 import com.kapp.tenon.core.protocol.Envelope
 import com.kapp.tenon.core.protocol.FileCtlOffer
@@ -727,12 +729,19 @@ class TransferManager(
         val saveDir = saveDirFor(offer)
         val nonDirFiles = offer.files.filter { !it.isDir }
         val completedPaths = mutableMapOf<String, String>()
+        // 信道回调按 onProgress → onCompleted 的顺序同步到达，但旧实现把它们各自
+        // launch 到 scope：完成事件可能先发、进度事件后发，UI 于是把 Completed
+        // 覆盖回 Active（文件已落盘、卡片却永远转圈）。用一把非挂起锁把「检查终态
+        // + emit」合成原子步骤；迟到 Progress 在终态后直接丢弃。
+        val eventLock = createCoreLock()
+        var terminal = false
 
         return register(
             offer,
             saveDir,
             { fileId, done, total ->
-                scope.launch {
+                eventLock.withLock {
+                    if (terminal) return@withLock
                     val speed = sampleSpeed(offer.transferId, fileId, done)
                     _events.tryEmit(
                         TransferEvent.Progress(
@@ -748,44 +757,47 @@ class TransferManager(
                 }
             },
             { fileId, savedPath ->
-                scope.launch {
-                    val allCompleted = stateLock.withLock {
-                        completedPaths[fileId] = savedPath
-                        val finished = nonDirFiles.isEmpty() || nonDirFiles.all { completedPaths.containsKey(it.fileId) }
-                        if (finished) {
-                            acceptedOffers.remove(offer.transferId)
-                        }
-                        finished
-                    }
-                    if (allCompleted) {
-                        clearSpeedSample(offer.transferId)
-                        val saved = nonDirFiles.mapNotNull { completedPaths[it.fileId] }
-                        _events.tryEmit(
-                            TransferEvent.Completed(
-                                transferId = offer.transferId,
-                                peerId = offer.peerId,
-                                incoming = true,
-                                savedPaths = saved,
-                            ),
-                        )
-                    }
+                var allCompleted = false
+                eventLock.withLock {
+                    if (terminal) return@withLock
+                    completedPaths[fileId] = savedPath
+                    allCompleted = nonDirFiles.isEmpty() || nonDirFiles.all { completedPaths.containsKey(it.fileId) }
+                    if (!allCompleted) return@withLock
+                    terminal = true
                 }
-            },
-            { fileId, reason ->
-                scope.launch {
+                if (allCompleted) {
                     clearSpeedSample(offer.transferId)
-                    stateLock.withLock {
-                        acceptedOffers.remove(offer.transferId)
-                    }
+                    // acceptedOffers 仍由 suspend Mutex 保护；清理可以异步，但 Completed
+                    // 必须在本回调内先发，不能再排到 Progress 后面。
+                    scope.launch { stateLock.withLock { acceptedOffers.remove(offer.transferId) } }
                     _events.tryEmit(
-                        TransferEvent.Failed(
+                        TransferEvent.Completed(
                             transferId = offer.transferId,
                             peerId = offer.peerId,
                             incoming = true,
-                            reason = reason,
+                            savedPaths = nonDirFiles.mapNotNull { completedPaths[it.fileId] },
                         ),
                     )
                 }
+            },
+            { _, reason ->
+                val firstTerminal = eventLock.withLock {
+                    if (terminal) false else {
+                        terminal = true
+                        true
+                    }
+                }
+                if (!firstTerminal) return@register
+                clearSpeedSample(offer.transferId)
+                scope.launch { stateLock.withLock { acceptedOffers.remove(offer.transferId) } }
+                _events.tryEmit(
+                    TransferEvent.Failed(
+                        transferId = offer.transferId,
+                        peerId = offer.peerId,
+                        incoming = true,
+                        reason = reason,
+                    ),
+                )
             },
         )
     }
