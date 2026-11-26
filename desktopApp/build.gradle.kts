@@ -227,7 +227,9 @@ compose.desktop {
             // `com.sun.management.OperatingSystemMXBean` 读 CPU 负载（T-G7 宿主自保门），
             // 那个扩展接口在 jdk.management 里，同样不在默认模块集。缺它的症状比上面两条
             // 更隐蔽：自保门拿不到负载只能当"未知"放行，派单照接，只是**避让不生效**。
-            modules("java.sql", "jdk.httpserver", "jdk.management")
+            // java.net.http：`:bot-host` 与 `DesktopPluginA2uiClient` 使用 JDK 内置 HttpClient
+            // 与本地托管插件 / 回环 Bot 网关通信，同样不在 jpackage 默认模块集。
+            modules("java.net.http", "java.sql", "jdk.httpserver", "jdk.management")
 
             macOS {
                 bundleID = desktopBundleId
