@@ -2069,7 +2069,7 @@ const GROUPS = [
    members:[ME.nodeId, NID.ka, NID.lin, NID.huang, NID.build],
    description:'发版窗口、灰度、回滚都在这里说。',
    announce:'本周五 14:00 冻结代码。',
-   ]},
+  },
 ];
 const groupOf = gid => GROUPS.find(g => g.groupId === gid);
 const memberOnlineCount = g => g ? g.members.filter(m => m !== ME.nodeId && peerOf(m)?.online).length : 0;
