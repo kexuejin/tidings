@@ -95,8 +95,7 @@
 | 底盘发现             | 7 家 CLI 各有身份卡，按「在位」集合出卡                                                                                    | `CliDriverSpecs` / `CliDiscovery` / `desktopApp` 装配            | 齐                                                     |
 | 基座清单             | 只画**在位**的那几家，每张卡一个绿点，**没有检测入口**                                                                            | `DriverCatalogSection`                                         | 绿点恒亮 = 零信息；不在位的**根本不显示**，于是「没装 codex」在界面上不存在          |
 | 未装               | 「这台电脑上没有检测到可用底座」（现文案，将改为「…可用运行时」）                                                                          | `exec_config_catalog_none`                                     | 没有安装指引、没有重扫按钮                                         |
-| 未登录              | 探针**已经齐了**（`CliAuthProbes` / `DriverAuthProbes`）且端口 `driverAuthStates()` 已装配，但**配置页没有入口** ⇒ 只能等派单失败才知道     | `CliAuthProbes` / `DesktopTeamExecutionPort`                   | 底层有、入口无：典型「有实现有测试 ≠ 有入口」                              |
-| 无模型（zcode 需应用内选） | 探针判 `modelProviderFamilySelectedKeys`                                                                      | `AgyAuthProbe` / `DriverAuthProbes`                            | 有判定，无入口：用户不知道去哪选                                      |
+| 未登录 / 无模型       | 宿主 auth/model probe 已随 `driverDoctor` 整簇退役；当前没有检测数据源，只能由 CLI 自身在派单时报告                 | `driverDoctor` 退役证据                                           | 诊断能力已退役，不再承诺配置页检测                                    |
 | 员工创建             | 从「本机 ∧ 未建档 ∧ 有实例键」的候选里挑一个                                                                                  | `employeeProfileCandidates`                                    | **冷启动死锁**：候选为空 ⇒ 表单不展开 ⇒ 只有「去看看节点」                    |
 | 员工写路径            | 台账非空时必须命中，**空台账才放行** —— 所以「先建人」只在干净机器上成立                                                                   | `EmployeeProfileWritePath.agentIsKnownOrUnknown`               | 不是「UI 没给路」：端口只有一档，`MINT` / `REGISTER_EXISTING` 两档都还没做 |
 | 员工执行绑定           | 没有独立记录：单兵靠实例键前缀派生（`resolveKey`），成队靠该群目录下的执行档                                                               | `AgentAssignmentProjection` / `TeamExecutionStore`             | **这个结论本轮被推翻**：`resolveKey` 是「猜」，同底座两人无法区分（洞 E 的来源）。改法是把 `driverKey` + `model` 放进员工档案（§2②），执行档仍按目录覆盖 —— 不是第三条记录，是把已有的那条补全 |
@@ -169,7 +168,7 @@
 1. **不拿本机目录解释远端卡。** 远端 agent 用哪个运行时、哪个模型，本进程无从知道；把我这台的  
    `driverCatalog()` 套上去，画出来的是「我这台装了什么」，用户读成「对方在用什么」。
 2. **不拿本机状态标注远端。** 本机的「未安装 / 未登录」只描述本机；标到远端卡上等于说  
-   「对方没登录」。所以 `driverAuthStates()` 的结果只能在 ① 出现，**员工名录一行都不染**。
+   「对方没登录」。宿主 auth probe 已退役；员工名录与远端卡都不展示登录态。
 3. **实例键前缀不是绑定。** `dsh-029bbbf3` 的前缀只说明「这个名字登记时的前缀」；同一支队在  
    不同群的执行档可以指定不同运行时（见 ③）。据此在远端卡上写「Codex」等于替宿主回答，  
    而它下一单未必用 Codex。
@@ -190,24 +189,12 @@
 
 ### ① 基座：从「能看见」到「能用」
 
-**目标**：用户打开执行配置，看到的是**七家的完整盘面**，不是「装了几个」，并且**能在派单之前  
-自己查出问题、当场拿到解法**。
+**目标**：用户打开执行配置，看到的是**七家的完整盘面**，知道本机装了什么、未安装的从哪里补。
 
-- 每家一张卡，带**厂商标识**（见 §3.2 的 logo 规格），四态：**可用**（绿点）/ **需登录**（黄点）/  
-  **需选模型**（琥珀点）/ **未装**（灰点）。三档「有问题」只在**已知**时着色（`DriverAuthStateUi`  
-  的 `NOT_AUTHENTICATED` / `APP_MODEL`），`UNKNOWN` 一律不着色 —— 宁可不说，不许猜。
-- **检测是显式动作，不是启动预检**。两级入口：段头「全部检测」（七家并发）、每卡「重查」。  
-  一次全量约等于最慢那家（agy 首次 ≈6s），所以**并发 + 先回先渲染**，不做整页 loading。
-- 检测结果**直接落在卡片上**，并且自带解法：需登录 ⇒ 「复制登录命令」+ 命令原文；需选模型 ⇒  
-  「打开应用」；未装 ⇒ 「安装说明」。**这就是「不用等派单才发现」的兑现方式** —— 检测负责  
-  更早地发现，按钮负责把人送到那一步。
-- **不在卡片上做「一键登录」**：登录是交互式终端行为，应用代替不了。给命令 + 给复制就是到位。
-- 检测**只读、幂等、不写任何档案**，随手点没有副作用；结果带时间戳，过期只标「可能已过期」，  
-  不做后台自动重检（那是把「用户触发」偷换成「常驻轮询」）。
-
-> 与 multica 的差别要说清：它不预检，是因为 daemon 常驻、失败即分类、重试有上下文；  
-> 我们的 CLI 是**按任务 spawn**，一次失败就是一整轮白等。所以「不自动预检 + 提供按需检测」  
-> 才是这个架构下的最优解：不付启动成本，又能在派单前把问题摆出来。
+- 每家一张卡，带**厂商标识**（见 §3.2 的 logo 规格）与**已安装 / 未安装**两态。
+- 盘面不展示登录态、模型目录或「可用」绿灯；这些判据已随 driverDoctor 整簇退役。
+- 未安装的卡提供「安装说明」或「复制安装命令」；安装后重开执行配置或重启宿主才会刷新在位集合。
+- 不在卡片上做「一键登录」或「一键检测」；登录是 CLI 自己的交互流程，真实认证错误由派单执行如实报告。
 
 ### ② 员工：一个声明，不是一个进程
 
@@ -480,7 +467,7 @@ EmployeeProfile(
 | 1:1 会话（对话按钮） | 单员工；运行时同上（执行档缺失时读档案 `driverKey`），两处都没有则拒绝而非猜 | 会话内一条系统消息 + 「去配置」 |
 | 工作区任务卡（quest / chain） | 带目录的工单；目录决定执行档查询键 | 卡片正文 + 重试 |
 
-派单时**不自动探登录**（探针留给配置页那颗检测按钮，见 §3.2）。派单当场判的只有三类
+派单时**不自动探登录**（宿主 auth/model probe 已退役，见 §3.2）。派单当场判的只有三类
 **结构性**前提，因为它们不可能靠「再跑一次」自愈：底座能确定、目录存在且在白名单、派单者有权。
 三类缺一 ⇒ 立刻 blocked，理由带**分类码**（不再是一句散文）。完整 7 个码与判定顺序见 **§3.5**，
 这里只列「结构类」的四条（另三条是 `TEAM_NOT_IN_GROUP` / `TARGET_MISSING` / `DRIVER_MISSING`）：
@@ -542,7 +529,7 @@ EmployeeProfile(
 | 界面文案 | 内部术语 | 说明 |
 |---|---|---|
 | 运行时 | 底座 / `driver` / `driverKey` | 七个具体产品；第一次出现配一句「装在这台电脑上、能替员工干活的程序」 |
-| 检测 | auth probe（`driverAuthStates`） | 显式动作，不是启动预检 |
+| 检测 | 已退役（`driverDoctor` / auth probe 整簇删除） | 当前不提供配置页检测；未来如需恢复，必须走插件 probe 契约 |
 | 员工 | `EmployeeProfile` | 「智能体员工」只在需要强调时用，日常就是「员工」 |
 | 执行配置 | 基座盘面 / `DriverCatalog` | 既有页名，本轮不改（改页名要连带改导航与文档，性价比低） |
 
@@ -674,24 +661,20 @@ members`）。把它按群展开是**群的视角**，属于群信息页；搬�
 **每条空态都必须有主行动**，且主行动必须落在**能改变该判据**的那一页 —— A/B/C 落在建人，
 D 落在配对。只给「去看看节点」是这次的原始缺陷。
 
-### 3.2 执行配置（基座盘面）：七家全画、三态着色、一个能点的检测
+### 3.2 执行配置（基座盘面）：七家全画、一个运行时目录（检测已退役）
 
 ```
 ┌─ 执行配置 ────────────────────────────────────────────────────┐
-│ 本机装了哪些能替员工干活的运行时。                   全部检测 │
-│ 点「检测」看能不能直接用。                                    │
+│ 本机装了哪些能替员工干活的运行时。                            │
 │                                                               │
 │ ┌────────────────────────────┐ ┌────────────────────────────┐ │
-│ │ ▣ DSH          ● 可用      │ │ ▣ Codex      ● 需登录      │ │
+│ │ ▣ DSH          ● 已安装    │ │ ▣ Codex      ● 已安装      │ │
 │ │ DeepSeek Harness           │ │ OpenAI                     │ │
-│ │ 已登录 · 2 分钟前          │ │ 在终端运行 codex login     │ │
-│ │            [重查]          │ │ [复制命令] [重查]          │ │
 │ └────────────────────────────┘ └────────────────────────────┘ │
 │ ┌────────────────────────────┐ ┌────────────────────────────┐ │
-│ │ ▣ Claude      ○ 未装       │ │ ▣ ZCode    ● 需选模型      │ │
+│ │ ▣ Claude      ○ 未安装    │ │ ▣ ZCode      ○ 未安装      │ │
 │ │ Anthropic                  │ │ 智谱                       │ │
-│ │ 这台电脑上没有             │ │ 在应用里选一个模型         │ │
-│ │ [安装说明] [重查]          │ │ [打开应用] [重查]          │ │
+│ │ [安装说明]                 │ │ [安装说明]                 │ │
 │ └────────────────────────────┘ └────────────────────────────┘ │
 └───────────────────────────────────────────────────────────────┘
 ```
@@ -750,49 +733,19 @@ OpenCode / CodeBuddy / ZCode），首字块还落在 C / C / A / O / C / Z —�
 > 这条同时划清 §3.0「不新增档」的边界：**间距 / 字阶 / 圆角一档都不加**；品牌色是这一轮
 > 唯一新增的一档 token（7 个），且只用于 logo 的 tint，不进任何大面积背景。
 
-**检测结果住哪：一份台账，由发起检测的那一方持有。** 结果只在内存（重启即清）、不写档案、
-不进协议 —— 但它必须**只有一个实例**：配置页检测完切到别处再切回来，不能又变回「未判定」。
-做法与 `ControlPlane` 里那些台账同一条纪律：`DriverAuthLedger` 住 `:app`，写入方（壳）持有，
-对外只给只读快照 + `checkedAt`。**另建一份的症状是「刚检测完，页面说没判定过」** —— 这不是
-缓存，是同一个事实的第二份副本。
+**登录态与模型目录检测已退役**
 
-**检测按钮：两级、只读、结果落在卡上**
+用户已裁决整簇退役 `:agentNode:driverDoctor`。宿主不再执行 `auth status` / `models` 探针，
+也不再提供 `DriverAuthLedger`、`driverAuthStates()` 或配置页「全部检测 / 重查」入口。
+盘面只回答「装没装」，不回答「登录没登录 / 有没有模型」；真实认证与模型错误由 CLI 在派单时自行报告。
+未来若恢复检测，必须先定义插件 probe 契约，不能在宿主重新长出厂商专属探针。
 
-现状是「底层齐了、入口没有」：`CliAuthProbes` / `DriverAuthProbes` 已经在跑真实探针，
-`driverAuthStates()` 端口也已装配（`DesktopTeamExecutionPort`），只是配置页从来不调它。
-所以这一步不是新造能力，是**把已有能力接出来**。
-
-| 项 | 规格 |
-|---|---|
-| 入口 | 段头右「全部检测」（`TextButton`，**在位各家** `awaitAll` 并发）；每卡右「重查」（32dp `ic_refresh` 图标按钮，单家） |
-| 时序 | 并发派发、先回先渲染：每张卡独立显示「检测中…」→ 结果。**不做整页 loading、不闪骨架、不打乱卡片顺序** |
-| 结果 | 四态 + 一档沉默：可用（绿）/ 需登录（黄）/ 需选模型（琥珀）/ 未装（灰）/ **检测不到**（灰字 `UNKNOWN`，措辞是「检测不到」，**绝不写成「未登录」**） |
-| 解法 | 需登录 ⇒ 卡上直接给命令原文 + 「复制命令」；需选模型 ⇒ 「打开应用」；未装 ⇒ 「安装说明」。词表唯一出口仍是 `DriverAuthStateMapping.remediationOf`，UI 不抄第二份 |
-| 时间戳 | 有结果才显示「2 分钟前检测」；超过 24h 加一句「结果可能已过期」。**不做后台自动重检**。这要求结果**有地方存**：`DriverAuthStateEntryUi` 现在没有时间字段，要加 `checkedAt: Long`（0 = 不知道），并由**一份单实例台账**持有（见下） |
-| 失败 | 超时 / 子进程异常 ⇒ 该卡「检测不到（超时）」+ 可再点；**不弹错误框**（一次检测失败不该打断配置） |
-| 手机端 | 端口返回 `null`（没有执行面）⇒ **整段检测按钮不画**，卡片仍可看目录。这是不变量 3：能力缺失不画按钮，不画一颗点了没反应的 |
-| 副作用 | 只读、幂等、不写任何档案；不因为「检测到未登录」就改写执行档或标记员工不可用 |
-
-- 网格 `chunked(2)` + `Row(weight(1f))`（沿用现有实现），窄窗自动单列。
-- **盘面全集与在位是两份数据，差集才是「未装」**：全集必须由**端口投影**给出
-  （`driverRoster(): List<DriverRosterEntryUi>`，每项 `key / displayName / shortName / vendor`），
-  在位仍是 `driverCatalog()`。**UI 不许直接 import `CliDriverSpecs`** —— `composeApp` 只依赖
-  `:app` / `:core`，不依赖 `agent-contract`；而且「全集 / 厂商 / 显示名」是宿主事实，与在位集合
-  同一条「读端口」纪律（`TeamExecutionPort` 的 KDoc 已经写死这条边界）。
-  三份数据（全集 / 在位 / 登录态）各自不许猜，否则会出现「卡片画着、检测说没有」这种自相矛盾。
-- **「全部检测」只检在位的**：未装的没有探针可跑，硬跑就是 7 家各等一次超时。按钮文案仍是
-  「全部检测」，语义 = 全部**在位**的。
-- **本页不做「重新扫描运行时」**。在位集合来自端口（`driverCatalog()` → 装配处的
-  `availableDrivers()`），本页能做的只有**检测登录态**。装了新 CLI 之后要**重开执行配置**
-  （或重启宿主）才会出现在盘面里 —— 这条如实说，不画一颗「重新扫描」的按钮：
-  点了不重扫的按钮，比没有按钮更糟（不变量 3）。
-- 「未装」卡上那颗「安装说明」**必须有落点**：打开该驱动的官方安装页（URL 由端口投影里的
-  `installUrl` 给出；没有就不画这颗按钮，改画「复制安装命令」）—— 一颗点了没反应的按钮
-  比没有按钮更糟。**`installUrl` 的落点已裁定（review 四轮）**：它不住 `CliDriverSpecs.Spec`
-  —— 那是 `:agent-contract` 的纯契约，而安装地址是会随发行渠道变的宿主事实；放在
-  `:orchestration` 装配处的 `driverKey → 安装指引` 独立表，经 `driverRoster()` 端口投影出来，
-  与 `builtins` 同批改（新增一家必须同时补指引，否则那张卡只有检测没有安装）。缺项时
-  按上句回落「复制安装命令」，**不许画死链或空跳转**。
+- 盘面全集与在位仍是两份数据：全集由端口投影给出，在位由运行时目录给出；UI 不直接读驱动规格。
+- 本页不提供「全部检测 / 重查」，也不把 `UNKNOWN` 画成「未登录」。
+- **本页不做「重新扫描运行时」**：装了新 CLI 后重开执行配置或重启宿主才会出现在盘面里；
+  不画一颗点了不重扫的按钮。
+- 「未装」卡的「安装说明」必须有落点：优先打开官方安装页；没有 URL 时改画「复制安装命令」，
+  缺项时不许画死链或空跳转。安装指引属于宿主装配事实，不回填 `:agent-contract` 的纯驱动规格。
 - 卡内三行封顶：logo + 名字（+ 厂商名 `labelSmall`）/ 状态词 + 一句解法 / 动作行（1~2 颗
   `AppButtonSize.Small`）。
 - 「未装」的卡**必须存在且可点** —— 否则「没装 codex」在界面上根本不存在，用户无从上手。
@@ -864,7 +817,7 @@ OpenCode / CodeBuddy / ZCode），首字块还落在 C / C / A / O / C / Z —�
 | 候选 | `driverCatalog()` 里**在位**的；未装的不列（列了也选不了，等于把「未装」搬进新位置） |
 | 只有一家在位 | **不画下拉**，画只读一行 + 「本机只有这一个」；理由见上（假控件） |
 | 零个在位 | **表单不展开**：改画「先接一个运行时」+ 主行动跳 §3.2。建不了的时候表单不该长出来 |
-| 未登录项 | **仍可选**：先建人、后登录是本方案的宗旨；选项右侧黄字「未登录」，选中后字段下方一行「它还没登录，建完去检测页登录」 |
+| 登录态 | **不展示、不参与筛选**：先建人、后登录；认证错误由 CLI 在派单时报告 |
 | 兜底出路 | 展开态底部一行「没有你要的？去执行配置看七家」——用户想用但没装时，别让他以为不支持 |
 | 名字 | `OutlinedTextField` 单行；不预填 `dsh-coder`（预填等于替用户回答） |
 | 群里 `@` 它（token） | 单行 + 下方常驻一行「最终值」（`labelSmall`）；缺省 = `defaultEmployeeToken(名字)` 的产物，用户可改；改后必须已是归一形态，否则就地报错（不静默改写）。**这一格不画，用户就永远不知道自己该 `@` 什么** |
@@ -1262,27 +1215,12 @@ chip 上的码是给排查用的，人话是给用户的 —— 两个都要，�
 | `employee_create_no_driver` | 这台电脑还没有可用的运行时，先接一个。 | No runtime on this computer yet. Connect one first. |
 | `employee_create_driver_placeholder` | 选择一个运行时 | Choose a runtime |
 | `employee_create_driver_single` | 本机只有这一个 | This is the only one installed |
-| `employee_create_driver_need_login` | 它还没登录，建完去执行配置检测登录 | It isn't signed in yet — check and sign in from Execution |
 | `employee_create_driver_more` | 没有你要的？去执行配置看七家 | Don't see it? Check all seven in Execution |
 | `hub_section_local` | 这台电脑 | This computer |
 | `hub_empty_not_running_title` | 员工都还没开始跑 | No employee has run yet |
 | `hub_empty_not_running_body` | 建一支队，或直接派一次单 | Build a team, or dispatch once |
-| `driver_state_available` | 可用 | Ready |
-| `driver_state_login` | 需要登录 | Sign-in needed |
-| `driver_state_model` | 需要选模型 | Model not selected |
 | `driver_state_missing` | 未安装 | Not installed |
-| `driver_state_unknown` | 检测不到 | Couldn't check |
-| `driver_state_unknown_reason` | 检测不到（超时） | Couldn't check (timed out) |
-| `driver_action_check` | 检测 | Check |
-| `driver_action_recheck` | 重查 | Check again |
-| `driver_action_check_all` | 全部检测 | Check all |
-| `driver_checking` | 检测中… | Checking… |
-| `driver_action_copy_login` | 复制命令 | Copy command |
 | `driver_action_install` | 安装说明 | Install guide |
-| `driver_action_open_app` | 打开应用 | Open app |
-| `driver_login_hint` | 在终端运行 %1$s | Run %1$s in a terminal |
-| `driver_check_ago` | %1$s 前检测 | Checked %1$s ago |
-| `driver_check_stale` | 结果可能已过期 | This result may be out of date |
 | `team_profile_saved` | 已保存：%1$s（%2$d 名成员） | Saved: %1$s (%2$d members) |
 | `team_builder_reuse_badge` | 已有员工 | Existing employee |
 | `team_builder_new_badge` | 新建 | New |
@@ -1312,9 +1250,9 @@ chip 上的码是给排查用的，人话是给用户的 —— 两个都要，�
 >
 > - 盘面标题**改**既有 `exec_config_catalog_title` 的文案（「本机运行时」），**不要**新增
 >   `driver_catalog_title` —— 同一个标题两个键，最后总有一个没人用。
-> - `driver_state_*` 是**这家运行时处于什么状态**（四态 + 检测不到）；既有的
->   `exec_config_installed` / `exec_config_not_installed` 是**某个成员的驱动在不在位**（执行配置行）。
->   语境不同，两套都留，但谁都不许借用另一个。
+> - `driver_state_missing` 只表示**未安装**；登录态与模型目录检测已退役，不再有
+>   `driver_state_available/login/model/unknown` 等检测态。既有的 `exec_config_installed` /
+>   `exec_config_not_installed` 仍表示某个成员的驱动在不在位。
 > - `hub_view_profiles` 是「档案」撤档后留下的**孤儿键**（`AgentDirectoryView` 只剩
 >   `EMPLOYEES` / `TEAMS`），本轮顺手删掉；留着它，下一个人会以为还有个档案档没画。
 
@@ -1327,10 +1265,9 @@ chip 上的码是给排查用的，人话是给用户的 —— 两个都要，�
 | `DriverBrand.kt` | `ui/theme/` 新文件（`tintOf(vendor)`） | 色值不写进 `feature/agents` |
 | `formatDriverName` 收口 | 改成委托 `CliDriverSpecs.Spec.displayName`，去掉「CLI」后缀与 `gemini` 死分支 | 不保留第二张手写表；现有 `formatDriverName`（`TeamRosterDialog.kt`）与 `DesktopWorkerOrchestrator` 里 `"gemini" -> "Gemini"` 那张表是两处手写，收口后只留 `Spec.displayName` 一份。注意 `CliDriverCoverageGuardTest` 现钉着 `formatDriverName` 的 body 含内置名，改委托后要同步改这道守卫的判据（改成「委托 `Spec.displayName`」），别为了绿而删守卫 |
 | `ic_driver_<vendor>.xml` × 7 | `composeResources/drawable/` | 单色 path；一 vendor 一份，不按 driverKey 复制 |
-| `DriverCatalogCard` 改造 | 改 `AgentExecutionConfigDialog` 既有私有件：logo + 四态 + 检测动作 | 不新开文件；它现在收的是 `List<String>`（只有在位键），要改成收端口投影的全集 |
+| `DriverCatalogCard` 改造 | 改 `AgentExecutionConfigDialog` 既有私有件：logo + 已安装/未安装 + 安装指引 | 不新开文件；它现在收的是 `List<String>`（只有在位键），要改成收端口投影的全集；登录态检测已退役 |
 | `DriverRosterEntryUi` / `driverRoster()` | `TeamExecutionPort` 新方法（`:app`），实现住 `DesktopTeamExecutionPort`（`:orchestration` 装配） | **不许 UI 直读 `CliDriverSpecs`**：`composeApp` 不依赖 `agent-contract`，且「全集 / 厂商 / 显示名 / 安装地址」是宿主事实，必须与 `driverCatalog()` 同一条端口通路 |
 | `installUrl` 来源（§3.2「去安装」按钮用） | [事实] `CliDriverSpecs.Spec`（`:agent-contract`）当前**只有** `key / displayName / vendor / role / supportsPerTaskModel / modelFlag / workerPriority / reviewerPriority` 八个字段，**没有安装地址**；全仓也没有 `installUrl`。[裁定] 放 `:orchestration` 装配处的 `driverKey → 安装指引` 独立表，经 `driverRoster()` 投影（不放进 `Spec`：纯契约不该承载随发行渠道变的宿主事实） | 不能像本方案原假设那样「从身份卡读 installUrl」——那里根本没有这个字段。独立表必须与 `builtins` 同批改，新增一家驱动时同时补安装指引；缺项回落「复制安装命令」，不画死链。`CliDriverCoverageGuardTest` 的派生一致性判据不用改（它没有可派生新字段） |
-| `DriverAuthLedger` / `checkedAt` | `domain/`（`:app`）单实例台账；壳在装配处持有并注入只读快照 | 不许每页各建一份（「刚检测完又变未判定」）；也不许落盘 —— 落了就把一次检测变成常驻配置 |
 | `HubDeviceSectionHeader` | `AgentHubCards.kt` 内新增私有件，插在 `AgentHubSection` 的卡片循环前 | 要新增 `selfNodeId` 入参 —— `AgentHubSection` 的签名里有 12 个参数但**没有 `selfNodeId`**，判不出谁是本机，段头就无从写「这台电脑」 |
 | `DispatchBlockedCard` | 群里卡片流既有目录 | 与 `AgentInvokeBoardCard` 分开：那个画进度，这个画「没派出去」 |
 | `DispatchBlockedCode` / `DispatchBlockedUi` | `domain/`（`:app`），编排层的 `Target.NotConfigured` 加 `code` 后**投影**成这个形状 | 不许把 `Target.NotConfigured` 直接漏进 UI：`composeApp` 不依赖 `:orchestration`；同 `TeamExecutionSaveResult.Rejected` 的手法（编排层产事实，域层给形状） |
@@ -1376,10 +1313,8 @@ chip 上的码是给排查用的，人话是给用户的 —— 两个都要，�
 >    → 所以 `driverKey` 为空时要**如实回落**（试 `resolveKey`，失败报 `NO_DRIVER`），
 >    而不是当成「这个员工没有运行时」永久坏掉 —— 用户回新版本重新选一次即可恢复。
 
-> 接检测时**两处注释会变成假的**，必须同一提交内改：`AgentExecutionConfigDialog` 里
-> 「这座页不预检、不代替 / 没有登录状态、没有补凭证命令」那段，以及
-> `TeamExecutionPort.driverAuthStates()` 的 KDoc。留一句「别接回配置页」在那儿，
-> 下一个人就会以为接按钮是违规的。
+> 登录态检测已随 driverDoctor 退役；未来若恢复，必须先定义插件 probe 契约，
+> 不得在宿主重新引入厂商专属探针或第二套登录态判据。
 
 加完 UI 必跑：`designTokenUsage`、`designSpecDrift`（**先 `:designSpecProject` 重投影**）、
 `designFormPairing`、`designPreviewPairing`、`designDupFrame`、`designDpDebt`、`designIcon`、
@@ -1414,9 +1349,7 @@ chip 上的码是给排查用的，人话是给用户的 —— 两个都要，�
 | # | 情形 | 判据（谁说了算） | 现在 | 目标 |
 |---|---|---|---|---|
 | 1 | 一个运行时都没装 | `driverCatalog()` 为空 | 一句话 | 七张卡全灰（带 vendor logo）+ 安装说明（装了之后重开执行配置才出现，见 §3.2：本页不画重扫） |
-| 2 | 装了没登录 | 探针输出串（不看退出码） | 只在失败尾部 | **点检测即见**：卡片黄点 + 命令原文 + 复制 |
-| 3 | 登录了但要选模型（zcode） | `modelProviderFamilySelectedKeys` | 判为 UNKNOWN 沉默 | 检测后明说「去应用里选模型」+ 打开应用 |
-| 3b | 检测超时 / 探针异常 | 探针无结论 | 无此路径 | 「检测不到（超时）」+ 可再点，**不写成未登录** |
+| 2 | 装了但未登录 / 未选模型 | CLI 自己在派单执行时报告 | 宿主不预检 | 失败卡如实带 CLI 的错误与下一步；不展示盘面登录态 |
 | 4 | 员工没有底座，该群也没执行档 | 档案 `driverKey` 为空 **∧** `profileOf` 为 null（老数据再试一次 `resolveKey`，解不出才算） | 派生/猜 | `NO_DRIVER` + 「去员工档案给它选一个运行时」 |
 | 5 | 群没有目录 | `groupPointerDirId(groupId)` 为 null（编排层是注入的 `groupDirIdOf`） | blocked「未配置」 | `NO_DIRECTORY` + 选目录 |
 | 6 | 目录未授权 | 白名单 | blocked | `DIR_NOT_ALLOWED` + 去授权 |
@@ -1461,14 +1394,14 @@ chip 上的码是给排查用的，人话是给用户的 —— 两个都要，�
 |---|---|---|---|
 | **P0 止血**（本轮） | 本机宿主入表；空态文案不再嫁祸对端 | §2.0 | 两个新测试绿；`AgentHubProjectionTest` **`@HEAD` 28/28 + 工作树 30/30**（那 2 条在工作树里，未提交） |
 | **P1a 补全员工（简化项，先做）** | **一个前提（`@impl` 尚未有，是本阶段的活）**：`EmployeeProfile` 补 `driverKey`（**带默认值** `= ""`）+ `model`(可空)，`agentId` 降为可空路由线索。**五个推论**（字段到位后必须跟着改；其中 ①`sameEmployee` 与 ③建档两档在 `@impl` 已有可复用实现，其余待做）：①`sameEmployee`（`employeeId` 精确，三行）②投影按 `employeeId` 成簇/归档，无锚老数据回落 `sameAgent` ③撞名/配对改精确 + 建档两档 ④`seatAgentIdFor`/`byAgentIdentity` 的 `sameAgent` 兜底收口（多条席位不猜）⑤派单直接读 `driverKey`（执行档优先）。**洞 A/E 探针先写红**。**不含**协议帧改造、**不含** UI 表单、**不含**任何迁移 | §2② / §3.3 | 两条探针绿；干净机器建第一个人成功（域层）；**同底座两个人**：同 `driverKey`、可不同 `model` 各自建成，且同群各占一条带自己 `employeeId` 的席位；`sameAgent` 一字未改；**净增只有 2 个字段 + 1 个三行函数**（其余是删/收口） |
-| **P1b 复用与盘面**（依赖 P1a） | 新建员工表单（§3.3，含 token 一格）；**团队与群解耦**：建队不选群（`saveTeamProfile` 允许 0 群）+ 人设落 `TeamMemberInfo.prompt` + `@队名` 先解析本机团队档案 + 派单期按目录建执行档 + 新码 `TEAM_NOT_IN_GROUP`；领队候选 = 员工档案 ∪ 本机卡片（`canLead` 见 §3.4.1）；**AI 建队复用已有员工**（池进 prompt + `use` 契约 + 来源药丸 + 回落模板去掉 first）；名录按设备分组（两层段头 + 离线标记 + 窄列收成一颗图标）+ **空态四档**（A/B/C/D）；**基座盘面：七家全画 + logo + 手动检测 + 引导登录** | §3 / §3.1 / §3.2 / §3.3 / §3.4 / §3.4.1 | 建完人后**立刻**能 AI 建队并复用他（不要求先有卡片、席位或实例，§3.4.1）；本机已有 2 个员工时预览至少复用 1 个且该行 `agentId` 是 `employeeId`；**建队不选群、首次在群内 `@队名` 得到 `TEAM_NOT_IN_GROUP` 而不是 `TARGET_MISSING`，加入后派单成功**；派单之前点检测就能看到「需登录」并拿到命令；空态主行动是「新建员工」 |
-| **P2 异常面** | blocked 卡换成分类码 + 一颗主行动；登录/模型提示进卡片正文固定一行 | §3.5 / §3.6 | 7 个分类码各有测试 + 各有落地按钮；结果卡上这一行不折叠 |
-| **P3 打磨** | 员工编辑支持换运行时/模型；员工卡副行加运行时 logo；检测结果的时间戳与过期提示 | §3.2 / §3.3 | 换运行时只改 `driverKey`，`employeeId` 与既有席位不变；两处 logo 同一份 tint（§3.2 尺寸档） |
+| **P1b 复用与盘面**（依赖 P1a） | 新建员工表单（§3.3，含 token 一格）；**团队与群解耦**：建队不选群（`saveTeamProfile` 允许 0 群）+ 人设落 `TeamMemberInfo.prompt` + `@队名` 先解析本机团队档案 + 派单期按目录建执行档 + 新码 `TEAM_NOT_IN_GROUP`；领队候选 = 员工档案 ∪ 本机卡片（`canLead` 见 §3.4.1）；**AI 建队复用已有员工**（池进 prompt + `use` 契约 + 来源药丸 + 回落模板去掉 first）；名录按设备分组（两层段头 + 离线标记 + 窄列收成一颗图标）+ **空态四档**（A/B/C/D）；**基座盘面：七家全画 + logo + 安装指引（登录态检测已退役）** | §3 / §3.1 / §3.2 / §3.3 / §3.4 / §3.4.1 | 建完人后**立刻**能 AI 建队并复用他（不要求先有卡片、席位或实例，§3.4.1）；本机已有 2 个员工时预览至少复用 1 个且该行 `agentId` 是 `employeeId`；**建队不选群、首次在群内 `@队名` 得到 `TEAM_NOT_IN_GROUP` 而不是 `TARGET_MISSING`，加入后派单成功**；盘面不展示登录态，认证错误由派单执行报告；空态主行动是「新建员工」 |
+| **P2 异常面** | blocked 卡换成分类码 + 一颗主行动；CLI 自身返回的登录/模型错误进卡片正文固定一行 | §3.5 / §3.6 | 7 个分类码各有测试 + 各有落地按钮；结果卡上这一行不折叠 |
+| **P3 打磨** | 员工编辑支持换运行时/模型；员工卡副行加运行时 logo | §3.2 / §3.3 | 换运行时只改 `driverKey`，`employeeId` 与既有席位不变；两处 logo 同一份 tint（§3.2 尺寸档）；诊断时间戳已随 driverDoctor 退役 |
 
 > **进度（截至本轮，分支 `feat/agent-lifecycle-full`）**：
 > P0 已交付；**P1a 五项推论全绿**；**P1b 已交付**（建人表单 §3.3、复用池与 `use` 契约、
 > 团队与群解耦 + `TEAM_NOT_IN_GROUP`、名录按设备分组 + **空态四档**、七家盘面 + 品牌色块 +
-> 手动检测）；**P2 七码**、**P3 换运行时/副行 logo/检测时间戳**均已落。**真机 E2E（§7 第 5/6 条）
+> 安装指引；手动检测已退役）；**P2 七码**、**P3 换运行时/副行 logo**均已落。**真机 E2E（§7 第 5/6 条）
 > 已自动化并跑绿**：`tools/e2e/agent_dispatch_e2e.py`（夹具 → 手机真发 `@员工` → 断言卡状态机
 > `proposed → working → review_ready(100%)` 与 `DIR_NOT_ALLOWED` 分类码）。上一轮这里写的是
 > 「本机没有 GUI 宿主、客观跑不了」—— 那是我把问题放在了错的地方：缺的不是 GUI 宿主，是
@@ -1489,7 +1422,7 @@ chip 上的码是给排查用的，人话是给用户的 —— 两个都要，�
 **顺序理由**：
 - P1a 必须最先，且**身份与配置先于一切 UI** —— 撞名还按前缀全并时「同底座建第二个人」做不到
   （`SameDriverSecondEmployeeTest` 必红），后面「运行时 ≠ 员工」的产品承诺全是空话。
-  原方案把这一整块与复用、盘面、检测塞在一个 P1 里，任何一环卡住都会拖住全局，且 E2E 红了
+  原方案把这一整块与复用、盘面塞在一个 P1 里，任何一环卡住都会拖住全局，且 E2E 红了
   无法定位是哪一站。拆开后 P1a 红就是身份/配置问题，P1b 红就是入口问题。
 - **P1a 是「简化项」，不是「扩张项」**。它的净增只有 **2 个字段**（`driverKey` / `model`）+ **1 个
   三行函数**（`sameEmployee`），其余五步全是「字段到位后必须跟着改」的**推论**，且方向都是
@@ -1508,7 +1441,7 @@ chip 上的码是给排查用的，人话是给用户的 —— 两个都要，�
   `canLead=false` ⇒ 空态又劝他建人）。`canLead` 不再要求卡片（§3.4.1）之后，这条才成立 ——
   它是 P1b 是否真的解开了「先有人」的判据，别用「预览里出现一行」代替。
 - P1b 不先做，P2 的分类码有一半永远触发不到（`NO_DRIVER` 得先有「人可以被建出来」这回事，
-  `DRIVER_MISSING` 得先有盘面检测）。
+  `DRIVER_MISSING` 得先有本机运行时目录）。
 
 ---
 
@@ -1543,9 +1476,9 @@ agent（§2.0），对它唯一成立的验收是「读不到就不画」（§4 
 **P1b（桌面 debug 包为主，末两条上真机）**
 
 1. 清空数据目录启动 ⇒ 智能体页空态 ⇒ 主行动是「新建员工」；
-2. 打开执行配置 ⇒ **七张卡都在**（含未装的，带 vendor logo）⇒ 点「全部检测」⇒ 未登录那家
-   在**派单之前**就显示「需要登录」+ 命令原文，「复制命令」可用；把某家 CLI 从 PATH 移走后
-   **重启应用**再查 ⇒ 变「未安装」，**不写成「需登录」**（本页不做运行时重扫，口径见 §3.2）；
+2. 打开执行配置 ⇒ **七张卡都在**（含未装的，带 vendor logo）⇒ 只展示已安装/未安装与安装指引；
+   把某家 CLI 从 PATH 移走后**重启应用**再查 ⇒ 变「未安装」。盘面不展示登录态或模型目录，
+   认证错误由实际派单执行报告（检测簇已退役，口径见 §3.2）；
 3. 建员工（下拉选一个在位运行时 + 名字 + `@` 名 + 职责，不填目录）⇒ 档案行出现，`@` 名就是
    表单里显示的那个（中文名时是回落的 `运行时-职责`，用户可以改）；
 4. 建团队（领队 = 刚建的人，**不选群**）⇒ 团队行出现；**该群此刻还没有执行档**；
@@ -1650,7 +1583,6 @@ agent（§2.0），对它唯一成立的验收是「读不到就不画」（§4 
 | `DispatchBlockerCodeTest` | **待新增（全仓不存在）** | 7 个分类码 + 每个都带下一动作；`TEAM_NOT_IN_GROUP` 与 `TARGET_MISSING` 不抢同一个 token |
 | `TeamScaffoldReuseTest` | **待新增（全仓不存在）** | `use` 命中 ⇒ `agentId` 是 `employeeId` / 名册行写档案 token / `isNew=false`；`use` 未命中 ⇒ **不新造**、丢行并计数；`use` 指领队 ⇒ 丢行；同一员工两次 ⇒ 第二次丢行；池内全同厂商 ⇒ 新建一行异厂商；**池为空 ⇒ 生成层返回 null**（零员工无领队，洞 B）。**再加模板路径**：LLM 返回 null 时 `TeamScaffoldFallback` 也要复用池里对得上 duty 的人，且同样不许取 `leaderKeys.first()` |
 | `TeamGroupDecouplingTest` | **待新增** | `saveTeamProfile` 允许 0 群；建队不写执行档；`@队名` 在未入驻的群里给 `TEAM_NOT_IN_GROUP`；`TeamMemberInfo.prompt` 随派单浇进 `customPrompt` 初值 |
-| `DriverAuthStateMappingTest`（扩充） | **已存在 · `@HEAD`** | `UNKNOWN` 一律映射成「检测不到」，**不许落到「需要登录」**；未装那档也不许落成「需登录」 |
 | `EmployeeProfileSettingsCompatTest` | **待新增（P1a 第一条，先于一切）** | §3.9「零迁移」的两个前提：①老 JSON `{"nodeId":"old-node","nick":"old-nick"}` 解码后 `nodeId` 仍为 `old-node`、`driverKey == ""`（**字段必须有默认值，否则 `MissingFieldException` 被 `runCatching` 吞掉 ⇒ `firstRun()` ⇒ nodeId 重置**）；②新 JSON 被旧类解码时只忽略未知键、不抛 |
 | `DispatchDriverResolutionTest` | **待新增** | 执行档 > 员工档案 `driverKey` > **拒绝**。特别钉住「`?: "codex"` 兜底已删除」——把兜底放回去必须变红（否则不变量 1 是空话） |
 | `SeatEmployeeResolutionTest` | **待新增** | `seatAgentIdFor` 三段：`employeeId` 精确 → 单席位时 `sameAgent` 认领 → 多条**返回 null 不猜**（A4b：两人 `agentId` 相同也不串档） |
@@ -1678,12 +1610,9 @@ agent（§2.0），对它唯一成立的验收是「读不到就不画」（§4 
   固定 24dp、原比例、不叠效果、不改形，只用于标识对应产品，不当应用主视觉；缺失回落首字块，
   所以「多养一份商标资产」不会变成上线阻塞。**成本是新增一家 CLI 要同时补一个资产** ——
   这条加进「新增驱动必须改的七处」清单（原六处 + 本次资产）。
-- **不自动预检，但提供按需检测**。要分开三件事：
-  自动预检（启动时探 7 家）**不做** —— 冷启动背 10s+，多数人当天用不上；
-  按需检测（用户点「全部检测 / 重查」）**做** —— 这是「不等派单才发现」的唯一兑现方式，
-  底层 `driverAuthStates()` 早就装配好了，缺的只是入口；
-  常驻登录表**不做** —— 一张永远挂着的「未判定 × 7」既吵又没动作，是被摒弃的形态。
-  检测必须并发（agy 首次 ≈6s），否则点一次要等一轮接力。
+- **登录态与模型目录检测已退役**。用户已裁决删除 `:agentNode:driverDoctor` 整簇；
+  宿主不再提供自动预检、按需检测或常驻登录表。未来若恢复，必须经插件 probe 契约提供，
+  不能把厂商专属 `auth status` / `models` 探针重新放回宿主。
 - **取舍：员工级配置（`driverKey` + `model`）成为必需，不再是「以后再说」**。上一版把它列为
   P3、理由是「引入它会与执行档打架」。C 模型证明这个理由站不住：**它是「不猜底座」的唯一落地
   方式** —— 没有它就只能从实例键反解，而同底座两人的实例键在语义上不可区分（洞 E 的来源）。

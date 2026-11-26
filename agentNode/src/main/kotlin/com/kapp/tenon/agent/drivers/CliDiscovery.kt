@@ -153,32 +153,6 @@ object CliDiscovery {
     }
 
     /**
-     * 档案键 → 该家 CLI 的路径，**这一张表就是「键 → 发现器」的唯一映射**。
-     *
-     * 存在的理由：装配侧与诊断侧都要按同一套键去取路径。以前各自写一个 `when (key)`，
-     * 加一家忘了补其中一处，症状是「装是装了，诊断面说找不到」——两边都能编译。
-     * 认不出的键返回 null（不猜、不回落到别人的二进制）。
-     */
-    fun resolveFor(
-        key: String,
-        env: Map<String, String> = System.getenv(),
-        pathDirs: List<String> = pathDirsOf(env),
-    ): String? = when (key) {
-        // 分支条件必须是 **driver key 字面量**，不能写 `CLAUDE_BIN` 这类投影属性：
-        // 那个值来自 JSON 的 `discovery.bin`，一旦某家把 bin 改名（`agy` → `antigravity`），
-        // 这里会静默匹配不到 ⇒ 诊断面说「没装」、装配面（直接调 resolveXxxCli）却正常，
-        // 两边结论相反且都不报错。bin 名回答「找什么文件」，key 回答「这是哪家」，别混用。
-        "claude" -> resolveClaudeCli(env, pathDirs)
-        "codex" -> resolveCodexCli(env, pathDirs)
-        "agy" -> resolveAgyCli(env, pathDirs)
-        "opencode" -> resolveOpencodeCli(env, pathDirs)
-        "dsh" -> resolveDshCli(env, pathDirs)
-        "codebuddy" -> resolveCodebuddyCli(env, pathDirs)
-        "zcode" -> resolveZcodeCli(env, pathDirs)
-        else -> null
-    }
-
-    /**
      * 启动形态：`.cjs` / `.js` 运行时不能自己执行，要交给 `node`；
      * 普通 bin 原样返回。调用方把前缀插在参数最前面（prompt 之前）。
      */
@@ -212,21 +186,6 @@ object CliDiscovery {
         val home = env["HOME"]?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         val candidate = File(home, ".zcode/v2/provider_config.json")
         return candidate.takeIf { it.isFile }?.absolutePath
-    }
-
-    /**
-     * zcode 应用 `setting.json` 路径（登录态判据用：里面记着选过哪个模型）。
-     *
-     * 与个人 provider 配置同一存储目录约定（`~/.zcode/v2`），保持单一来源；
-     * `ZCODE_STORAGE_DIR` 是 CLI 自己的覆盖位，显式给出时优先。只读判定用，
-     * 不要求文件必须存在——不存在由探针判「没选过」。
-     */
-    fun zcodeSettingPathOf(env: Map<String, String>): String {
-        env["ZCODE_STORAGE_DIR"]?.trim()?.takeIf { it.isNotEmpty() }?.let {
-            return File(it, "setting.json").absolutePath
-        }
-        val home = env["HOME"]?.trim()?.takeIf { it.isNotEmpty() } ?: return ""
-        return File(home, ".zcode/v2/setting.json").absolutePath
     }
 
     /** 探测目录：`$PATH` 全量 + 公开约定目录（去重，保序 = 优先级）。 */

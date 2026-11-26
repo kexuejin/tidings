@@ -77,8 +77,7 @@ object CliProviderEnv {
 
     /**
      * driverId → 该家的凭证白名单，从身份卡键集派生（真源在 JSON）。
-     * [forDriver] 与 [declaredKeys] 都读它。加一家驱动只要 JSON + 投影，这里自动跟上，
-     * 不再有「值取到了、诊断面却显示没声明」的双份映射漂移。
+     * [forDriver] 读它；加一家驱动只要 JSON + 投影，这里自动跟上。
      */
     private val allowlistsByDriverId: Map<String, List<String>> =
         CliDriverSpecs.builtins.associate { spec ->
@@ -89,14 +88,6 @@ object CliProviderEnv {
     /** 按 driverId 取该 CLI 的凭证；认不出的 driverId = 空集（不猜、不乱给）。 */
     fun forDriver(driverId: String, env: Map<String, String> = System.getenv()): Map<String, String> =
         pick(allowlistsByDriverId[driverId].orEmpty(), env)
-
-    /**
-     * 该驱动**声明**的白名单键名（只有名字，永远不含值）。
-     *
-     * 诊断面要回答的是「宿主给了几只 / 声明了几只」——声明 10 只、宿主只给了 1 只，
-     * 与「这家本来就不需要凭证」，运维动作完全不同。认不出的 driverId = 空集。
-     */
-    fun declaredKeys(driverId: String): List<String> = allowlistsByDriverId[driverId].orEmpty()
 
     /**
      * 供提示行使用的**变量名**摘要（绝不含值）。

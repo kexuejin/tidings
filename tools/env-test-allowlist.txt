@@ -50,7 +50,3 @@ core/src/jvmTest/kotlin/com/kapp/tenon/core/transport/QuestStreamLinkE2ETest.kt 
 # 不存在机器间漂移的期望值；换机器照样成立。守卫的是 withModel 复制构造丢字段
 # （真机缺陷：丢 useRealHome 后 HOME 落回 .sandbox-home，agy keyring 登录态全灭）。
 agentNode/src/test/kotlin/com/kapp/tenon/agent/drivers/SandboxedCliDriverTest.kt | A | user.home 与假 CLI 回读的 HOME 是同机自洽相对比较（被测行为=传宿主真 HOME），无跨机期望值
-# A 类：挂起进程 1s 超时必须在 5s 内返回 UNKNOWN。量的是**超时机制是否生效**
-# （旧实现会永久挂死），5s = 1s 预算 × 5 的观测余量（§2.7-6 观测预算不是断言）；
-# 单跑超 5s = 机制坏，与机器快慢无关。
-agentNode/src/test/kotlin/com/kapp/tenon/agent/drivers/AgyAuthProbeTest.kt | A | currentTimeMillis 量超时机制生效（1s 预算 5 倍余量），慢机超 5s = 机制坏，非机器速度断言

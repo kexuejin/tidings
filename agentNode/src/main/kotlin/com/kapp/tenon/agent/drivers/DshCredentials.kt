@@ -26,8 +26,8 @@ object DshCredentials {
 
     const val ENV_KEY = "DEEPSEEK_API_KEY"
 
-    /** 凭证文件（相对 `HOME`）。判定层按 JSON 的 `authProbe.credentialFile` 查同一份文件时，
-     * 由覆盖守卫比对两处字面量，避免「界面说没有、注入却拿到了」这种两套路径的分叉。 */
+    /** 凭证文件（相对 `HOME`）。路径与 driver-specs 的 `authProbe.credentialFile` 声明对齐，
+     * 避免执行注入与插件 probe 契约出现两套路径。 */
     internal const val CREDENTIALS_FILE = ".dsh/.credentials.yaml"
 
     /**
@@ -42,8 +42,7 @@ object DshCredentials {
      * credentials-local 服务读同一份 `~/.dsh/.credentials.yaml`——文件在即视为有源。
      *
      * **这不是登录态判据**：装配期 HOME 缺失时它返回 false（不注入，让 CLI 自己报缺凭证）。
-     * 登录态要求「HOME 已知且文件不在」才敢说「确定未登录」，所以那条走
-     * `DriverAuthProbes.hasDeclaredCredential`（返回 `Boolean?`，null = 判不了）。
+     * 插件若另行实现 auth probe，必须继续区分「HOME 读不到」与「确定没有凭证」。
      */
     fun hasCredentialFile(env: Map<String, String> = System.getenv(), home: String? = null): Boolean {
         if (resolve(env, home) != null) return true

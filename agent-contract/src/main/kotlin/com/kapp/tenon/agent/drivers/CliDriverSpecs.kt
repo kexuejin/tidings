@@ -86,7 +86,7 @@ object CliDriverSpecs {
     data class LaunchSpec(val nodeExtensions: List<String>)
 
     /**
-     * 模型目录探针的**声明**（机制——进程执行、输出解析函数——留在 `DriverModelCatalog`）。
+     * 模型目录探针的**声明**（进程执行与输出解析由插件 probe 实现；宿主 doctor 已退役）。
      *
      * - [LIST]：跑一条 `argv` 把全部模型列出来，[parser] 解析成 id + 显示名；
      * - [CONFIG]：没有列表子命令（dsh），跑 `argv` 读**当前**值，再按 [catalogSource]
@@ -112,8 +112,8 @@ object CliDriverSpecs {
     data class ProbeLimits(val modelCatalogTtlMs: Long, val modelProbeTimeoutMs: Long)
 
     /**
-     * 登录态探针声明（机制——判定顺序、退出码纪律、证据强度映射——留在 `CliAuthProbes`/
-     * `AgyAuthProbe`/`DriverAuthJudgement`，表里只放声明 + 正则 + golden 夹具）。
+     * 登录态探针声明（判定顺序、退出码纪律与证据强度映射由插件 probe 实现；
+     * 宿主 doctor 已退役，表里只保留声明 + 正则 + golden 夹具）。
      *
      * - [AuthProbeKind.CLI_CMD]：跑厂家只读 status 子命令，[signals] 有序（首个命中返回），
      *   `blank` 信号判空输出；[AuthProbeKind.CLI_MARKER]：跑 `models`，exit 0 = 已登录，

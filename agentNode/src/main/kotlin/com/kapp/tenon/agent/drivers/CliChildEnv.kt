@@ -35,14 +35,6 @@ object CliChildEnv {
     const val ENV_MCP_WORKSPACE: String = "TENON_MCP_WORKSPACE"
 
     /**
-     * 继承模式：宿主全量环境 + 注入集。**这是安全语义，`driver doctor` 会照原样印出来**。
-     *
-     * 做成常量而不是只写在注释里：哪天有人真去做 `clear()`（比如为了让 env 变成可枚举的
-     * 白名单），必须同时改这里，报告与真机行为才不会各说各话。
-     */
-    const val MODE_INHERIT: String = "inherit"
-
-    /**
      * 一次装配的输入。
      *
      * [inherited] 通常就是 `ProcessBuilder.environment()`（宿主环境）；显式传进来是为了让

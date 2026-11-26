@@ -45,8 +45,8 @@ ARGV_KEYS = {"plain", "sandbox", "resumePlain", "resumeSandbox", "note"}
 MODEL_PROBE_KINDS = {"LIST", "CONFIG", "NONE"}
 MODEL_PROBE_KEYS = {"kind", "argv", "parser", "catalogSource", "note"}
 CATALOG_SOURCE_KEYS = {"provider", "driver", "prefix"}
-# 模型探针 parser 是「机制 id」：表里只放 id，函数实现在 DriverModelCatalog 注册。
-# 本校验器钉 id 在这个集合里，守卫再钉代码侧注册表与它严格相等（新增 parser 必须两头同步）。
+# 模型探针 parser 是「机制 id」：表里只放 id，函数由插件 probe 实现。
+# 本校验器钉 id 在这个集合里；宿主诊断执行器已退役，不再有宿主侧 parser 注册表。
 MODEL_PARSERS = {"two-column", "codex-json", "dsh-default"}
 PROBE_LIMIT_KEYS = {"modelCatalogTtlMs", "modelProbeTimeoutMs", "note"}
 # authProbe 三形态（方案 §2.3 + agy 的 CLI_MARKER 实测形态）：

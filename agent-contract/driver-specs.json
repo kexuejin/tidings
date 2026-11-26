@@ -5,7 +5,7 @@
   "probeLimits": {
     "modelCatalogTtlMs": 600000,
     "modelProbeTimeoutMs": 20000,
-    "note": "模型目录缓存 TTL（10 分钟）与单次列表命令超时（20s）。机制在 DriverModelCatalog，值在这里。"
+    "note": "模型目录缓存 TTL（10 分钟）与单次列表命令超时（20s）。声明供插件 probe 契约使用；宿主诊断执行器已退役。"
   },
   "drivers": [
     {
@@ -171,7 +171,7 @@
         "kind": "FILE",
         "credentialKeys": ["DEEPSEEK_API_KEY"],
         "credentialFile": ".dsh/.credentials.yaml",
-        "note": "凭证在位只给 HINT 不画绿灯；hasCredential/hasCredentialFile 判定机制在 DriverAuthJudgement"
+        "note": "凭证在位只给 HINT 不画绿灯；判定机制由插件 probe 实现，宿主诊断执行器已退役"
       }
     },
     {
@@ -196,7 +196,7 @@
       "modelProbe": { "kind": "NONE", "note": "本机未安装，无法取得可信输出；不按『应该有』猜列表子命令" },
       "authProbe": {
         "kind": "NONE",
-        "note": "auth session 路径哈希不可靠，-p 探测会触发真实派单；恒 UNKNOWN/HINT，机制在 DriverAuthJudgement"
+        "note": "auth session 路径哈希不可靠，-p 探测会触发真实派单；恒 UNKNOWN/HINT，机制由插件 probe 实现"
       }
     },
     {
