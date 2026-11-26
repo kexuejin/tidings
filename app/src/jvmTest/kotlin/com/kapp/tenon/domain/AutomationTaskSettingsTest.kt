@@ -60,9 +60,8 @@ class AutomationTaskSettingsTest {
         val legacyJson = """{"nodeId": "old-node", "nick": "old-nick"}"""
         val decoded = SettingsStore.json.decodeFromString(RelaySettings.serializer(), legacyJson)
 
-        // assistantEnabled 的默认已翻为 true（产品裁决：默认可见，opt-out 关闭）——
-        // 旧 JSON 缺字段即取新默认，这里断言的就是「缺省即默认」这条链。
-        assertTrue(decoded.assistantEnabled)
+        // 纯 Bot 底座下内置私人助理伪会话默认关闭（由 Bot 1:1 私聊替代）。
+        assertFalse(decoded.assistantEnabled)
         assertFalse(decoded.allowExternalPrivateChat)
         assertNull(decoded.assistantCustomName)
         assertNull(decoded.assistantRoleKey)

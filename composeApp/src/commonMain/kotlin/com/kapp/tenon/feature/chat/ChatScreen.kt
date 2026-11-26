@@ -2,7 +2,6 @@
 
 package com.kapp.tenon.feature.chat
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.input.key.Key
@@ -92,7 +91,6 @@ import com.kapp.tenon.generated.resources.chat_no_selection_title
 import com.kapp.tenon.generated.resources.chat_nudge
 import com.kapp.tenon.generated.resources.chat_peer_offline
 import com.kapp.tenon.generated.resources.chat_offline_host_send_hint
-import com.kapp.tenon.generated.resources.quest_dispatch_toggle
 import com.kapp.tenon.generated.resources.chat_pk
 import com.kapp.tenon.generated.resources.common_agent
 import com.kapp.tenon.generated.resources.common_profile_unavailable
@@ -159,7 +157,6 @@ fun ChatScreen(
     val onSend = actions.onSend
     val onSendWithIntent = actions.onSendWithIntent
     val onDispatchToWorkspace = actions.onDispatchToWorkspace
-    val onDispatchQuest = actions.onDispatchQuest
     val onOpenAgentConsole = actions.onOpenAgentConsole
     val onDismissBanner = actions.onDismissBanner
     val onAttachFile = actions.onAttachFile
@@ -491,10 +488,6 @@ fun ChatScreen(
     var localActiveWsId by rememberSaveable(peerId) {
         mutableStateOf(data.wsId)
     }
-    // 支线派单模式（仅助理会话出现）：开 = 这一次发送走支线派单（盖 clientToken 落
-    // 便签 + 交执行体），发完即熄（与胶囊「发送即消费」同语义）；关 = 普通便签。
-    // 默认关——主线先负责生活，派单是显式动作（评审 P0 教训：不嗅探文本）。
-    var questDispatchMode by rememberSaveable(peerId) { mutableStateOf(false) }
     // 四件事必须一起发生，漏一件都是一条独立的真机缺陷：
     // ① 复位本地草稿；② 清外部草稿表（否则已发出的正文会在切回来时「复活」进输入框，
     // 见 [notifyDraftCleared]）；③ 清引用态（否则发完引用条还挂着，下一条又变成"回复"）；
@@ -520,16 +513,6 @@ fun ChatScreen(
         // `@coder` 不该因为正文里写了 `@coder2` 就弹提示。
         offlineHostName = offlineMentionTokenIn(body, offlineMentionByToken.keys)
             ?.let { offlineMentionByToken[it] }
-        // 助理会话的支线派单：显式开关开 + 纯文本时，发送改道派单口（盖 clientToken
-        // 落便签 + 交执行体），**不走 onSend**——往 "assistant" 伪 peer 发帧只会进
-        // 离线队列永久重试（P0 的队列形态）。文件不在支线 v1 范围，落回普通发送。
-        if (com.kapp.tenon.core.protocol.ConvId.isAssistant(peer.nodeId) &&
-            questDispatchMode && body.isNotBlank() && filesToSend.isEmpty()
-        ) {
-            questDispatchMode = false
-            onDispatchQuest?.invoke(body) ?: onSend(peer.nodeId, body, replyId)
-            return
-        }
         if (body.isNotBlank() || filesToSend.isEmpty()) {
             if (intentSelection != null && onSendWithIntent != null) {
                 onSendWithIntent(peer.nodeId, body, replyId, intentSelection.toIntentJson())
@@ -1068,38 +1051,6 @@ fun ChatScreen(
             queuedCount = sessionQueuedCount,
             now = data.now,
         )
-
-        // 助理会话专属：支线派单 toggle（显式动作，不嗅探文本——P0 教训）。
-        if (com.kapp.tenon.core.protocol.ConvId.isAssistant(peer.nodeId)) {
-            Row(
-                modifier = Modifier
-                    .padding(horizontal = sp.lg, vertical = sp.xs)
-                    .fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(sp.xs),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Surface(
-                    color = if (questDispatchMode) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceVariant
-                    },
-                    shape = MaterialTheme.shapes.small,
-                    modifier = Modifier.clickable { questDispatchMode = !questDispatchMode },
-                ) {
-                    Text(
-                        text = stringResource(Res.string.quest_dispatch_toggle),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (questDispatchMode) {
-                            MaterialTheme.colorScheme.onPrimaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier.padding(horizontal = sp.md, vertical = sp.xs),
-                    )
-                }
-            }
-        }
         // §2.4 发送侧温暖提示：紧跟状态线、紧贴输入区上方。它**不是**常驻横幅 ——
         // 只在刚把任务派给一台离线宿主之后出现，下一次编辑草稿就撤。
         // 与会话内那条「宿主睡眠/离线」常驻横幅分工不同：那条说状态，这条说刚发生的这一下。

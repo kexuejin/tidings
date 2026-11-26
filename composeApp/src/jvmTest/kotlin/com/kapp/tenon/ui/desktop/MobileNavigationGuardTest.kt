@@ -95,11 +95,11 @@ class MobileNavigationGuardTest {
     }
 
     @Test
-    fun dispatchModeDefaultsOffAndPlainAtStaysChat() {
+    fun legacyQuestDispatchToggleRetiredAndPlainAtStaysChat() {
         val chat = GuardSourceScan.read("composeApp/src/commonMain/kotlin/com/kapp/tenon/feature/chat/ChatScreen.kt")
-        assertTrue(
-            "questDispatchMode by rememberSaveable(peerId) { mutableStateOf(false) }" in chat,
-            "派活模式必须默认关——无 intent 的 @ 只能是聊天，不能建卡/真执行",
+        assertFalse(
+            "quest_dispatch_toggle" in chat || "questDispatchMode" in chat,
+            "旧版「支线派单」切换胶囊已随纯 Bot 底座退役，不应再出现在聊天屏",
         )
         assertTrue(
             "intentSelection != null && onSendWithIntent != null" in chat,

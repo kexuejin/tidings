@@ -2228,6 +2228,7 @@ Collaboration channel connected; project directory events and progress will sync
     <string name="bot_host_botfather_dismiss_token">Dismiss</string>
     <string name="bot_host_botfather_rotate">Rotate Token</string>
     <string name="bot_host_botfather_revoke">Revoke</string>
+    <string name="bot_host_botfather_chat">Direct Chat</string>
     <string name="bot_host_botfather_manual_badge">Manual</string>
     <string name="bot_host_botfather_groups_label">Group Seats (synced to mobile)</string>
     <string name="bot_host_botfather_add_all_to_group">Add all plugin bots to group</string>

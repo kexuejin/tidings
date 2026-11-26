@@ -57,6 +57,7 @@ import com.kapp.tenon.desktop.hosting.DesktopPluginA2uiClient
 import com.kapp.tenon.domain.RelayController
 import com.kapp.tenon.generated.resources.Res
 import com.kapp.tenon.generated.resources.bot_host_botfather_add_all_to_group
+import com.kapp.tenon.generated.resources.bot_host_botfather_chat
 import com.kapp.tenon.generated.resources.bot_host_botfather_copy_token
 import com.kapp.tenon.generated.resources.bot_host_botfather_create
 import com.kapp.tenon.generated.resources.bot_host_botfather_dismiss_token
@@ -115,6 +116,7 @@ internal fun DesktopPluginPagesSection(
     bridge: DesktopBotHostBridge?,
     controller: RelayController? = null,
     groups: List<GroupMeta> = emptyList(),
+    onOpenBotChat: ((senderId: String) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     if (bridge == null) return
@@ -462,6 +464,7 @@ internal fun DesktopPluginPagesSection(
                     bot = bot,
                     hostNodeId = bridge.hostNodeId,
                     groups = if (controller != null) groups else emptyList(),
+                    onOpenChat = onOpenBotChat?.let { open -> { open(bot.senderId) } },
                     onRotateToken = {
                         scope.launch {
                             actionError = null
@@ -677,6 +680,7 @@ private fun RegisteredBotRow(
     bot: PublicBotDescriptor,
     hostNodeId: String,
     groups: List<GroupMeta>,
+    onOpenChat: (() -> Unit)? = null,
     onRotateToken: () -> Unit,
     onRevokeBot: () -> Unit,
     onToggleGroupSeat: (groupId: String, currentlyInGroup: Boolean) -> Unit,
@@ -733,6 +737,13 @@ private fun RegisteredBotRow(
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(spacing.xs)) {
+                if (onOpenChat != null) {
+                    AppButton(
+                        text = stringResource(Res.string.bot_host_botfather_chat),
+                        onClick = onOpenChat,
+                        size = AppButtonSize.Compact,
+                    )
+                }
                 AppOutlinedButton(
                     text = stringResource(Res.string.bot_host_botfather_rotate),
                     onClick = onRotateToken,

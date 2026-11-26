@@ -113,4 +113,40 @@ class AssistantProjectionOrderTest {
         assertEquals("peer-1", second.convId)
         assertEquals("Alice", second.title)
     }
+
+    @Test
+    fun defaultSettingsHidesLegacyAssistantAndProjectsFirstClassBotDirectMessage() {
+        val hostId = "self-node-1"
+        val botConvId = "bot:$hostId:chief"
+        val settingsSlice = SettingsSlice(settings = RelaySettings(nodeId = hostId))
+        val chatSlice = ChatSlice(
+            conversationSummaries = listOf(
+                ConversationSummaryRow(
+                    convId = botConvId,
+                    lastMessageId = "bot-msg-1",
+                    lastTextPreview = "Team roles online",
+                    lastMessageAt = 20_000L,
+                    lastMessageIsMine = false,
+                ),
+            ),
+        )
+        val convList = conversations(
+            chat = chatSlice,
+            agent = AgentSlice(),
+            node = NodeSlice(),
+            settingsSlice = settingsSlice,
+        )
+
+        assertFalse(convList.any { it.isAssistant || it.convId == ConvId.ASSISTANT })
+        val botConv = convList.single()
+        assertEquals(botConvId, botConv.convId)
+        assertEquals("@chief", botConv.title)
+        assertTrue(botConv.isAgent)
+        assertTrue(botConv.online)
+
+        val peer = chatPeer(chatSlice, NodeSlice(), settingsSlice, botConvId)
+        assertEquals(botConvId, peer?.nodeId)
+        assertEquals("@chief", peer?.nick)
+        assertEquals(true, peer?.online)
+    }
 }

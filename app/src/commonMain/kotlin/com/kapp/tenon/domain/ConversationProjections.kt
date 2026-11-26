@@ -56,6 +56,7 @@ fun conversations(
 
     fun convTitle(convId: String): String {
         groupOfConv(convId)?.name?.let { return it }
+        com.kapp.tenon.core.protocol.BotSenderId.parse(convId)?.let { (_, botId) -> return "@$botId" }
         if (!ConvId.isGroup(convId)) {
             // O1：与头部同一身份口径 —— 对端是 agent 宿主时列表行也显示 agent 名
             //（头部/署名/@候选同一份解析，§2.4 名字只有一份）。
@@ -121,6 +122,7 @@ fun conversations(
                 })
                 addAll(summariesByConv.keys.filter { key ->
                     groupsByConv.containsKey(key) || real.containsKey(key) || ConvId.isExternalAgent(key) || ConvId.isAssistant(key) ||
+                        com.kapp.tenon.core.protocol.BotSenderId.parse(key) != null ||
                         (!com.kapp.tenon.core.protocol.IpAddressUtils.isIpv4(key) && !com.kapp.tenon.core.protocol.IpAddressUtils.isIpv6(key) && !key.contains(':'))
                 })
                 addAll(groupsByConv.keys)
@@ -129,6 +131,10 @@ fun conversations(
                 .map { id ->
                     val group = groupsByConv[id]
                     val peer = real[id]
+                    val botDm = com.kapp.tenon.core.protocol.BotSenderId.parse(id)
+                    val botHostOnline = botDm?.let { (hostNode, _) ->
+                        hostNode == null || hostNode == selfNodeId || real[hostNode]?.online == true
+                    }
                     // 只读摘要：不再回头翻 messages —— 那正是「列表绑死消息窗口」的根源。
                     val summary = summariesByConv[id]
                     val lastMessageAt = summary?.lastMessageAt ?: 0L
@@ -148,8 +154,8 @@ fun conversations(
                         // 所以这里保持"有消息用消息时间、没有用在线时间"，语义见 at 的 KDoc。
                         at = if (lastMessageAt > 0) lastMessageAt else presenceAt,
                         unread = unreadByPeer[id] ?: 0,
-                        isAgent = peer?.isAgent ?: false,
-                        online = peer?.online ?: false,
+                        isAgent = (peer?.isAgent ?: false) || botDm != null,
+                        online = botHostOnline ?: (peer?.online ?: false),
                         pendingCount = pendingByPeer[id] ?: 0,
                         isGroup = group != null,
                         memberOnlineCount = memberOnlineCount(group),
@@ -311,6 +317,13 @@ fun chatPeer(chat: ChatSlice, node: NodeSlice, settingsSlice: SettingsSlice, nod
         // 这里返回 null，点行只看到「选一个会话」空态。nick 给 "assistant" 是
         // 刻意的：ChatHeader 的助理标题分支按 `rawPeerTitle == ConvId.ASSISTANT`
         // 接管，换成本地化的「私人助理」。
+        ?: nodeId?.let { id ->
+            com.kapp.tenon.core.protocol.BotSenderId.parse(id)?.let { (hostNode, botId) ->
+                val hostOnline = hostNode == null || hostNode == settingsSlice.settings.nodeId ||
+                    node.peers.any { it.nodeId == hostNode && it.online }
+                PeerUi(nodeId = id, nick = "@$botId", caps = listOf(MsgTypes.CAP_AGENT), online = hostOnline)
+            }
+        }
         ?: nodeId?.takeIf { it == ConvId.ASSISTANT }?.let {
             PeerUi(nodeId = it, nick = ConvId.ASSISTANT, caps = listOf(MsgTypes.CAP_AGENT), online = true)
         }
@@ -337,6 +350,7 @@ fun senderContext(
  */
 fun convTitle(convId: String, node: NodeSlice, settingsSlice: SettingsSlice): String {
     groupOfConv(settingsSlice, convId)?.name?.let { return it }
+    com.kapp.tenon.core.protocol.BotSenderId.parse(convId)?.let { (_, botId) -> return "@$botId" }
     if (!ConvId.isGroup(convId)) {
         peer(convId, node, settingsSlice)?.displayName?.let { return it }
     }

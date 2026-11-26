@@ -1328,6 +1328,11 @@ internal fun DesktopSettingsPane(
                                                 bridge = activeBotHost,
                                                 controller = controller,
                                                 groups = settingsSlice.settings.groups,
+                                                onOpenBotChat = { senderId ->
+                                                    controller.requestFocus(senderId)
+                                                    host.requestShowMain()
+                                                    host.settingsOpen = false
+                                                },
                                                 modifier = Modifier.fillMaxSize(),
                                             )
                                         } else {

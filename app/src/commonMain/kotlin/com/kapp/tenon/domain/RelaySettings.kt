@@ -413,11 +413,10 @@ data class RelaySettings(
      */
     val peerRemarks: Map<String, String> = emptyMap(),
     /**
-     * 私人助理功能开关（**默认开启**——产品裁决：助理是主入口，不该藏在二级设置里；
-     * 会话列表置顶呈现）。不想要的用户在接入与通道页关掉即可（opt-out）。
-     * 旧安装升级后字段缺省 → 同样默认可见。
+     * 旧版内置「私人助理」伪会话开关（纯 Bot 底座下默认关闭；直接用 Bot 1:1 私聊替代）。
+     * 保留字段仅用于兼容反序列化存量 settings.json。
      */
-    val assistantEnabled: Boolean = true,
+    val assistantEnabled: Boolean = false,
     /** 外部节点 1:1 单聊开关 (默认关闭，机主显式开启后才放行)。 */
     val allowExternalPrivateChat: Boolean = false,
     /** 私人助理自定义昵称 (null 时展示默认标题)。 */

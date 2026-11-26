@@ -333,6 +333,13 @@ data class RelayUiState(
      * 与会话列表里没有对端记录时用的标题一致；`online=false` 也如实反映"现在联系不上"。
      */
     fun chatPeer(nodeId: String?): PeerUi? = peer(nodeId, sliceNode(), sliceSettings())
+        ?: nodeId?.let { id ->
+            com.kapp.tenon.core.protocol.BotSenderId.parse(id)?.let { (hostNode, botId) ->
+                val hostOnline = hostNode == null || hostNode == selfNodeId ||
+                    peers.any { it.nodeId == hostNode && it.online }
+                PeerUi(nodeId = id, nick = "@$botId", caps = listOf(MsgTypes.CAP_AGENT), online = hostOnline)
+            }
+        }
         ?: nodeId?.takeIf { messages[it].orEmpty().isNotEmpty() }
             ?.let { PeerUi(nodeId = it, nick = "") }
 
@@ -628,6 +635,7 @@ data class RelayUiState(
      */
     fun convTitle(convId: String): String {
         groupOfConv(convId)?.name?.let { return it }
+        com.kapp.tenon.core.protocol.BotSenderId.parse(convId)?.let { (_, botId) -> return "@$botId" }
         if (!ConvId.isGroup(convId)) {
             // O1（用户两次独立指出）：列表行必须与**头部同一身份口径** ——
             // 对端是 agent 宿主时显示 agent 名（头部早已如此）。旧的「恒为设备昵称」

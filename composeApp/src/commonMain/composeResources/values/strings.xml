@@ -2423,6 +2423,7 @@
     <string name="bot_host_botfather_dismiss_token">关闭提示</string>
     <string name="bot_host_botfather_rotate">轮换 Token</string>
     <string name="bot_host_botfather_revoke">吊销</string>
+    <string name="bot_host_botfather_chat">私聊</string>
     <string name="bot_host_botfather_manual_badge">手工建号</string>
     <string name="bot_host_botfather_groups_label">拉入群聊（同步至手机）</string>
     <string name="bot_host_botfather_add_all_to_group">一键拉全组进群</string>
