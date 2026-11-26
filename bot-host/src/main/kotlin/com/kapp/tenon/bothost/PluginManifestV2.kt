@@ -14,6 +14,7 @@ public data class PluginManifestV2(
     val name: String,
     val version: String,
     val entrypoint: String,
+    val description: String = "",
     val bots: List<ManifestBotSpec> = emptyList(),
     val ui: ManifestUiSpec? = null,
     val mcp: ManifestMcpSpec? = null,

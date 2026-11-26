@@ -75,6 +75,22 @@ class PluginCatalogManagerTest {
             assertEquals(ManagedPluginState.RUNNING, llmHandle.state)
             assertEquals("fast-llm", llmHandle.mcpServerId)
 
+            // Verify global default agent & per-plugin agent override persistence + inheritance.
+            cat1.setDefaultAgentBinding(
+                AgentModelBinding(runnerServerId = "fast-llm", provider = "openai", model = "gpt-4.1-mini"),
+                restartInheritingConsumers = false,
+            )
+            assertEquals("fast-llm", cat1.effectiveAgentBindingFor("team-bot").runnerServerId)
+            assertEquals("gpt-4.1-mini", cat1.effectiveAgentBindingFor("team-bot").model)
+
+            cat1.setPluginAgentBinding(
+                "team-bot",
+                AgentModelBinding(runnerServerId = "fast-llm", model = "deepseek-chat"),
+                restartIfRunning = false,
+            )
+            assertEquals("deepseek-chat", cat1.effectiveAgentBindingFor("team-bot").model)
+            assertEquals("openai", cat1.effectiveAgentBindingFor("team-bot").provider)
+
             val teamHandle = cat1.enablePlugin("team-bot", boundMcpServerIds = listOf("fast-llm"))
             assertEquals(ManagedPluginState.RUNNING, teamHandle.state)
             assertEquals(setOf("chief", "coder", "reviewer"), teamHandle.registeredBotIds.toSet())
@@ -84,6 +100,7 @@ class PluginCatalogManagerTest {
             assertEquals(ManagedPluginState.RUNNING, liveCatalog["llm-api-mcp"]!!.state)
             assertTrue(liveCatalog["team-bot"]!!.enabled)
             assertEquals(listOf("fast-llm"), liveCatalog["team-bot"]!!.boundMcpServerIds)
+            assertEquals("deepseek-chat", liveCatalog["team-bot"]!!.agentBinding.model)
 
             // Verify 0600 permissions on persisted catalog file.
             runCatching {
@@ -116,6 +133,8 @@ class PluginCatalogManagerTest {
             assertTrue(restored["team-bot"]!!.isSuccess)
             assertEquals(setOf("fast-llm"), mcp2.listServers().map { it.serverId }.toSet())
             assertEquals(setOf("llm-api-mcp", "team-bot"), mcp2.listUiPages().map { it.pluginId }.toSet())
+            assertEquals("gpt-4.1-mini", cat2.getDefaultAgentBinding().model)
+            assertEquals("deepseek-chat", cat2.effectiveAgentBindingFor("team-bot").model)
 
             // 4. Disable team-bot and confirm clean teardown + persisted disabled state.
             assertTrue(cat2.disablePlugin("team-bot"))

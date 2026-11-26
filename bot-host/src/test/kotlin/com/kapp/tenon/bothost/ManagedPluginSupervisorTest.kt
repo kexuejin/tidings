@@ -212,7 +212,7 @@ class ManagedPluginSupervisorTest {
                 HttpResponse.BodyHandlers.ofString(Charsets.UTF_8),
             )
             assertEquals(200, saveRes.statusCode())
-            assertTrue("Settings saved" in saveRes.body(), "unexpected save response: ${saveRes.body()}")
+            assertTrue("\"ok\":true" in saveRes.body(), "unexpected save response: ${saveRes.body()}")
             val persistedRoles = Files.readString(rolesFile, Charsets.UTF_8)
             assertTrue("gpt-5-codex" in persistedRoles && "\"maxHops\": 6" in persistedRoles)
 

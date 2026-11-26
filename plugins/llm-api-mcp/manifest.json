@@ -1,7 +1,8 @@
 {
   "pluginId": "llm-api-mcp",
-  "name": "LLM API Runner (OpenAI / Ollama)",
+  "name": "LLM API 模型引擎",
   "version": "0.1.0",
+  "description": "接入 OpenAI 兼容接口（DeepSeek / OpenRouter 等）或本地 Ollama 轻量模型",
   "entrypoint": "node src/main.ts",
   "bots": [],
   "ui": {

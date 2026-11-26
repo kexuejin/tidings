@@ -12,12 +12,34 @@ import java.util.concurrent.locks.ReentrantReadWriteLock
 import kotlin.concurrent.read
 import kotlin.concurrent.write
 
+/**
+ * Optional preferred Agent Runner / Provider / Model selection.
+ * Blank fields mean "inherit default" (plugin -> global default -> runner default).
+ */
+@Serializable
+public data class AgentModelBinding(
+    val runnerServerId: String = "",
+    val provider: String = "",
+    val model: String = "",
+) {
+    public fun normalized(): AgentModelBinding = AgentModelBinding(
+        runnerServerId = runnerServerId.trim(),
+        provider = provider.trim(),
+        model = model.trim(),
+    )
+
+    public fun isDefault(): Boolean =
+        runnerServerId.isBlank() && provider.isBlank() && model.isBlank()
+}
+
 @Serializable
 private data class PersistedCatalogState(
     val schemaVersion: Int = 1,
     val enabledPlugins: Set<String> = emptySet(),
     val mcpServerAliases: Map<String, String> = emptyMap(),
     val consumerMcpBindings: Map<String, List<String>> = emptyMap(),
+    val defaultAgent: AgentModelBinding = AgentModelBinding(),
+    val pluginAgentBindings: Map<String, AgentModelBinding> = emptyMap(),
 )
 
 public data class DiscoveredPluginEntry(
@@ -31,6 +53,7 @@ public data class DiscoveredPluginEntry(
     val port: Int? = null,
     val mcpServerId: String? = null,
     val boundMcpServerIds: List<String> = emptyList(),
+    val agentBinding: AgentModelBinding = AgentModelBinding(),
     val registeredBotIds: List<String> = emptyList(),
     val lastError: String? = null,
 )
@@ -53,6 +76,8 @@ public class PluginCatalogManager(
     private val enabledPlugins = LinkedHashSet<String>()
     private val mcpServerAliases = LinkedHashMap<String, String>()
     private val consumerMcpBindings = LinkedHashMap<String, List<String>>()
+    private var defaultAgent: AgentModelBinding = AgentModelBinding()
+    private val pluginAgentBindings = LinkedHashMap<String, AgentModelBinding>()
     private val lastErrorByPlugin = HashMap<String, String>()
 
     init {
@@ -81,6 +106,7 @@ public class PluginCatalogManager(
                     port = live?.port,
                     mcpServerId = live?.mcpServerId ?: defaultAlias,
                     boundMcpServerIds = consumerMcpBindings[manifest.pluginId].orEmpty(),
+                    agentBinding = pluginAgentBindings[manifest.pluginId] ?: AgentModelBinding(),
                     registeredBotIds = live?.registeredBotIds.orEmpty(),
                     lastError = lastErrorByPlugin[manifest.pluginId],
                 )
@@ -123,6 +149,82 @@ public class PluginCatalogManager(
         }
     }
 
+    /** Returns the global default Agent Runner & Model profile used by plugins without explicit overrides. */
+    public fun getDefaultAgentBinding(): AgentModelBinding = lock.read { defaultAgent }
+
+    /**
+     * Updates the global default Agent Runner / Provider / Model profile and persists it (0600).
+     * Running consumer plugins that inherit from the global default are restarted when [restartInheritingConsumers] is true.
+     */
+    public fun setDefaultAgentBinding(
+        binding: AgentModelBinding,
+        restartInheritingConsumers: Boolean = true,
+    ) {
+        val clean = binding.normalized()
+        val toRestart = lock.write {
+            defaultAgent = clean
+            persistStateLocked()
+            if (!restartInheritingConsumers) {
+                emptyList()
+            } else {
+                discoverManifests().values
+                    .filter { (_, m) -> m.mcp?.consumes?.isNotEmpty() == true }
+                    .map { (_, m) -> m.pluginId }
+                    .filter { id ->
+                        supervisor.status(id)?.state == ManagedPluginState.RUNNING &&
+                            (pluginAgentBindings[id] == null || pluginAgentBindings[id]!!.isDefault())
+                    }
+            }
+        }
+        for (id in toRestart) {
+            supervisor.stopPlugin(id)
+            runCatching { enablePlugin(id) }
+        }
+    }
+
+    /**
+     * Sets an optional per-plugin Agent Runner / Provider / Model override.
+     * Passing an all-blank [AgentModelBinding] clears the override so the plugin inherits the global default.
+     */
+    public fun setPluginAgentBinding(
+        pluginId: String,
+        binding: AgentModelBinding,
+        restartIfRunning: Boolean = true,
+    ) {
+        val cleanId = pluginId.trim()
+        require(cleanId.isNotEmpty()) { "pluginId must not be blank" }
+        val clean = binding.normalized()
+        val shouldRestart = lock.write {
+            if (clean.isDefault()) {
+                pluginAgentBindings.remove(cleanId)
+            } else {
+                pluginAgentBindings[cleanId] = clean
+            }
+            if (clean.runnerServerId.isNotEmpty()) {
+                val existing = consumerMcpBindings[cleanId].orEmpty()
+                if (clean.runnerServerId !in existing) {
+                    consumerMcpBindings[cleanId] = (existing + clean.runnerServerId).distinct()
+                }
+            }
+            persistStateLocked()
+            restartIfRunning && supervisor.status(cleanId)?.state == ManagedPluginState.RUNNING
+        }
+        if (shouldRestart) {
+            supervisor.stopPlugin(cleanId)
+            enablePlugin(cleanId)
+        }
+    }
+
+    /** Resolves the effective Agent binding for [pluginId] (per-plugin override -> global default). */
+    public fun effectiveAgentBindingFor(pluginId: String): AgentModelBinding = lock.read {
+        val override = pluginAgentBindings[pluginId.trim()] ?: AgentModelBinding()
+        AgentModelBinding(
+            runnerServerId = override.runnerServerId.ifBlank { defaultAgent.runnerServerId },
+            provider = override.provider.ifBlank { defaultAgent.provider },
+            model = override.model.ifBlank { defaultAgent.model },
+        )
+    }
+
     /**
      * Enables and starts a discovered plugin by [pluginId], persisting its enabled state.
      */
@@ -135,7 +237,7 @@ public class PluginCatalogManager(
         val discovered = discoverManifests()[cleanId]
             ?: error("plugin '$cleanId' not found in search directories: $searchDirs")
 
-        val (alias, effectiveBindings) = lock.write {
+        val (alias, effectiveBindings, effectiveAgent) = lock.write {
             if (boundMcpServerIds != null) {
                 consumerMcpBindings[cleanId] = boundMcpServerIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
             }
@@ -144,8 +246,20 @@ public class PluginCatalogManager(
             persistStateLocked()
             val serverAlias = mcpServerAliases[cleanId]
             val activeServers = mcpHost.listServers().map { it.serverId }.toSet()
-            val bindings = consumerMcpBindings[cleanId].orEmpty().filter { it in activeServers }
-            serverAlias to bindings
+            val override = pluginAgentBindings[cleanId] ?: AgentModelBinding()
+            val resolvedAgent = AgentModelBinding(
+                runnerServerId = override.runnerServerId.ifBlank { defaultAgent.runnerServerId },
+                provider = override.provider.ifBlank { defaultAgent.provider },
+                model = override.model.ifBlank { defaultAgent.model },
+            )
+            val rawBindings = LinkedHashSet(consumerMcpBindings[cleanId].orEmpty())
+            if (resolvedAgent.runnerServerId.isNotEmpty() && resolvedAgent.runnerServerId in activeServers &&
+                discovered.second.mcp?.consumes?.isNotEmpty() == true
+            ) {
+                rawBindings += resolvedAgent.runnerServerId
+            }
+            val bindings = rawBindings.filter { it in activeServers }
+            Triple(serverAlias, bindings, resolvedAgent)
         }
 
         supervisor.status(cleanId)?.let { existing ->
@@ -155,6 +269,17 @@ public class PluginCatalogManager(
 
         return try {
             val mergedEnv = LinkedHashMap<String, String>()
+            if (discovered.second.mcp?.consumes?.isNotEmpty() == true) {
+                if (effectiveAgent.runnerServerId.isNotEmpty()) {
+                    mergedEnv["TENON_DEFAULT_RUNNER"] = effectiveAgent.runnerServerId
+                }
+                if (effectiveAgent.provider.isNotEmpty()) {
+                    mergedEnv["TENON_DEFAULT_PROVIDER"] = effectiveAgent.provider
+                }
+                if (effectiveAgent.model.isNotEmpty()) {
+                    mergedEnv["TENON_DEFAULT_MODEL"] = effectiveAgent.model
+                }
+            }
             mergedEnv.putAll(extraEnvProvider(cleanId))
             mergedEnv.putAll(extraEnv)
             supervisor.startPlugin(
@@ -237,6 +362,8 @@ public class PluginCatalogManager(
         enabledPlugins.addAll(snap.enabledPlugins)
         mcpServerAliases.putAll(snap.mcpServerAliases)
         consumerMcpBindings.putAll(snap.consumerMcpBindings)
+        defaultAgent = snap.defaultAgent.normalized()
+        pluginAgentBindings.putAll(snap.pluginAgentBindings.mapValues { it.value.normalized() })
     }
 
     private fun persistStateLocked() {
@@ -247,6 +374,8 @@ public class PluginCatalogManager(
             enabledPlugins = enabledPlugins.toSet(),
             mcpServerAliases = mcpServerAliases.toMap(),
             consumerMcpBindings = consumerMcpBindings.toMap(),
+            defaultAgent = defaultAgent,
+            pluginAgentBindings = pluginAgentBindings.toMap(),
         )
         val encoded = json.encodeToString(PersistedCatalogState.serializer(), snap)
         val tmp = path.resolveSibling("${path.fileName}.tmp")

@@ -114,6 +114,24 @@ export function chunkTextByBytes(text: string, maxBytes: number): string[] {
   return chunks;
 }
 
+export interface DefaultAgentEnv {
+  runner?: string;
+  provider?: string;
+  model?: string;
+}
+
+const CURATED_TEAM_MODELS: Array<{ value: string; label: string }> = [
+  { value: "", label: "跟随默认模型" },
+  { value: "claude-sonnet-4-6", label: "Claude Sonnet 4.6" },
+  { value: "claude-opus-4-6", label: "Claude Opus 4.6" },
+  { value: "gpt-5.4", label: "GPT-5.4" },
+  { value: "gpt-5-codex", label: "GPT-5 Codex" },
+  { value: "gpt-4.1-mini", label: "GPT-4.1 Mini" },
+  { value: "deepseek-chat", label: "DeepSeek Chat" },
+  { value: "gemini-2.5-pro", label: "Gemini 2.5 Pro" },
+  { value: "qwen2.5:14b", label: "Qwen 2.5 14B (Ollama)" },
+];
+
 export class TeamOrchestrator {
   private readonly config: TeamConfig;
   private readonly baseDir: string;
@@ -123,6 +141,7 @@ export class TeamOrchestrator {
   private readonly sender: BotSender;
   private readonly chiefSchema: Record<string, unknown>;
   private readonly reviewSchema: Record<string, unknown>;
+  private readonly defaultAgent: DefaultAgentEnv;
   private readonly activeJobs = new Map<string, ActiveJobRef[]>();
   private readonly cancelledConversations = new Set<string>();
   private lastUiNotice = "";
@@ -136,6 +155,7 @@ export class TeamOrchestrator {
     sender: BotSender;
     chiefSchema: Record<string, unknown>;
     reviewSchema: Record<string, unknown>;
+    defaultAgent?: DefaultAgentEnv;
   }) {
     this.config = params.config;
     this.baseDir = params.baseDir;
@@ -145,6 +165,27 @@ export class TeamOrchestrator {
     this.sender = params.sender;
     this.chiefSchema = params.chiefSchema;
     this.reviewSchema = params.reviewSchema;
+    this.defaultAgent = {
+      runner: params.defaultAgent?.runner?.trim() || process.env.TENON_DEFAULT_RUNNER?.trim() || undefined,
+      provider: params.defaultAgent?.provider?.trim() || process.env.TENON_DEFAULT_PROVIDER?.trim() || undefined,
+      model: params.defaultAgent?.model?.trim() || process.env.TENON_DEFAULT_MODEL?.trim() || undefined,
+    };
+  }
+
+  private resolveRoleExecution(role: RoleDefinition): {
+    runner: string;
+    provider?: string;
+    model?: string;
+  } {
+    const available = this.runners.listServerIds();
+    const runner =
+      role.runner?.trim() ||
+      this.defaultAgent.runner ||
+      available[0] ||
+      "t3code";
+    const provider = role.provider?.trim() || this.defaultAgent.provider || undefined;
+    const model = role.model?.trim() || this.defaultAgent.model || undefined;
+    return { runner, provider, model };
   }
 
   /**
@@ -173,17 +214,23 @@ export class TeamOrchestrator {
       const availableRunners = new Set(this.runners.listServerIds());
       for (const [roleId, role] of Object.entries(this.config.roles)) {
         const nextRunner = data[`role_${roleId}_runner`];
-        if (typeof nextRunner === "string" && nextRunner.trim()) {
-          if (availableRunners.size === 0 || availableRunners.has(nextRunner.trim())) {
-            role.runner = nextRunner.trim();
+        if (typeof nextRunner === "string") {
+          const cleanRunner = nextRunner.trim();
+          if (cleanRunner === "") {
+            role.runner = "";
+          } else if (availableRunners.size === 0 || availableRunners.has(cleanRunner)) {
+            role.runner = cleanRunner;
           }
         }
         const nextProvider = data[`role_${roleId}_provider`];
         if (typeof nextProvider === "string") {
           role.provider = nextProvider.trim() || undefined;
         }
+        const customModel = data[`role_${roleId}_model_custom`];
         const nextModel = data[`role_${roleId}_model`];
-        if (typeof nextModel === "string") {
+        if (typeof customModel === "string" && customModel.trim()) {
+          role.model = customModel.trim();
+        } else if (typeof nextModel === "string") {
           role.model = nextModel.trim() || undefined;
         }
         const nextIso = data[`role_${roleId}_isolation`];
@@ -194,7 +241,7 @@ export class TeamOrchestrator {
       if (this.rolesFilePath) {
         writeFileSync(this.rolesFilePath, JSON.stringify(this.config, null, 2) + "\n", "utf8");
       }
-      this.lastUiNotice = "Settings saved";
+      this.lastUiNotice = "配置已保存，新任务立即生效";
       return { ok: true, notice: this.lastUiNotice, a2ui: this.buildSettingsSurface() };
     }
 
@@ -232,16 +279,22 @@ export class TeamOrchestrator {
       status: runningJobs.length > 0 ? "WORKING" : "IDLE",
       notice: this.lastUiNotice,
       maxHops: this.config.maxHops,
+      defaultAgent: this.defaultAgent,
       runners: this.runners.listServerIds(),
       activeJobs: runningJobs,
-      roles: Object.entries(this.config.roles).map(([roleId, r]) => ({
-        roleId,
-        displayName: r.displayName,
-        runner: r.runner,
-        provider: r.provider ?? "",
-        model: r.model ?? "",
-        isolation: r.isolation ?? "none",
-      })),
+      roles: Object.entries(this.config.roles).map(([roleId, r]) => {
+        const resolved = this.resolveRoleExecution(r);
+        return {
+          roleId,
+          displayName: r.displayName,
+          runner: r.runner,
+          effectiveRunner: resolved.runner,
+          provider: r.provider ?? "",
+          model: r.model ?? "",
+          effectiveModel: resolved.model ?? "",
+          isolation: r.isolation ?? "none",
+        };
+      }),
     };
   }
 
@@ -279,11 +332,14 @@ export class TeamOrchestrator {
       },
       ...roleIds.map((id) => {
         const r = this.config.roles[id];
+        const eff = this.resolveRoleExecution(r);
+        const runnerTag = r.runner ? eff.runner : `${eff.runner}（跟随默认）`;
+        const modelTag = eff.model ? ` / ${eff.model}` : " / 默认模型";
         return {
           id: `role_kv_${id}`,
           component: "KeyValue",
           label: `@${id}（${r.displayName}）`,
-          value: `${r.runner}${r.model ? ` / ${r.model}` : ""} · ${r.isolation === "worktree" ? "Worktree 隔离" : "共享工作区"}`,
+          value: `${runnerTag}${modelTag} · ${r.isolation === "worktree" ? "Worktree 隔离" : "共享工作区"}`,
         };
       }),
       {
@@ -336,24 +392,40 @@ export class TeamOrchestrator {
 
   private buildSettingsSurface(): unknown[] {
     const runnerIds = this.runners.listServerIds();
-    const runnerOptions = (runnerIds.length > 0 ? runnerIds : ["t3code"]).map((id) => ({
-      value: id,
-      label: id,
-    }));
+    const defaultRunnerHint = this.defaultAgent.runner || runnerIds[0] || "自动";
+    const defaultModelHint = this.defaultAgent.model || "引擎默认";
+    const runnerOptions = [
+      { value: "", label: `跟随插件默认（当前：${defaultRunnerHint}）` },
+      ...(runnerIds.length > 0 ? runnerIds : ["t3code"]).map((id) => ({
+        value: id,
+        label: id,
+      })),
+    ];
     const roleIds = Object.keys(this.config.roles);
 
     const dataModel: Record<string, unknown> = {
       maxHops: String(this.config.maxHops),
-      notice: this.lastUiNotice || "按角色分别配置执行引擎（Runner MCP）、模型与目录隔离策略",
+      notice:
+        this.lastUiNotice ||
+        `未单独指定引擎或模型时，自动继承插件默认设置（引擎：${defaultRunnerHint} · 模型：${defaultModelHint}）`,
     };
 
     const roleTabs: Array<{ id: string; label: string; child: string }> = [];
     const roleNodes: Array<Record<string, unknown>> = [];
     for (const roleId of roleIds) {
       const r = this.config.roles[roleId];
-      dataModel[`role_${roleId}_runner`] = r.runner;
+      const currentModel = r.model ?? "";
+      const roleModelOptions = [
+        { value: "", label: `跟随默认模型（${defaultModelHint}）` },
+        ...CURATED_TEAM_MODELS.slice(1),
+        ...(currentModel && !CURATED_TEAM_MODELS.some((m) => m.value === currentModel)
+          ? [{ value: currentModel, label: `当前自定义：${currentModel}` }]
+          : []),
+      ];
+      dataModel[`role_${roleId}_runner`] = r.runner ?? "";
       dataModel[`role_${roleId}_provider`] = r.provider ?? "";
-      dataModel[`role_${roleId}_model`] = r.model ?? "";
+      dataModel[`role_${roleId}_model`] = currentModel;
+      dataModel[`role_${roleId}_model_custom`] = "";
       dataModel[`role_${roleId}_isolation`] = r.isolation ?? "none";
 
       roleTabs.push({
@@ -367,8 +439,8 @@ export class TeamOrchestrator {
           component: "Column",
           children: [
             `cfg_runner_${roleId}`,
-            `cfg_provider_${roleId}`,
             `cfg_model_${roleId}`,
+            `cfg_model_custom_${roleId}`,
             `cfg_iso_${roleId}`,
           ],
         },
@@ -378,23 +450,23 @@ export class TeamOrchestrator {
           label: "执行引擎（Runner MCP）",
           bindingPath: `role_${roleId}_runner`,
           options: runnerOptions,
-          defaultValue: r.runner,
-        },
-        {
-          id: `cfg_provider_${roleId}`,
-          component: "TextInput",
-          label: "模型提供方（可选）",
-          bindingPath: `role_${roleId}_provider`,
-          placeholder: "如 antigravity / openai / ollama",
-          defaultValue: r.provider ?? "",
+          defaultValue: r.runner ?? "",
         },
         {
           id: `cfg_model_${roleId}`,
-          component: "TextInput",
-          label: "模型名称（留空用默认）",
+          component: "Select",
+          label: "执行模型（不选即跟随默认）",
           bindingPath: `role_${roleId}_model`,
-          placeholder: "留空使用 Runner 默认模型",
-          defaultValue: r.model ?? "",
+          options: roleModelOptions,
+          defaultValue: currentModel,
+        },
+        {
+          id: `cfg_model_custom_${roleId}`,
+          component: "TextInput",
+          label: "自定义模型 ID（可选，填写后覆盖上方下拉）",
+          bindingPath: `role_${roleId}_model_custom`,
+          placeholder: "留空使用上方下拉模型",
+          defaultValue: "",
         },
         {
           id: `cfg_iso_${roleId}`,
@@ -414,26 +486,39 @@ export class TeamOrchestrator {
       {
         id: "root",
         component: "Column",
-        children: ["header_card", "roles_tabs_card", "actions_row"],
+        children: ["status_callout", "header_card", "roles_tabs_card", "actions_row"],
+      },
+      {
+        id: "status_callout",
+        component: "Callout",
+        title: "默认继承策略",
+        text: { path: "/notice" },
+        tone: this.lastUiNotice ? "success" : "muted",
       },
       {
         id: "header_card",
         component: "Card",
         title: "全局编排策略",
-        children: ["cfg_notice", "cfg_max_hops"],
+        children: ["cfg_max_hops"],
       },
-      { id: "cfg_notice", component: "Text", text: { path: "/notice" }, style: "caption", tone: "muted" },
       {
         id: "cfg_max_hops",
-        component: "TextInput",
-        label: "单次流水线最大交接轮数（1–12）",
+        component: "Select",
+        label: "单次流水线最大交接轮数",
         bindingPath: "maxHops",
+        options: [
+          { value: "2", label: "2 轮（轻量单次审查）" },
+          { value: "4", label: "4 轮（标准开发 + 审查，推荐）" },
+          { value: "6", label: "6 轮（复杂需求多轮返工）" },
+          { value: "8", label: "8 轮（深度迭代）" },
+          { value: "12", label: "12 轮（上限）" },
+        ],
         defaultValue: String(this.config.maxHops),
       },
       {
         id: "roles_tabs_card",
         component: "Card",
-        title: "按角色配置",
+        title: "按角色配置引擎与模型",
         children: ["roles_tabs"],
       },
       {
@@ -443,7 +528,7 @@ export class TeamOrchestrator {
       },
       ...roleNodes,
       { id: "actions_row", component: "Row", children: ["btn_save"] },
-      { id: "btn_save", component: "Button", label: "保存配置", actionId: "save_settings", tone: "primary" },
+      { id: "btn_save", component: "Button", label: "保存角色配置", actionId: "save_settings", tone: "primary" },
     ];
 
     return [
@@ -1092,20 +1177,21 @@ export class TeamOrchestrator {
       };
     }
 
+    const resolved = this.resolveRoleExecution(role);
     let binding = this.store.getRoleSession(params.conversationId, params.roleId);
-    // Hot-swap support: if roles.json switched this role to another runner server, open a fresh session on the new runner.
-    if (binding && binding.runnerServerId !== role.runner) {
+    // Hot-swap support: if roles.json or host default switched this role to another runner server, open a fresh session.
+    if (binding && binding.runnerServerId !== resolved.runner) {
       binding = null;
     }
 
     try {
       if (!binding) {
         const useWorktree = Boolean(params.project) && role.isolation === "worktree";
-        const opened = await this.runners.callTool(role.runner, "runner_open_session", {
+        const opened = await this.runners.callTool(resolved.runner, "runner_open_session", {
           ...(params.project ? { project: params.project } : {}),
           target: role.target,
-          provider: role.provider,
-          model: role.model,
+          provider: resolved.provider,
+          model: resolved.model,
           options: role.options,
           title: `${params.roleId} · ${params.conversationId}`,
           isolation: useWorktree
@@ -1113,23 +1199,23 @@ export class TeamOrchestrator {
             : { mode: "none" },
         });
         const sessionId = String(opened.sessionId ?? "");
-        if (!sessionId) throw new Error(`runner "${role.runner}" returned empty sessionId`);
-        this.store.saveRoleSession(params.conversationId, params.roleId, role.runner, sessionId);
+        if (!sessionId) throw new Error(`runner "${resolved.runner}" returned empty sessionId`);
+        this.store.saveRoleSession(params.conversationId, params.roleId, resolved.runner, sessionId);
         binding = this.store.getRoleSession(params.conversationId, params.roleId)!;
       }
 
-      const started = await this.runners.callTool(role.runner, "runner_start_turn", {
+      const started = await this.runners.callTool(resolved.runner, "runner_start_turn", {
         sessionId: binding.sessionId,
         prompt: params.prompt,
         ...(params.outputSchema ? { outputSchema: params.outputSchema } : {}),
       });
       const jobId = String(started.jobId ?? "");
-      if (!jobId) throw new Error(`runner "${role.runner}" returned empty jobId`);
+      if (!jobId) throw new Error(`runner "${resolved.runner}" returned empty jobId`);
 
       const jobRef: ActiveJobRef = {
         conversationId: params.conversationId,
         botId: params.roleId,
-        runnerServerId: role.runner,
+        runnerServerId: resolved.runner,
         jobId,
         startedAt: Date.now(),
       };
@@ -1150,7 +1236,7 @@ export class TeamOrchestrator {
               error: null,
             };
           }
-          const polled = await this.runners.callTool(role.runner, "runner_poll_job", { jobId });
+          const polled = await this.runners.callTool(resolved.runner, "runner_poll_job", { jobId });
           const status = String(polled.status ?? "failed");
           if (status !== "running") {
             return {
@@ -1170,7 +1256,7 @@ export class TeamOrchestrator {
           await new Promise((r) => setTimeout(r, this.config.pollIntervalMs));
         }
 
-        await this.runners.callTool(role.runner, "runner_cancel_job", { jobId }).catch(() => {});
+        await this.runners.callTool(resolved.runner, "runner_cancel_job", { jobId }).catch(() => {});
         return {
           status: "failed",
           text: "",
@@ -1193,7 +1279,7 @@ export class TeamOrchestrator {
         externalRef: null,
         worktreePath: null,
         branch: null,
-        error: `runner "${role.runner}" error: ${err instanceof Error ? err.message : String(err)}`,
+        error: `runner "${resolved.runner}" error: ${err instanceof Error ? err.message : String(err)}`,
       };
     }
   }

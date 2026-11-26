@@ -112,12 +112,24 @@ function extractJsonObject(raw: string): unknown {
   }
 }
 
+const PRESET_LLM_MODELS = [
+  "gpt-4.1-mini",
+  "gpt-4.1",
+  "gpt-5-mini",
+  "deepseek-chat",
+  "deepseek-reasoner",
+  "qwen2.5:14b",
+  "qwen3:14b",
+  "llama3.3:latest",
+];
+
 export class LlmRunnerService {
   private readonly configStore: LlmConfigStore;
   private readonly db: DatabaseSync;
   private readonly jobs = new Map<string, LlmJobRecord>();
   private readonly controllers = new Map<string, AbortController>();
-  private lastUiStatus = "Configure any OpenAI-compatible API or local Ollama endpoint";
+  private discoveredModels: string[] = [];
+  private lastUiStatus = "支持任意 OpenAI 兼容接口（DeepSeek / OpenRouter / SiliconFlow）或本地 Ollama";
   private lastUiTone: "muted" | "success" | "danger" = "muted";
   private closed = false;
 
@@ -155,19 +167,18 @@ export class LlmRunnerService {
   async listTargets(): Promise<Record<string, unknown>> {
     const cfg = this.configStore.get();
     const probe = await this.probeEndpoint();
+    const modelIds = Array.from(new Set([cfg.model, ...this.discoveredModels].filter(Boolean)));
     return {
       healthy: probe.ok,
       detail: probe.detail,
       profile: "runner",
       backend: "llm-api",
-      targets: [
-        {
-          id: "default",
-          label: `${cfg.provider}: ${cfg.model}`,
-          provider: cfg.provider,
-          model: cfg.model,
-        },
-      ],
+      targets: modelIds.map((m, idx) => ({
+        id: idx === 0 ? "default" : m,
+        label: idx === 0 ? `${m}（当前默认）` : m,
+        provider: cfg.provider,
+        model: m,
+      })),
     };
   }
 
@@ -276,6 +287,14 @@ export class LlmRunnerService {
 
   getSettingsSurface(): unknown[] {
     const cfg = this.configStore.get();
+    const candidateModels = Array.from(
+      new Set([cfg.model, ...this.discoveredModels, ...PRESET_LLM_MODELS].filter(Boolean)),
+    );
+    const modelOptions = candidateModels.map((m) => ({
+      value: m,
+      label: this.discoveredModels.includes(m) ? `${m}（接口已发现）` : m,
+    }));
+
     return [
       {
         createSurface: {
@@ -291,31 +310,31 @@ export class LlmRunnerService {
             {
               id: "root",
               component: "Column",
-              children: ["status_card", "endpoint_card", "model_card", "actions_row"],
+              children: ["status_callout", "endpoint_card", "model_card", "actions_row"],
             },
             {
-              id: "status_card",
-              component: "Card",
-              title: "LLM API Runner",
-              children: ["status_text", "key_kv"],
+              id: "status_callout",
+              component: "Callout",
+              title: "连接与密钥状态",
+              text: { path: "/status" },
+              tone: this.lastUiTone,
             },
-            { id: "status_text", component: "Text", text: { path: "/status" }, style: "caption", tone: this.lastUiTone },
-            { id: "key_kv", component: "KeyValue", label: "API Key Status", value: { path: "/apiKeyStatus" } },
             {
               id: "endpoint_card",
               component: "Card",
-              title: "Endpoint & Credentials",
-              children: ["sel_provider", "inp_base_url", "inp_api_key"],
+              title: "接口与认证",
+              children: ["key_kv", "sel_provider", "inp_base_url", "inp_api_key"],
             },
+            { id: "key_kv", component: "KeyValue", label: "当前 API Key", value: { path: "/apiKeyStatus" } },
             {
               id: "sel_provider",
               component: "Select",
-              label: "Provider Preset",
+              label: "服务商预设",
               bindingPath: "provider",
               options: [
-                { value: "openai", label: "OpenAI Compatible" },
-                { value: "ollama", label: "Local Ollama" },
-                { value: "custom", label: "Custom" },
+                { value: "openai", label: "OpenAI 兼容接口" },
+                { value: "ollama", label: "本地 Ollama" },
+                { value: "custom", label: "自定义接口" },
               ],
               defaultValue: cfg.provider,
             },
@@ -324,52 +343,61 @@ export class LlmRunnerService {
               component: "TextInput",
               label: "Base URL",
               bindingPath: "baseUrl",
-              placeholder: "https://api.openai.com/v1 or http://127.0.0.1:11434/v1",
+              placeholder: "https://api.openai.com/v1 或 http://127.0.0.1:11434/v1",
               defaultValue: cfg.baseUrl,
             },
             {
               id: "inp_api_key",
               component: "TextInput",
-              label: "API Key (leave blank to keep, enter CLEAR to remove)",
+              label: "更新 API Key（留空保持不变，填 CLEAR 清除）",
               bindingPath: "apiKeyInput",
-              placeholder: "sk-... (stored 0600, never echoed back)",
+              placeholder: "sk-...（仅以 0600 落盘，永不回显明文）",
               defaultValue: "",
             },
             {
               id: "model_card",
               component: "Card",
-              title: "Model & Generation",
-              children: ["inp_model", "inp_temp", "inp_sys"],
+              title: "默认模型与生成参数",
+              children: ["sel_model", "inp_custom_model", "inp_temp", "inp_sys"],
             },
             {
-              id: "inp_model",
-              component: "TextInput",
-              label: "Model ID",
+              id: "sel_model",
+              component: "Select",
+              label: "默认模型（点击下方「测试连接」可自动拉取远端模型列表）",
               bindingPath: "model",
-              placeholder: "gpt-4.1-mini / deepseek-chat / qwen2.5:14b",
+              options: modelOptions,
               defaultValue: cfg.model,
+            },
+            {
+              id: "inp_custom_model",
+              component: "TextInput",
+              label: "自定义模型 ID（可选，填写后优先于上方下拉）",
+              bindingPath: "customModel",
+              placeholder: "如 deepseek-chat / claude-sonnet-4-6",
+              defaultValue: "",
             },
             {
               id: "inp_temp",
               component: "TextInput",
-              label: "Temperature (0.0 - 2.0)",
+              label: "采样温度 Temperature（0.0 – 2.0）",
               bindingPath: "temperature",
               defaultValue: String(cfg.temperature),
             },
             {
               id: "inp_sys",
               component: "TextInput",
-              label: "Default System Prompt (optional)",
+              label: "默认系统提示词（可选）",
               bindingPath: "systemPrompt",
+              placeholder: "留空使用默认助手风格",
               defaultValue: cfg.systemPrompt,
             },
             {
               id: "actions_row",
               component: "Row",
-              children: ["btn_save", "btn_test"],
+              children: ["btn_test", "btn_save"],
             },
-            { id: "btn_save", component: "Button", label: "Save Settings", actionId: "save_settings", tone: "primary" },
-            { id: "btn_test", component: "Button", label: "Test Connection", actionId: "test_connection", tone: "muted" },
+            { id: "btn_test", component: "Button", label: "测试连接并拉取模型", actionId: "test_connection", tone: "muted" },
+            { id: "btn_save", component: "Button", label: "保存配置", actionId: "save_settings", tone: "primary" },
           ],
         },
       },
@@ -383,6 +411,7 @@ export class LlmRunnerService {
             baseUrl: cfg.baseUrl,
             apiKeyInput: "",
             model: cfg.model,
+            customModel: "",
             temperature: String(cfg.temperature),
             systemPrompt: cfg.systemPrompt,
           },
@@ -409,19 +438,21 @@ export class LlmRunnerService {
         const tempNum = typeof data.temperature === "string" || typeof data.temperature === "number"
           ? Number(data.temperature)
           : undefined;
+        const customModel = typeof data.customModel === "string" ? data.customModel.trim() : "";
+        const effectiveModel = customModel || (typeof data.model === "string" ? data.model : undefined);
 
         this.configStore.update({
           ...(provider ? { provider } : {}),
           ...(typeof data.baseUrl === "string" ? { baseUrl: data.baseUrl } : {}),
-          ...(typeof data.model === "string" ? { model: data.model } : {}),
+          ...(effectiveModel !== undefined ? { model: effectiveModel } : {}),
           ...(tempNum !== undefined && Number.isFinite(tempNum) ? { temperature: tempNum } : {}),
           ...(typeof data.systemPrompt === "string" ? { systemPrompt: data.systemPrompt } : {}),
           ...apiKeyPatch,
         });
-        this.lastUiStatus = "Settings saved (0600)";
+        this.lastUiStatus = "配置已保存（0600 权限）";
         this.lastUiTone = "success";
       } catch (err) {
-        this.lastUiStatus = `Invalid settings: ${err instanceof Error ? err.message : String(err)}`;
+        this.lastUiStatus = `配置校验失败：${err instanceof Error ? err.message : String(err)}`;
         this.lastUiTone = "danger";
       }
       return { ok: this.lastUiTone === "success", notice: this.lastUiStatus, a2ui: this.getSettingsSurface() };
@@ -429,12 +460,12 @@ export class LlmRunnerService {
 
     if (actionId === "test_connection") {
       const probe = await this.probeEndpoint();
-      this.lastUiStatus = probe.ok ? `Connected: ${probe.detail}` : `Connection failed: ${probe.detail}`;
+      this.lastUiStatus = probe.ok ? `连接成功：${probe.detail}` : `连接失败：${probe.detail}`;
       this.lastUiTone = probe.ok ? "success" : "danger";
       return { ok: probe.ok, notice: this.lastUiStatus, a2ui: this.getSettingsSurface() };
     }
 
-    return { ok: true, notice: "Refreshed", a2ui: this.getSettingsSurface() };
+    return { ok: true, notice: "已刷新", a2ui: this.getSettingsSurface() };
   }
 
   private async probeEndpoint(): Promise<{ ok: boolean; detail: string }> {
@@ -448,9 +479,17 @@ export class LlmRunnerService {
       if (!res.ok) {
         return { ok: false, detail: `HTTP ${res.status} from ${cfg.baseUrl}/models` };
       }
-      const parsed = (await res.json().catch(() => null)) as { data?: unknown[] } | null;
-      const count = Array.isArray(parsed?.data) ? parsed.data.length : 0;
-      return { ok: true, detail: `${cfg.baseUrl} reachable (${count} models listed)` };
+      const parsed = (await res.json().catch(() => null)) as { data?: Array<{ id?: unknown }> } | null;
+      const ids = Array.isArray(parsed?.data)
+        ? parsed.data
+            .map((item) => (typeof item?.id === "string" ? item.id.trim() : ""))
+            .filter(Boolean)
+            .slice(0, 40)
+        : [];
+      if (ids.length > 0) {
+        this.discoveredModels = ids;
+      }
+      return { ok: true, detail: `${cfg.baseUrl} reachable (${ids.length} models listed)` };
     } catch (err) {
       return { ok: false, detail: err instanceof Error ? err.message : String(err) };
     } finally {

@@ -179,7 +179,7 @@ class MultiRunnerCoexistenceTest {
                 HttpResponse.BodyHandlers.ofString(Charsets.UTF_8),
             )
             assertEquals(200, saveLlm.statusCode())
-            assertTrue("Settings saved" in saveLlm.body())
+            assertTrue("\"ok\":true" in saveLlm.body(), "unexpected save response: ${saveLlm.body()}")
             assertTrue("sk-live-secret-4321" !in saveLlm.body(), "API key must stay masked in UI response")
 
             val testConn = http.send(
@@ -191,7 +191,7 @@ class MultiRunnerCoexistenceTest {
                 HttpResponse.BodyHandlers.ofString(Charsets.UTF_8),
             )
             assertEquals(200, testConn.statusCode())
-            assertTrue("Connected:" in testConn.body(), "unexpected test_connection response: ${testConn.body()}")
+            assertTrue("\"ok\":true" in testConn.body() && "models listed" in testConn.body(), "unexpected test_connection response: ${testConn.body()}")
 
             // 4. Coexistence: @chief uses fast-llm (llm-api-mcp), @coder uses t3code (t3code-mcp).
             assertIs<InboundDispatchResult.DeliveredWebhook>(

@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -839,6 +841,10 @@ private fun RenderNode(
         is A2uiNode.Select -> {
             val label = A2uiDocumentParser.resolveString(node.label, liveData)
             val current = A2uiDocumentParser.resolveStringPath(node.bindingPath, node.defaultValue, liveData)
+            val selectedLabel = node.options.firstOrNull { it.value == current }?.label
+                ?: current.ifBlank { node.options.firstOrNull()?.label.orEmpty() }
+            var menuExpanded by remember(node.id) { mutableStateOf(false) }
+            val borderColor = if (menuExpanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(spacing.xs),
@@ -846,31 +852,72 @@ private fun RenderNode(
                 if (label.isNotBlank()) {
                     Text(
                         text = label,
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(spacing.xs),
-                    verticalArrangement = Arrangement.spacedBy(spacing.xs),
-                ) {
-                    for (opt in node.options) {
-                        val selected = opt.value == current
-                        val bg = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.background
-                        val fg = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
-                        val borderColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-                        PressableSurface(
-                            onClick = { onDataChange(node.bindingPath, JsonPrimitive(opt.value)) },
-                            shape = ShapeRoles.Avatar,
-                            color = bg,
-                            modifier = Modifier.border(BorderStroke(1.dp, borderColor), ShapeRoles.Avatar),
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    PressableSurface(
+                        onClick = { if (node.options.isNotEmpty()) menuExpanded = true },
+                        enabled = node.options.isNotEmpty(),
+                        shape = ShapeRoles.Avatar,
+                        color = MaterialTheme.colorScheme.background,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(BorderStroke(1.dp, borderColor), ShapeRoles.Avatar),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = spacing.md10, vertical = spacing.sm),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = opt.label,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                color = fg,
-                                modifier = Modifier.padding(horizontal = spacing.md10, vertical = spacing.oxs5),
+                                text = selectedLabel,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Icon(
+                                painter = painterResource(Res.drawable.ic_down),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .size(IconSizes.Inline)
+                                    .graphicsLayer { rotationZ = if (menuExpanded) 180f else 0f },
+                            )
+                        }
+                    }
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                        containerColor = MaterialTheme.colorScheme.surface,
+                    ) {
+                        for (opt in node.options) {
+                            val selected = opt.value == current
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = opt.label,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (selected) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        },
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onDataChange(node.bindingPath, JsonPrimitive(opt.value))
+                                },
                             )
                         }
                     }

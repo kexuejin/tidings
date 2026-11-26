@@ -168,19 +168,28 @@ async function loadState(){
   document.getElementById('st-hops').textContent = String(current.maxHops);
   document.getElementById('st-runners').textContent = (current.runners||[]).join(', ') || '未挂载';
   document.getElementById('btn-stop').disabled = (current.activeJobs||[]).length === 0;
-  document.getElementById('board-roles').innerHTML = (current.roles||[]).map(r =>
-    '<div class="row"><div><b>@'+esc(r.roleId)+'</b> · '+esc(r.displayName)+'</div><div style="color:var(--muted)">'+esc(r.runner)+(r.model?' / '+esc(r.model):'')+' · '+(r.isolation==='worktree'?'Worktree':'共享目录')+'</div></div>'
-  ).join('');
+  document.getElementById('board-roles').innerHTML = (current.roles||[]).map(r => {
+    const rn = r.runner ? r.effectiveRunner : (r.effectiveRunner + '（跟随默认）');
+    const md = r.effectiveModel ? (' / ' + r.effectiveModel) : ' / 默认模型';
+    return '<div class="row"><div><b>@'+esc(r.roleId)+'</b> · '+esc(r.displayName)+'</div><div style="color:var(--muted)">'+esc(rn+md)+' · '+(r.isolation==='worktree'?'Worktree':'共享目录')+'</div></div>';
+  }).join('');
   document.getElementById('inp-hops').value = String(current.maxHops);
   const runners = (current.runners && current.runners.length) ? current.runners : ['t3code'];
+  const presetModels = ['claude-sonnet-4-6','claude-opus-4-6','gpt-5.4','gpt-5-codex','gpt-4.1-mini','deepseek-chat','gemini-2.5-pro','qwen2.5:14b'];
+  const defRunner = (current.defaultAgent && current.defaultAgent.runner) || runners[0] || '自动';
+  const defModel = (current.defaultAgent && current.defaultAgent.model) || '引擎默认';
   document.getElementById('settings-roles').innerHTML = (current.roles||[]).map(r => {
     const roleRunners = Array.from(new Set([...runners, r.runner].filter(Boolean)));
-    const opts = roleRunners.map(id => '<option value="'+esc(id)+'"'+(r.runner===id?' selected':'')+'>'+esc(id)+'</option>').join('');
+    const runnerOpts = '<option value=""'+(!r.runner?' selected':'')+'>跟随插件默认（'+esc(defRunner)+'）</option>' +
+      roleRunners.map(id => '<option value="'+esc(id)+'"'+(r.runner===id?' selected':'')+'>'+esc(id)+'</option>').join('');
+    const roleModels = Array.from(new Set([...presetModels, r.model].filter(Boolean)));
+    const modelOpts = '<option value=""'+(!r.model?' selected':'')+'>跟随默认模型（'+esc(defModel)+'）</option>' +
+      roleModels.map(m => '<option value="'+esc(m)+'"'+(r.model===m?' selected':'')+'>'+esc(m)+'</option>').join('');
     return '<div class="card"><h2>@'+esc(r.roleId)+' · '+esc(r.displayName)+'</h2><div class="form-grid">'+
-      '<div><label>Runner MCP</label><select data-k="role_'+esc(r.roleId)+'_runner">'+opts+'</select></div>'+
+      '<div><label>执行引擎（Runner MCP）</label><select data-k="role_'+esc(r.roleId)+'_runner">'+runnerOpts+'</select></div>'+
       '<div><label>工作区隔离</label><select data-k="role_'+esc(r.roleId)+'_isolation"><option value="none"'+(r.isolation!=='worktree'?' selected':'')+'>共享工作区</option><option value="worktree"'+(r.isolation==='worktree'?' selected':'')+'>Git Worktree</option></select></div>'+
-      '<div><label>Provider（可选）</label><input data-k="role_'+esc(r.roleId)+'_provider" value="'+esc(r.provider)+'" placeholder="如 antigravity / openai"/></div>'+
-      '<div><label>Model（留空默认）</label><input data-k="role_'+esc(r.roleId)+'_model" value="'+esc(r.model)+'" placeholder="留空使用默认模型"/></div>'+
+      '<div><label>执行模型</label><select data-k="role_'+esc(r.roleId)+'_model">'+modelOpts+'</select></div>'+
+      '<div><label>自定义模型 ID（可选）</label><input data-k="role_'+esc(r.roleId)+'_model_custom" value="" placeholder="留空使用上方下拉选择"/></div>'+
     '</div></div>';
   }).join('');
 }

@@ -1,7 +1,8 @@
 {
   "pluginId": "team-bot",
-  "name": "Team Bot",
+  "name": "Team Bot 研发团队",
   "version": "0.1.0",
+  "description": "多角色协同开发团队（@chief / @coder / @reviewer），支持流水线编排与独立控制台",
   "entrypoint": "node src/main.ts",
   "bots": [
     {

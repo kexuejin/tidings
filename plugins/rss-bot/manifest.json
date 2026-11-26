@@ -1,7 +1,8 @@
 {
   "pluginId": "rss-bot",
-  "name": "RSS Digest Bot",
+  "name": "RSS 订阅摘要",
   "version": "0.1.0",
+  "description": "纯工具型资讯订阅机器人（无需大模型），支持 RSS/Atom 抓取与可点击摘要卡片",
   "entrypoint": "node src/main.ts",
   "bots": [
     {

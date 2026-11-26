@@ -18,7 +18,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -37,31 +40,29 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.kapp.tenon.ui.components.AppButton
-import com.kapp.tenon.ui.components.AppButtonSize
-import com.kapp.tenon.ui.components.AppButtonTone
-import com.kapp.tenon.ui.components.AppOutlinedButton
-import com.kapp.tenon.ui.components.AppSwitch
-import com.kapp.tenon.ui.components.PressableSurface
+import com.kapp.tenon.bothost.AgentModelBinding
 import com.kapp.tenon.bothost.BotPrivacyMode
 import com.kapp.tenon.bothost.DiscoveredPluginEntry
 import com.kapp.tenon.bothost.ManagedPluginState
-import com.kapp.tenon.bothost.ManifestUiPageSpec
 import com.kapp.tenon.bothost.PublicBotDescriptor
 import com.kapp.tenon.bothost.RegisteredUiPluginPages
 import com.kapp.tenon.core.protocol.GroupMeta
 import com.kapp.tenon.desktop.hosting.DesktopBotHostBridge
 import com.kapp.tenon.desktop.hosting.DesktopPluginA2uiClient
+import com.kapp.tenon.desktop.hosting.DiscoveredRunnerInfo
 import com.kapp.tenon.domain.RelayController
 import com.kapp.tenon.generated.resources.Res
+import com.kapp.tenon.generated.resources.bot_host_auto_runner
 import com.kapp.tenon.generated.resources.bot_host_back_to_plugins
-import com.kapp.tenon.generated.resources.bot_host_botfather_add_all_to_group
 import com.kapp.tenon.generated.resources.bot_host_botfather_chat
 import com.kapp.tenon.generated.resources.bot_host_botfather_copy_token
 import com.kapp.tenon.generated.resources.bot_host_botfather_create
@@ -77,21 +78,47 @@ import com.kapp.tenon.generated.resources.bot_host_botfather_revoke
 import com.kapp.tenon.generated.resources.bot_host_botfather_rotate
 import com.kapp.tenon.generated.resources.bot_host_botfather_title
 import com.kapp.tenon.generated.resources.bot_host_botfather_token_title
-import com.kapp.tenon.generated.resources.bot_host_open_page_hint
+import com.kapp.tenon.generated.resources.bot_host_configure_action
+import com.kapp.tenon.generated.resources.bot_host_default_agent_subtitle
+import com.kapp.tenon.generated.resources.bot_host_default_agent_title
+import com.kapp.tenon.generated.resources.bot_host_default_model_label
+import com.kapp.tenon.generated.resources.bot_host_default_runner_label
+import com.kapp.tenon.generated.resources.bot_host_detail_tab_agent
+import com.kapp.tenon.generated.resources.bot_host_follow_global_default
+import com.kapp.tenon.generated.resources.bot_host_follow_runner_default
+import com.kapp.tenon.generated.resources.bot_host_group_seats_card_title
+import com.kapp.tenon.generated.resources.bot_host_no_runners_running
 import com.kapp.tenon.generated.resources.bot_host_open_web_console
+import com.kapp.tenon.generated.resources.bot_host_plugin_agent_card_title
+import com.kapp.tenon.generated.resources.bot_host_plugin_agent_inherit_hint
+import com.kapp.tenon.generated.resources.bot_host_plugin_agent_model_label
+import com.kapp.tenon.generated.resources.bot_host_plugin_agent_runner_label
+import com.kapp.tenon.generated.resources.bot_host_plugin_agent_saved
 import com.kapp.tenon.generated.resources.bot_host_plugin_mcp_bindings
 import com.kapp.tenon.generated.resources.bot_host_plugin_no_mcp_servers
+import com.kapp.tenon.generated.resources.bot_host_plugin_save_agent
+import com.kapp.tenon.generated.resources.bot_host_plugin_start_to_configure
 import com.kapp.tenon.generated.resources.bot_host_plugin_state_failed
 import com.kapp.tenon.generated.resources.bot_host_plugin_state_running
 import com.kapp.tenon.generated.resources.bot_host_plugin_state_stopped
 import com.kapp.tenon.generated.resources.bot_host_plugins_refresh
 import com.kapp.tenon.generated.resources.bot_host_plugins_section_title
+import com.kapp.tenon.generated.resources.bot_host_section_bots
+import com.kapp.tenon.generated.resources.bot_host_section_runners
 import com.kapp.tenon.generated.resources.bot_host_tab_botfather
 import com.kapp.tenon.generated.resources.bot_host_tab_plugins
 import com.kapp.tenon.generated.resources.ic_arrow_back
+import com.kapp.tenon.generated.resources.ic_down
 import com.kapp.tenon.generated.resources.ic_external
 import com.kapp.tenon.ui.a2ui.PluginA2uiPageHost
+import com.kapp.tenon.ui.components.AppButton
+import com.kapp.tenon.ui.components.AppButtonSize
+import com.kapp.tenon.ui.components.AppButtonTone
+import com.kapp.tenon.ui.components.AppOutlinedButton
+import com.kapp.tenon.ui.components.AppSwitch
+import com.kapp.tenon.ui.components.PressableSurface
 import com.kapp.tenon.ui.theme.ComponentSizes
+import com.kapp.tenon.ui.theme.IconSizes
 import com.kapp.tenon.ui.theme.LocalAppSpacing
 import com.kapp.tenon.ui.theme.LocalCardShape
 import com.kapp.tenon.ui.theme.ShapeRoles
@@ -99,6 +126,7 @@ import com.kapp.tenon.ui.theme.relayCardShadow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
 private enum class PluginWorkbenchTab {
@@ -106,10 +134,11 @@ private enum class PluginWorkbenchTab {
     BOTFATHER,
 }
 
-private data class ActivePluginPage(
+private const val DETAIL_TAB_AGENT_PERMS = "__agent_permissions__"
+
+private data class ActivePluginDetail(
     val pluginId: String,
-    val pluginName: String,
-    val pageId: String,
+    val selectedTabId: String,
 )
 
 private data class IssuedTokenBanner(
@@ -117,13 +146,18 @@ private data class IssuedTokenBanner(
     val token: String,
 )
 
+private data class DropdownChoice(
+    val value: String,
+    val label: String,
+)
+
 /**
- * Desktop Settings -> Plugins workbench backed by the pure `:bot-host` module, styled to match
- * Tenon's prototype card language (`surface` elevated cards + hairline dividers + rounded icon
- * tiles with status dots + forest-green `.card > h3` section headers + pill tags):
- * 1. Managed Bot & MCP plugin directory with one-click enable/disable and visual MCP binding.
- * 2. Local BotFather account management (create/rotate/revoke + group seat toggles).
- * 3. Native A2UI standalone pages rendered via [PluginA2uiPageHost].
+ * Product-grade Desktop Settings -> Plugins workbench backed by the pure `:bot-host` module:
+ * 1. Global Default Agent Runner & Model card (clean native dropdowns populated from live runner MCPs).
+ * 2. Grouped directory separating Agent Runners (MCP) and Bots/Plugins — scannable rows with zero chip clutter.
+ * 3. Dedicated Plugin Detail page with plugin-native A2UI pages, optional local Web Console button,
+ *    and clean per-plugin Agent/Model override ("Follow Global Default" when unset), MCP permissions, and Group Seats.
+ * 4. Dedicated BotFather tab for local Bot creation, tokens, and group seat management.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -144,12 +178,15 @@ internal fun DesktopPluginPagesSection(
     var refreshNonce by remember(bridge) { mutableIntStateOf(0) }
     var catalogEntries by remember(bridge) { mutableStateOf<List<DiscoveredPluginEntry>>(emptyList()) }
     var availableMcpServerIds by remember(bridge) { mutableStateOf<List<String>>(emptyList()) }
+    var runnerTargetsByServer by remember(bridge) { mutableStateOf<Map<String, DiscoveredRunnerInfo>>(emptyMap()) }
+    var defaultAgent by remember(bridge) { mutableStateOf(AgentModelBinding()) }
     var registeredBots by remember(bridge) { mutableStateOf<List<PublicBotDescriptor>>(emptyList()) }
     var registeredUiPlugins by remember(bridge) { mutableStateOf<Map<String, RegisteredUiPluginPages>>(emptyMap()) }
     var activeTab by remember(bridge) { mutableStateOf(PluginWorkbenchTab.PLUGINS) }
-    var activePage by remember(bridge) { mutableStateOf<ActivePluginPage?>(null) }
+    var activeDetail by remember(bridge) { mutableStateOf<ActivePluginDetail?>(null) }
     var busyPluginId by remember(bridge) { mutableStateOf<String?>(null) }
     var actionError by remember(bridge) { mutableStateOf<String?>(null) }
+    var statusToast by remember(bridge) { mutableStateOf<String?>(null) }
 
     var newBotId by remember(bridge) { mutableStateOf("") }
     var newBotName by remember(bridge) { mutableStateOf("") }
@@ -158,98 +195,159 @@ internal fun DesktopPluginPagesSection(
 
     LaunchedEffect(bridge, refreshNonce) {
         val scanned = withContext(Dispatchers.IO) { bridge.catalog.scanCatalog() }
-        val servers = withContext(Dispatchers.IO) { bridge.mcpHost.listServers().map { it.serverId } }
+        val servers = withContext(Dispatchers.IO) { bridge.mcpHost.listServers() }
         val bots = withContext(Dispatchers.IO) { bridge.registry.listPublicCatalog() }
+        val defBinding = withContext(Dispatchers.IO) { bridge.catalog.getDefaultAgentBinding() }
         val uiPlugins = client.listRegisteredPages().associateBy { it.pluginId }
+        val discoveredRunners = LinkedHashMap<String, DiscoveredRunnerInfo>()
+        for (srv in servers) {
+            if (srv.profile == "runner") {
+                discoveredRunners[srv.serverId] = client.listRunnerTargets(srv)
+            }
+        }
         catalogEntries = scanned
-        availableMcpServerIds = servers
+        availableMcpServerIds = servers.map { it.serverId }
+        runnerTargetsByServer = discoveredRunners
+        defaultAgent = defBinding
         registeredBots = bots
         controller?.let { bridge.syncRegisteredBotsTo(it) }
         registeredUiPlugins = uiPlugins
-        val current = activePage
-        if (current != null && current.pluginId !in uiPlugins) {
-            activePage = null
-        }
     }
 
-    // 独立插件页面钻取模式（DSH 式独立视图：顶部返回 + 同插件页签 + 一键打开本地 Web 控制台，零卡片套卡片）
-    val drilledPage = activePage
-    if (drilledPage != null) {
-        val uiInfo = registeredUiPlugins[drilledPage.pluginId]
-        val pluginPages = uiInfo?.pages.orEmpty()
-        Column(
-            modifier = modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = spacing.lg, vertical = spacing.md),
-            verticalArrangement = Arrangement.spacedBy(spacing.md),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(spacing.sm),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    AppOutlinedButton(
-                        text = stringResource(Res.string.bot_host_back_to_plugins),
-                        onClick = { activePage = null },
-                        leadingIcon = Res.drawable.ic_arrow_back,
-                        size = AppButtonSize.Compact,
-                    )
-                    Text(
-                        text = drilledPage.pluginName,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(spacing.xs)) {
-                    val webUrl = uiInfo?.webUrl
-                    if (!webUrl.isNullOrBlank()) {
-                        AppButton(
-                            text = stringResource(Res.string.bot_host_open_web_console),
-                            onClick = { runCatching { uriHandler.openUri(webUrl) } },
-                            leadingIcon = Res.drawable.ic_external,
-                            size = AppButtonSize.Compact,
-                        )
-                    }
-                    AppOutlinedButton(
-                        text = stringResource(Res.string.bot_host_plugins_refresh),
-                        onClick = { refreshNonce += 1 },
-                        size = AppButtonSize.Compact,
-                    )
-                }
-            }
-            if (pluginPages.size > 1) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(spacing.xs),
-                    verticalArrangement = Arrangement.spacedBy(spacing.xs),
-                ) {
-                    for (page in pluginPages) {
-                        CompactTogglePill(
-                            label = page.title,
-                            selected = page.id == drilledPage.pageId,
-                            onClick = { activePage = drilledPage.copy(pageId = page.id) },
-                        )
+    fun togglePluginEnabled(entry: DiscoveredPluginEntry, enable: Boolean) {
+        scope.launch {
+            busyPluginId = entry.pluginId
+            actionError = null
+            statusToast = null
+            val outcome = withContext(Dispatchers.IO) {
+                runCatching {
+                    if (enable) {
+                        val defaultBindings = if (
+                            entry.boundMcpServerIds.isEmpty() &&
+                            entry.manifest.mcp?.consumes?.isNotEmpty() == true
+                        ) {
+                            bridge.mcpHost.listServers().map { it.serverId }
+                        } else {
+                            null
+                        }
+                        bridge.catalog.enablePlugin(entry.pluginId, boundMcpServerIds = defaultBindings)
+                    } else {
+                        bridge.catalog.disablePlugin(entry.pluginId)
                     }
                 }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            key(drilledPage.pluginId, drilledPage.pageId, refreshNonce) {
-                PluginA2uiPageHost(
-                    pluginId = drilledPage.pluginId,
-                    pageId = drilledPage.pageId,
-                    client = client,
-                    scrollable = false,
-                )
+            outcome.onFailure { t ->
+                actionError = "${entry.pluginId}: ${t.message ?: t::class.simpleName}"
             }
+            busyPluginId = null
+            refreshNonce += 1
         }
-        return
     }
 
+    val savedAgentNotice = stringResource(Res.string.bot_host_plugin_agent_saved)
+
+    // Dedicated Plugin Detail / Configuration Page
+    val detailState = activeDetail
+    if (detailState != null) {
+        val entry = catalogEntries.firstOrNull { it.pluginId == detailState.pluginId }
+        if (entry == null) {
+            activeDetail = null
+        } else {
+            val uiInfo = registeredUiPlugins[entry.pluginId]
+            val declaredPages = uiInfo?.pages ?: entry.manifest.ui?.pages.orEmpty()
+            val hasAgentOrPerms = entry.manifest.mcp?.consumes?.isNotEmpty() == true || entry.manifest.bots.isNotEmpty()
+            val validTabIds = declaredPages.map { it.id } + if (hasAgentOrPerms) listOf(DETAIL_TAB_AGENT_PERMS) else emptyList()
+            val currentTabId = if (detailState.selectedTabId in validTabIds) {
+                detailState.selectedTabId
+            } else {
+                validTabIds.firstOrNull() ?: DETAIL_TAB_AGENT_PERMS
+            }
+
+            PluginDetailView(
+                entry = entry,
+                uiInfo = uiInfo,
+                declaredPages = declaredPages,
+                hasAgentOrPerms = hasAgentOrPerms,
+                selectedTabId = currentTabId,
+                defaultAgent = defaultAgent,
+                availableMcpServerIds = availableMcpServerIds,
+                runnerTargetsByServer = runnerTargetsByServer,
+                groups = if (controller != null) groups else emptyList(),
+                hostNodeId = bridge.hostNodeId,
+                client = client,
+                refreshNonce = refreshNonce,
+                busy = busyPluginId == entry.pluginId,
+                errorText = actionError,
+                statusToast = statusToast,
+                onBack = {
+                    activeDetail = null
+                    actionError = null
+                    statusToast = null
+                },
+                onSelectTab = { tabId ->
+                    activeDetail = detailState.copy(selectedTabId = tabId)
+                    statusToast = null
+                },
+                onRefresh = { refreshNonce += 1 },
+                onOpenWebConsole = { url -> runCatching { uriHandler.openUri(url) } },
+                onToggleEnabled = { enable -> togglePluginEnabled(entry, enable) },
+                onSaveAgentOverride = { nextBinding ->
+                    scope.launch {
+                        busyPluginId = entry.pluginId
+                        actionError = null
+                        val res = withContext(Dispatchers.IO) {
+                            runCatching {
+                                bridge.catalog.setPluginAgentBinding(entry.pluginId, nextBinding, restartIfRunning = true)
+                            }
+                        }
+                        res.onSuccess {
+                            statusToast = savedAgentNotice
+                        }.onFailure { t ->
+                            actionError = "${entry.pluginId}: ${t.message ?: t::class.simpleName}"
+                        }
+                        busyPluginId = null
+                        refreshNonce += 1
+                    }
+                },
+                onToggleMcpBinding = { serverId ->
+                    scope.launch {
+                        busyPluginId = entry.pluginId
+                        actionError = null
+                        val next = if (serverId in entry.boundMcpServerIds) {
+                            entry.boundMcpServerIds.filterNot { it == serverId }
+                        } else {
+                            entry.boundMcpServerIds + serverId
+                        }
+                        val outcome = withContext(Dispatchers.IO) {
+                            runCatching {
+                                bridge.catalog.setConsumerMcpBindings(entry.pluginId, next, restartIfRunning = true)
+                            }
+                        }
+                        outcome.onFailure { t ->
+                            actionError = "${entry.pluginId}: ${t.message ?: t::class.simpleName}"
+                        }
+                        busyPluginId = null
+                        refreshNonce += 1
+                    }
+                },
+                onToggleGroupBots = { groupId, currentlySeated ->
+                    if (controller != null) {
+                        for (bot in entry.manifest.bots) {
+                            if (currentlySeated) {
+                                controller.removeGroupBot(groupId, bot.botId)
+                            } else {
+                                controller.addGroupBot(groupId, bot.botId, bot.botId)
+                            }
+                        }
+                    }
+                },
+                modifier = modifier,
+            )
+            return
+        }
+    }
+
+    // Overview Workbench (Global Default Agent + Clean Grouped Directory | BotFather)
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -257,7 +355,6 @@ internal fun DesktopPluginPagesSection(
             .padding(horizontal = spacing.lg, vertical = spacing.md),
         verticalArrangement = Arrangement.spacedBy(spacing.md),
     ) {
-        // Top workbench header bar + clean segmented switcher (Plugins | BotFather)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -315,91 +412,83 @@ internal fun DesktopPluginPagesSection(
         }
 
         if (activeTab == PluginWorkbenchTab.PLUGINS) {
-            if (catalogEntries.isNotEmpty()) {
-                val runningCount = catalogEntries.count { it.state == ManagedPluginState.RUNNING }
-                PrototypeGroupedCard(
-                    title = stringResource(Res.string.bot_host_plugins_section_title),
-                    trailingNote = "$runningCount / ${catalogEntries.size}",
-                ) {
-                    catalogEntries.forEachIndexed { idx, entry ->
-                        if (idx > 0) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            GlobalDefaultAgentCard(
+                defaultAgent = defaultAgent,
+                runnerTargetsByServer = runnerTargetsByServer,
+                onUpdateDefault = { next ->
+                    scope.launch {
+                        actionError = null
+                        val res = withContext(Dispatchers.IO) {
+                            runCatching {
+                                bridge.catalog.setDefaultAgentBinding(next, restartInheritingConsumers = true)
+                            }
                         }
-                        val uiInfo = registeredUiPlugins[entry.pluginId]
-                        ManagedPluginRow(
+                        res.onFailure { t ->
+                            actionError = t.message ?: t::class.simpleName
+                        }
+                        refreshNonce += 1
+                    }
+                },
+            )
+
+            val runnerPlugins = catalogEntries.filter { it.manifest.mcp?.server != null }
+            val botPlugins = catalogEntries.filter { it.manifest.mcp?.server == null }
+
+            if (runnerPlugins.isNotEmpty()) {
+                val runningRunners = runnerPlugins.count { it.state == ManagedPluginState.RUNNING }
+                PrototypeGroupedCard(
+                    title = stringResource(Res.string.bot_host_section_runners),
+                    trailingNote = "$runningRunners / ${runnerPlugins.size}",
+                ) {
+                    runnerPlugins.forEachIndexed { idx, entry ->
+                        if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        CleanPluginDirectoryRow(
                             entry = entry,
-                            availableMcpServerIds = availableMcpServerIds,
-                            groups = if (controller != null) groups else emptyList(),
-                            hostNodeId = bridge.hostNodeId,
-                            uiPages = uiInfo?.pages.orEmpty(),
-                            webUrl = uiInfo?.webUrl,
+                            agentSummaryTag = null,
                             busy = busyPluginId == entry.pluginId,
-                            onOpenPage = { pageId ->
-                                activePage = ActivePluginPage(
-                                    pluginId = entry.pluginId,
-                                    pluginName = entry.name,
-                                    pageId = pageId,
-                                )
+                            onConfigure = {
+                                val firstPage = registeredUiPlugins[entry.pluginId]?.pages?.firstOrNull()?.id
+                                    ?: entry.manifest.ui?.pages?.firstOrNull()?.id
+                                    ?: DETAIL_TAB_AGENT_PERMS
+                                activeDetail = ActivePluginDetail(entry.pluginId, firstPage)
                             },
-                            onOpenWebConsole = { url ->
-                                runCatching { uriHandler.openUri(url) }
+                            onToggleEnabled = { enable -> togglePluginEnabled(entry, enable) },
+                        )
+                    }
+                }
+            }
+
+            if (botPlugins.isNotEmpty()) {
+                val runningBots = botPlugins.count { it.state == ManagedPluginState.RUNNING }
+                val followDefaultLabel = stringResource(Res.string.bot_host_follow_global_default)
+                PrototypeGroupedCard(
+                    title = stringResource(Res.string.bot_host_section_bots),
+                    trailingNote = "$runningBots / ${botPlugins.size}",
+                ) {
+                    botPlugins.forEachIndexed { idx, entry ->
+                        if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        val agentTag = if (entry.manifest.mcp?.consumes?.isNotEmpty() == true) {
+                            if (entry.agentBinding.isDefault()) {
+                                followDefaultLabel
+                            } else {
+                                listOf(entry.agentBinding.runnerServerId, entry.agentBinding.model)
+                                    .filter { it.isNotBlank() }
+                                    .joinToString(" · ")
+                            }
+                        } else {
+                            null
+                        }
+                        CleanPluginDirectoryRow(
+                            entry = entry,
+                            agentSummaryTag = agentTag,
+                            busy = busyPluginId == entry.pluginId,
+                            onConfigure = {
+                                val firstPage = registeredUiPlugins[entry.pluginId]?.pages?.firstOrNull()?.id
+                                    ?: entry.manifest.ui?.pages?.firstOrNull()?.id
+                                    ?: DETAIL_TAB_AGENT_PERMS
+                                activeDetail = ActivePluginDetail(entry.pluginId, firstPage)
                             },
-                            onToggleEnabled = { enable ->
-                                scope.launch {
-                                    busyPluginId = entry.pluginId
-                                    actionError = null
-                                    val outcome = withContext(Dispatchers.IO) {
-                                        runCatching {
-                                            if (enable) {
-                                                val defaultBindings = if (
-                                                    entry.boundMcpServerIds.isEmpty() &&
-                                                    entry.manifest.mcp?.consumes?.isNotEmpty() == true
-                                                ) {
-                                                    bridge.mcpHost.listServers().map { it.serverId }
-                                                } else {
-                                                    null
-                                                }
-                                                bridge.catalog.enablePlugin(entry.pluginId, boundMcpServerIds = defaultBindings)
-                                            } else {
-                                                bridge.catalog.disablePlugin(entry.pluginId)
-                                            }
-                                        }
-                                    }
-                                    outcome.onFailure { t ->
-                                        actionError = "${entry.pluginId}: ${t.message ?: t::class.simpleName}"
-                                    }
-                                    busyPluginId = null
-                                    refreshNonce += 1
-                                }
-                            },
-                            onToggleMcpBinding = { serverId ->
-                                scope.launch {
-                                    busyPluginId = entry.pluginId
-                                    actionError = null
-                                    val next = if (serverId in entry.boundMcpServerIds) {
-                                        entry.boundMcpServerIds.filterNot { it == serverId }
-                                    } else {
-                                        entry.boundMcpServerIds + serverId
-                                    }
-                                    val outcome = withContext(Dispatchers.IO) {
-                                        runCatching {
-                                            bridge.catalog.setConsumerMcpBindings(entry.pluginId, next, restartIfRunning = true)
-                                        }
-                                    }
-                                    outcome.onFailure { t ->
-                                        actionError = "${entry.pluginId}: ${t.message ?: t::class.simpleName}"
-                                    }
-                                    busyPluginId = null
-                                    refreshNonce += 1
-                                }
-                            },
-                            onAddAllBotsToGroup = { groupId ->
-                                if (controller != null) {
-                                    for (bot in entry.manifest.bots) {
-                                        controller.addGroupBot(groupId, bot.botId, bot.botId)
-                                    }
-                                }
-                            },
+                            onToggleEnabled = { enable -> togglePluginEnabled(entry, enable) },
                         )
                     }
                 }
@@ -586,6 +675,756 @@ internal fun DesktopPluginPagesSection(
     }
 }
 
+@Composable
+private fun GlobalDefaultAgentCard(
+    defaultAgent: AgentModelBinding,
+    runnerTargetsByServer: Map<String, DiscoveredRunnerInfo>,
+    onUpdateDefault: (AgentModelBinding) -> Unit,
+) {
+    val spacing = LocalAppSpacing.current
+    val autoRunnerLabel = stringResource(Res.string.bot_host_auto_runner)
+    val followRunnerModelLabel = stringResource(Res.string.bot_host_follow_runner_default)
+    val runnerIds = runnerTargetsByServer.keys.toList()
+    val runnerChoices = buildList {
+        add(DropdownChoice("", autoRunnerLabel))
+        for (id in runnerIds) {
+            add(DropdownChoice(id, id))
+        }
+        if (defaultAgent.runnerServerId.isNotBlank() && defaultAgent.runnerServerId !in runnerIds) {
+            add(DropdownChoice(defaultAgent.runnerServerId, defaultAgent.runnerServerId))
+        }
+    }
+    val activeRunnerId = defaultAgent.runnerServerId.ifBlank { runnerIds.firstOrNull().orEmpty() }
+    val discoveredModels = runnerTargetsByServer[activeRunnerId]?.models.orEmpty()
+    val modelChoices = buildList {
+        add(DropdownChoice("", followRunnerModelLabel))
+        val seen = LinkedHashSet<String>()
+        for (m in discoveredModels) {
+            val value = m.model.ifBlank { "" }
+            if (value.isNotEmpty() && seen.add(value)) {
+                add(DropdownChoice(value, m.label))
+            }
+        }
+        if (defaultAgent.model.isNotBlank() && seen.add(defaultAgent.model)) {
+            add(DropdownChoice(defaultAgent.model, defaultAgent.model))
+        }
+    }
+
+    val summaryNote = listOf(
+        defaultAgent.runnerServerId.ifBlank { runnerIds.firstOrNull() ?: "—" },
+        defaultAgent.model.ifBlank { followRunnerModelLabel },
+    ).joinToString(" · ")
+
+    PrototypeGroupedCard(
+        title = stringResource(Res.string.bot_host_default_agent_title),
+        trailingNote = summaryNote,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = spacing.lg14, vertical = spacing.md),
+            verticalArrangement = Arrangement.spacedBy(spacing.sm),
+        ) {
+            Text(
+                text = stringResource(Res.string.bot_host_default_agent_subtitle),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (runnerIds.isEmpty()) {
+                Text(
+                    text = stringResource(Res.string.bot_host_no_runners_running),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(spacing.md),
+                ) {
+                    CompactDropdownSelect(
+                        label = stringResource(Res.string.bot_host_default_runner_label),
+                        selectedValue = defaultAgent.runnerServerId,
+                        options = runnerChoices,
+                        onSelect = { nextRunner ->
+                            onUpdateDefault(defaultAgent.copy(runnerServerId = nextRunner, model = ""))
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    CompactDropdownSelect(
+                        label = stringResource(Res.string.bot_host_default_model_label),
+                        selectedValue = defaultAgent.model,
+                        options = modelChoices,
+                        onSelect = { nextModel ->
+                            val matchedProvider = discoveredModels.firstOrNull { it.model == nextModel }?.provider.orEmpty()
+                            onUpdateDefault(defaultAgent.copy(provider = matchedProvider, model = nextModel))
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CleanPluginDirectoryRow(
+    entry: DiscoveredPluginEntry,
+    agentSummaryTag: String?,
+    busy: Boolean,
+    onConfigure: () -> Unit,
+    onToggleEnabled: (Boolean) -> Unit,
+) {
+    val spacing = LocalAppSpacing.current
+    val stateLabel = when (entry.state) {
+        ManagedPluginState.RUNNING -> stringResource(Res.string.bot_host_plugin_state_running)
+        ManagedPluginState.FAILED -> stringResource(Res.string.bot_host_plugin_state_failed)
+        else -> stringResource(Res.string.bot_host_plugin_state_stopped)
+    }
+    val (badgeContainer, badgeContent, dotColor) = when (entry.state) {
+        ManagedPluginState.RUNNING -> Triple(
+            MaterialTheme.colorScheme.primaryContainer,
+            MaterialTheme.colorScheme.onPrimaryContainer,
+            MaterialTheme.colorScheme.primary,
+        )
+        ManagedPluginState.FAILED -> Triple(
+            MaterialTheme.colorScheme.errorContainer,
+            MaterialTheme.colorScheme.onErrorContainer,
+            MaterialTheme.colorScheme.error,
+        )
+        else -> Triple(
+            MaterialTheme.colorScheme.surfaceContainerHighest,
+            MaterialTheme.colorScheme.onSurfaceVariant,
+            MaterialTheme.colorScheme.outline,
+        )
+    }
+    val isMcpServer = entry.manifest.mcp?.server != null
+    val (tileBg, tileFg) = if (isMcpServer) {
+        MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
+    }
+    val subtitle = entry.manifest.description.ifBlank { entry.pluginId }
+
+    PressableSurface(
+        onClick = onConfigure,
+        color = Color.Transparent,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = spacing.lg14, vertical = spacing.md),
+            verticalArrangement = Arrangement.spacedBy(spacing.xs),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PluginIconTile(
+                    letter = entry.name.firstOrNull()?.uppercase() ?: "P",
+                    containerColor = tileBg,
+                    contentColor = tileFg,
+                    statusDotColor = dotColor,
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(spacing.xxs),
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = entry.name,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        PillBadge(
+                            text = stateLabel,
+                            containerColor = badgeContainer,
+                            contentColor = badgeContent,
+                        )
+                        if (!agentSummaryTag.isNullOrBlank()) {
+                            PillBadge(
+                                text = agentSummaryTag,
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AppOutlinedButton(
+                        text = stringResource(Res.string.bot_host_configure_action),
+                        onClick = onConfigure,
+                        size = AppButtonSize.Compact,
+                    )
+                    AppSwitch(
+                        checked = entry.state == ManagedPluginState.RUNNING,
+                        enabled = !busy,
+                        onCheckedChange = onToggleEnabled,
+                    )
+                }
+            }
+            val err = entry.lastError
+            if (!err.isNullOrBlank()) {
+                Text(
+                    text = err,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(start = ComponentSizes.MessageAvatarPhone + spacing.sm),
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PluginDetailView(
+    entry: DiscoveredPluginEntry,
+    uiInfo: RegisteredUiPluginPages?,
+    declaredPages: List<com.kapp.tenon.bothost.ManifestUiPageSpec>,
+    hasAgentOrPerms: Boolean,
+    selectedTabId: String,
+    defaultAgent: AgentModelBinding,
+    availableMcpServerIds: List<String>,
+    runnerTargetsByServer: Map<String, DiscoveredRunnerInfo>,
+    groups: List<GroupMeta>,
+    hostNodeId: String,
+    client: DesktopPluginA2uiClient,
+    refreshNonce: Int,
+    busy: Boolean,
+    errorText: String?,
+    statusToast: String?,
+    onBack: () -> Unit,
+    onSelectTab: (String) -> Unit,
+    onRefresh: () -> Unit,
+    onOpenWebConsole: (String) -> Unit,
+    onToggleEnabled: (Boolean) -> Unit,
+    onSaveAgentOverride: (AgentModelBinding) -> Unit,
+    onToggleMcpBinding: (String) -> Unit,
+    onToggleGroupBots: (groupId: String, currentlySeated: Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val spacing = LocalAppSpacing.current
+    val isRunning = entry.state == ManagedPluginState.RUNNING
+    val isMcpServer = entry.manifest.mcp?.server != null
+    val (tileBg, tileFg) = if (isMcpServer) {
+        MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
+    }
+    val dotColor = when (entry.state) {
+        ManagedPluginState.RUNNING -> MaterialTheme.colorScheme.primary
+        ManagedPluginState.FAILED -> MaterialTheme.colorScheme.error
+        else -> MaterialTheme.colorScheme.outline
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = spacing.lg, vertical = spacing.md),
+        verticalArrangement = Arrangement.spacedBy(spacing.md),
+    ) {
+        // Dedicated Detail Header
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f),
+            ) {
+                AppOutlinedButton(
+                    text = stringResource(Res.string.bot_host_back_to_plugins),
+                    onClick = onBack,
+                    leadingIcon = Res.drawable.ic_arrow_back,
+                    size = AppButtonSize.Compact,
+                )
+                PluginIconTile(
+                    letter = entry.name.firstOrNull()?.uppercase() ?: "P",
+                    containerColor = tileBg,
+                    contentColor = tileFg,
+                    statusDotColor = dotColor,
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(spacing.xxs)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = entry.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        PillBadge(
+                            text = "v${entry.version}",
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (entry.manifest.description.isNotBlank()) {
+                        Text(
+                            text = entry.manifest.description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val webUrl = uiInfo?.webUrl
+                if (isRunning && !webUrl.isNullOrBlank()) {
+                    AppButton(
+                        text = stringResource(Res.string.bot_host_open_web_console),
+                        onClick = { onOpenWebConsole(webUrl) },
+                        leadingIcon = Res.drawable.ic_external,
+                        size = AppButtonSize.Compact,
+                    )
+                }
+                AppOutlinedButton(
+                    text = stringResource(Res.string.bot_host_plugins_refresh),
+                    onClick = onRefresh,
+                    size = AppButtonSize.Compact,
+                )
+                AppSwitch(
+                    checked = isRunning,
+                    enabled = !busy,
+                    onCheckedChange = onToggleEnabled,
+                )
+            }
+        }
+
+        if (!errorText.isNullOrBlank()) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = LocalCardShape.current,
+                color = MaterialTheme.colorScheme.errorContainer,
+            ) {
+                Text(
+                    text = errorText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.padding(horizontal = spacing.md, vertical = spacing.sm),
+                )
+            }
+        } else if (!statusToast.isNullOrBlank()) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = LocalCardShape.current,
+                color = MaterialTheme.colorScheme.primaryContainer,
+            ) {
+                Text(
+                    text = statusToast,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.padding(horizontal = spacing.md, vertical = spacing.sm),
+                )
+            }
+        }
+
+        // Plugin sub-navigation tabs
+        val tabCount = declaredPages.size + if (hasAgentOrPerms) 1 else 0
+        if (tabCount > 1) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+                verticalArrangement = Arrangement.spacedBy(spacing.xs),
+            ) {
+                for (page in declaredPages) {
+                    CompactTogglePill(
+                        label = page.title,
+                        selected = selectedTabId == page.id,
+                        onClick = { onSelectTab(page.id) },
+                    )
+                }
+                if (hasAgentOrPerms) {
+                    CompactTogglePill(
+                        label = stringResource(Res.string.bot_host_detail_tab_agent),
+                        selected = selectedTabId == DETAIL_TAB_AGENT_PERMS,
+                        onClick = { onSelectTab(DETAIL_TAB_AGENT_PERMS) },
+                    )
+                }
+            }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+        if (selectedTabId == DETAIL_TAB_AGENT_PERMS) {
+            PluginAgentAndPermissionsTab(
+                entry = entry,
+                defaultAgent = defaultAgent,
+                availableMcpServerIds = availableMcpServerIds,
+                runnerTargetsByServer = runnerTargetsByServer,
+                groups = groups,
+                hostNodeId = hostNodeId,
+                busy = busy,
+                onSaveAgentOverride = onSaveAgentOverride,
+                onToggleMcpBinding = onToggleMcpBinding,
+                onToggleGroupBots = onToggleGroupBots,
+            )
+        } else if (!isRunning) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = LocalCardShape.current,
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(Dp.Hairline, MaterialTheme.colorScheme.outlineVariant),
+            ) {
+                Text(
+                    text = stringResource(Res.string.bot_host_plugin_start_to_configure),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(spacing.lg),
+                )
+            }
+        } else {
+            key(entry.pluginId, selectedTabId, refreshNonce) {
+                PluginA2uiPageHost(
+                    pluginId = entry.pluginId,
+                    pageId = selectedTabId,
+                    client = client,
+                    scrollable = false,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PluginAgentAndPermissionsTab(
+    entry: DiscoveredPluginEntry,
+    defaultAgent: AgentModelBinding,
+    availableMcpServerIds: List<String>,
+    runnerTargetsByServer: Map<String, DiscoveredRunnerInfo>,
+    groups: List<GroupMeta>,
+    hostNodeId: String,
+    busy: Boolean,
+    onSaveAgentOverride: (AgentModelBinding) -> Unit,
+    onToggleMcpBinding: (String) -> Unit,
+    onToggleGroupBots: (groupId: String, currentlySeated: Boolean) -> Unit,
+) {
+    val spacing = LocalAppSpacing.current
+    val consumesRunner = entry.manifest.mcp?.consumes?.any { it.profile == "runner" } == true
+    val followGlobalLabel = stringResource(Res.string.bot_host_follow_global_default)
+    val autoRunnerLabel = stringResource(Res.string.bot_host_auto_runner)
+    val followRunnerModelLabel = stringResource(Res.string.bot_host_follow_runner_default)
+
+    if (consumesRunner) {
+        var draftRunner by remember(entry.pluginId, entry.agentBinding) {
+            mutableStateOf(entry.agentBinding.runnerServerId)
+        }
+        var draftModel by remember(entry.pluginId, entry.agentBinding) {
+            mutableStateOf(entry.agentBinding.model)
+        }
+        val runnerIds = runnerTargetsByServer.keys.toList()
+        val effectiveRunner = draftRunner.ifBlank { defaultAgent.runnerServerId.ifBlank { runnerIds.firstOrNull().orEmpty() } }
+        val discoveredModels = runnerTargetsByServer[effectiveRunner]?.models.orEmpty()
+
+        val runnerChoices = buildList {
+            val inheritNote = defaultAgent.runnerServerId.ifBlank { runnerIds.firstOrNull() ?: autoRunnerLabel }
+            add(DropdownChoice("", "$followGlobalLabel ($inheritNote)"))
+            for (id in runnerIds) {
+                add(DropdownChoice(id, id))
+            }
+            if (draftRunner.isNotBlank() && draftRunner !in runnerIds) {
+                add(DropdownChoice(draftRunner, draftRunner))
+            }
+        }
+        val modelChoices = buildList {
+            val inheritModelNote = defaultAgent.model.ifBlank { followRunnerModelLabel }
+            add(DropdownChoice("", "$followGlobalLabel ($inheritModelNote)"))
+            val seen = LinkedHashSet<String>()
+            for (m in discoveredModels) {
+                val value = m.model.ifBlank { "" }
+                if (value.isNotEmpty() && seen.add(value)) {
+                    add(DropdownChoice(value, m.label))
+                }
+            }
+            if (draftModel.isNotBlank() && seen.add(draftModel)) {
+                add(DropdownChoice(draftModel, draftModel))
+            }
+        }
+        val effectiveSummary = listOf(
+            effectiveRunner.ifBlank { autoRunnerLabel },
+            draftModel.ifBlank { defaultAgent.model.ifBlank { followRunnerModelLabel } },
+        ).joinToString(" · ")
+
+        PrototypeGroupedCard(
+            title = stringResource(Res.string.bot_host_plugin_agent_card_title),
+            trailingNote = effectiveSummary,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = spacing.lg14, vertical = spacing.md),
+                verticalArrangement = Arrangement.spacedBy(spacing.sm),
+            ) {
+                Text(
+                    text = stringResource(Res.string.bot_host_plugin_agent_inherit_hint, effectiveSummary),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(spacing.md),
+                ) {
+                    CompactDropdownSelect(
+                        label = stringResource(Res.string.bot_host_plugin_agent_runner_label),
+                        selectedValue = draftRunner,
+                        options = runnerChoices,
+                        onSelect = { next ->
+                            draftRunner = next
+                            draftModel = ""
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    CompactDropdownSelect(
+                        label = stringResource(Res.string.bot_host_plugin_agent_model_label),
+                        selectedValue = draftModel,
+                        options = modelChoices,
+                        onSelect = { next -> draftModel = next },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    AppButton(
+                        text = stringResource(Res.string.bot_host_plugin_save_agent),
+                        enabled = !busy,
+                        size = AppButtonSize.Compact,
+                        onClick = {
+                            val matchedProvider = discoveredModels.firstOrNull { it.model == draftModel }?.provider.orEmpty()
+                            onSaveAgentOverride(
+                                AgentModelBinding(
+                                    runnerServerId = draftRunner,
+                                    provider = matchedProvider,
+                                    model = draftModel,
+                                ),
+                            )
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    if (entry.manifest.mcp?.consumes?.isNotEmpty() == true) {
+        PrototypeGroupedCard(
+            title = stringResource(Res.string.bot_host_plugin_mcp_bindings),
+            trailingNote = "${entry.boundMcpServerIds.size} / ${availableMcpServerIds.size}",
+        ) {
+            if (availableMcpServerIds.isEmpty()) {
+                Text(
+                    text = stringResource(Res.string.bot_host_plugin_no_mcp_servers),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = spacing.lg14, vertical = spacing.md),
+                )
+            } else {
+                availableMcpServerIds.forEachIndexed { idx, serverId ->
+                    if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    val info = runnerTargetsByServer[serverId]
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = spacing.lg14, vertical = spacing.sm),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(spacing.xxs),
+                        ) {
+                            Text(
+                                text = serverId,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            if (info != null && info.detail.isNotBlank()) {
+                                Text(
+                                    text = info.detail,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        AppSwitch(
+                            checked = serverId in entry.boundMcpServerIds,
+                            enabled = !busy,
+                            onCheckedChange = { onToggleMcpBinding(serverId) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (entry.manifest.bots.isNotEmpty()) {
+        PrototypeGroupedCard(
+            title = stringResource(Res.string.bot_host_group_seats_card_title),
+            trailingNote = "${groups.size}",
+        ) {
+            if (groups.isEmpty()) {
+                Text(
+                    text = stringResource(Res.string.bot_host_botfather_no_groups),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = spacing.lg14, vertical = spacing.md),
+                )
+            } else {
+                groups.forEachIndexed { idx, group ->
+                    if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    val allSeated = entry.manifest.bots.all { bot ->
+                        group.virtualAgents.orEmpty().any {
+                            it.hostNodeId == hostNodeId && it.agentId.equals(bot.botId, ignoreCase = true)
+                        }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = spacing.lg14, vertical = spacing.sm),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = group.name,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                        )
+                        AppSwitch(
+                            checked = allSeated,
+                            enabled = !busy,
+                            onCheckedChange = { onToggleGroupBots(group.groupId, allSeated) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Crisp native dropdown selector matching Tenon's compact form field geometry. */
+@Composable
+private fun CompactDropdownSelect(
+    label: String,
+    selectedValue: String,
+    options: List<DropdownChoice>,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val spacing = LocalAppSpacing.current
+    var expanded by remember { mutableStateOf(false) }
+    val selectedLabel = options.firstOrNull { it.value == selectedValue }?.label
+        ?: selectedValue.ifBlank { options.firstOrNull()?.label.orEmpty() }
+    val borderColor = if (expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(spacing.xs),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Box(modifier = Modifier.fillMaxWidth()) {
+            PressableSurface(
+                onClick = { if (options.isNotEmpty()) expanded = true },
+                enabled = options.isNotEmpty(),
+                shape = ShapeRoles.Avatar,
+                color = MaterialTheme.colorScheme.background,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(BorderStroke(Dp.Hairline, borderColor), ShapeRoles.Avatar),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = spacing.md10, vertical = spacing.sm),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = selectedLabel,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(
+                        painter = painterResource(Res.drawable.ic_down),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .size(IconSizes.Inline)
+                            .graphicsLayer { rotationZ = if (expanded) 180f else 0f },
+                    )
+                }
+            }
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                containerColor = MaterialTheme.colorScheme.surface,
+            ) {
+                for (opt in options) {
+                    val isSelected = opt.value == selectedValue
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = opt.label,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (isSelected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        onClick = {
+                            expanded = false
+                            onSelect(opt.value)
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
 /** Elevated white card matching prototype `.card` + `.card > h3` green section header. */
 @Composable
 private fun PrototypeGroupedCard(
@@ -727,7 +1566,7 @@ private fun CompactInputField(
     }
 }
 
-/** Compact prototype-matched selectable pill replacing chunky M3 FilterChip. */
+/** Compact prototype-matched selectable pill for tab switches. */
 @Composable
 private fun CompactTogglePill(
     label: String,
@@ -870,223 +1709,6 @@ private fun RegisteredBotRow(
                             label = group.name,
                             selected = seated,
                             onClick = { onToggleGroupSeat(group.groupId, seated) },
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ManagedPluginRow(
-    entry: DiscoveredPluginEntry,
-    availableMcpServerIds: List<String>,
-    groups: List<GroupMeta>,
-    hostNodeId: String,
-    uiPages: List<ManifestUiPageSpec>,
-    webUrl: String?,
-    busy: Boolean,
-    onOpenPage: (String) -> Unit,
-    onOpenWebConsole: (String) -> Unit,
-    onToggleEnabled: (Boolean) -> Unit,
-    onToggleMcpBinding: (String) -> Unit,
-    onAddAllBotsToGroup: (String) -> Unit,
-) {
-    val spacing = LocalAppSpacing.current
-    val stateLabel = when (entry.state) {
-        ManagedPluginState.RUNNING -> stringResource(Res.string.bot_host_plugin_state_running)
-        ManagedPluginState.FAILED -> stringResource(Res.string.bot_host_plugin_state_failed)
-        else -> stringResource(Res.string.bot_host_plugin_state_stopped)
-    }
-    val (badgeContainer, badgeContent, dotColor) = when (entry.state) {
-        ManagedPluginState.RUNNING -> Triple(
-            MaterialTheme.colorScheme.primaryContainer,
-            MaterialTheme.colorScheme.onPrimaryContainer,
-            MaterialTheme.colorScheme.primary,
-        )
-        ManagedPluginState.FAILED -> Triple(
-            MaterialTheme.colorScheme.errorContainer,
-            MaterialTheme.colorScheme.onErrorContainer,
-            MaterialTheme.colorScheme.error,
-        )
-        else -> Triple(
-            MaterialTheme.colorScheme.surfaceContainerHighest,
-            MaterialTheme.colorScheme.onSurfaceVariant,
-            MaterialTheme.colorScheme.outline,
-        )
-    }
-    val isMcpServer = entry.manifest.mcp?.server != null
-    val (tileBg, tileFg) = if (isMcpServer) {
-        MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
-    } else {
-        MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = spacing.lg14, vertical = spacing.sm),
-        verticalArrangement = Arrangement.spacedBy(spacing.xs),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(spacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            PluginIconTile(
-                letter = entry.name.firstOrNull()?.uppercase() ?: "P",
-                containerColor = tileBg,
-                contentColor = tileFg,
-                statusDotColor = dotColor,
-            )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(spacing.xxs),
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(spacing.xs),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = entry.name,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    PillBadge(
-                        text = stateLabel,
-                        containerColor = badgeContainer,
-                        contentColor = badgeContent,
-                    )
-                    PillBadge(
-                        text = "v${entry.version}",
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                val tags = buildList {
-                    add(entry.pluginId)
-                    if (isMcpServer) add("MCP:${entry.mcpServerId ?: entry.pluginId}")
-                    if (entry.manifest.bots.isNotEmpty()) add("Bots:${entry.manifest.bots.joinToString(",") { it.botId }}")
-                    if (entry.manifest.ui?.pages?.isNotEmpty() == true) add("A2UI:${entry.manifest.ui!!.pages.size}")
-                }.joinToString(" · ")
-                Text(
-                    text = tags,
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            AppSwitch(
-                checked = entry.state == ManagedPluginState.RUNNING,
-                enabled = !busy,
-                onCheckedChange = onToggleEnabled,
-            )
-        }
-
-        val indent = ComponentSizes.MessageAvatarPhone + spacing.sm
-        if (entry.state == ManagedPluginState.RUNNING && (uiPages.isNotEmpty() || !webUrl.isNullOrBlank())) {
-            Column(
-                modifier = Modifier.padding(start = indent),
-                verticalArrangement = Arrangement.spacedBy(spacing.xs),
-            ) {
-                Text(
-                    text = stringResource(Res.string.bot_host_open_page_hint),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(spacing.xs),
-                    verticalArrangement = Arrangement.spacedBy(spacing.xs),
-                ) {
-                    for (page in uiPages) {
-                        AppOutlinedButton(
-                            text = page.title,
-                            onClick = { onOpenPage(page.id) },
-                            size = AppButtonSize.Compact,
-                        )
-                    }
-                    if (!webUrl.isNullOrBlank()) {
-                        AppButton(
-                            text = stringResource(Res.string.bot_host_open_web_console),
-                            onClick = { onOpenWebConsole(webUrl) },
-                            leadingIcon = Res.drawable.ic_external,
-                            size = AppButtonSize.Compact,
-                        )
-                    }
-                }
-            }
-        }
-        val err = entry.lastError
-        if (!err.isNullOrBlank()) {
-            Text(
-                text = err,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(start = indent),
-            )
-        }
-
-        if (entry.manifest.mcp?.consumes?.isNotEmpty() == true) {
-            Column(
-                modifier = Modifier.padding(start = indent),
-                verticalArrangement = Arrangement.spacedBy(spacing.xs),
-            ) {
-                Text(
-                    text = stringResource(Res.string.bot_host_plugin_mcp_bindings),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (availableMcpServerIds.isEmpty()) {
-                    Text(
-                        text = stringResource(Res.string.bot_host_plugin_no_mcp_servers),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(spacing.xs),
-                        verticalArrangement = Arrangement.spacedBy(spacing.xs),
-                    ) {
-                        for (serverId in availableMcpServerIds) {
-                            CompactTogglePill(
-                                label = serverId,
-                                selected = serverId in entry.boundMcpServerIds,
-                                enabled = !busy,
-                                onClick = { onToggleMcpBinding(serverId) },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        if (entry.manifest.bots.size > 1 && groups.isNotEmpty()) {
-            Column(
-                modifier = Modifier.padding(start = indent),
-                verticalArrangement = Arrangement.spacedBy(spacing.xs),
-            ) {
-                Text(
-                    text = stringResource(Res.string.bot_host_botfather_add_all_to_group),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(spacing.xs),
-                    verticalArrangement = Arrangement.spacedBy(spacing.xs),
-                ) {
-                    for (group in groups) {
-                        val allSeated = entry.manifest.bots.all { bot ->
-                            group.virtualAgents.orEmpty().any {
-                                it.hostNodeId == hostNodeId && it.agentId.equals(bot.botId, ignoreCase = true)
-                            }
-                        }
-                        CompactTogglePill(
-                            label = group.name,
-                            selected = allSeated,
-                            enabled = !busy,
-                            onClick = { onAddAllBotsToGroup(group.groupId) },
                         )
                     }
                 }

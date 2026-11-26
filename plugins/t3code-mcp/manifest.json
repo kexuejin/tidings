@@ -1,7 +1,8 @@
 {
   "pluginId": "t3code-mcp",
-  "name": "T3 Code Runner",
+  "name": "T3 Code 智能体引擎",
   "version": "0.1.0",
+  "description": "连接本机 T3 Code 服务，提供多模型代码会话、Git Worktree 隔离与结构化输出",
   "entrypoint": "node src/main.ts",
   "bots": [],
   "ui": {

@@ -199,7 +199,7 @@ class BotRouterAndNonAgentTouchstoneTest {
                 HttpResponse.BodyHandlers.ofString(Charsets.UTF_8),
             )
             assertEquals(200, addRes.statusCode())
-            assertTrue("Added feed: Tenon" in addRes.body())
+            assertTrue("Tenon" in addRes.body() && "\"ok\":true" in addRes.body())
 
             // 2. Send `/latest` in a group via BotMessageRouter -> rss-bot emits validated A2UI digest card.
             val routed = router.route(

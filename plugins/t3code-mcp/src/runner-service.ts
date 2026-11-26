@@ -57,16 +57,27 @@ export interface RunnerServiceConfig {
   targets?: TargetConfig[];
 }
 
+const DEFAULT_T3_MODEL_PRESETS: TargetConfig[] = [
+  { id: "default", label: "跟随 T3 项目默认" },
+  { id: "claude-sonnet-4-6", label: "Claude Sonnet 4.6", provider: "claudeAgent", model: "claude-sonnet-4-6" },
+  { id: "claude-opus-4-6", label: "Claude Opus 4.6", provider: "claudeAgent", model: "claude-opus-4-6" },
+  { id: "gpt-5.4", label: "GPT-5.4 (Codex)", provider: "codex", model: "gpt-5.4" },
+  { id: "gpt-5-codex", label: "GPT-5 Codex", provider: "codex", model: "gpt-5-codex" },
+  { id: "gemini-2.5-pro", label: "Gemini 2.5 Pro", provider: "antigravity", model: "gemini-2.5-pro" },
+];
+
 export class RunnerService {
   private readonly executor: T3CliExecutor;
   private readonly db: DatabaseSync;
   private readonly configPath?: string;
   private defaultProject?: string;
   private scratchProject: string;
+  private defaultProvider?: string;
+  private defaultModel?: string;
   private readonly targets: TargetConfig[];
   private readonly jobs = new Map<string, RunnerJobRecord>();
   private readonly activeHandles = new Map<string, RunningHandle>();
-  private lastUiNotice = "Scratch (no-directory) mode is used automatically unless a project is bound";
+  private lastUiNotice = "未绑定仓库时自动使用无目录会话空间；模型留空则跟随 T3 Code 默认配置";
   private lastUiTone: "muted" | "success" | "danger" = "muted";
   private closed = false;
 
@@ -76,9 +87,7 @@ export class RunnerService {
     this.defaultProject = config.defaultProject?.trim() || undefined;
     this.scratchProject = resolveT3ScratchProject(config.scratchProject);
     this.loadPersistedSettings();
-    this.targets = config.targets ?? [
-      { id: "default", label: "T3 Project Default Model" },
-    ];
+    this.targets = config.targets ?? DEFAULT_T3_MODEL_PRESETS;
     this.db = new DatabaseSync(config.dbPath ?? ":memory:");
     this.initSchema();
   }
@@ -145,11 +154,11 @@ export class RunnerService {
     const provider =
       typeof args.provider === "string" && args.provider.trim().length > 0
         ? args.provider.trim()
-        : (matchedTarget?.provider ?? null);
+        : (matchedTarget?.provider ?? this.defaultProvider ?? null);
     const model =
       typeof args.model === "string" && args.model.trim().length > 0
         ? args.model.trim()
-        : (matchedTarget?.model ?? null);
+        : (matchedTarget?.model ?? this.defaultModel ?? null);
     const options = Array.isArray(args.options)
       ? args.options.filter((v): v is string => typeof v === "string")
       : (matchedTarget?.options ?? []);
@@ -379,6 +388,29 @@ export class RunnerService {
   }
 
   getSettingsSurface(): unknown[] {
+    const knownModelValues = new Set(this.targets.map((t) => t.model ?? ""));
+    const currentModel = this.defaultModel ?? "";
+    const modelOptions = [
+      { value: "", label: "跟随 T3 项目默认" },
+      ...this.targets
+        .filter((t) => Boolean(t.model))
+        .map((t) => ({ value: t.model!, label: t.label })),
+      ...(currentModel && !knownModelValues.has(currentModel)
+        ? [{ value: currentModel, label: `当前自定义：${currentModel}` }]
+        : []),
+    ];
+    const providerOptions = [
+      { value: "", label: "自动匹配 / 跟随默认" },
+      { value: "claudeAgent", label: "Claude Code (claudeAgent)" },
+      { value: "codex", label: "OpenAI Codex (codex)" },
+      { value: "antigravity", label: "Antigravity (antigravity)" },
+    ];
+    const currentProvider = this.defaultProvider ?? "";
+    const allProviderOptions =
+      currentProvider && !providerOptions.some((o) => o.value === currentProvider)
+        ? [...providerOptions, { value: currentProvider, label: `自定义：${currentProvider}` }]
+        : providerOptions;
+
     return [
       {
         createSurface: {
@@ -394,37 +426,73 @@ export class RunnerService {
             {
               id: "root",
               component: "Column",
-              children: ["card", "actions"],
+              children: ["status_callout", "model_card", "workspace_card", "actions"],
             },
             {
-              id: "card",
-              component: "Card",
-              title: "T3 Code Runner Settings",
-              children: ["notice", "inp_scratch", "inp_default_project"],
+              id: "status_callout",
+              component: "Callout",
+              title: "T3 Code 执行引擎状态",
+              text: { path: "/notice" },
+              tone: this.lastUiTone,
             },
-            { id: "notice", component: "Text", text: { path: "/notice" }, style: "caption", tone: this.lastUiTone },
+            {
+              id: "model_card",
+              component: "Card",
+              title: "默认智能体与模型",
+              children: ["sel_provider", "sel_model", "inp_custom_model"],
+            },
+            {
+              id: "sel_provider",
+              component: "Select",
+              label: "默认提供方（Provider）",
+              bindingPath: "defaultProvider",
+              options: allProviderOptions,
+              defaultValue: currentProvider,
+            },
+            {
+              id: "sel_model",
+              component: "Select",
+              label: "默认模型（不选即跟随 T3 项目默认）",
+              bindingPath: "defaultModel",
+              options: modelOptions,
+              defaultValue: currentModel,
+            },
+            {
+              id: "inp_custom_model",
+              component: "TextInput",
+              label: "自定义模型 ID（可选，填写后优先于上方下拉）",
+              bindingPath: "customModel",
+              placeholder: "留空使用上方下拉选择",
+              defaultValue: "",
+            },
+            {
+              id: "workspace_card",
+              component: "Card",
+              title: "工作空间策略",
+              children: ["inp_scratch", "inp_default_project"],
+            },
             {
               id: "inp_scratch",
               component: "TextInput",
-              label: "Scratch Project Directory (no-directory chat)",
+              label: "无目录会话空间（Scratch 目录）",
               bindingPath: "scratchProject",
               defaultValue: this.scratchProject,
             },
             {
               id: "inp_default_project",
               component: "TextInput",
-              label: "Default Project Override (leave blank for Scratch mode)",
+              label: "固定默认仓库路径（留空则按需用 /use 绑定）",
               bindingPath: "defaultProject",
-              placeholder: "Empty = Scratch mode by default",
+              placeholder: "留空 = 默认无目录轻聊模式",
               defaultValue: this.defaultProject ?? "",
             },
             {
               id: "actions",
               component: "Row",
-              children: ["btn_save", "btn_probe"],
+              children: ["btn_probe", "btn_save"],
             },
-            { id: "btn_save", component: "Button", label: "Save Settings", actionId: "save_settings", tone: "primary" },
-            { id: "btn_probe", component: "Button", label: "Probe T3 Server", actionId: "probe_t3", tone: "muted" },
+            { id: "btn_probe", component: "Button", label: "检测 T3 服务", actionId: "probe_t3", tone: "muted" },
+            { id: "btn_save", component: "Button", label: "保存配置", actionId: "save_settings", tone: "primary" },
           ],
         },
       },
@@ -433,6 +501,9 @@ export class RunnerService {
           surfaceId: "t3code-mcp-settings",
           value: {
             notice: this.lastUiNotice,
+            defaultProvider: currentProvider,
+            defaultModel: currentModel,
+            customModel: "",
             scratchProject: this.scratchProject,
             defaultProject: this.defaultProject ?? "",
           },
@@ -455,20 +526,30 @@ export class RunnerService {
       if (typeof data.defaultProject === "string") {
         this.defaultProject = data.defaultProject.trim() || undefined;
       }
+      if (typeof data.defaultProvider === "string") {
+        this.defaultProvider = data.defaultProvider.trim() || undefined;
+      }
+      const customModel = typeof data.customModel === "string" ? data.customModel.trim() : "";
+      const selectedModel = typeof data.defaultModel === "string" ? data.defaultModel.trim() : "";
+      if (customModel) {
+        this.defaultModel = customModel;
+      } else if ("defaultModel" in data) {
+        this.defaultModel = selectedModel || undefined;
+      }
       this.persistSettings();
-      this.lastUiNotice = "Settings saved (0600)";
+      this.lastUiNotice = "配置已保存（0600 权限），新会话立即生效";
       this.lastUiTone = "success";
       return { ok: true, notice: this.lastUiNotice, a2ui: this.getSettingsSurface() };
     }
 
     if (actionId === "probe_t3") {
       const probe = await this.executor.probeHealth(this.defaultProject ?? this.scratchProject);
-      this.lastUiNotice = probe.healthy ? `T3 Server online: ${probe.detail}` : `T3 Server offline: ${probe.detail}`;
+      this.lastUiNotice = probe.healthy ? `T3 服务在线 (online)：${probe.detail}` : `T3 服务离线：${probe.detail}`;
       this.lastUiTone = probe.healthy ? "success" : "danger";
       return { ok: probe.healthy, notice: this.lastUiNotice, a2ui: this.getSettingsSurface() };
     }
 
-    return { ok: true, notice: "Refreshed", a2ui: this.getSettingsSurface() };
+    return { ok: true, notice: "已刷新", a2ui: this.getSettingsSurface() };
   }
 
   private loadPersistedSettings(): void {
@@ -477,12 +558,20 @@ export class RunnerService {
       const parsed = JSON.parse(readFileSync(this.configPath, "utf8")) as {
         scratchProject?: string;
         defaultProject?: string;
+        defaultProvider?: string;
+        defaultModel?: string;
       };
       if (typeof parsed.scratchProject === "string" && parsed.scratchProject.trim()) {
         this.scratchProject = parsed.scratchProject.trim();
       }
       if (typeof parsed.defaultProject === "string") {
         this.defaultProject = parsed.defaultProject.trim() || undefined;
+      }
+      if (typeof parsed.defaultProvider === "string") {
+        this.defaultProvider = parsed.defaultProvider.trim() || undefined;
+      }
+      if (typeof parsed.defaultModel === "string") {
+        this.defaultModel = parsed.defaultModel.trim() || undefined;
       }
     } catch {
       // Ignore corrupt local settings file.
@@ -498,6 +587,8 @@ export class RunnerService {
         {
           scratchProject: this.scratchProject,
           defaultProject: this.defaultProject ?? "",
+          defaultProvider: this.defaultProvider ?? "",
+          defaultModel: this.defaultModel ?? "",
         },
         null,
         2,

@@ -64,7 +64,7 @@ export class RssBotService {
   private readonly store: FeedStore;
   private readonly sender: RssBotSender;
   private latestItems: FeedItem[] = [];
-  private lastUiNotice = "Add any RSS 2.0 or Atom feed URL";
+  private lastUiNotice = "支持任意 RSS 2.0 或 Atom 订阅源，零大模型依赖";
   private lastUiTone: "muted" | "success" | "danger" = "muted";
 
   constructor(store: FeedStore, sender: RssBotSender) {
@@ -167,7 +167,7 @@ export class RssBotService {
         const url = typeof data.newFeedUrl === "string" ? data.newFeedUrl : "";
         const name = typeof data.newFeedName === "string" ? data.newFeedName : undefined;
         const added = this.store.addFeed(url, name);
-        this.lastUiNotice = `Added feed: ${added.name}`;
+        this.lastUiNotice = `已添加订阅源：${added.name}`;
         this.lastUiTone = "success";
       } catch (err) {
         this.lastUiNotice = err instanceof Error ? err.message : String(err);
@@ -177,22 +177,22 @@ export class RssBotService {
     }
 
     if (actionId === "remove_feed") {
-      const target = typeof data.removeTarget === "string" ? data.removeTarget : "";
-      const removed = this.store.removeFeed(target);
-      this.lastUiNotice = removed > 0 ? `Removed: ${target}` : `Not found: ${target}`;
+      const target = typeof data.removeTarget === "string" ? data.removeTarget.trim() : "";
+      const removed = target ? this.store.removeFeed(target) : 0;
+      this.lastUiNotice = removed > 0 ? `已移除订阅源：${target}` : `未找到订阅源：${target || "未选择"}`;
       this.lastUiTone = removed > 0 ? "success" : "danger";
       return { ok: removed > 0, notice: this.lastUiNotice, a2ui: this.buildSettingsPage() };
     }
 
     if (actionId === "fetch_digest") {
       const items = await this.fetchAllLatest(8);
-      this.lastUiNotice = `Fetched ${items.length} entries`;
+      this.lastUiNotice = `已拉取最新 ${items.length} 条资讯`;
       this.lastUiTone = "success";
       return { ok: true, notice: this.lastUiNotice, a2ui: this.buildDigestPage() };
     }
 
     const page = payload.surfaceId === "rss-digest-page" ? "digest" : "settings";
-    return { ok: true, notice: "Refreshed", a2ui: this.getUiSurface(page) };
+    return { ok: true, notice: "已刷新", a2ui: this.getUiSurface(page) };
   }
 
   async fetchAllLatest(maxTotal = 6): Promise<FeedItem[]> {
@@ -280,7 +280,7 @@ export class RssBotService {
                   value: it.title,
                 },
           )
-        : [{ id: "dig_empty", component: "Text", text: "No cached entries yet. Click Fetch Latest.", tone: "muted" }];
+        : [{ id: "dig_empty", component: "Text", text: "暂无缓存资讯，点击下方「立即拉取最新」获取。", tone: "muted" }];
     return [
       { createSurface: { surfaceId: "rss-digest-page", catalogId: A2UI_CATALOG_ID, rootId: "root" } },
       {
@@ -290,17 +290,24 @@ export class RssBotService {
             {
               id: "root",
               component: "Column",
-              children: ["card", "btn_fetch"],
+              children: ["status_callout", "card", "actions"],
+            },
+            {
+              id: "status_callout",
+              component: "Callout",
+              title: "订阅摘要看板",
+              text: { path: "/notice" },
+              tone: this.lastUiTone,
             },
             {
               id: "card",
               component: "Card",
-              title: "RSS Digest Board",
-              children: ["notice", ...itemNodes.map((n) => n.id)],
+              title: `最新文章（${items.length} 条）`,
+              children: itemNodes.map((n) => n.id),
             },
-            { id: "notice", component: "Text", text: { path: "/notice" }, style: "caption", tone: this.lastUiTone },
             ...itemNodes,
-            { id: "btn_fetch", component: "Button", label: "Fetch Latest", actionId: "fetch_digest", tone: "primary" },
+            { id: "actions", component: "Row", children: ["btn_fetch"] },
+            { id: "btn_fetch", component: "Button", label: "立即拉取最新", actionId: "fetch_digest", tone: "primary" },
           ],
         },
       },
@@ -319,11 +326,41 @@ export class RssBotService {
       feeds.length > 0
         ? feeds.map((f, idx) => ({
             id: `feed_${idx}`,
-            component: "KeyValue",
+            component: "Link",
             label: f.name,
-            value: f.url,
+            url: f.url,
+            subtitle: f.url,
           }))
-        : [{ id: "feed_empty", component: "Text", text: "No feeds configured", tone: "muted" }];
+        : [{ id: "feed_empty", component: "Text", text: "尚未添加任何订阅源", tone: "muted" }];
+    const defaultRemove = feeds[0]?.name ?? "";
+    const removeBlock =
+      feeds.length > 0
+        ? [
+            {
+              id: "remove_card",
+              component: "Card",
+              title: "移除已有订阅",
+              children: ["sel_remove", "remove_actions"],
+            },
+            {
+              id: "sel_remove",
+              component: "Select",
+              label: "选择要移除的订阅源",
+              bindingPath: "removeTarget",
+              options: feeds.map((f) => ({ value: f.name, label: `${f.name}（${f.url}）` })),
+              defaultValue: defaultRemove,
+            },
+            { id: "remove_actions", component: "Row", children: ["btn_remove"] },
+            {
+              id: "btn_remove",
+              component: "ConfirmAction",
+              label: "删除选中订阅",
+              confirmPrompt: "确认移除该 RSS 订阅源？",
+              actionId: "remove_feed",
+              tone: "danger",
+            },
+          ]
+        : [];
 
     return [
       { createSurface: { surfaceId: "rss-settings-page", catalogId: A2UI_CATALOG_ID, rootId: "root" } },
@@ -334,26 +371,30 @@ export class RssBotService {
             {
               id: "root",
               component: "Column",
-              children: ["list_card", "add_card"],
+              children: [
+                "status_callout",
+                "add_card",
+                "list_card",
+                ...(feeds.length > 0 ? ["remove_card"] : []),
+              ],
             },
             {
-              id: "list_card",
-              component: "Card",
-              title: "Subscribed Feeds",
-              children: ["notice", ...feedNodes.map((n) => n.id)],
+              id: "status_callout",
+              component: "Callout",
+              title: "RSS 订阅管理",
+              text: { path: "/notice" },
+              tone: this.lastUiTone,
             },
-            { id: "notice", component: "Text", text: { path: "/notice" }, style: "caption", tone: this.lastUiTone },
-            ...feedNodes,
             {
               id: "add_card",
               component: "Card",
-              title: "Add Subscription",
-              children: ["inp_url", "inp_name", "btn_add"],
+              title: "添加新订阅源",
+              children: ["inp_url", "inp_name", "add_actions"],
             },
             {
               id: "inp_url",
               component: "TextInput",
-              label: "Feed URL",
+              label: "订阅地址（RSS / Atom URL）",
               bindingPath: "newFeedUrl",
               placeholder: "https://example.com/feed.xml",
               defaultValue: "",
@@ -361,18 +402,28 @@ export class RssBotService {
             {
               id: "inp_name",
               component: "TextInput",
-              label: "Display Name (optional)",
+              label: "自定义名称（可选）",
               bindingPath: "newFeedName",
+              placeholder: "留空自动提取站点名称",
               defaultValue: "",
             },
-            { id: "btn_add", component: "Button", label: "Add Feed", actionId: "add_feed", tone: "primary" },
+            { id: "add_actions", component: "Row", children: ["btn_add"] },
+            { id: "btn_add", component: "Button", label: "添加订阅", actionId: "add_feed", tone: "primary" },
+            {
+              id: "list_card",
+              component: "Card",
+              title: `已订阅列表（${feeds.length}）`,
+              children: feedNodes.map((n) => n.id),
+            },
+            ...feedNodes,
+            ...removeBlock,
           ],
         },
       },
       {
         updateDataModel: {
           surfaceId: "rss-settings-page",
-          value: { notice: this.lastUiNotice, newFeedUrl: "", newFeedName: "" },
+          value: { notice: this.lastUiNotice, newFeedUrl: "", newFeedName: "", removeTarget: defaultRemove },
         },
       },
     ];

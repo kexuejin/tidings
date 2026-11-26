@@ -6,21 +6,21 @@
   "roles": {
     "chief": {
       "displayName": "Chief",
-      "runner": "t3code",
+      "runner": "",
       "target": "default",
       "isolation": "none",
       "skill": "skills/chief.md"
     },
     "coder": {
       "displayName": "Coder",
-      "runner": "t3code",
+      "runner": "",
       "target": "default",
       "isolation": "worktree",
       "skill": "skills/coder.md"
     },
     "reviewer": {
       "displayName": "Reviewer",
-      "runner": "t3code",
+      "runner": "",
       "target": "default",
       "isolation": "none",
       "skill": "skills/reviewer.md"
