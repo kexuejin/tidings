@@ -112,24 +112,13 @@ function extractJsonObject(raw: string): unknown {
   }
 }
 
-const PRESET_LLM_MODELS = [
-  "gpt-4.1-mini",
-  "gpt-4.1",
-  "gpt-5-mini",
-  "deepseek-chat",
-  "deepseek-reasoner",
-  "qwen2.5:14b",
-  "qwen3:14b",
-  "llama3.3:latest",
-];
-
 export class LlmRunnerService {
   private readonly configStore: LlmConfigStore;
   private readonly db: DatabaseSync;
   private readonly jobs = new Map<string, LlmJobRecord>();
   private readonly controllers = new Map<string, AbortController>();
   private discoveredModels: string[] = [];
-  private lastUiStatus = "支持任意 OpenAI 兼容接口（DeepSeek / OpenRouter / SiliconFlow）或本地 Ollama";
+  private lastUiStatus = "配置接口地址与密钥后，点击「测试连接并拉取模型」自动获取真实可用模型";
   private lastUiTone: "muted" | "success" | "danger" = "muted";
   private closed = false;
 
@@ -288,11 +277,11 @@ export class LlmRunnerService {
   getSettingsSurface(): unknown[] {
     const cfg = this.configStore.get();
     const candidateModels = Array.from(
-      new Set([cfg.model, ...this.discoveredModels, ...PRESET_LLM_MODELS].filter(Boolean)),
+      new Set([cfg.model, ...this.discoveredModels].filter(Boolean)),
     );
     const modelOptions = candidateModels.map((m) => ({
       value: m,
-      label: this.discoveredModels.includes(m) ? `${m}（接口已发现）` : m,
+      label: this.discoveredModels.includes(m) ? m : `${m}（当前已配置）`,
     }));
 
     return [

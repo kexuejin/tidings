@@ -175,20 +175,31 @@ async function loadState(){
   }).join('');
   document.getElementById('inp-hops').value = String(current.maxHops);
   const runners = (current.runners && current.runners.length) ? current.runners : ['t3code'];
-  const presetModels = ['claude-sonnet-4-6','claude-opus-4-6','gpt-5.4','gpt-5-codex','gpt-4.1-mini','deepseek-chat','gemini-2.5-pro','qwen2.5:14b'];
+  const targetsByRunner = current.targetsByRunner || {};
   const defRunner = (current.defaultAgent && current.defaultAgent.runner) || runners[0] || '自动';
   const defModel = (current.defaultAgent && current.defaultAgent.model) || '引擎默认';
   document.getElementById('settings-roles').innerHTML = (current.roles||[]).map(r => {
     const roleRunners = Array.from(new Set([...runners, r.runner].filter(Boolean)));
     const runnerOpts = '<option value=""'+(!r.runner?' selected':'')+'>跟随插件默认（'+esc(defRunner)+'）</option>' +
       roleRunners.map(id => '<option value="'+esc(id)+'"'+(r.runner===id?' selected':'')+'>'+esc(id)+'</option>').join('');
-    const roleModels = Array.from(new Set([...presetModels, r.model].filter(Boolean)));
-    const modelOpts = '<option value=""'+(!r.model?' selected':'')+'>跟随默认模型（'+esc(defModel)+'）</option>' +
-      roleModels.map(m => '<option value="'+esc(m)+'"'+(r.model===m?' selected':'')+'>'+esc(m)+'</option>').join('');
+    const effRunner = r.effectiveRunner || runners[0] || '';
+    const liveTargets = Array.isArray(targetsByRunner[effRunner]) ? targetsByRunner[effRunner] : [];
+    const curKey = r.model ? (r.provider ? (r.provider + '::' + r.model) : r.model) : '';
+    const seenKeys = new Set(['']);
+    let modelOpts = '<option value=""'+(!curKey?' selected':'')+'>跟随默认模型（'+esc(defModel)+'）</option>';
+    for (const t of liveTargets) {
+      const k = t.provider ? (t.provider + '::' + t.model) : t.model;
+      if (!k || seenKeys.has(k)) continue;
+      seenKeys.add(k);
+      modelOpts += '<option value="'+esc(k)+'"'+(curKey===k?' selected':'')+'>'+esc(t.label)+'</option>';
+    }
+    if (curKey && !seenKeys.has(curKey)) {
+      modelOpts += '<option value="'+esc(curKey)+'" selected>当前已配置：'+esc(r.provider ? (r.provider+' · '+r.model) : r.model)+'</option>';
+    }
     return '<div class="card"><h2>@'+esc(r.roleId)+' · '+esc(r.displayName)+'</h2><div class="form-grid">'+
       '<div><label>执行引擎（Runner MCP）</label><select data-k="role_'+esc(r.roleId)+'_runner">'+runnerOpts+'</select></div>'+
       '<div><label>工作区隔离</label><select data-k="role_'+esc(r.roleId)+'_isolation"><option value="none"'+(r.isolation!=='worktree'?' selected':'')+'>共享工作区</option><option value="worktree"'+(r.isolation==='worktree'?' selected':'')+'>Git Worktree</option></select></div>'+
-      '<div><label>执行模型</label><select data-k="role_'+esc(r.roleId)+'_model">'+modelOpts+'</select></div>'+
+      '<div><label>智能体与模型（实时同步自 '+esc(effRunner)+'）</label><select data-k="role_'+esc(r.roleId)+'_model">'+modelOpts+'</select></div>'+
       '<div><label>自定义模型 ID（可选）</label><input data-k="role_'+esc(r.roleId)+'_model_custom" value="" placeholder="留空使用上方下拉选择"/></div>'+
     '</div></div>';
   }).join('');
@@ -227,14 +238,14 @@ export function createTeamBotServer(orchestrator: TeamOrchestrator): Server {
     }
 
     if (url === "/ui/api/state" && method === "GET") {
-      writeJson(res, 200, orchestrator.getConsoleSnapshot());
+      writeJson(res, 200, await orchestrator.getConsoleSnapshotAsync());
       return;
     }
 
     if (url.startsWith("/ui/surface") && method === "GET") {
       const parsedUrl = new URL(url, "http://127.0.0.1");
       const page = parsedUrl.searchParams.get("page") ?? "board";
-      const a2ui = orchestrator.getUiSurface(page);
+      const a2ui = await orchestrator.getUiSurfaceAsync(page);
       writeJson(res, 200, a2ui);
       return;
     }

@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { createMcpHttpServer } from "../src/mcp-http.ts";
 import { RunnerService } from "../src/runner-service.ts";
-import type { RunningHandle, T3CliExecutor, T3ThreadDetails, T3TurnInput, T3TurnResult } from "../src/t3-cli.ts";
+import { discoverLocalT3Catalog, type RunningHandle, type T3CliExecutor, type T3ThreadDetails, type T3TurnInput, type T3TurnResult } from "../src/t3-cli.ts";
 
 class FakeT3Executor implements T3CliExecutor {
   public healthy = true;
@@ -291,6 +291,70 @@ test("t3code-mcp serves A2UI settings page, persists 0600 config, and probes T3 
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     service.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("discoverLocalT3Catalog reads enabled providers, excludes hiddenModels/disabled providers, and sorts favorites first", () => {
+  const dir = mkdtempSync(join(tmpdir(), "t3-catalog-"));
+  try {
+    mkdirSync(join(dir, "userdata"), { recursive: true });
+    mkdirSync(join(dir, "caches"), { recursive: true });
+    writeFileSync(
+      join(dir, "userdata", "settings.json"),
+      JSON.stringify({
+        defaultModelSelection: { instanceId: "opencode", model: "m-visible" },
+        favorites: [{ provider: "opencode", model: "m-fav" }],
+        providerInstances: {
+          opencode: { displayName: "OpenCode", enabled: true },
+          disabledProv: { displayName: "Disabled", enabled: false },
+        },
+        providerModelPreferences: {
+          opencode: { hiddenModels: ["m-hidden"], modelOrder: [] },
+        },
+      }),
+    );
+    writeFileSync(
+      join(dir, "caches", "opencode.json"),
+      JSON.stringify({
+        instanceId: "opencode",
+        displayName: "OpenCode",
+        enabled: true,
+        installed: true,
+        status: "ready",
+        models: [
+          { slug: "m-hidden", name: "Hidden Model" },
+          { slug: "m-visible", name: "Visible Model" },
+          { slug: "m-fav", name: "Favorite Model" },
+        ],
+      }),
+    );
+    writeFileSync(
+      join(dir, "caches", "disabledProv.json"),
+      JSON.stringify({
+        instanceId: "disabledProv",
+        displayName: "Disabled",
+        enabled: true,
+        installed: true,
+        status: "ready",
+        models: [{ slug: "should-not-appear", name: "Nope" }],
+      }),
+    );
+
+    const cat = discoverLocalT3Catalog(dir);
+    assert.deepEqual(cat.defaultSelection, { provider: "opencode", model: "m-visible" });
+    assert.equal(cat.providers.length, 1);
+    assert.equal(cat.providers[0].instanceId, "opencode");
+    assert.deepEqual(
+      cat.providers[0].models.map((m) => m.slug),
+      ["m-fav", "m-visible"],
+    );
+    assert.equal(cat.providers[0].models[0].favorite, true);
+
+    // Absent T3 home returns empty catalog (never invents hardcoded fake models).
+    const empty = discoverLocalT3Catalog(join(dir, "missing"));
+    assert.equal(empty.providers.length, 0);
+  } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });

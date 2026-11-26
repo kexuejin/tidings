@@ -120,17 +120,12 @@ export interface DefaultAgentEnv {
   model?: string;
 }
 
-const CURATED_TEAM_MODELS: Array<{ value: string; label: string }> = [
-  { value: "", label: "跟随默认模型" },
-  { value: "claude-sonnet-4-6", label: "Claude Sonnet 4.6" },
-  { value: "claude-opus-4-6", label: "Claude Opus 4.6" },
-  { value: "gpt-5.4", label: "GPT-5.4" },
-  { value: "gpt-5-codex", label: "GPT-5 Codex" },
-  { value: "gpt-4.1-mini", label: "GPT-4.1 Mini" },
-  { value: "deepseek-chat", label: "DeepSeek Chat" },
-  { value: "gemini-2.5-pro", label: "Gemini 2.5 Pro" },
-  { value: "qwen2.5:14b", label: "Qwen 2.5 14B (Ollama)" },
-];
+export interface DiscoveredRunnerTarget {
+  id: string;
+  label: string;
+  provider: string;
+  model: string;
+}
 
 export class TeamOrchestrator {
   private readonly config: TeamConfig;
@@ -144,6 +139,8 @@ export class TeamOrchestrator {
   private readonly defaultAgent: DefaultAgentEnv;
   private readonly activeJobs = new Map<string, ActiveJobRef[]>();
   private readonly cancelledConversations = new Set<string>();
+  private readonly runnerTargetsCache = new Map<string, DiscoveredRunnerTarget[]>();
+  private lastCatalogRefreshAt = 0;
   private lastUiNotice = "";
 
   constructor(params: {
@@ -170,6 +167,53 @@ export class TeamOrchestrator {
       provider: params.defaultAgent?.provider?.trim() || process.env.TENON_DEFAULT_PROVIDER?.trim() || undefined,
       model: params.defaultAgent?.model?.trim() || process.env.TENON_DEFAULT_MODEL?.trim() || undefined,
     };
+  }
+
+  /**
+   * Queries `runner_list_targets` on every bound MCP runner so settings & Web Console dropdowns
+   * always display real enabled models from T3 Code / LLM API (zero hardcoded fake models).
+   */
+  async refreshRunnerCatalog(force = false): Promise<void> {
+    const now = Date.now();
+    if (!force && this.lastCatalogRefreshAt > 0 && now - this.lastCatalogRefreshAt < 15_000) {
+      return;
+    }
+    const serverIds = this.runners.listServerIds();
+    await Promise.all(
+      serverIds.map(async (serverId) => {
+        try {
+          const res = await this.runners.callTool(serverId, "runner_list_targets", {}, 4000);
+          const rawTargets = Array.isArray(res.targets) ? res.targets : [];
+          const parsed: DiscoveredRunnerTarget[] = [];
+          for (const item of rawTargets) {
+            if (!item || typeof item !== "object") continue;
+            const t = item as Record<string, unknown>;
+            const model = typeof t.model === "string" ? t.model.trim() : "";
+            const provider = typeof t.provider === "string" ? t.provider.trim() : "";
+            const id = typeof t.id === "string" ? t.id.trim() : model;
+            const label = typeof t.label === "string" && t.label.trim() ? t.label.trim() : model || id;
+            if (!model) continue;
+            parsed.push({ id: id || model, label, provider, model });
+          }
+          this.runnerTargetsCache.set(serverId, parsed);
+        } catch {
+          // Preserve previous cache if a single runner is momentarily unreachable.
+        }
+      }),
+    );
+    this.lastCatalogRefreshAt = Date.now();
+  }
+
+  async getUiSurfaceAsync(pageId: string): Promise<unknown[]> {
+    if (pageId === "settings") {
+      await this.refreshRunnerCatalog(false);
+    }
+    return this.getUiSurface(pageId);
+  }
+
+  async getConsoleSnapshotAsync(): Promise<Record<string, unknown>> {
+    await this.refreshRunnerCatalog(false);
+    return this.getConsoleSnapshot();
   }
 
   private resolveRoleExecution(role: RoleDefinition): {
@@ -229,9 +273,28 @@ export class TeamOrchestrator {
         const customModel = data[`role_${roleId}_model_custom`];
         const nextModel = data[`role_${roleId}_model`];
         if (typeof customModel === "string" && customModel.trim()) {
-          role.model = customModel.trim();
+          const clean = customModel.trim();
+          if (clean.includes("::")) {
+            const [prov, slug] = clean.split("::", 2);
+            role.provider = prov.trim() || undefined;
+            role.model = slug.trim() || undefined;
+          } else {
+            role.model = clean;
+          }
         } else if (typeof nextModel === "string") {
-          role.model = nextModel.trim() || undefined;
+          const clean = nextModel.trim();
+          if (!clean) {
+            role.model = undefined;
+            if (!(typeof nextProvider === "string" && nextProvider.trim())) {
+              role.provider = undefined;
+            }
+          } else if (clean.includes("::")) {
+            const [prov, slug] = clean.split("::", 2);
+            role.provider = prov.trim() || undefined;
+            role.model = slug.trim() || undefined;
+          } else {
+            role.model = clean;
+          }
         }
         const nextIso = data[`role_${roleId}_isolation`];
         if (nextIso === "none" || nextIso === "worktree") {
@@ -257,9 +320,19 @@ export class TeamOrchestrator {
       return { ok: true, notice: this.lastUiNotice, a2ui: this.buildBoardSurface() };
     }
 
+    if (actionId === "refresh_models") {
+      await this.refreshRunnerCatalog(true);
+      const total = [...this.runnerTargetsCache.values()].reduce((acc, list) => acc + list.length, 0);
+      this.lastUiNotice = `已同步 ${this.runners.listServerIds().length} 个引擎，共发现 ${total} 个真实可用模型`;
+      return { ok: true, notice: this.lastUiNotice, a2ui: this.buildSettingsSurface() };
+    }
+
     this.lastUiNotice = "";
     const page = payload.surfaceId === "team-bot-settings" ? "settings" : "board";
-    return { ok: true, notice: "Refreshed", a2ui: this.getUiSurface(page) };
+    if (page === "settings") {
+      await this.refreshRunnerCatalog(true);
+    }
+    return { ok: true, notice: "已刷新", a2ui: this.getUiSurface(page) };
   }
 
   /** Returns structured JSON state for the local DSH-style /ui Web Console. */
@@ -281,6 +354,7 @@ export class TeamOrchestrator {
       maxHops: this.config.maxHops,
       defaultAgent: this.defaultAgent,
       runners: this.runners.listServerIds(),
+      targetsByRunner: Object.fromEntries(this.runnerTargetsCache.entries()),
       activeJobs: runningJobs,
       roles: Object.entries(this.config.roles).map(([roleId, r]) => {
         const resolved = this.resolveRoleExecution(r);
@@ -414,17 +488,30 @@ export class TeamOrchestrator {
     const roleNodes: Array<Record<string, unknown>> = [];
     for (const roleId of roleIds) {
       const r = this.config.roles[roleId];
-      const currentModel = r.model ?? "";
-      const roleModelOptions = [
+      const eff = this.resolveRoleExecution(r);
+      const currentSelectionKey = r.model
+        ? r.provider
+          ? `${r.provider}::${r.model}`
+          : r.model
+        : "";
+      const liveTargets = this.runnerTargetsCache.get(eff.runner) ?? [];
+      const roleModelOptions: Array<{ value: string; label: string }> = [
         { value: "", label: `跟随默认模型（${defaultModelHint}）` },
-        ...CURATED_TEAM_MODELS.slice(1),
-        ...(currentModel && !CURATED_TEAM_MODELS.some((m) => m.value === currentModel)
-          ? [{ value: currentModel, label: `当前自定义：${currentModel}` }]
-          : []),
       ];
+      const seenValues = new Set<string>([""]);
+      for (const t of liveTargets) {
+        const val = t.provider ? `${t.provider}::${t.model}` : t.model;
+        if (!val || seenValues.has(val)) continue;
+        seenValues.add(val);
+        roleModelOptions.push({ value: val, label: t.label });
+      }
+      if (currentSelectionKey && !seenValues.has(currentSelectionKey)) {
+        const display = r.provider ? `${r.provider} · ${r.model}` : (r.model ?? currentSelectionKey);
+        roleModelOptions.push({ value: currentSelectionKey, label: `当前已配置：${display}` });
+      }
       dataModel[`role_${roleId}_runner`] = r.runner ?? "";
       dataModel[`role_${roleId}_provider`] = r.provider ?? "";
-      dataModel[`role_${roleId}_model`] = currentModel;
+      dataModel[`role_${roleId}_model`] = currentSelectionKey;
       dataModel[`role_${roleId}_model_custom`] = "";
       dataModel[`role_${roleId}_isolation`] = r.isolation ?? "none";
 
@@ -455,10 +542,10 @@ export class TeamOrchestrator {
         {
           id: `cfg_model_${roleId}`,
           component: "Select",
-          label: "执行模型（不选即跟随默认）",
+          label: `智能体与模型（实时同步自 ${eff.runner}，不选即跟随默认）`,
           bindingPath: `role_${roleId}_model`,
           options: roleModelOptions,
-          defaultValue: currentModel,
+          defaultValue: currentSelectionKey,
         },
         {
           id: `cfg_model_custom_${roleId}`,
@@ -527,7 +614,8 @@ export class TeamOrchestrator {
         tabs: roleTabs,
       },
       ...roleNodes,
-      { id: "actions_row", component: "Row", children: ["btn_save"] },
+      { id: "actions_row", component: "Row", children: ["btn_refresh_models", "btn_save"] },
+      { id: "btn_refresh_models", component: "Button", label: "同步真实模型", actionId: "refresh_models", tone: "muted" },
       { id: "btn_save", component: "Button", label: "保存角色配置", actionId: "save_settings", tone: "primary" },
     ];
 

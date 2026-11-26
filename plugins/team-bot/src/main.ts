@@ -52,6 +52,7 @@ server.listen(port, host, () => {
   console.log(
     `[team-bot] listening on http://${host}:${port}/bot/event -> Tenon ${tenonControlUrl} (runners=${runners.listServerIds().join(",")})`,
   );
+  void orchestrator.refreshRunnerCatalog(true);
 });
 
 const shutdown = () => {

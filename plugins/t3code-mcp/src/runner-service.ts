@@ -4,7 +4,13 @@ import { randomUUID } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { resolveT3ScratchProject, type RunningHandle, type T3CliExecutor } from "./t3-cli.ts";
+import {
+  discoverLocalT3Catalog,
+  resolveT3ScratchProject,
+  type LocalT3Catalog,
+  type RunningHandle,
+  type T3CliExecutor,
+} from "./t3-cli.ts";
 
 const A2UI_CATALOG_ID = "https://tenon.app/catalogs/relay-v0.9.json";
 
@@ -54,42 +60,80 @@ export interface RunnerServiceConfig {
   configPath?: string;
   defaultProject?: string;
   scratchProject?: string;
+  t3Home?: string;
   targets?: TargetConfig[];
 }
-
-const DEFAULT_T3_MODEL_PRESETS: TargetConfig[] = [
-  { id: "default", label: "跟随 T3 项目默认" },
-  { id: "claude-sonnet-4-6", label: "Claude Sonnet 4.6", provider: "claudeAgent", model: "claude-sonnet-4-6" },
-  { id: "claude-opus-4-6", label: "Claude Opus 4.6", provider: "claudeAgent", model: "claude-opus-4-6" },
-  { id: "gpt-5.4", label: "GPT-5.4 (Codex)", provider: "codex", model: "gpt-5.4" },
-  { id: "gpt-5-codex", label: "GPT-5 Codex", provider: "codex", model: "gpt-5-codex" },
-  { id: "gemini-2.5-pro", label: "Gemini 2.5 Pro", provider: "antigravity", model: "gemini-2.5-pro" },
-];
 
 export class RunnerService {
   private readonly executor: T3CliExecutor;
   private readonly db: DatabaseSync;
   private readonly configPath?: string;
+  private readonly t3Home?: string;
   private defaultProject?: string;
   private scratchProject: string;
   private defaultProvider?: string;
   private defaultModel?: string;
-  private readonly targets: TargetConfig[];
+  private readonly explicitTargets?: TargetConfig[];
   private readonly jobs = new Map<string, RunnerJobRecord>();
   private readonly activeHandles = new Map<string, RunningHandle>();
-  private lastUiNotice = "未绑定仓库时自动使用无目录会话空间；模型留空则跟随 T3 Code 默认配置";
+  private lastUiNotice = "已自动读取本机 T3 Code 启用的智能体与可见模型；留空则跟随 T3 Code 默认设置";
   private lastUiTone: "muted" | "success" | "danger" = "muted";
   private closed = false;
 
   constructor(executor: T3CliExecutor, config: RunnerServiceConfig = {}) {
     this.executor = executor;
     this.configPath = config.configPath;
+    this.t3Home = config.t3Home;
     this.defaultProject = config.defaultProject?.trim() || undefined;
     this.scratchProject = resolveT3ScratchProject(config.scratchProject);
     this.loadPersistedSettings();
-    this.targets = config.targets ?? DEFAULT_T3_MODEL_PRESETS;
+    this.explicitTargets = config.targets;
     this.db = new DatabaseSync(config.dbPath ?? ":memory:");
     this.initSchema();
+  }
+
+  private getCatalog(): LocalT3Catalog {
+    return discoverLocalT3Catalog(this.t3Home);
+  }
+
+  private buildResolvedTargets(): TargetConfig[] {
+    if (this.explicitTargets) return this.explicitTargets;
+    const catalog = this.getCatalog();
+    const out: TargetConfig[] = [];
+    const seen = new Set<string>();
+
+    // Put T3 favorites first, then all visible models from enabled providers.
+    for (const p of catalog.providers) {
+      for (const m of p.models) {
+        if (!m.favorite) continue;
+        const key = `${p.instanceId}::${m.slug}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push({
+          id: key,
+          label: `★ ${p.displayName} · ${m.name}`,
+          provider: p.instanceId,
+          model: m.slug,
+        });
+      }
+    }
+    for (const p of catalog.providers) {
+      for (const m of p.models) {
+        const key = `${p.instanceId}::${m.slug}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push({
+          id: key,
+          label: `${p.displayName} · ${m.name}`,
+          provider: p.instanceId,
+          model: m.slug,
+        });
+      }
+    }
+    if (out.length === 0) {
+      out.push({ id: "default", label: "跟随 T3 项目默认" });
+    }
+    return out;
   }
 
   private initSchema(): void {
@@ -127,12 +171,22 @@ export class RunnerService {
         ? args.project.trim()
         : this.defaultProject;
     const health = await this.executor.probeHealth(probeProject);
+    const catalog = this.getCatalog();
+    const resolvedTargets = this.buildResolvedTargets();
     return {
       healthy: health.healthy,
       detail: health.detail,
       profile: "runner",
       backend: "t3code-cli",
-      targets: this.targets.map((t) => ({
+      defaultSelection: catalog.defaultSelection,
+      providers: catalog.providers.map((p) => ({
+        instanceId: p.instanceId,
+        displayName: p.displayName,
+        driver: p.driver,
+        status: p.status,
+        modelCount: p.models.length,
+      })),
+      targets: resolvedTargets.map((t) => ({
         id: t.id,
         label: t.label,
         provider: t.provider ?? null,
@@ -149,7 +203,8 @@ export class RunnerService {
     const isScratch = project === null;
 
     const targetId = typeof args.target === "string" ? args.target.trim() : "";
-    const matchedTarget = targetId ? this.targets.find((t) => t.id === targetId) : undefined;
+    const resolvedTargets = this.buildResolvedTargets();
+    const matchedTarget = targetId ? resolvedTargets.find((t) => t.id === targetId) : undefined;
 
     const provider =
       typeof args.provider === "string" && args.provider.trim().length > 0
@@ -388,28 +443,60 @@ export class RunnerService {
   }
 
   getSettingsSurface(): unknown[] {
-    const knownModelValues = new Set(this.targets.map((t) => t.model ?? ""));
+    const catalog = this.getCatalog();
+    const currentProvider = this.defaultProvider ?? "";
     const currentModel = this.defaultModel ?? "";
-    const modelOptions = [
-      { value: "", label: "跟随 T3 项目默认" },
-      ...this.targets
-        .filter((t) => Boolean(t.model))
-        .map((t) => ({ value: t.model!, label: t.label })),
-      ...(currentModel && !knownModelValues.has(currentModel)
-        ? [{ value: currentModel, label: `当前自定义：${currentModel}` }]
+    const currentSelectionKey =
+      currentProvider && currentModel ? `${currentProvider}::${currentModel}` : currentModel;
+
+    const defaultProviderName =
+      catalog.providers.find((p) => p.instanceId === catalog.defaultSelection?.provider)?.displayName ??
+      catalog.defaultSelection?.provider ??
+      "T3 项目默认";
+    const defaultModelName = (() => {
+      const def = catalog.defaultSelection;
+      if (!def) return "T3 项目默认";
+      const p = catalog.providers.find((x) => x.instanceId === def.provider);
+      const m = p?.models.find((x) => x.slug === def.model);
+      return `${p?.displayName ?? def.provider} · ${m?.name ?? def.model}`;
+    })();
+
+    const providerOptions = [
+      { value: "", label: `跟随 T3 默认（${defaultProviderName}）` },
+      ...catalog.providers.map((p) => ({
+        value: p.instanceId,
+        label: `${p.displayName}（${p.models.length} 个可见模型）`,
+      })),
+      ...(currentProvider && !catalog.providers.some((p) => p.instanceId === currentProvider)
+        ? [{ value: currentProvider, label: `当前已配置：${currentProvider}` }]
         : []),
     ];
-    const providerOptions = [
-      { value: "", label: "自动匹配 / 跟随默认" },
-      { value: "claudeAgent", label: "Claude Code (claudeAgent)" },
-      { value: "codex", label: "OpenAI Codex (codex)" },
-      { value: "antigravity", label: "Antigravity (antigravity)" },
+
+    const scopedProviders = currentProvider
+      ? catalog.providers.filter((p) => p.instanceId === currentProvider)
+      : catalog.providers;
+    const modelOptions: Array<{ value: string; label: string }> = [
+      { value: "", label: `跟随 T3 默认（${defaultModelName}）` },
     ];
-    const currentProvider = this.defaultProvider ?? "";
-    const allProviderOptions =
-      currentProvider && !providerOptions.some((o) => o.value === currentProvider)
-        ? [...providerOptions, { value: currentProvider, label: `自定义：${currentProvider}` }]
-        : providerOptions;
+    const seenModelValues = new Set<string>([""]);
+    for (const p of scopedProviders) {
+      for (const m of p.models) {
+        const val = `${p.instanceId}::${m.slug}`;
+        if (seenModelValues.has(val)) continue;
+        seenModelValues.add(val);
+        const prefix = m.favorite ? "★ " : "";
+        const label = currentProvider ? `${prefix}${m.name}` : `${prefix}${p.displayName} · ${m.name}`;
+        modelOptions.push({ value: val, label });
+      }
+    }
+    if (currentSelectionKey && !seenModelValues.has(currentSelectionKey)) {
+      modelOptions.push({ value: currentSelectionKey, label: `当前已配置：${currentModel}` });
+    }
+
+    const enabledProvidersSummary =
+      catalog.providers.length > 0
+        ? catalog.providers.map((p) => p.displayName).join(" / ")
+        : "未发现本机 T3 缓存（请先启动 T3 Code）";
 
     return [
       {
@@ -438,31 +525,32 @@ export class RunnerService {
             {
               id: "model_card",
               component: "Card",
-              title: "默认智能体与模型",
-              children: ["sel_provider", "sel_model", "inp_custom_model"],
+              title: "默认智能体与模型（同步自本机 T3 Code）",
+              children: ["kv_providers", "sel_provider", "sel_model", "inp_custom_model"],
             },
+            { id: "kv_providers", component: "KeyValue", label: "T3 已启用智能体", value: { path: "/enabledProviders" } },
             {
               id: "sel_provider",
               component: "Select",
-              label: "默认提供方（Provider）",
+              label: "默认智能体（Provider）",
               bindingPath: "defaultProvider",
-              options: allProviderOptions,
+              options: providerOptions,
               defaultValue: currentProvider,
             },
             {
               id: "sel_model",
               component: "Select",
-              label: "默认模型（不选即跟随 T3 项目默认）",
+              label: "默认模型（仅展示 T3 已启用且未隐藏的模型，★ 为收藏）",
               bindingPath: "defaultModel",
               options: modelOptions,
-              defaultValue: currentModel,
+              defaultValue: currentSelectionKey,
             },
             {
               id: "inp_custom_model",
               component: "TextInput",
               label: "自定义模型 ID（可选，填写后优先于上方下拉）",
               bindingPath: "customModel",
-              placeholder: "留空使用上方下拉选择",
+              placeholder: "留空使用上方 T3 模型下拉",
               defaultValue: "",
             },
             {
@@ -501,8 +589,9 @@ export class RunnerService {
           surfaceId: "t3code-mcp-settings",
           value: {
             notice: this.lastUiNotice,
+            enabledProviders: enabledProvidersSummary,
             defaultProvider: currentProvider,
-            defaultModel: currentModel,
+            defaultModel: currentSelectionKey,
             customModel: "",
             scratchProject: this.scratchProject,
             defaultProject: this.defaultProject ?? "",
@@ -534,7 +623,13 @@ export class RunnerService {
       if (customModel) {
         this.defaultModel = customModel;
       } else if ("defaultModel" in data) {
-        this.defaultModel = selectedModel || undefined;
+        if (selectedModel.includes("::")) {
+          const [prov, slug] = selectedModel.split("::", 2);
+          this.defaultProvider = prov.trim() || this.defaultProvider;
+          this.defaultModel = slug.trim() || undefined;
+        } else {
+          this.defaultModel = selectedModel || undefined;
+        }
       }
       this.persistSettings();
       this.lastUiNotice = "配置已保存（0600 权限），新会话立即生效";

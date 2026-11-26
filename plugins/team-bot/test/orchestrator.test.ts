@@ -63,7 +63,13 @@ class FakeMultiRunnerClient implements RunnerClient {
       throw new Error(`connect ECONNREFUSED ${serverId}`);
     }
     if (toolName === "runner_list_targets") {
-      return { healthy: true, detail: "ok" };
+      return {
+        healthy: true,
+        detail: "ok",
+        targets: [
+          { id: "antigravity::gemini-4-neon", label: "★ Antigravity · Gemini 4 Neon", provider: "antigravity", model: "gemini-4-neon" },
+        ],
+      };
     }
     if (toolName === "runner_open_session") {
       return { sessionId: `${serverId}_sess_${this.seq++}` };
@@ -408,8 +414,9 @@ test("A2UI board/settings pages and save_settings action persist role runner/mod
     const boardSurface = orch.getUiSurface("board");
     assert.ok(Array.isArray(boardSurface) && boardSurface.length === 3);
 
-    const settingsSurface = orch.getUiSurface("settings");
+    const settingsSurface = await orch.getUiSurfaceAsync("settings");
     assert.ok(Array.isArray(settingsSurface) && settingsSurface.length === 3);
+    assert.ok(JSON.stringify(settingsSurface).includes("antigravity::gemini-4-neon"));
 
     const saved = await orch.handleUiAction({
       surfaceId: "team-bot-settings",
@@ -417,30 +424,30 @@ test("A2UI board/settings pages and save_settings action persist role runner/mod
       dataModel: {
         maxHops: "6",
         role_coder_runner: "fast-llm",
-        role_coder_provider: "openai",
-        role_coder_model: "gpt-5-codex",
+        role_coder_model: "antigravity::gemini-4-neon",
         role_coder_isolation: "none",
       },
     });
     assert.equal(saved.ok, true);
     assert.equal(cfg.maxHops, 6);
     assert.equal(cfg.roles.coder.runner, "fast-llm");
-    assert.equal(cfg.roles.coder.provider, "openai");
-    assert.equal(cfg.roles.coder.model, "gpt-5-codex");
+    assert.equal(cfg.roles.coder.provider, "antigravity");
+    assert.equal(cfg.roles.coder.model, "gemini-4-neon");
     assert.equal(cfg.roles.coder.isolation, "none");
 
     const onDisk = JSON.parse(readFileSync(rolesFile, "utf8")) as TeamConfig;
     assert.equal(onDisk.maxHops, 6);
-    assert.equal(onDisk.roles.coder.model, "gpt-5-codex");
+    assert.equal(onDisk.roles.coder.provider, "antigravity");
+    assert.equal(onDisk.roles.coder.model, "gemini-4-neon");
 
-    const snapshot = orch.getConsoleSnapshot() as {
+    const snapshot = (await orch.getConsoleSnapshotAsync()) as {
       maxHops: number;
       runners: string[];
       roles: Array<{ roleId: string; model: string }>;
     };
     assert.equal(snapshot.maxHops, 6);
     assert.deepEqual(snapshot.runners, ["fast-llm", "t3code"]);
-    assert.equal(snapshot.roles.find((r) => r.roleId === "coder")?.model, "gpt-5-codex");
+    assert.equal(snapshot.roles.find((r) => r.roleId === "coder")?.model, "gemini-4-neon");
     store.close();
   } finally {
     rmSync(dir, { recursive: true, force: true });

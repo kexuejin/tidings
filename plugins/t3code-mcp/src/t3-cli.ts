@@ -1,16 +1,203 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+
+export function resolveT3Home(explicit?: string): string {
+  if (explicit && explicit.trim().length > 0) return explicit.trim();
+  const envHome = process.env.T3CODE_HOME?.trim();
+  if (envHome) return envHome;
+  return join(homedir(), ".t3");
+}
 
 export function resolveT3ScratchProject(explicit?: string): string {
   if (explicit && explicit.trim().length > 0) return explicit.trim();
   const envScratch = process.env.T3CODE_SCRATCH_PROJECT?.trim();
   if (envScratch) return envScratch;
-  const homeBase = process.env.T3CODE_HOME?.trim() || join(homedir(), ".t3");
-  return join(homeBase, "scratch");
+  return join(resolveT3Home(), "scratch");
+}
+
+export interface DiscoveredT3Model {
+  slug: string;
+  name: string;
+  favorite: boolean;
+}
+
+export interface DiscoveredT3Provider {
+  instanceId: string;
+  displayName: string;
+  driver: string;
+  status: string;
+  models: DiscoveredT3Model[];
+}
+
+export interface LocalT3Catalog {
+  defaultSelection: { provider: string; model: string } | null;
+  providers: DiscoveredT3Provider[];
+}
+
+function readJsonFileSafe(filePath: string): Record<string, unknown> | null {
+  if (!existsSync(filePath)) return null;
+  try {
+    const parsed = JSON.parse(readFileSync(filePath, "utf8"));
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Reads the real local T3 Code enabled providers, visible models (respecting hiddenModels),
+ * favorites, and defaultModelSelection directly from `$T3CODE_HOME/{userdata,caches}`.
+ * Returns an empty catalog if T3 Code userdata/caches are absent (never invents fake models).
+ */
+export function discoverLocalT3Catalog(t3Home?: string): LocalT3Catalog {
+  const home = resolveT3Home(t3Home);
+  const settings = readJsonFileSafe(join(home, "userdata", "settings.json"));
+  const cachesDir = join(home, "caches");
+
+  const defaultSelObj =
+    settings?.defaultModelSelection && typeof settings.defaultModelSelection === "object"
+      ? (settings.defaultModelSelection as Record<string, unknown>)
+      : null;
+  const defaultSelection =
+    typeof defaultSelObj?.instanceId === "string" &&
+    defaultSelObj.instanceId.trim() &&
+    typeof defaultSelObj?.model === "string" &&
+    defaultSelObj.model.trim()
+      ? { provider: defaultSelObj.instanceId.trim(), model: defaultSelObj.model.trim() }
+      : null;
+
+  const favoriteSet = new Set<string>();
+  const favoriteOrder = new Map<string, number>();
+  if (Array.isArray(settings?.favorites)) {
+    settings.favorites.forEach((entry, idx) => {
+      if (entry && typeof entry === "object") {
+        const rec = entry as Record<string, unknown>;
+        const p = typeof rec.provider === "string" ? rec.provider.trim() : "";
+        const m = typeof rec.model === "string" ? rec.model.trim() : "";
+        if (p && m) {
+          const key = `${p}::${m}`;
+          favoriteSet.add(key);
+          if (!favoriteOrder.has(key)) favoriteOrder.set(key, idx);
+        }
+      }
+    });
+  }
+
+  const providerInstances =
+    settings?.providerInstances && typeof settings.providerInstances === "object"
+      ? (settings.providerInstances as Record<string, Record<string, unknown>>)
+      : {};
+
+  const prefsByProvider =
+    settings?.providerModelPreferences && typeof settings.providerModelPreferences === "object"
+      ? (settings.providerModelPreferences as Record<string, Record<string, unknown>>)
+      : {};
+
+  const providers: DiscoveredT3Provider[] = [];
+  if (existsSync(cachesDir)) {
+    let entries: string[] = [];
+    try {
+      entries = readdirSync(cachesDir).filter((f) => f.endsWith(".json")).sort();
+    } catch {
+      entries = [];
+    }
+
+    for (const file of entries) {
+      const data = readJsonFileSafe(join(cachesDir, file));
+      if (!data) continue;
+      const instanceId = typeof data.instanceId === "string" ? data.instanceId.trim() : "";
+      if (!instanceId || !Array.isArray(data.models)) continue;
+
+      const settingsInst = providerInstances[instanceId];
+      const enabledInSettings = typeof settingsInst?.enabled === "boolean" ? settingsInst.enabled : undefined;
+      const enabledInCache = typeof data.enabled === "boolean" ? data.enabled : true;
+      const isEnabled = enabledInSettings !== undefined ? enabledInSettings : enabledInCache;
+      if (!isEnabled) continue;
+
+      const status = typeof data.status === "string" ? data.status : "unknown";
+      const installed = typeof data.installed === "boolean" ? data.installed : true;
+      if (!installed && status !== "ready") continue;
+
+      const displayName =
+        (typeof settingsInst?.displayName === "string" && settingsInst.displayName.trim()) ||
+        (typeof data.displayName === "string" && data.displayName.trim()) ||
+        instanceId;
+      const driver =
+        (typeof data.driver === "string" && data.driver.trim()) ||
+        (typeof settingsInst?.driver === "string" && settingsInst.driver.trim()) ||
+        instanceId;
+
+      const pref = prefsByProvider[instanceId];
+      const hidden = new Set<string>(
+        Array.isArray(pref?.hiddenModels)
+          ? pref.hiddenModels.filter((s): s is string => typeof s === "string")
+          : [],
+      );
+      const customOrder = new Map<string, number>();
+      if (Array.isArray(pref?.modelOrder)) {
+        pref.modelOrder.forEach((s, idx) => {
+          if (typeof s === "string" && !customOrder.has(s)) customOrder.set(s, idx);
+        });
+      }
+
+      const rawModels: DiscoveredT3Model[] = [];
+      const seenSlugs = new Set<string>();
+      for (const item of data.models) {
+        if (!item || typeof item !== "object") continue;
+        const m = item as Record<string, unknown>;
+        const slug =
+          (typeof m.slug === "string" && m.slug.trim()) ||
+          (typeof m.id === "string" && m.id.trim()) ||
+          "";
+        if (!slug || hidden.has(slug) || seenSlugs.has(slug)) continue;
+        seenSlugs.add(slug);
+        const name =
+          (typeof m.name === "string" && m.name.trim()) ||
+          (typeof m.label === "string" && m.label.trim()) ||
+          slug;
+        const fav = favoriteSet.has(`${instanceId}::${slug}`);
+        rawModels.push({ slug, name, favorite: fav });
+      }
+
+      rawModels.sort((a, b) => {
+        if (a.favorite !== b.favorite) return a.favorite ? -1 : 1;
+        const fa = favoriteOrder.get(`${instanceId}::${a.slug}`);
+        const fb = favoriteOrder.get(`${instanceId}::${b.slug}`);
+        if (fa !== undefined && fb !== undefined && fa !== fb) return fa - fb;
+        const oa = customOrder.get(a.slug);
+        const ob = customOrder.get(b.slug);
+        if (oa !== undefined && ob !== undefined && oa !== ob) return oa - ob;
+        return 0;
+      });
+
+      providers.push({
+        instanceId,
+        displayName,
+        driver,
+        status,
+        models: rawModels,
+      });
+    }
+  }
+
+  // Sort default provider first, then providers with favorites, then alphabetically by displayName.
+  providers.sort((a, b) => {
+    const aDef = defaultSelection?.provider === a.instanceId ? 1 : 0;
+    const bDef = defaultSelection?.provider === b.instanceId ? 1 : 0;
+    if (aDef !== bDef) return bDef - aDef;
+    const aFav = a.models.some((m) => m.favorite) ? 1 : 0;
+    const bFav = b.models.some((m) => m.favorite) ? 1 : 0;
+    if (aFav !== bFav) return bFav - aFav;
+    return a.displayName.localeCompare(b.displayName);
+  });
+
+  return { defaultSelection, providers };
 }
 
 export interface T3TurnInput {
