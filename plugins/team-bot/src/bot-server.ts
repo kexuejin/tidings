@@ -108,7 +108,7 @@ body{font:13.5px/1.5 -apple-system,"PingFang SC",system-ui,sans-serif;background
 .live-pill.paused{background:var(--muted);color:var(--sub)}
 .dot{width:7px;height:7px;border-radius:99px;background:var(--ok)}
 .live-pill.paused .dot{background:var(--sub)}
-.subtabs{display:inline-flex;gap:4px;background:var(--muted);padding:4px;border-radius:10px;margin-bottom:16px}
+.subtabs{display:inline-flex;gap:4px;background:var(--muted);padding:4px;border-radius:10px;margin-bottom:14px;flex-wrap:wrap}
 .subtab{border:0;background:transparent;color:var(--sub);padding:6px 14px;border-radius:8px;cursor:pointer;font:inherit;font-size:13px;font-weight:500}
 .subtab.active{background:var(--card);color:var(--fg);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}
 .bar-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -120,9 +120,11 @@ body{font:13.5px/1.5 -apple-system,"PingFang SC",system-ui,sans-serif;background
 .btn:disabled{opacity:.45;cursor:not-allowed}
 .toast{font-size:12px;color:var(--ok);margin-right:4px}
 .hidden{display:none!important}
+.filterbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+.fchip{border:1px solid var(--border);background:var(--card);color:var(--sub);padding:4px 12px;border-radius:99px;font-size:12px;cursor:pointer}
+.fchip.on{border-color:var(--pri);background:var(--pri-s);color:var(--pri);font-weight:600}
 
-/* Role Station Strip */
-.stations{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:16px}
+.stations{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:14px}
 @media(max-width:760px){.stations{grid-template-columns:1fr}}
 .station{background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:12px 14px;display:flex;flex-direction:column;gap:6px}
 .station.working{border-color:var(--pri)}
@@ -137,16 +139,15 @@ body{font:13.5px/1.5 -apple-system,"PingFang SC",system-ui,sans-serif;background
 .pill.warn{background:var(--warn-s);color:var(--warn)}
 .pill.err{background:var(--err-s);color:var(--err)}
 
-/* New Task Composer */
 .composer{background:var(--card);border:1px solid var(--pri);border-radius:var(--r);padding:14px 16px;margin-bottom:16px}
 .composer h3{font-size:13.5px;font-weight:600;margin-bottom:10px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-@media(max-width:680px){.grid2{grid-template-columns:1fr}}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+@media(max-width:680px){.grid2,.grid3{grid-template-columns:1fr}}
 label{display:block;font-size:11.5px;font-weight:500;color:var(--sub);margin-bottom:4px}
 input,select,textarea{width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--fg);font:inherit;font-size:13px;margin-bottom:10px}
 textarea{font-family:var(--mono);font-size:12.5px;line-height:1.55;resize:vertical}
 
-/* 4-Stage Kanban */
 .kanban{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:start}
 @media(max-width:1060px){.kanban{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:640px){.kanban{grid-template-columns:1fr}}
@@ -162,10 +163,10 @@ textarea{font-family:var(--mono);font-size:12.5px;line-height:1.55;resize:vertic
 details.tl{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:6px 9px}
 details.tl summary{cursor:pointer;font-size:11.5px;color:var(--sub);list-style:none;display:flex;justify-content:space-between}
 .tl-list{margin-top:6px;padding-top:6px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:4px;font-size:11.5px;color:var(--sub)}
+pre.diff{margin-top:6px;padding:8px;border-radius:6px;background:var(--surface2);font:11px/1.45 var(--mono);overflow-x:auto;white-space:pre;max-height:220px}
 .tcard-foot{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;padding-top:4px;border-top:1px solid var(--border)}
 .empty-lane{font-size:12px;color:var(--sub);padding:14px 6px;text-align:center}
 
-/* Cards & Forms */
 .card{background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:15px 17px;margin-bottom:12px}
 .card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;flex-wrap:wrap}
 .card-head h2{font-size:14px;font-weight:600}
@@ -199,6 +200,7 @@ a.tlink:hover{text-decoration:underline}
 
   <div class="subtabs">
     <button class="subtab active" id="tab-board" onclick="switchTab('board')">团队看板</button>
+    <button class="subtab" id="tab-projects" onclick="switchTab('projects')">项目</button>
     <button class="subtab" id="tab-prompts" onclick="switchTab('prompts')">角色与 Prompt</button>
     <button class="subtab" id="tab-settings" onclick="switchTab('settings')">智能体与模型</button>
   </div>
@@ -206,19 +208,23 @@ a.tlink:hover{text-decoration:underline}
   <!-- VIEW 1: 4-Stage Kanban -->
   <section id="view-board">
     <div id="composer-box" class="composer hidden">
-      <h3>新建研发任务（同步群聊并写入看板）</h3>
+      <h3>新建研发任务（可选所属项目，同步群聊并写入看板）</h3>
       <label>任务标题</label>
       <input id="nt-title" placeholder="例如：新增导出 Markdown 报表功能并补齐单元测试"/>
       <label>需求说明 / 验收标准</label>
       <textarea id="nt-prompt" rows="3" placeholder="描述目标文件、约束条件或测试要求…"></textarea>
-      <div class="grid2">
+      <div class="grid3">
         <div>
-          <label>目标会话 / 工作区</label>
-          <select id="nt-conv"></select>
+          <label>所属项目（可选）</label>
+          <select id="nt-proj"></select>
         </div>
         <div>
           <label>首棒负责人</label>
           <select id="nt-role"></select>
+        </div>
+        <div>
+          <label>同步通知会话</label>
+          <select id="nt-conv"></select>
         </div>
       </div>
       <div class="footbar">
@@ -229,31 +235,53 @@ a.tlink:hover{text-decoration:underline}
     </div>
 
     <div class="stations" id="stations-grid"></div>
+    <div class="filterbar" id="project-filterbar"></div>
     <div class="kanban" id="kanban-grid"></div>
-
-    <div class="card" style="margin-top:14px">
-      <div class="card-head" style="margin-bottom:4px">
-        <h2 style="font-size:13px">已绑定工作区会话</h2>
-        <button class="btn sm" id="btn-clear-done" onclick="doAction('team-bot-board','clear_done_tasks',{})">清理已完成</button>
-      </div>
-      <div id="ws-list" style="font-size:12px;color:var(--sub)"></div>
+    <div class="footbar">
+      <button class="btn sm hidden" id="btn-clear-done" onclick="doAction('team-bot-board','clear_done_tasks',{})">清理已完成</button>
     </div>
   </section>
 
-  <!-- VIEW 2: Role Prompts & Skills -->
+  <!-- VIEW 2: Projects (First-class) -->
+  <section id="view-projects" class="hidden">
+    <div class="card" style="background:var(--surface2)">
+      <div style="font-size:12.5px;color:var(--sub)">项目一等公民：不绑死任何角色或群聊。在任意 1:1 或群聊里使用 <code>#项目名</code> / <code>#别名</code> 或自然语言提及项目，<code>@chief</code> 自动识别并隔离线程。</div>
+    </div>
+    <div id="projects-list"></div>
+    <div class="card">
+      <details id="add-proj-details">
+        <summary style="cursor:pointer;font-weight:600;font-size:13.5px">+ 添加本地仓库项目（自动注册到 T3 Code）</summary>
+        <div style="margin-top:12px">
+          <label>本地仓库绝对路径</label>
+          <input id="np-path" placeholder="/Users/yourname/code/my-project"/>
+          <div class="grid3">
+            <div><label>项目名称（留空取目录名）</label><input id="np-name" placeholder="my-project"/></div>
+            <div><label>聊天别名（逗号分隔）</label><input id="np-aliases" placeholder="例如：榫卯, tenon"/></div>
+            <div><label>默认基线分支</label><input id="np-branch" value="main"/></div>
+          </div>
+          <label>项目专属规则（可选）</label>
+          <textarea id="np-inst" rows="2" placeholder="测试命令、禁止修改的目录等…"></textarea>
+          <div class="footbar"><button class="btn pri" onclick="addProject()">添加项目</button></div>
+        </div>
+      </details>
+    </div>
+    <div class="footbar">
+      <button class="btn" onclick="doAction('team-bot-projects','sync_projects',{})">同步 T3 Code 项目</button>
+    </div>
+  </section>
+
+  <!-- VIEW 3: Role Prompts & Skills -->
   <section id="view-prompts" class="hidden">
     <div class="card">
       <div class="switch-row">
         <div>
           <div style="font-weight:600;font-size:13.5px">自动读取仓库 AGENTS.md / CLAUDE.md</div>
-          <div style="font-size:12px;color:var(--sub)">当会话绑定本地代码仓目录时，自动将根目录规范注入各角色上下文</div>
+          <div style="font-size:12px;color:var(--sub)">任务关联项目时，默认将根目录规范注入各角色上下文</div>
         </div>
         <input type="checkbox" id="chk-agents-md" style="width:18px;height:18px;margin:0"/>
       </div>
     </div>
-
     <div id="prompts-roles"></div>
-
     <div class="card">
       <details>
         <summary style="cursor:pointer;font-weight:600;font-size:13.5px">+ 新建自定义 Skill（可复用到任意角色）</summary>
@@ -268,13 +296,12 @@ a.tlink:hover{text-decoration:underline}
         </div>
       </details>
     </div>
-
     <div class="footbar">
       <button class="btn pri" onclick="savePrompts()">保存 Prompt 与 Skill</button>
     </div>
   </section>
 
-  <!-- VIEW 3: 2-Level Cascaded Agent -> Model -->
+  <!-- VIEW 4: 2-Level Cascaded Agent -> Model -->
   <section id="view-settings" class="hidden">
     <div class="card" style="background:var(--surface2)">
       <div style="font-size:12.5px;color:var(--sub)" id="def-hint">未单独覆盖时，角色自动继承全局/插件默认智能体与模型。</div>
@@ -304,10 +331,13 @@ a.tlink:hover{text-decoration:underline}
 <script>
 let state = null;
 let activeTab = 'board';
+let projectFilter = '';
+let activeProjectId = '';
 let activePromptRole = '';
 let promptDrafts = {};
 let skillDrafts = {};
 let autoRefresh = true;
+let dirtyProjects = false;
 let dirtyPrompts = false;
 let dirtySettings = false;
 
@@ -324,11 +354,12 @@ function toast(msg){
 }
 function switchTab(t){
   activeTab=t;
-  for(const k of ['board','prompts','settings']){
+  for(const k of ['board','projects','prompts','settings']){
     document.getElementById('view-'+k).classList.toggle('hidden',k!==t);
     document.getElementById('tab-'+k).classList.toggle('active',k===t);
   }
   if(state){
+    if(t==='projects'&&!dirtyProjects)renderProjects();
     if(t==='prompts'&&!dirtyPrompts)renderPrompts();
     if(t==='settings'&&!dirtySettings)renderSettings();
   }
@@ -352,6 +383,7 @@ async function doAction(surfaceId,actionId,dataModel){
   });
   const out=await res.json();
   toast(out.notice||'已更新');
+  dirtyProjects=false;
   dirtyPrompts=false;
   dirtySettings=false;
   await loadState(true);
@@ -361,8 +393,14 @@ async function loadState(forceRerender=false){
   const res=await fetch('/ui/api/state');
   state=await res.json();
   renderBoard();
+  if(forceRerender||(!dirtyProjects&&activeTab==='projects'))renderProjects();
   if(forceRerender||(!dirtyPrompts&&activeTab==='prompts'))renderPrompts();
   if(forceRerender||(!dirtySettings&&activeTab==='settings'))renderSettings();
+}
+
+function setProjectFilter(f){
+  projectFilter=f;
+  renderBoard();
 }
 
 function renderBoard(){
@@ -370,13 +408,17 @@ function renderBoard(){
   const jobs=state.activeJobs||[];
   document.getElementById('btn-stop-all').classList.toggle('hidden',jobs.length===0);
 
-  // Composer selects
+  const projects=state.projects||[];
+  const ntProj=document.getElementById('nt-proj');
+  const prevProj=ntProj.value;
+  ntProj.innerHTML='<option value="">不指定（无项目 / 由 @chief 自动识别）</option>'+
+    projects.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name+(p.aliases&&p.aliases.length?'（'+p.aliases.join('/')+'）':''))+'</option>').join('');
+  if(prevProj&&Array.from(ntProj.options).some(o=>o.value===prevProj))ntProj.value=prevProj;
+
   const convs=state.conversations||[];
   const ntConv=document.getElementById('nt-conv');
   const prevConv=ntConv.value;
-  ntConv.innerHTML=(convs.length?convs:[{conversationId:'group:team-board',projectPath:null}]).map(c=>
-    '<option value="'+esc(c.conversationId)+'">'+esc(c.conversationId+(c.projectPath?'（'+c.projectPath+'）':'（Scratch）'))+'</option>'
-  ).join('');
+  ntConv.innerHTML=(convs.length?convs:['group:team-board']).map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join('');
   if(prevConv&&Array.from(ntConv.options).some(o=>o.value===prevConv))ntConv.value=prevConv;
 
   const roles=state.roles||[];
@@ -385,7 +427,6 @@ function renderBoard(){
   ntRole.innerHTML=roles.map(r=>'<option value="'+esc(r.roleId)+'">@'+esc(r.roleId)+' · '+esc(r.displayName)+'</option>').join('');
   if(prevRole&&Array.from(ntRole.options).some(o=>o.value===prevRole))ntRole.value=prevRole;
 
-  // 3-Role Stations
   document.getElementById('stations-grid').innerHTML=roles.map(r=>{
     const active=r.activeJob;
     const isRev=active&&r.roleId==='reviewer';
@@ -397,12 +438,23 @@ function renderBoard(){
       '<div class="st-meta">'+esc(r.displayLabel||'-')+'</div><div>'+src+'</div></div>';
   }).join('');
 
-  // 4-Stage Kanban
-  const tasks=state.tasks||[];
+  // Project filter bar
+  const fbar=document.getElementById('project-filterbar');
+  fbar.innerHTML='<button class="fchip'+(projectFilter===''?' on':'')+'" onclick="setProjectFilter(\\'\\')">全部项目</button>'+
+    '<button class="fchip'+(projectFilter==='__scratch__'?' on':'')+'" onclick="setProjectFilter(\\'__scratch__\\')">无项目</button>'+
+    projects.map(p=>'<button class="fchip'+(projectFilter===p.id?' on':'')+'" onclick="setProjectFilter(\\''+esc(p.id)+'\\')">'+esc(p.name)+'</button>').join('');
+
+  const allTasks=state.tasks||[];
+  const tasks=projectFilter==='__scratch__'
+    ? allTasks.filter(t=>!t.projectId)
+    : projectFilter
+      ? allTasks.filter(t=>t.projectId===projectFilter)
+      : allTasks;
+
   const lanes=[
-    {id:'backlog',title:'待规划 / 排队',empty:'暂无待规划任务，点右上角「+ 新建任务」或在群里 @chief'},
+    {id:'backlog',title:'待规划 / 排队',empty:'暂无待规划任务，点右上角「+ 新建任务」或在聊天里 @chief'},
     {id:'developing',title:'开发中',empty:'当前无进行中的开发任务'},
-    {id:'review',title:'审查 / 待确认',empty:'当前无待审查或待确认任务'},
+    {id:'review',title:'审查 / 待确认',empty:'当前无待审查或待人工合并的任务'},
     {id:'done',title:'已完成 / 异常',empty:'尚无已完成记录'}
   ];
   document.getElementById('kanban-grid').innerHTML=lanes.map(l=>{
@@ -410,37 +462,44 @@ function renderBoard(){
     const body=items.length?items.map(t=>renderTaskCard(t,l.id)).join(''):'<div class="empty-lane">'+esc(l.empty)+'</div>';
     return '<div class="lane"><div class="lane-head"><span>'+esc(l.title)+'</span><span class="lane-count">'+items.length+'</span></div>'+body+'</div>';
   }).join('');
-
-  const bound=convs.filter(c=>c.projectPath);
-  document.getElementById('ws-list').innerHTML=bound.length
-    ? bound.map(c=>'<div><code>'+esc(c.conversationId)+'</code> → '+esc(c.projectPath)+'（'+esc(c.mode)+'）</div>').join('')
-    : '尚无绑定目录的会话。在群聊或私聊发送 <code>/use &lt;项目路径&gt;</code> 即可绑定代码仓库。';
-  document.getElementById('btn-clear-done').classList.toggle('hidden',!tasks.some(t=>t.lane==='done'));
+  document.getElementById('btn-clear-done').classList.toggle('hidden',!allTasks.some(t=>t.lane==='done'));
 }
 
 function renderTaskCard(t,lane){
   const v=t.verdict||'';
-  const pillCls=(v==='PASS'||v==='APPROVED'||v==='DONE')?'ok':(v==='HALTED_MAX_HOPS'||v==='FAILED'||v==='CANCELLED')?'err':(lane==='review'?'warn':lane==='developing'?'pri':'muted');
-  const pillTxt=v||('@'+t.roleId);
+  const pillCls=(v==='MERGED'||v==='PASS'||v==='APPROVED'||v==='DONE')?'ok':(v==='READY_TO_MERGE'?'warn':(v==='HALTED_MAX_HOPS'||v==='FAILED'||v==='CANCELLED')?'err':(lane==='review'?'warn':lane==='developing'?'pri':'muted'));
+  const pillTxt=v==='READY_TO_MERGE'?'待人工合并':(v==='MERGED'?'已合并':(v||('@'+t.roleId)));
+  const projBadge=t.projectName?'<span class="pill muted">'+esc(t.projectName)+'</span>':'';
   const pct=Math.min(95,Math.max(20,Math.round(((t.hops||1)/Math.max(1,t.maxHops||4))*100)));
-  const prog=(lane==='developing'||lane==='review')?'<div class="prog-track"><div class="prog-fill" style="width:'+pct+'%"></div></div>':'';
+  const prog=(lane==='developing'||(lane==='review'&&v!=='READY_TO_MERGE'))?'<div class="prog-track"><div class="prog-fill" style="width:'+pct+'%"></div></div>':'';
+  const diffHtml=t.diffSummary?'<details class="tl"><summary><span>查看改动与 Diff</span><span>展开 ▾</span></summary><pre class="diff">'+esc(t.diffSummary)+'</pre></details>':'';
   const tl=(t.timeline||[]);
   const tlHtml=tl.length?'<details class="tl"><summary><span>交接时间线（'+tl.length+' 步）</span><span>展开 ▾</span></summary><div class="tl-list">'+
     tl.map(s=>'<div>'+esc(fmtClock(s.at))+' · <b>'+esc(s.actor)+'</b> · '+esc(s.summary)+'</div>').join('')+'</div></details>':'';
   const ext=t.externalRef&&/^https?:\\/\\//.test(t.externalRef)?'<a class="tlink" target="_blank" href="'+esc(t.externalRef)+'">T3 线程 ↗</a>':'';
+  const proj=(state.projects||[]).find(p=>p.id===t.projectId);
+  const baseBranch=(proj&&proj.baseBranch)||'main';
   let btns='';
   if(lane==='backlog')btns='<button class="btn sm pri" onclick="doAction(\\'team-bot-board\\',\\'dispatch_task:'+esc(t.runId)+'\\',{})">派单执行 ›</button>';
   else if(lane==='developing')btns='<button class="btn sm danger" onclick="doAction(\\'team-bot-board\\',\\'stop_task:'+esc(t.runId)+'\\',{})">中止</button>';
-  else if(lane==='review')btns='<button class="btn sm pri" onclick="doAction(\\'team-bot-board\\',\\'approve_task:'+esc(t.runId)+'\\',{})">确认通过</button><button class="btn sm" onclick="doAction(\\'team-bot-board\\',\\'retry_task:'+esc(t.runId)+'\\',{})">退回</button>';
-  else if(v!=='PASS'&&v!=='APPROVED'&&v!=='DONE')btns='<button class="btn sm pri" onclick="doAction(\\'team-bot-board\\',\\'retry_task:'+esc(t.runId)+'\\',{})">重试返工</button>';
+  else if(lane==='review'&&v==='READY_TO_MERGE'&&t.branch)btns='<button class="btn sm pri" onclick="doAction(\\'team-bot-board\\',\\'merge_task:'+esc(t.runId)+'\\',{})">合并到 '+esc(baseBranch)+'</button><button class="btn sm" onclick="doAction(\\'team-bot-board\\',\\'archive_task:'+esc(t.runId)+'\\',{})">仅归档</button><button class="btn sm" onclick="retryWithFeedback(\\''+esc(t.runId)+'\\')">退回</button>';
+  else if(lane==='review')btns='<button class="btn sm pri" onclick="doAction(\\'team-bot-board\\',\\'approve_task:'+esc(t.runId)+'\\',{})">确认通过</button><button class="btn sm" onclick="retryWithFeedback(\\''+esc(t.runId)+'\\')">退回</button>';
+  else if(v!=='MERGED'&&v!=='PASS'&&v!=='APPROVED'&&v!=='DONE')btns='<button class="btn sm pri" onclick="retryWithFeedback(\\''+esc(t.runId)+'\\')">重试返工</button>';
   return '<div class="tcard">'+
     '<div class="tcard-title">'+esc(t.title)+'</div>'+
-    '<div class="tcard-row"><span class="pill '+pillCls+'">'+esc(pillTxt)+'</span><span>'+esc((t.hops||0)+'/'+(t.maxHops||4)+' 棒')+'</span>'+(t.modelLabel?'<span>'+esc(t.modelLabel)+'</span>':'')+'</div>'+
+    '<div class="tcard-row"><span class="pill '+pillCls+'">'+esc(pillTxt)+'</span>'+projBadge+'<span>'+esc((t.hops||0)+'/'+(t.maxHops||4)+' 棒')+'</span></div>'+
     prog+
     (t.summary?'<div class="tcard-sum">'+esc(t.summary)+'</div>':'')+
+    diffHtml+
     tlHtml+
     '<div class="tcard-foot"><span style="font-size:11px;color:var(--sub)">'+esc(t.branch||t.conversationId)+'</span><div style="display:flex;gap:6px;align-items:center">'+ext+btns+'</div></div>'+
   '</div>';
+}
+
+async function retryWithFeedback(runId){
+  const fb=window.prompt('可选：输入给 @coder 的返工修改意见（留空直接重试）：','');
+  if(fb===null)return;
+  await doAction('team-bot-board','retry_task:'+runId,{feedback:fb});
 }
 
 async function submitNewTask(autoStart){
@@ -450,6 +509,7 @@ async function submitNewTask(autoStart){
   await doAction('team-bot-board',autoStart?'create_and_dispatch_task':'create_task',{
     new_task_title:title,
     new_task_prompt:prompt,
+    new_task_project:document.getElementById('nt-proj').value,
     new_task_conversation:document.getElementById('nt-conv').value,
     new_task_role:document.getElementById('nt-role').value,
     autoStart
@@ -459,11 +519,59 @@ async function submitNewTask(autoStart){
   toggleComposer(false);
 }
 
-function selectPromptRole(roleId){
-  captureCurrentPromptDraft();
-  activePromptRole=roleId;
-  renderPrompts();
+function selectProjectTab(id){activeProjectId=id;renderProjects();}
+function renderProjects(){
+  if(!state)return;
+  const projects=state.projects||[];
+  if(!projects.length){
+    document.getElementById('projects-list').innerHTML='<div class="card" style="color:var(--sub)">暂无项目，请展开下方添加本地仓库或点击同步 T3 Code 项目。</div>';
+    document.getElementById('add-proj-details').open=true;
+    return;
+  }
+  if(!activeProjectId||!projects.some(p=>p.id===activeProjectId))activeProjectId=projects[0].id;
+  const p=projects.find(x=>x.id===activeProjectId)||projects[0];
+  const pills='<div class="subtabs" style="margin-bottom:12px">'+projects.map(x=>
+    '<button class="subtab'+(x.id===p.id?' active':'')+'" onclick="selectProjectTab(\\''+esc(x.id)+'\\')">'+esc(x.name)+'</button>'
+  ).join('')+'</div>';
+  document.getElementById('projects-list').innerHTML='<div class="card">'+pills+
+    '<div class="card-head"><h2>'+esc(p.name)+'</h2><span class="pill muted">#'+esc(p.id)+'</span></div>'+
+    '<div style="font:12px var(--mono);color:var(--sub);margin-bottom:10px">'+esc(p.path)+'</div>'+
+    '<div class="grid3">'+
+      '<div><label>项目名称</label><input id="ep-name" value="'+esc(p.name)+'" oninput="dirtyProjects=true"/></div>'+
+      '<div><label>聊天别名（逗号分隔）</label><input id="ep-aliases" value="'+esc((p.aliases||[]).join(', '))+'" placeholder="榫卯, tenon" oninput="dirtyProjects=true"/></div>'+
+      '<div><label>默认基线分支</label><input id="ep-branch" value="'+esc(p.baseBranch||'main')+'" oninput="dirtyProjects=true"/></div>'+
+    '</div>'+
+    '<div class="switch-row" style="margin-bottom:8px"><span style="font-size:12.5px">自动读取仓库根目录 AGENTS.md / CLAUDE.md</span><input type="checkbox" id="ep-agents"'+(p.autoReadAgentsMd?' checked':'')+' style="width:18px;height:18px;margin:0" onchange="dirtyProjects=true"/></div>'+
+    '<label>项目专属规则 / 补充说明</label><textarea id="ep-inst" rows="3" oninput="dirtyProjects=true">'+esc(p.instructions||'')+'</textarea>'+
+    '<div class="footbar"><button class="btn danger sm" onclick="doAction(\\'team-bot-projects\\',\\'delete_project:'+esc(p.id)+'\\',{})">移出列表</button><button class="btn pri" onclick="saveActiveProject(\\''+esc(p.id)+'\\')">保存项目配置</button></div></div>';
 }
+
+async function saveActiveProject(id){
+  const dm={};
+  dm['proj_'+id+'_name']=document.getElementById('ep-name').value;
+  dm['proj_'+id+'_aliases']=document.getElementById('ep-aliases').value;
+  dm['proj_'+id+'_branch']=document.getElementById('ep-branch').value;
+  dm['proj_'+id+'_agents_md']=document.getElementById('ep-agents').checked;
+  dm['proj_'+id+'_instructions']=document.getElementById('ep-inst').value;
+  await doAction('team-bot-projects','save_project:'+id,dm);
+}
+
+async function addProject(){
+  await doAction('team-bot-projects','add_project',{
+    new_project_path:document.getElementById('np-path').value,
+    new_project_name:document.getElementById('np-name').value,
+    new_project_aliases:document.getElementById('np-aliases').value,
+    new_project_branch:document.getElementById('np-branch').value,
+    new_project_instructions:document.getElementById('np-inst').value,
+    new_project_agents_md:true
+  });
+  document.getElementById('np-path').value='';
+  document.getElementById('np-name').value='';
+  document.getElementById('np-aliases').value='';
+  document.getElementById('np-inst').value='';
+}
+
+function selectPromptRole(roleId){captureCurrentPromptDraft();activePromptRole=roleId;renderPrompts();}
 function captureCurrentPromptDraft(){
   const ta=document.querySelector('[data-prompt-role]');
   if(ta){promptDrafts[ta.getAttribute('data-prompt-role')]=ta.value;}
@@ -483,16 +591,10 @@ function renderPrompts(){
   const skills=state.skills||[];
   const roles=state.roles||[];
   if(!dirtyPrompts){
-    promptDrafts={};
-    skillDrafts={};
-    for(const r of roles){
-      promptDrafts[r.roleId]=r.prompt||'';
-      skillDrafts[r.roleId]=[...(r.enabledSkills||[])];
-    }
+    promptDrafts={};skillDrafts={};
+    for(const r of roles){promptDrafts[r.roleId]=r.prompt||'';skillDrafts[r.roleId]=[...(r.enabledSkills||[])];}
   }
-  if(!activePromptRole||!roles.some(r=>r.roleId===activePromptRole)){
-    activePromptRole=roles[0]?roles[0].roleId:'';
-  }
+  if(!activePromptRole||!roles.some(r=>r.roleId===activePromptRole))activePromptRole=roles[0]?roles[0].roleId:'';
   document.getElementById('sk-role').innerHTML='<option value="">仅加入 Skill 库</option>'+
     roles.map(r=>'<option value="'+esc(r.roleId)+'">@'+esc(r.roleId)+' · '+esc(r.displayName)+'</option>').join('');
   const r=roles.find(x=>x.roleId===activePromptRole)||roles[0];

@@ -9,11 +9,10 @@
       "botId": "chief",
       "displayName": "Chief",
       "commands": [
+        { "name": "projects", "description": "List registered projects and aliases" },
         { "name": "bots", "description": "List team roles and backend status" },
-        { "name": "use", "description": "Optionally bind a project path (or '/use off' for scratch mode)" },
-        { "name": "unuse", "description": "Unbind project path and return to scratch mode" },
         { "name": "new", "description": "Start a fresh session for a role" },
-        { "name": "status", "description": "Show running jobs and workspace binding" },
+        { "name": "status", "description": "Show running jobs and recent project context" },
         { "name": "stop", "description": "Cancel active jobs and halt handoffs" },
         { "name": "mode", "description": "Switch trigger mode (mention or chief)" }
       ]
@@ -34,6 +33,7 @@
     "webPath": "/ui",
     "pages": [
       { "id": "board", "title": "团队看板", "placement": "nav" },
+      { "id": "projects", "title": "项目", "placement": "plugin" },
       { "id": "prompts", "title": "角色与 Prompt", "placement": "plugin" },
       { "id": "settings", "title": "智能体与模型", "placement": "plugin" }
     ]

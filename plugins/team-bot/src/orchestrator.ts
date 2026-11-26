@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { basename, join, resolve } from "node:path";
 import type { RunnerClient } from "./mcp-client.ts";
+import { TeamProjectStore, type ProjectConfig } from "./project-store.ts";
 import { TeamPromptStore } from "./prompt-store.ts";
 import type { TaskLane, TaskRunRecord, TeamStateStore } from "./state-store.ts";
 
@@ -104,21 +108,31 @@ export interface DiscoveredRunnerTarget {
 }
 
 export interface AgentOptionEntry {
-  key: string; // "runner::provider" or "runner"
+  key: string;
   runner: string;
   provider: string;
   label: string;
   models: Array<{
-    value: string; // "provider::model" or "model"
+    value: string;
     model: string;
     label: string;
     favorite: boolean;
   }>;
 }
 
+interface ResolvedProjectTarget {
+  id: string | null;
+  name: string | null;
+  path: string | null;
+  baseBranch: string;
+  instructions: string | null;
+  autoReadAgentsMd?: boolean;
+}
+
 // Keep outbound text strictly below Tenon's 32 KiB group / 4 KiB DM wire budgets.
 const GROUP_CHUNK_BYTES = 28_000;
 const DM_CHUNK_BYTES = 3_500;
+const MAX_DIFF_PREVIEW_CHARS = 1_500;
 
 export function chunkTextByBytes(text: string, maxBytes: number): string[] {
   if (Buffer.byteLength(text, "utf8") <= maxBytes) return [text];
@@ -185,11 +199,117 @@ function extractProviderAndModelLabels(target: DiscoveredRunnerTarget): {
   };
 }
 
+function resolveT3BinBestEffort(): string {
+  const envBin = process.env.T3_BIN?.trim();
+  if (envBin) return envBin;
+  const localBin = join(homedir(), ".local", "bin", "t3");
+  if (existsSync(localBin)) return localBin;
+  return "t3";
+}
+
+function registerProjectInT3BestEffort(repoPath: string, title?: string): void {
+  try {
+    const bin = resolveT3BinBestEffort();
+    const args = ["project", "add"];
+    if (title?.trim()) args.push("--title", title.trim());
+    args.push(resolve(repoPath));
+    execFileSync(bin, args, { timeout: 6000, stdio: "ignore" });
+  } catch {
+    // Best-effort only; t3code-mcp will also auto-register on first turn.
+  }
+}
+
+export function computeGitDiffSummary(
+  repoPath: string,
+  baseBranch: string,
+  branch: string,
+): string | null {
+  if (!repoPath || !branch || !existsSync(repoPath)) return null;
+  try {
+    const stat = execFileSync("git", ["-C", repoPath, "diff", "--stat", `${baseBranch}...${branch}`], {
+      encoding: "utf8",
+      timeout: 5000,
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+    const patch = execFileSync(
+      "git",
+      ["-C", repoPath, "diff", "--no-color", "-U2", `${baseBranch}...${branch}`],
+      {
+        encoding: "utf8",
+        timeout: 5000,
+        stdio: ["ignore", "pipe", "ignore"],
+      },
+    ).trim();
+    const combined = [stat, patch].filter(Boolean).join("\n\n");
+    if (!combined) return null;
+    return combined.length > MAX_DIFF_PREVIEW_CHARS
+      ? `${combined.slice(0, MAX_DIFF_PREVIEW_CHARS)}\n...(diff truncated)`
+      : combined;
+  } catch {
+    return null;
+  }
+}
+
+export function mergeGitBranchIntoBase(
+  repoPath: string,
+  baseBranch: string,
+  branch: string,
+): { ok: boolean; detail: string } {
+  if (!repoPath || !branch) {
+    return { ok: false, detail: "缺少仓库路径或目标分支信息" };
+  }
+  if (!existsSync(repoPath)) {
+    return { ok: false, detail: `仓库目录不存在：${repoPath}` };
+  }
+  try {
+    const dirty = execFileSync("git", ["-C", repoPath, "status", "--porcelain"], {
+      encoding: "utf8",
+      timeout: 5000,
+      stdio: ["ignore", "pipe", "pipe"],
+    }).trim();
+    if (dirty) {
+      return { ok: false, detail: "主工作区存在未提交改动，请先提交或清理后再合并。" };
+    }
+    const currentHead = execFileSync("git", ["-C", repoPath, "symbolic-ref", "--short", "HEAD"], {
+      encoding: "utf8",
+      timeout: 5000,
+      stdio: ["ignore", "pipe", "pipe"],
+    }).trim();
+    if (currentHead !== baseBranch) {
+      execFileSync("git", ["-C", repoPath, "checkout", baseBranch], {
+        encoding: "utf8",
+        timeout: 5000,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+    }
+    execFileSync("git", ["-C", repoPath, "merge", "--no-edit", branch], {
+      encoding: "utf8",
+      timeout: 10000,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    const sha = execFileSync("git", ["-C", repoPath, "rev-parse", "--short", "HEAD"], {
+      encoding: "utf8",
+      timeout: 3000,
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+    return { ok: true, detail: `已将分支 ${branch} 合并到 ${baseBranch}（${sha}）` };
+  } catch (err) {
+    try {
+      execFileSync("git", ["-C", repoPath, "merge", "--abort"], { timeout: 3000, stdio: "ignore" });
+    } catch {
+      // Ignore if not in merge state.
+    }
+    const msg = err instanceof Error ? err.message : String(err);
+    return { ok: false, detail: `合并失败（已自动中止，未污染主分支）：${msg.slice(0, 180)}` };
+  }
+}
+
 export class TeamOrchestrator {
   private readonly config: TeamConfig;
   private readonly baseDir: string;
   private readonly rolesFilePath?: string;
   private readonly promptStore: TeamPromptStore;
+  private readonly projectStore: TeamProjectStore;
   private readonly runners: RunnerClient;
   private readonly store: TeamStateStore;
   private readonly sender: BotSender;
@@ -202,12 +322,14 @@ export class TeamOrchestrator {
   private readonly runnerDefaultSelectionCache = new Map<string, { provider?: string; model?: string }>();
   private lastCatalogRefreshAt = 0;
   private lastUiNotice = "";
+  private boardProjectFilter = ""; // "" = all, "__scratch__" = no project, else projectId
 
   constructor(params: {
     config: TeamConfig;
     baseDir: string;
     rolesFilePath?: string;
     promptsFilePath?: string;
+    projectsFilePath?: string;
     runners: RunnerClient;
     store: TeamStateStore;
     sender: BotSender;
@@ -222,6 +344,7 @@ export class TeamOrchestrator {
       baseDir: params.baseDir,
       storeFilePath: params.promptsFilePath,
     });
+    this.projectStore = new TeamProjectStore(params.projectsFilePath);
     this.runners = params.runners;
     this.store = params.store;
     this.sender = params.sender;
@@ -235,8 +358,8 @@ export class TeamOrchestrator {
   }
 
   /**
-   * Queries `runner_list_targets` on every bound MCP runner so settings & Web Console dropdowns
-   * always display real enabled models from T3 Code / LLM API (zero hardcoded fake models).
+   * Queries `runner_list_targets` on every bound MCP runner so dropdowns & project catalog
+   * always display real enabled models and real local T3 Code projects (zero fake data).
    */
   async refreshRunnerCatalog(force = false): Promise<void> {
     const now = Date.now();
@@ -272,6 +395,19 @@ export class TeamOrchestrator {
               });
             }
           }
+          if (Array.isArray(res.projects)) {
+            const discovered = res.projects
+              .filter((p): p is Record<string, unknown> => Boolean(p && typeof p === "object"))
+              .map((p) => ({
+                id: typeof p.id === "string" ? p.id : "",
+                title: typeof p.title === "string" ? p.title : "",
+                path: typeof p.path === "string" ? p.path : "",
+              }))
+              .filter((p) => Boolean(p.path));
+            if (discovered.length > 0) {
+              this.projectStore.syncDiscoveredProjects(discovered);
+            }
+          }
         } catch {
           // Preserve previous cache if a single runner is momentarily unreachable.
         }
@@ -280,11 +416,10 @@ export class TeamOrchestrator {
     this.lastCatalogRefreshAt = Date.now();
   }
 
-  /**
-   * Builds unified 2-level Agent -> Model catalog across all bound MCP runners.
-   * Each Agent corresponds to one real provider (e.g. OpenCode, Antigravity, Codex)
-   * or a providerless runner server (e.g. fast-llm).
-   */
+  getProjectStore(): TeamProjectStore {
+    return this.projectStore;
+  }
+
   getUnifiedAgentCatalog(): AgentOptionEntry[] {
     const runnerIds = this.runners.listServerIds();
     const multiRunner = runnerIds.length > 1;
@@ -336,7 +471,7 @@ export class TeamOrchestrator {
   }
 
   async getUiSurfaceAsync(pageId: string): Promise<unknown[]> {
-    if (pageId === "settings" || pageId === "board") {
+    if (pageId === "settings" || pageId === "board" || pageId === "projects") {
       await this.refreshRunnerCatalog(false);
     }
     return this.getUiSurface(pageId);
@@ -388,7 +523,9 @@ export class TeamOrchestrator {
     const matchedAgent = catalog.find((a) => a.key === agentKey);
     const agentName = matchedAgent?.label || displayProvider || runner;
     const matchedModel = matchedAgent?.models.find(
-      (m) => m.model === displayModel || m.value === (displayProvider ? `${displayProvider}::${displayModel}` : displayModel),
+      (m) =>
+        m.model === displayModel ||
+        m.value === (displayProvider ? `${displayProvider}::${displayModel}` : displayModel),
     );
     const modelName = matchedModel?.label || displayModel || "引擎默认模型";
     return {
@@ -400,23 +537,41 @@ export class TeamOrchestrator {
     };
   }
 
-  /**
-   * Builds a declarative A2UI v0.9 Page Surface for 'board', 'prompts', or 'settings'.
-   */
-  getUiSurface(pageId: string): unknown[] {
-    if (pageId === "settings") {
-      return this.buildSettingsSurface();
+  private toProjectTarget(proj: ProjectConfig | null, fallbackPath?: string | null): ResolvedProjectTarget {
+    if (proj) {
+      return {
+        id: proj.id,
+        name: proj.name,
+        path: proj.path,
+        baseBranch: proj.baseBranch || "main",
+        instructions: proj.instructions || null,
+        autoReadAgentsMd: proj.autoReadAgentsMd,
+      };
     }
-    if (pageId === "prompts") {
-      return this.buildPromptsSurface();
+    if (fallbackPath && fallbackPath.trim()) {
+      const matched = this.projectStore.getByPath(fallbackPath);
+      if (matched) return this.toProjectTarget(matched);
+      return {
+        id: null,
+        name: basename(fallbackPath.trim()) || fallbackPath.trim(),
+        path: fallbackPath.trim(),
+        baseBranch: "main",
+        instructions: null,
+      };
     }
-    return this.buildBoardSurface();
+    return { id: null, name: null, path: null, baseBranch: "main", instructions: null };
   }
 
   /**
-   * Handles interactive actions posted from Tenon's native A2UI renderer or /ui Web Console
-   * and returns the refreshed A2UI surface.
+   * Builds a declarative A2UI v0.9 Page Surface for 'board', 'projects', 'prompts', or 'settings'.
    */
+  getUiSurface(pageId: string): unknown[] {
+    if (pageId === "settings") return this.buildSettingsSurface();
+    if (pageId === "prompts") return this.buildPromptsSurface();
+    if (pageId === "projects") return this.buildProjectsSurface();
+    return this.buildBoardSurface();
+  }
+
   async handleUiAction(payload: UiActionPayload): Promise<{ ok: boolean; notice: string; a2ui: unknown[] }> {
     const actionId = typeof payload.actionId === "string" ? payload.actionId.trim() : "";
     const data = payload.dataModel && typeof payload.dataModel === "object" ? payload.dataModel : {};
@@ -448,7 +603,6 @@ export class TeamOrchestrator {
             role.provider = undefined;
           }
         } else {
-          // Legacy backward-compatible runner + provider fields
           const nextRunner = data[`role_${roleId}_runner`];
           if (typeof nextRunner === "string") {
             const cleanRunner = nextRunner.trim();
@@ -500,6 +654,86 @@ export class TeamOrchestrator {
       return { ok: true, notice: this.lastUiNotice, a2ui: this.buildSettingsSurface() };
     }
 
+    if (actionId === "add_project") {
+      const pathStr = typeof data.new_project_path === "string" ? data.new_project_path.trim() : "";
+      const name = typeof data.new_project_name === "string" ? data.new_project_name.trim() : "";
+      const aliases = typeof data.new_project_aliases === "string" ? data.new_project_aliases : "";
+      const baseBranch = typeof data.new_project_branch === "string" ? data.new_project_branch.trim() : "";
+      const instructions =
+        typeof data.new_project_instructions === "string" ? data.new_project_instructions.trim() : "";
+      const autoReadAgentsMd =
+        typeof data.new_project_agents_md === "boolean" ? data.new_project_agents_md : true;
+
+      if (!pathStr) {
+        this.lastUiNotice = "请填写本地项目路径";
+        return { ok: false, notice: this.lastUiNotice, a2ui: this.buildProjectsSurface() };
+      }
+      if (!existsSync(resolve(pathStr))) {
+        this.lastUiNotice = `目录不存在：${pathStr}`;
+        return { ok: false, notice: this.lastUiNotice, a2ui: this.buildProjectsSurface() };
+      }
+      const created = this.projectStore.addOrUpdateProject({
+        name: name || undefined,
+        path: pathStr,
+        aliases,
+        baseBranch: baseBranch || undefined,
+        instructions,
+        autoReadAgentsMd,
+        source: "manual",
+      });
+      registerProjectInT3BestEffort(created.path, created.name);
+      this.lastUiNotice = `已添加项目「${created.name}」（可用 #${created.id} 在任意会话指派）`;
+      return { ok: true, notice: this.lastUiNotice, a2ui: this.buildProjectsSurface() };
+    }
+
+    if (actionId === "save_projects" || actionId.startsWith("save_project:")) {
+      const targetId = actionId.startsWith("save_project:")
+        ? actionId.slice("save_project:".length).trim()
+        : null;
+      const list = targetId
+        ? [this.projectStore.getById(targetId)].filter((x): x is ProjectConfig => Boolean(x))
+        : this.projectStore.listProjects();
+      for (const p of list) {
+        const name = data[`proj_${p.id}_name`];
+        const aliases = data[`proj_${p.id}_aliases`];
+        const branch = data[`proj_${p.id}_branch`];
+        const instructions = data[`proj_${p.id}_instructions`];
+        const agentsMd = data[`proj_${p.id}_agents_md`];
+        this.projectStore.addOrUpdateProject({
+          id: p.id,
+          path: p.path,
+          name: typeof name === "string" ? name : p.name,
+          aliases: typeof aliases === "string" || Array.isArray(aliases) ? (aliases as string | string[]) : p.aliases,
+          baseBranch: typeof branch === "string" ? branch : p.baseBranch,
+          instructions: typeof instructions === "string" ? instructions : p.instructions,
+          autoReadAgentsMd: typeof agentsMd === "boolean" ? agentsMd : p.autoReadAgentsMd,
+        });
+      }
+      this.lastUiNotice = "项目配置已保存";
+      return { ok: true, notice: this.lastUiNotice, a2ui: this.buildProjectsSurface() };
+    }
+
+    if (actionId.startsWith("delete_project:")) {
+      const id = actionId.slice("delete_project:".length).trim();
+      const ok = this.projectStore.removeProject(id);
+      if (this.boardProjectFilter === id) this.boardProjectFilter = "";
+      this.lastUiNotice = ok ? "已从项目列表移除（不删除磁盘文件）" : "未找到对应项目";
+      return { ok, notice: this.lastUiNotice, a2ui: this.buildProjectsSurface() };
+    }
+
+    if (actionId === "sync_projects") {
+      await this.refreshRunnerCatalog(true);
+      this.lastUiNotice = `已同步本机 T3 Code 项目，共 ${this.projectStore.listProjects().length} 个`;
+      return { ok: true, notice: this.lastUiNotice, a2ui: this.buildProjectsSurface() };
+    }
+
+    if (actionId.startsWith("filter_project:")) {
+      const next = actionId.slice("filter_project:".length).trim();
+      this.boardProjectFilter = next === "all" ? "" : next;
+      this.lastUiNotice = "";
+      return { ok: true, notice: "已切换项目视图", a2ui: this.buildBoardSurface() };
+    }
+
     if (actionId === "save_prompts") {
       if (typeof data.autoReadRepoAgentsMd === "boolean") {
         this.promptStore.setAutoReadRepoAgentsMd(data.autoReadRepoAgentsMd);
@@ -517,7 +751,6 @@ export class TeamOrchestrator {
           );
           this.promptStore.setRoleSkills(roleId, ids);
         } else {
-          // A2UI Switch per skill: skill_<roleId>_<skillId>
           const hasAnySwitch = allSkills.some(
             (s) => typeof data[`skill_${roleId}_${s.id}`] === "boolean",
           );
@@ -576,13 +809,12 @@ export class TeamOrchestrator {
       }
       const rawRole = typeof data.new_task_role === "string" ? data.new_task_role.trim() : "";
       const roleId = this.config.roles[rawRole] ? rawRole : this.config.coordinatorBotId;
-      const conversations = this.store.listConversationSettings();
+      const knownConvs = this.store.listKnownConversationIds();
       const rawConv = typeof data.new_task_conversation === "string" ? data.new_task_conversation.trim() : "";
-      const conversationId =
-        rawConv ||
-        conversations.find((c) => Boolean(c.projectPath))?.conversationId ||
-        conversations[0]?.conversationId ||
-        "group:team-board";
+      const conversationId = rawConv || knownConvs[0] || "group:team-board";
+
+      const rawProjId = typeof data.new_task_project === "string" ? data.new_task_project.trim() : "";
+      const chosenProject = rawProjId ? this.projectStore.matchReference(rawProjId) : null;
       const resolved = this.resolveRoleExecution(this.config.roles[roleId]);
       const runId = `task-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
       const autoDispatch = actionId === "create_and_dispatch_task" || data.autoStart === true;
@@ -596,8 +828,11 @@ export class TeamOrchestrator {
         lane: autoDispatch ? "developing" : "backlog",
         maxHops: this.config.maxHops,
         modelLabel: resolved.displayLabel,
+        projectId: chosenProject?.id ?? null,
+        projectName: chosenProject?.name ?? null,
+        projectPath: chosenProject?.path ?? null,
         summary: autoDispatch
-          ? `已从看板直接派单给 @${roleId}，正在启动…`
+          ? `已从看板派单给 @${roleId}${chosenProject ? `（项目：${chosenProject.name}）` : ""}，正在启动…`
           : `已录入待规划队列，等待 @${roleId} 拆解派单。`,
       });
 
@@ -629,15 +864,56 @@ export class TeamOrchestrator {
       return { ok: true, notice: this.lastUiNotice, a2ui: this.buildBoardSurface() };
     }
 
-    if (actionId === "retry_task" || actionId.startsWith("retry_task:")) {
-      const runId = actionId.startsWith("retry_task:")
-        ? actionId.slice("retry_task:".length).trim()
+    if (actionId === "merge_task" || actionId.startsWith("merge_task:")) {
+      const runId = actionId.startsWith("merge_task:")
+        ? actionId.slice("merge_task:".length).trim()
+        : String(data.runId ?? "").trim();
+      const res = await this.performHumanMerge(runId);
+      this.lastUiNotice = res.notice;
+      return { ok: res.ok, notice: res.notice, a2ui: this.buildBoardSurface() };
+    }
+
+    if (
+      actionId === "archive_task" ||
+      actionId.startsWith("archive_task:") ||
+      actionId === "approve_task" ||
+      actionId.startsWith("approve_task:")
+    ) {
+      const runId = actionId.includes(":")
+        ? actionId.split(":").slice(1).join(":").trim()
         : String(data.runId ?? "").trim();
       const task = this.store.getTaskRun(runId);
       if (!task) {
         this.lastUiNotice = "未找到对应任务";
         return { ok: false, notice: this.lastUiNotice, a2ui: this.buildBoardSurface() };
       }
+      this.store.updateTaskRun(
+        runId,
+        { lane: "done", verdict: "APPROVED", finishedAt: Date.now(), summary: "人工确认并归档（未自动合并主分支）。" },
+        { at: Date.now(), actor: "人工", summary: "确认通过并归档" },
+      );
+      this.lastUiNotice = `已确认归档：${task.title}`;
+      return { ok: true, notice: this.lastUiNotice, a2ui: this.buildBoardSurface() };
+    }
+
+    if (actionId === "retry_task" || actionId.startsWith("retry_task:")) {
+      const runId = actionId.startsWith("retry_task:")
+        ? actionId.slice("retry_task:".length).trim()
+        : String(data.runId ?? "").trim();
+      const feedback =
+        typeof data[`feedback_${runId}`] === "string"
+          ? String(data[`feedback_${runId}`]).trim()
+          : typeof data.feedback === "string"
+            ? data.feedback.trim()
+            : "";
+      const task = this.store.getTaskRun(runId);
+      if (!task) {
+        this.lastUiNotice = "未找到对应任务";
+        return { ok: false, notice: this.lastUiNotice, a2ui: this.buildBoardSurface() };
+      }
+      const nextPrompt = feedback
+        ? `${task.prompt}\n\n人工返工意见：\n${feedback}`
+        : task.prompt;
       this.store.updateTaskRun(
         runId,
         {
@@ -645,30 +921,12 @@ export class TeamOrchestrator {
           verdict: null,
           hops: 0,
           finishedAt: null,
-          summary: `已重新触发 @${task.roleId} 返工执行…`,
+          summary: feedback ? `人工打回返工：${feedback.slice(0, 120)}` : `已重新触发 @${task.roleId} 返工执行…`,
         },
-        { at: Date.now(), actor: "看板", summary: "人工触发重试返工" },
+        { at: Date.now(), actor: "人工", summary: feedback ? `退回返工：${feedback.slice(0, 80)}` : "触发重试返工" },
       );
-      void this.launchKanbanTask(runId);
-      this.lastUiNotice = `已重新派单：${task.title}`;
-      return { ok: true, notice: this.lastUiNotice, a2ui: this.buildBoardSurface() };
-    }
-
-    if (actionId === "approve_task" || actionId.startsWith("approve_task:")) {
-      const runId = actionId.startsWith("approve_task:")
-        ? actionId.slice("approve_task:".length).trim()
-        : String(data.runId ?? "").trim();
-      const task = this.store.getTaskRun(runId);
-      if (!task) {
-        this.lastUiNotice = "未找到对应任务";
-        return { ok: false, notice: this.lastUiNotice, a2ui: this.buildBoardSurface() };
-      }
-      this.store.updateTaskRun(
-        runId,
-        { lane: "done", verdict: "APPROVED", finishedAt: Date.now(), summary: "人工确认通过并归档。" },
-        { at: Date.now(), actor: "人工", summary: "确认通过并结束任务" },
-      );
-      this.lastUiNotice = `已确认通过：${task.title}`;
+      void this.launchKanbanTask(runId, nextPrompt);
+      this.lastUiNotice = `已退回返工：${task.title}`;
       return { ok: true, notice: this.lastUiNotice, a2ui: this.buildBoardSurface() };
     }
 
@@ -734,16 +992,67 @@ export class TeamOrchestrator {
         ? "settings"
         : payload.surfaceId === "team-bot-prompts"
           ? "prompts"
-          : "board";
-    if (page === "settings" || page === "board") {
+          : payload.surfaceId === "team-bot-projects"
+            ? "projects"
+            : "board";
+    if (page === "settings" || page === "board" || page === "projects") {
       await this.refreshRunnerCatalog(true);
     }
     return { ok: true, notice: "已刷新", a2ui: this.getUiSurface(page) };
   }
 
-  private async launchKanbanTask(runId: string): Promise<void> {
+  private async performHumanMerge(runId: string): Promise<{ ok: boolean; notice: string }> {
+    const task = this.store.getTaskRun(runId);
+    if (!task) return { ok: false, notice: "未找到对应任务" };
+    const project = task.projectId
+      ? this.projectStore.getById(task.projectId)
+      : task.projectPath
+        ? this.projectStore.getByPath(task.projectPath)
+        : null;
+    const repoPath = project?.path ?? task.projectPath;
+    const baseBranch = project?.baseBranch ?? "main";
+    const branch = task.branch;
+    if (!repoPath || !branch) {
+      return { ok: false, notice: "该任务缺少仓库路径或独立分支，无法执行自动合并。" };
+    }
+    const merged = mergeGitBranchIntoBase(repoPath, baseBranch, branch);
+    if (!merged.ok) {
+      this.store.updateTaskRun(
+        runId,
+        { summary: merged.detail },
+        { at: Date.now(), actor: "人工", summary: `尝试合并失败：${merged.detail}` },
+      );
+      return { ok: false, notice: merged.detail };
+    }
+    this.store.updateTaskRun(
+      runId,
+      {
+        lane: "done",
+        verdict: "MERGED",
+        finishedAt: Date.now(),
+        summary: merged.detail,
+      },
+      { at: Date.now(), actor: "人工", summary: merged.detail },
+    );
+    await this.emit(
+      this.config.coordinatorBotId,
+      task.conversationId,
+      `人工验收通过，${merged.detail}（任务：${task.title}）。`,
+      null,
+      `merge:${runId}:${Date.now()}`,
+    ).catch(() => {});
+    return { ok: true, notice: merged.detail };
+  }
+
+  private async launchKanbanTask(runId: string, overridePrompt?: string): Promise<void> {
     const task = this.store.getTaskRun(runId);
     if (!task) return;
+    const prompt = overridePrompt ?? task.prompt;
+    const explicitProject = task.projectId
+      ? this.projectStore.getById(task.projectId)
+      : task.projectPath
+        ? this.projectStore.getByPath(task.projectPath)
+        : null;
     const syntheticEvent: BotInboundEvent = {
       schemaVersion: 1,
       eventId: `board-${runId}-${Date.now().toString(36)}`,
@@ -752,14 +1061,14 @@ export class TeamOrchestrator {
       conversationId: task.conversationId,
       messageId: `board-msg-${runId}`,
       senderId: "desktop-board",
-      text: task.prompt,
+      text: prompt,
       ts: Date.now(),
     };
     try {
       if (task.roleId === this.config.coordinatorBotId) {
-        await this.runChiefFlow(syntheticEvent, task.prompt, runId);
+        await this.runChiefFlow(syntheticEvent, prompt, runId, explicitProject);
       } else {
-        await this.runSingleRoleFlow(syntheticEvent, task.roleId, task.prompt, runId);
+        await this.runSingleRoleFlow(syntheticEvent, task.roleId, prompt, runId, explicitProject);
       }
     } catch (err) {
       this.store.updateTaskRun(
@@ -775,7 +1084,6 @@ export class TeamOrchestrator {
     }
   }
 
-  /** Returns structured JSON state for the local DSH-style /ui Web Console. */
   getConsoleSnapshot(): Record<string, unknown> {
     const runningJobs = [...this.activeJobs.entries()].flatMap(([convId, jobs]) =>
       jobs.map((j) => ({
@@ -788,11 +1096,11 @@ export class TeamOrchestrator {
       })),
     );
     const activeByRole = new Map<string, (typeof runningJobs)[number]>();
-    for (const j of runningJobs) {
-      activeByRole.set(j.roleId, j);
-    }
+    for (const j of runningJobs) activeByRole.set(j.roleId, j);
+
     const tasks = this.store.listTaskRuns(40);
-    const conversations = this.store.listConversationSettings();
+    const projects = this.projectStore.listProjects();
+    const conversations = this.store.listKnownConversationIds();
     const agentCatalog = this.getUnifiedAgentCatalog();
 
     return {
@@ -807,6 +1115,7 @@ export class TeamOrchestrator {
       targetsByRunner: Object.fromEntries(this.runnerTargetsCache.entries()),
       agentCatalog,
       activeJobs: runningJobs,
+      projects,
       conversations,
       tasks,
       autoReadRepoAgentsMd: this.promptStore.getAutoReadRepoAgentsMd(),
@@ -849,27 +1158,26 @@ export class TeamOrchestrator {
     for (const j of runningJobs) activeByRole.set(j.botId, j);
 
     const roleIds = Object.keys(this.config.roles);
-    const allTasks = this.store.listTaskRuns(24);
-    const conversations = this.store.listConversationSettings();
+    const projects = this.projectStore.listProjects();
+    const allTasks = this.store.listTaskRuns(24, this.boardProjectFilter || undefined);
+    const knownConvs = this.store.listKnownConversationIds();
+
     const byLane: Record<TaskLane, TaskRunRecord[]> = {
       backlog: [],
       developing: [],
       review: [],
       done: [],
     };
-    for (const t of allTasks) {
-      byLane[t.lane].push(t);
-    }
+    for (const t of allTasks) byLane[t.lane].push(t);
 
     const components: Array<Record<string, unknown>> = [];
     const dataModel: Record<string, unknown> = {
       new_task_title: "",
       new_task_prompt: "",
+      new_task_project:
+        this.boardProjectFilter && this.boardProjectFilter !== "__scratch__" ? this.boardProjectFilter : "",
       new_task_role: this.config.coordinatorBotId,
-      new_task_conversation:
-        conversations.find((c) => Boolean(c.projectPath))?.conversationId ||
-        conversations[0]?.conversationId ||
-        "group:team-board",
+      new_task_conversation: knownConvs[0] || "group:team-board",
     };
 
     const rootChildren: string[] = [];
@@ -884,7 +1192,7 @@ export class TeamOrchestrator {
       });
     }
 
-    // 1. 3-column live role station strip (Grid columns=3)
+    // 1. 3-column live role station strip
     const stationCardIds: string[] = [];
     for (const roleId of roleIds) {
       const r = this.config.roles[roleId];
@@ -893,11 +1201,7 @@ export class TeamOrchestrator {
       const cardId = `station_${roleId}`;
       const modelId = `station_model_${roleId}`;
       const srcId = `station_src_${roleId}`;
-      const cardTone = active
-        ? roleId === "reviewer"
-          ? "warning"
-          : "primary"
-        : "default";
+      const cardTone = active ? (roleId === "reviewer" ? "warning" : "primary") : "default";
       const elapsedSec = active ? Math.max(1, Math.round((Date.now() - active.startedAt) / 1000)) : 0;
       const stateText = active
         ? roleId === "reviewer"
@@ -915,13 +1219,7 @@ export class TeamOrchestrator {
           badgeTone: active ? (roleId === "reviewer" ? "warning" : "primary") : "muted",
           children: [modelId, srcId],
         },
-        {
-          id: modelId,
-          component: "Text",
-          text: eff.displayLabel,
-          style: "caption",
-          tone: "muted",
-        },
+        { id: modelId, component: "Text", text: eff.displayLabel, style: "caption", tone: "muted" },
         {
           id: srcId,
           component: "Badge",
@@ -939,16 +1237,52 @@ export class TeamOrchestrator {
       children: stationCardIds,
     });
 
-    // 2. Collapsible "+ 新建任务" direct dispatch composer
-    const convOptions = [
-      ...conversations.map((c) => ({
-        value: c.conversationId,
-        label: c.projectPath ? `${c.conversationId}（${c.projectPath}）` : `${c.conversationId}（Scratch）`,
+    // 2. Project filter strip (first-class projects!)
+    if (projects.length > 0) {
+      const filterBtnIds: string[] = ["flt_all", "flt_scratch"];
+      components.push(
+        {
+          id: "flt_all",
+          component: "Button",
+          label: "全部项目",
+          actionId: "filter_project:all",
+          tone: this.boardProjectFilter === "" ? "primary" : "muted",
+        },
+        {
+          id: "flt_scratch",
+          component: "Button",
+          label: "无项目",
+          actionId: "filter_project:__scratch__",
+          tone: this.boardProjectFilter === "__scratch__" ? "primary" : "muted",
+        },
+      );
+      for (const p of projects.slice(0, 5)) {
+        const bid = `flt_p_${p.id}`;
+        filterBtnIds.push(bid);
+        components.push({
+          id: bid,
+          component: "Button",
+          label: p.name,
+          actionId: `filter_project:${p.id}`,
+          tone: this.boardProjectFilter === p.id ? "primary" : "muted",
+        });
+      }
+      rootChildren.push("project_filter_row");
+      components.push({ id: "project_filter_row", component: "Row", children: filterBtnIds });
+    }
+
+    // 3. Collapsible "+ 新建任务" composer (project is a first-class dropdown, NOT bound to conversation)
+    const projectOptions = [
+      { value: "", label: "不指定（无项目 / 由 @chief 根据内容识别）" },
+      ...projects.map((p) => ({
+        value: p.id,
+        label: p.aliases.length > 0 ? `${p.name}（${p.aliases.join(" / ")}）` : p.name,
       })),
     ];
-    if (convOptions.length === 0) {
-      convOptions.push({ value: "group:team-board", label: "看板默认会话（Scratch）" });
-    }
+    const convOptions = (knownConvs.length > 0 ? knownConvs : ["group:team-board"]).map((id) => ({
+      value: id,
+      label: id,
+    }));
     const roleOptions = roleIds.map((id) => ({
       value: id,
       label:
@@ -962,12 +1296,13 @@ export class TeamOrchestrator {
       {
         id: "new_task_drawer",
         component: "Collapsible",
-        title: "+ 新建任务（直接派单并同步群聊）",
+        title: "+ 新建任务（可选项目，直接派单并同步群聊）",
         defaultExpanded: false,
         children: [
           "new_task_title_inp",
           "new_task_prompt_inp",
           "new_task_meta_grid",
+          "new_task_conv_sel",
           "new_task_actions",
         ],
       },
@@ -976,7 +1311,7 @@ export class TeamOrchestrator {
         component: "TextInput",
         label: "任务标题",
         bindingPath: "new_task_title",
-        placeholder: "例如：新增导出 Markdown 报表功能并补齐单元测试",
+        placeholder: "例如：新增 formatJson 格式化输出与单元测试",
         defaultValue: "",
       },
       {
@@ -993,15 +1328,15 @@ export class TeamOrchestrator {
         id: "new_task_meta_grid",
         component: "Grid",
         columns: 2,
-        children: ["new_task_conv_sel", "new_task_role_sel"],
+        children: ["new_task_proj_sel", "new_task_role_sel"],
       },
       {
-        id: "new_task_conv_sel",
+        id: "new_task_proj_sel",
         component: "Select",
-        label: "目标会话 / 工作区",
-        bindingPath: "new_task_conversation",
-        options: convOptions,
-        defaultValue: String(dataModel.new_task_conversation),
+        label: "所属项目（可选）",
+        bindingPath: "new_task_project",
+        options: projectOptions,
+        defaultValue: String(dataModel.new_task_project),
       },
       {
         id: "new_task_role_sel",
@@ -1012,25 +1347,35 @@ export class TeamOrchestrator {
         defaultValue: this.config.coordinatorBotId,
       },
       {
-        id: "new_task_actions",
-        component: "Row",
-        children: ["btn_add_backlog", "btn_dispatch_now"],
+        id: "new_task_conv_sel",
+        component: "Select",
+        label: "同步通知会话",
+        bindingPath: "new_task_conversation",
+        options: convOptions,
+        defaultValue: String(dataModel.new_task_conversation),
       },
+      { id: "new_task_actions", component: "Row", children: ["btn_add_backlog", "btn_dispatch_now"] },
       { id: "btn_add_backlog", component: "Button", label: "加入待规划", actionId: "create_task", tone: "muted" },
-      { id: "btn_dispatch_now", component: "Button", label: "立即派单执行", actionId: "create_and_dispatch_task", tone: "primary" },
+      {
+        id: "btn_dispatch_now",
+        component: "Button",
+        label: "立即派单执行",
+        actionId: "create_and_dispatch_task",
+        tone: "primary",
+      },
     );
 
-    // 3. 4-Stage Kanban Grid (2x2 on desktop, 1-col on phone)
+    // 4. 4-Stage Kanban Grid (2x2 on desktop, 1-col on phone)
     const laneSpecs: Array<{ lane: TaskLane; title: string; emptyText: string }> = [
-      { lane: "backlog", title: "待规划 / 排队", emptyText: "暂无待规划任务，点上方「+ 新建任务」或在群里 @chief 录入" },
+      { lane: "backlog", title: "待规划 / 排队", emptyText: "暂无待规划任务，点上方「+ 新建任务」或在聊天里 @chief" },
       { lane: "developing", title: "开发中", emptyText: "当前无进行中的开发任务" },
-      { lane: "review", title: "审查 / 待确认", emptyText: "当前无待审查或待确认任务" },
+      { lane: "review", title: "审查 / 待确认", emptyText: "当前无待审查或待人工合并的任务" },
       { lane: "done", title: "已完成 / 异常", emptyText: "尚无已完成记录" },
     ];
 
     const laneCardIds: string[] = [];
     for (const spec of laneSpecs) {
-      const items = byLane[spec.lane].slice(0, 3); // Keep A2UI safely under 24 KiB budget
+      const items = byLane[spec.lane].slice(0, 3);
       const laneId = `lane_${spec.lane}`;
       laneCardIds.push(laneId);
       const laneChildren: string[] = [];
@@ -1054,29 +1399,40 @@ export class TeamOrchestrator {
           const cardChildren: string[] = [`${prefix}_meta`];
 
           const verdictTone =
-            t.verdict === "PASS" || t.verdict === "APPROVED" || t.verdict === "DONE"
+            t.verdict === "MERGED" || t.verdict === "PASS" || t.verdict === "APPROVED" || t.verdict === "DONE"
               ? "success"
-              : t.verdict === "HALTED_MAX_HOPS" || t.verdict === "FAILED" || t.verdict === "CANCELLED"
-                ? "danger"
-                : spec.lane === "review"
-                  ? "warning"
-                  : spec.lane === "developing"
-                    ? "primary"
-                    : "muted";
-          const pillLabel = t.verdict ? t.verdict : `@${t.roleId}`;
+              : t.verdict === "READY_TO_MERGE"
+                ? "warning"
+                : t.verdict === "HALTED_MAX_HOPS" || t.verdict === "FAILED" || t.verdict === "CANCELLED"
+                  ? "danger"
+                  : spec.lane === "review"
+                    ? "warning"
+                    : spec.lane === "developing"
+                      ? "primary"
+                      : "muted";
+          const pillLabel =
+            t.verdict === "READY_TO_MERGE"
+              ? "待人工合并"
+              : t.verdict === "MERGED"
+                ? "已合并"
+                : t.verdict
+                  ? t.verdict
+                  : `@${t.roleId}`;
 
-          components.push(
-            {
-              id: `${prefix}_meta`,
-              component: "Row",
-              children: [`${prefix}_badge`, `${prefix}_hops`],
-            },
-            {
-              id: `${prefix}_badge`,
+          const metaChildren = [`${prefix}_badge`];
+          if (t.projectName) {
+            metaChildren.push(`${prefix}_proj`);
+            components.push({
+              id: `${prefix}_proj`,
               component: "Badge",
-              label: pillLabel,
-              tone: verdictTone,
-            },
+              label: t.projectName,
+              tone: "muted",
+            });
+          }
+          metaChildren.push(`${prefix}_hops`);
+          components.push(
+            { id: `${prefix}_meta`, component: "Row", children: metaChildren },
+            { id: `${prefix}_badge`, component: "Badge", label: pillLabel, tone: verdictTone },
             {
               id: `${prefix}_hops`,
               component: "Text",
@@ -1086,14 +1442,10 @@ export class TeamOrchestrator {
             },
           );
 
-          if (spec.lane === "developing" || spec.lane === "review") {
+          if (spec.lane === "developing" || (spec.lane === "review" && t.verdict !== "READY_TO_MERGE")) {
             const pct = Math.min(95, Math.max(20, Math.round(((t.hops || 1) / Math.max(1, t.maxHops)) * 100)));
             cardChildren.push(`${prefix}_prog`);
-            components.push({
-              id: `${prefix}_prog`,
-              component: "Progress",
-              value: pct,
-            });
+            components.push({ id: `${prefix}_prog`, component: "Progress", value: pct });
           }
 
           if (t.summary) {
@@ -1101,10 +1453,29 @@ export class TeamOrchestrator {
             components.push({
               id: `${prefix}_sum`,
               component: "Text",
-              text: t.summary.length > 140 ? `${t.summary.slice(0, 139)}…` : t.summary,
+              text: t.summary.length > 150 ? `${t.summary.slice(0, 149)}…` : t.summary,
               style: "caption",
               tone: "default",
             });
+          }
+
+          if (t.diffSummary) {
+            cardChildren.push(`${prefix}_diff`);
+            components.push(
+              {
+                id: `${prefix}_diff`,
+                component: "Collapsible",
+                title: `查看改动与 Diff（${t.branch ?? "worktree"}）`,
+                defaultExpanded: false,
+                children: [`${prefix}_diff_code`],
+              },
+              {
+                id: `${prefix}_diff_code`,
+                component: "CodeBlock",
+                language: "diff",
+                code: t.diffSummary,
+              },
+            );
           }
 
           if (t.timeline.length > 0) {
@@ -1122,13 +1493,7 @@ export class TeamOrchestrator {
                 defaultExpanded: false,
                 children: [`${prefix}_tl_txt`],
               },
-              {
-                id: `${prefix}_tl_txt`,
-                component: "Text",
-                text: tlLines,
-                style: "caption",
-                tone: "muted",
-              },
+              { id: `${prefix}_tl_txt`, component: "Text", text: tlLines, style: "caption", tone: "muted" },
             );
           }
 
@@ -1146,7 +1511,7 @@ export class TeamOrchestrator {
             components.push({
               id: `${prefix}_branch`,
               component: "Text",
-              text: `分支 / 工作区：${t.branch}`,
+              text: `分支：${t.branch}`,
               style: "caption",
               tone: "muted",
             });
@@ -1173,24 +1538,58 @@ export class TeamOrchestrator {
               tone: "danger",
             });
           } else if (spec.lane === "review") {
-            cardActionIds.push(`${prefix}_act_approve`, `${prefix}_act_retry`);
-            components.push(
-              {
-                id: `${prefix}_act_approve`,
-                component: "Button",
-                label: "确认通过",
-                actionId: `approve_task:${t.runId}`,
-                tone: "primary",
-              },
-              {
-                id: `${prefix}_act_retry`,
-                component: "Button",
-                label: "退回重做",
-                actionId: `retry_task:${t.runId}`,
-                tone: "muted",
-              },
-            );
-          } else if (t.verdict !== "PASS" && t.verdict !== "APPROVED" && t.verdict !== "DONE") {
+            if (t.verdict === "READY_TO_MERGE" && t.branch && t.projectPath) {
+              const proj = t.projectId ? this.projectStore.getById(t.projectId) : null;
+              const base = proj?.baseBranch ?? "main";
+              cardActionIds.push(`${prefix}_act_merge`, `${prefix}_act_archive`, `${prefix}_act_retry`);
+              components.push(
+                {
+                  id: `${prefix}_act_merge`,
+                  component: "Button",
+                  label: `合并到 ${base}`,
+                  actionId: `merge_task:${t.runId}`,
+                  tone: "primary",
+                },
+                {
+                  id: `${prefix}_act_archive`,
+                  component: "Button",
+                  label: "仅归档",
+                  actionId: `archive_task:${t.runId}`,
+                  tone: "muted",
+                },
+                {
+                  id: `${prefix}_act_retry`,
+                  component: "Button",
+                  label: "退回返工",
+                  actionId: `retry_task:${t.runId}`,
+                  tone: "muted",
+                },
+              );
+            } else {
+              cardActionIds.push(`${prefix}_act_approve`, `${prefix}_act_retry`);
+              components.push(
+                {
+                  id: `${prefix}_act_approve`,
+                  component: "Button",
+                  label: "确认通过",
+                  actionId: `approve_task:${t.runId}`,
+                  tone: "primary",
+                },
+                {
+                  id: `${prefix}_act_retry`,
+                  component: "Button",
+                  label: "退回返工",
+                  actionId: `retry_task:${t.runId}`,
+                  tone: "muted",
+                },
+              );
+            }
+          } else if (
+            t.verdict !== "MERGED" &&
+            t.verdict !== "PASS" &&
+            t.verdict !== "APPROVED" &&
+            t.verdict !== "DONE"
+          ) {
             cardActionIds.push(`${prefix}_act_retry`);
             components.push({
               id: `${prefix}_act_retry`,
@@ -1203,11 +1602,7 @@ export class TeamOrchestrator {
 
           if (cardActionIds.length > 0) {
             cardChildren.push(`${prefix}_acts`);
-            components.push({
-              id: `${prefix}_acts`,
-              component: "Row",
-              children: cardActionIds,
-            });
+            components.push({ id: `${prefix}_acts`, component: "Row", children: cardActionIds });
           }
 
           components.push({
@@ -1228,41 +1623,9 @@ export class TeamOrchestrator {
       });
     }
 
-    rootChildren.push("kanban_grid");
-    components.push({
-      id: "kanban_grid",
-      component: "Grid",
-      columns: 2,
-      children: laneCardIds,
-    });
-
-    // 4. Bound workspaces footer + actions
-    const boundList = conversations.filter((c) => Boolean(c.projectPath));
-    rootChildren.push("workspaces_drawer", "actions_row");
+    rootChildren.push("kanban_grid", "actions_row");
     components.push(
-      {
-        id: "workspaces_drawer",
-        component: "Collapsible",
-        title: `已绑定工作区会话（${boundList.length} 个）· ${this.promptStore.getAutoReadRepoAgentsMd() ? "自动读取 AGENTS.md" : "未开启 AGENTS.md 自动读取"}`,
-        defaultExpanded: false,
-        children: boundList.length > 0 ? boundList.slice(0, 6).map((_, i) => `ws_kv_${i}`) : ["ws_empty"],
-      },
-      ...(boundList.length > 0
-        ? boundList.slice(0, 6).map((c, i) => ({
-            id: `ws_kv_${i}`,
-            component: "KeyValue",
-            label: `${c.conversationId}（${c.mode}）`,
-            value: c.projectPath ?? "Scratch",
-          }))
-        : [
-            {
-              id: "ws_empty",
-              component: "Text",
-              text: "尚无绑定本地目录的会话。在群聊或私聊中发送 /use <项目路径> 即可绑定代码仓库。",
-              style: "caption",
-              tone: "muted",
-            },
-          ]),
+      { id: "kanban_grid", component: "Grid", columns: 2, children: laneCardIds },
       {
         id: "actions_row",
         component: "Row",
@@ -1299,32 +1662,234 @@ export class TeamOrchestrator {
         : []),
     );
 
-    components.unshift({
-      id: "root",
-      component: "Column",
-      children: rootChildren,
-    });
+    components.unshift({ id: "root", component: "Column", children: rootChildren });
 
     return [
-      {
-        createSurface: {
-          surfaceId: "team-bot-board",
-          catalogId: A2UI_CATALOG_ID,
-          rootId: "root",
+      { createSurface: { surfaceId: "team-bot-board", catalogId: A2UI_CATALOG_ID, rootId: "root" } },
+      { updateComponents: { surfaceId: "team-bot-board", components } },
+      { updateDataModel: { surfaceId: "team-bot-board", value: dataModel } },
+    ];
+  }
+
+  private buildProjectsSurface(): unknown[] {
+    const projects = this.projectStore.listProjects();
+    const dataModel: Record<string, unknown> = {
+      new_project_path: "",
+      new_project_name: "",
+      new_project_aliases: "",
+      new_project_branch: "main",
+      new_project_instructions: "",
+      new_project_agents_md: true,
+    };
+
+    const components: Array<Record<string, unknown>> = [];
+    const rootChildren: string[] = [];
+
+    if (this.lastUiNotice) {
+      rootChildren.push("proj_notice");
+      components.push({
+        id: "proj_notice",
+        component: "Callout",
+        title: "状态提示",
+        text: this.lastUiNotice,
+        tone: "success",
+      });
+    } else {
+      rootChildren.push("proj_hint");
+      components.push({
+        id: "proj_hint",
+        component: "Callout",
+        title: "项目一等公民（不绑死角色与群聊）",
+        text: "在任意 1:1 或群聊里使用 #项目名 / #别名 或自然语言提及项目，@chief 会自动识别并按项目隔离线程；不提项目时默认无目录纯对话。",
+        tone: "muted",
+      });
+    }
+
+    if (projects.length > 0) {
+      const projTabs: Array<{ id: string; label: string; child: string }> = [];
+      for (const p of projects.slice(0, 8)) {
+        dataModel[`proj_${p.id}_name`] = p.name;
+        dataModel[`proj_${p.id}_aliases`] = p.aliases.join(", ");
+        dataModel[`proj_${p.id}_branch`] = p.baseBranch;
+        dataModel[`proj_${p.id}_instructions`] = p.instructions;
+        dataModel[`proj_${p.id}_agents_md`] = p.autoReadAgentsMd;
+
+        projTabs.push({ id: `prtab_${p.id}`, label: p.name, child: `prpanel_${p.id}` });
+        components.push(
+          {
+            id: `prpanel_${p.id}`,
+            component: "Column",
+            children: [
+              `pr_path_${p.id}`,
+              `pr_grid_${p.id}`,
+              `pr_aliases_${p.id}`,
+              `pr_agents_${p.id}`,
+              `pr_inst_${p.id}`,
+              `pr_acts_${p.id}`,
+            ],
+          },
+          { id: `pr_path_${p.id}`, component: "KeyValue", label: "本地目录", value: p.path },
+          {
+            id: `pr_grid_${p.id}`,
+            component: "Grid",
+            columns: 2,
+            children: [`pr_name_${p.id}`, `pr_branch_${p.id}`],
+          },
+          {
+            id: `pr_name_${p.id}`,
+            component: "TextInput",
+            label: "项目名称",
+            bindingPath: `proj_${p.id}_name`,
+            defaultValue: p.name,
+          },
+          {
+            id: `pr_branch_${p.id}`,
+            component: "TextInput",
+            label: "默认基线分支（合并目标）",
+            bindingPath: `proj_${p.id}_branch`,
+            defaultValue: p.baseBranch,
+          },
+          {
+            id: `pr_aliases_${p.id}`,
+            component: "TextInput",
+            label: "聊天别名（逗号分隔，用于 #别名 或自然语言识别）",
+            bindingPath: `proj_${p.id}_aliases`,
+            placeholder: "例如：榫卯, tenon, 移动端",
+            defaultValue: p.aliases.join(", "),
+          },
+          {
+            id: `pr_agents_${p.id}`,
+            component: "Switch",
+            label: "执行时自动读取仓库根目录 AGENTS.md / CLAUDE.md",
+            bindingPath: `proj_${p.id}_agents_md`,
+            defaultChecked: p.autoReadAgentsMd,
+          },
+          {
+            id: `pr_inst_${p.id}`,
+            component: "TextInput",
+            label: "项目专属规则 / 补充说明（可选）",
+            bindingPath: `proj_${p.id}_instructions`,
+            placeholder: "例如：运行 pnpm test 验收，禁止改动 migrations/",
+            defaultValue: p.instructions,
+            multiline: true,
+            minLines: 3,
+          },
+          {
+            id: `pr_acts_${p.id}`,
+            component: "Row",
+            children: [`pr_del_${p.id}`, `pr_save_${p.id}`],
+          },
+          {
+            id: `pr_del_${p.id}`,
+            component: "ConfirmAction",
+            label: "移出列表",
+            confirmPrompt: `仅从项目列表移出「${p.name}」（不删除本地文件），确认？`,
+            actionId: `delete_project:${p.id}`,
+            tone: "danger",
+          },
+          {
+            id: `pr_save_${p.id}`,
+            component: "Button",
+            label: "保存项目配置",
+            actionId: `save_project:${p.id}`,
+            tone: "primary",
+          },
+        );
+      }
+      rootChildren.push("projects_card");
+      components.push(
+        {
+          id: "projects_card",
+          component: "Card",
+          title: `已关联项目（${projects.length}）`,
+          children: ["projects_tabs"],
         },
+        { id: "projects_tabs", component: "Tabs", tabs: projTabs },
+      );
+    }
+
+    rootChildren.push("add_project_drawer", "proj_footer_acts");
+    components.push(
+      {
+        id: "add_project_drawer",
+        component: "Collapsible",
+        title: "+ 添加本地仓库项目（自动注册到 T3 Code）",
+        defaultExpanded: projects.length === 0,
+        children: [
+          "inp_new_proj_path",
+          "new_proj_grid",
+          "inp_new_proj_aliases",
+          "sw_new_proj_agents",
+          "inp_new_proj_inst",
+          "new_proj_acts",
+        ],
       },
       {
-        updateComponents: {
-          surfaceId: "team-bot-board",
-          components,
-        },
+        id: "inp_new_proj_path",
+        component: "TextInput",
+        label: "本地仓库绝对路径",
+        bindingPath: "new_project_path",
+        placeholder: "/Users/yourname/code/my-project",
+        defaultValue: "",
       },
       {
-        updateDataModel: {
-          surfaceId: "team-bot-board",
-          value: dataModel,
-        },
+        id: "new_proj_grid",
+        component: "Grid",
+        columns: 2,
+        children: ["inp_new_proj_name", "inp_new_proj_branch"],
       },
+      {
+        id: "inp_new_proj_name",
+        component: "TextInput",
+        label: "项目名称（留空自动取目录名）",
+        bindingPath: "new_project_name",
+        placeholder: "my-project",
+        defaultValue: "",
+      },
+      {
+        id: "inp_new_proj_branch",
+        component: "TextInput",
+        label: "默认基线分支",
+        bindingPath: "new_project_branch",
+        defaultValue: "main",
+      },
+      {
+        id: "inp_new_proj_aliases",
+        component: "TextInput",
+        label: "聊天别名（逗号分隔，可选）",
+        bindingPath: "new_project_aliases",
+        placeholder: "例如：主仓, 客户端",
+        defaultValue: "",
+      },
+      {
+        id: "sw_new_proj_agents",
+        component: "Switch",
+        label: "自动读取仓库 AGENTS.md / CLAUDE.md",
+        bindingPath: "new_project_agents_md",
+        defaultChecked: true,
+      },
+      {
+        id: "inp_new_proj_inst",
+        component: "TextInput",
+        label: "项目专属规则（可选）",
+        bindingPath: "new_project_instructions",
+        placeholder: "测试命令、代码规范等…",
+        defaultValue: "",
+        multiline: true,
+        minLines: 2,
+      },
+      { id: "new_proj_acts", component: "Row", children: ["btn_add_proj"] },
+      { id: "btn_add_proj", component: "Button", label: "添加项目", actionId: "add_project", tone: "primary" },
+      { id: "proj_footer_acts", component: "Row", children: ["btn_sync_proj"] },
+      { id: "btn_sync_proj", component: "Button", label: "同步 T3 Code 项目", actionId: "sync_projects", tone: "muted" },
+    );
+
+    components.unshift({ id: "root", component: "Column", children: rootChildren });
+
+    return [
+      { createSurface: { surfaceId: "team-bot-projects", catalogId: A2UI_CATALOG_ID, rootId: "root" } },
+      { updateComponents: { surfaceId: "team-bot-projects", components } },
+      { updateDataModel: { surfaceId: "team-bot-projects", value: dataModel } },
     ];
   }
 
@@ -1360,12 +1925,7 @@ export class TeamOrchestrator {
         {
           id: `ppanel_${roleId}`,
           component: "Column",
-          children: [
-            `pbadge_${roleId}`,
-            `pinp_${roleId}`,
-            `pskills_card_${roleId}`,
-            `prole_acts_${roleId}`,
-          ],
+          children: [`pbadge_${roleId}`, `pinp_${roleId}`, `pskills_card_${roleId}`, `prole_acts_${roleId}`],
         },
         {
           id: `pbadge_${roleId}`,
@@ -1397,11 +1957,7 @@ export class TeamOrchestrator {
           bindingPath: `skill_${roleId}_${s.id}`,
           defaultChecked: view.enabledSkills.includes(s.id),
         })),
-        {
-          id: `prole_acts_${roleId}`,
-          component: "Row",
-          children: [`btn_reset_prompt_${roleId}`],
-        },
+        { id: `prole_acts_${roleId}`, component: "Row", children: [`btn_reset_prompt_${roleId}`] },
         {
           id: `btn_reset_prompt_${roleId}`,
           component: "ConfirmAction",
@@ -1471,25 +2027,15 @@ export class TeamOrchestrator {
             },
           ]
         : []),
-      {
-        id: "repo_guide_card",
-        component: "Card",
-        title: "仓库规范自动注入",
-        children: ["sw_auto_agents_md"],
-      },
+      { id: "repo_guide_card", component: "Card", title: "仓库规范自动注入", children: ["sw_auto_agents_md"] },
       {
         id: "sw_auto_agents_md",
         component: "Switch",
-        label: "绑定本地代码仓时自动读取根目录 AGENTS.md / CLAUDE.md",
+        label: "任务关联项目时默认读取根目录 AGENTS.md / CLAUDE.md",
         bindingPath: "autoReadRepoAgentsMd",
         defaultChecked: this.promptStore.getAutoReadRepoAgentsMd(),
       },
-      {
-        id: "prompts_tabs_card",
-        component: "Card",
-        title: "按角色编辑 Prompt 与 Skills",
-        children: ["prompts_tabs"],
-      },
+      { id: "prompts_tabs_card", component: "Card", title: "按角色编辑 Prompt 与 Skills", children: ["prompts_tabs"] },
       { id: "prompts_tabs", component: "Tabs", tabs: roleTabs },
       ...roleNodes,
       {
@@ -1536,25 +2082,9 @@ export class TeamOrchestrator {
     ];
 
     return [
-      {
-        createSurface: {
-          surfaceId: "team-bot-prompts",
-          catalogId: A2UI_CATALOG_ID,
-          rootId: "root",
-        },
-      },
-      {
-        updateComponents: {
-          surfaceId: "team-bot-prompts",
-          components,
-        },
-      },
-      {
-        updateDataModel: {
-          surfaceId: "team-bot-prompts",
-          value: dataModel,
-        },
-      },
+      { createSurface: { surfaceId: "team-bot-prompts", catalogId: A2UI_CATALOG_ID, rootId: "root" } },
+      { updateComponents: { surfaceId: "team-bot-prompts", components } },
+      { updateDataModel: { surfaceId: "team-bot-prompts", value: dataModel } },
     ];
   }
 
@@ -1580,8 +2110,6 @@ export class TeamOrchestrator {
 
     const roleTabs: Array<{ id: string; label: string; child: string }> = [];
     const roleNodes: Array<Record<string, unknown>> = [];
-
-    // Cap per-agent models in A2UI dropdowns so 3 roles always stay comfortably below 24 KiB
     const perAgentCap = agentCatalog.length > 4 ? 8 : 16;
 
     for (const roleId of roleIds) {
@@ -1631,21 +2159,12 @@ export class TeamOrchestrator {
       dataModel[`role_${roleId}_model_custom`] = "";
       dataModel[`role_${roleId}_isolation`] = r.isolation ?? "none";
 
-      roleTabs.push({
-        id: `tab_${roleId}`,
-        label: `@${roleId} · ${r.displayName}`,
-        child: `cfg_panel_${roleId}`,
-      });
-
+      roleTabs.push({ id: `tab_${roleId}`, label: `@${roleId} · ${r.displayName}`, child: `cfg_panel_${roleId}` });
       roleNodes.push(
         {
           id: `cfg_panel_${roleId}`,
           component: "Column",
-          children: [
-            `cfg_src_badge_${roleId}`,
-            `cfg_cascade_grid_${roleId}`,
-            `cfg_adv_${roleId}`,
-          ],
+          children: [`cfg_src_badge_${roleId}`, `cfg_cascade_grid_${roleId}`, `cfg_adv_${roleId}`],
         },
         {
           id: `cfg_src_badge_${roleId}`,
@@ -1706,11 +2225,7 @@ export class TeamOrchestrator {
     }
 
     const components: Array<Record<string, unknown>> = [
-      {
-        id: "root",
-        component: "Column",
-        children: ["status_callout", "roles_tabs_card", "global_adv_drawer", "actions_row"],
-      },
+      { id: "root", component: "Column", children: ["status_callout", "roles_tabs_card", "global_adv_drawer", "actions_row"] },
       {
         id: "status_callout",
         component: "Callout",
@@ -1718,17 +2233,8 @@ export class TeamOrchestrator {
         text: { path: "/notice" },
         tone: this.lastUiNotice ? "success" : "muted",
       },
-      {
-        id: "roles_tabs_card",
-        component: "Card",
-        title: "按角色配置智能体与模型",
-        children: ["roles_tabs"],
-      },
-      {
-        id: "roles_tabs",
-        component: "Tabs",
-        tabs: roleTabs,
-      },
+      { id: "roles_tabs_card", component: "Card", title: "按角色配置智能体与模型", children: ["roles_tabs"] },
+      { id: "roles_tabs", component: "Tabs", tabs: roleTabs },
       ...roleNodes,
       {
         id: "global_adv_drawer",
@@ -1757,25 +2263,9 @@ export class TeamOrchestrator {
     ];
 
     return [
-      {
-        createSurface: {
-          surfaceId: "team-bot-settings",
-          catalogId: A2UI_CATALOG_ID,
-          rootId: "root",
-        },
-      },
-      {
-        updateComponents: {
-          surfaceId: "team-bot-settings",
-          components,
-        },
-      },
-      {
-        updateDataModel: {
-          surfaceId: "team-bot-settings",
-          value: dataModel,
-        },
-      },
+      { createSurface: { surfaceId: "team-bot-settings", catalogId: A2UI_CATALOG_ID, rootId: "root" } },
+      { updateComponents: { surfaceId: "team-bot-settings", components } },
+      { updateDataModel: { surfaceId: "team-bot-settings", value: dataModel } },
     ];
   }
 
@@ -1785,43 +2275,48 @@ export class TeamOrchestrator {
     progress: number;
     tone: "primary" | "warning" | "success" | "danger";
     summary: string;
+    projectName?: string | null;
     branch?: string | null;
+    diffSummary?: string | null;
     running?: boolean;
+    readyToMergeRunId?: string | null;
+    baseBranch?: string | null;
   }): unknown[] {
     const isRunning = params.running === true;
+    const isReadyToMerge = Boolean(params.readyToMergeRunId);
     const rootChildren = ["badge", "prog", "callout"];
+    if (params.projectName) rootChildren.push("proj_kv");
     if (params.branch) rootChildren.push("branch_kv");
-    if (isRunning) rootChildren.push("actions_row");
+    if (params.diffSummary) rootChildren.push("diff_drawer");
+    if (isRunning || isReadyToMerge) rootChildren.push("actions_row");
 
     return [
-      {
-        createSurface: {
-          surfaceId: params.surfaceId,
-          catalogId: A2UI_CATALOG_ID,
-          rootId: "root",
-        },
-      },
+      { createSurface: { surfaceId: params.surfaceId, catalogId: A2UI_CATALOG_ID, rootId: "root" } },
       {
         updateComponents: {
           surfaceId: params.surfaceId,
           components: [
-            {
-              id: "root",
-              component: "Card",
-              title: "Team Pipeline",
-              children: rootChildren,
-            },
+            { id: "root", component: "Card", title: "Team Pipeline", children: rootChildren },
             { id: "badge", component: "Badge", label: { path: "/phase" }, tone: params.tone },
             { id: "prog", component: "Progress", value: { path: "/progress" }, label: { path: "/phase" } },
-            {
-              id: "callout",
-              component: "Callout",
-              title: { path: "/phase" },
-              text: { path: "/summary" },
-              tone: params.tone,
-            },
+            { id: "callout", component: "Callout", title: { path: "/phase" }, text: { path: "/summary" }, tone: params.tone },
+            ...(params.projectName
+              ? [{ id: "proj_kv", component: "KeyValue", label: "项目", value: { path: "/projectName" } }]
+              : []),
             ...(params.branch
-              ? [{ id: "branch_kv", component: "KeyValue", label: "Branch", value: { path: "/branch" } }]
+              ? [{ id: "branch_kv", component: "KeyValue", label: "分支", value: { path: "/branch" } }]
+              : []),
+            ...(params.diffSummary
+              ? [
+                  {
+                    id: "diff_drawer",
+                    component: "Collapsible",
+                    title: "查看改动与 Diff",
+                    defaultExpanded: false,
+                    children: ["diff_code"],
+                  },
+                  { id: "diff_code", component: "CodeBlock", language: "diff", code: params.diffSummary },
+                ]
               : []),
             ...(isRunning
               ? [
@@ -1835,7 +2330,32 @@ export class TeamOrchestrator {
                     tone: "danger",
                   },
                 ]
-              : []),
+              : isReadyToMerge
+                ? [
+                    { id: "actions_row", component: "Row", children: ["btn_merge_pipe", "btn_arch_pipe", "btn_retry_pipe"] },
+                    {
+                      id: "btn_merge_pipe",
+                      component: "Button",
+                      label: `合并到 ${params.baseBranch ?? "main"}`,
+                      actionId: `merge_task:${params.readyToMergeRunId}`,
+                      tone: "primary",
+                    },
+                    {
+                      id: "btn_arch_pipe",
+                      component: "Button",
+                      label: "仅归档",
+                      actionId: `archive_task:${params.readyToMergeRunId}`,
+                      tone: "muted",
+                    },
+                    {
+                      id: "btn_retry_pipe",
+                      component: "Button",
+                      label: "退回返工",
+                      actionId: `retry_task:${params.readyToMergeRunId}`,
+                      tone: "muted",
+                    },
+                  ]
+                : []),
           ],
         },
       },
@@ -1846,6 +2366,7 @@ export class TeamOrchestrator {
             phase: params.phase,
             progress: params.progress,
             summary: params.summary,
+            ...(params.projectName ? { projectName: params.projectName } : {}),
             ...(params.branch ? { branch: params.branch } : {}),
           },
         },
@@ -1859,6 +2380,8 @@ export class TeamOrchestrator {
       return;
     }
 
+    await this.refreshRunnerCatalog(false);
+
     if (event.type === "command") {
       await this.handleCommand(event);
       return;
@@ -1867,12 +2390,45 @@ export class TeamOrchestrator {
     if (event.type === "callback") {
       const action = (event.actionId ?? event.callbackData ?? "").trim();
       if (action === "stop_pipeline") {
-        await this.handleCommand({
-          ...event,
-          type: "command",
-          command: "stop",
-          args: [],
-        });
+        await this.handleCommand({ ...event, type: "command", command: "stop", args: [] });
+        return;
+      }
+      if (action.startsWith("merge_task:")) {
+        const runId = action.slice("merge_task:".length).trim();
+        const res = await this.performHumanMerge(runId);
+        if (!res.ok) {
+          await this.emit(
+            this.config.coordinatorBotId,
+            event.conversationId,
+            res.notice,
+            event.messageId,
+            `${event.eventId}:merge-err`,
+          );
+        }
+        return;
+      }
+      if (action.startsWith("archive_task:") || action.startsWith("approve_task:")) {
+        const runId = action.split(":").slice(1).join(":").trim();
+        const out = await this.handleUiAction({ surfaceId: "team-bot-board", actionId: action, dataModel: { runId } });
+        await this.emit(
+          this.config.coordinatorBotId,
+          event.conversationId,
+          out.notice,
+          event.messageId,
+          `${event.eventId}:arch`,
+        );
+        return;
+      }
+      if (action.startsWith("retry_task:")) {
+        const runId = action.slice("retry_task:".length).trim();
+        const out = await this.handleUiAction({ surfaceId: "team-bot-board", actionId: action, dataModel: { runId } });
+        await this.emit(
+          this.config.coordinatorBotId,
+          event.conversationId,
+          out.notice,
+          event.messageId,
+          `${event.eventId}:retry`,
+        );
         return;
       }
       await this.emit(
@@ -1888,7 +2444,6 @@ export class TeamOrchestrator {
     const text = (event.text ?? "").trim();
     if (!text) return;
 
-    // Allow slash commands delivered inside plain message text as well.
     if (text.startsWith("/")) {
       const parts = text.slice(1).trim().split(/\s+/);
       const command = parts[0]?.toLowerCase() ?? "";
@@ -1909,10 +2464,35 @@ export class TeamOrchestrator {
       return;
     }
 
+    // Extract explicit #project tag or reply-to-message inherited project before dispatch.
+    const hashHit = this.projectStore.resolveFromHashTag(text);
+    let explicitProject: ProjectConfig | null = hashHit?.project ?? null;
+    const effectiveText = hashHit ? hashHit.cleanedText : text;
+
+    if (!explicitProject && event.replyToMessageId) {
+      const replied = this.store.findTurnByMessageId(event.replyToMessageId);
+      if (replied?.projectId) {
+        explicitProject = this.projectStore.getById(replied.projectId);
+      } else if (replied?.projectPath) {
+        explicitProject = this.projectStore.getByPath(replied.projectPath);
+      }
+    }
+
+    this.store.recordConversationTurn({
+      conversationId: event.conversationId,
+      messageId: event.messageId,
+      sender: `user`,
+      text,
+      projectId: explicitProject?.id ?? null,
+      projectName: explicitProject?.name ?? null,
+      projectPath: explicitProject?.path ?? null,
+    });
+
     if (roleId === this.config.coordinatorBotId) {
-      await this.runChiefFlow(event, text);
+      await this.runChiefFlow(event, effectiveText, undefined, explicitProject);
     } else {
-      await this.runSingleRoleFlow(event, roleId, text);
+      const fallbackProject = explicitProject ?? this.projectStore.inferUniqueMentionInText(effectiveText);
+      await this.runSingleRoleFlow(event, roleId, effectiveText, undefined, fallbackProject);
     }
   }
 
@@ -1927,6 +2507,28 @@ export class TeamOrchestrator {
     const replyBot = this.resolveTargetBotId(event.botId) ?? this.config.coordinatorBotId;
 
     switch (cmd) {
+      case "projects": {
+        await this.refreshRunnerCatalog(true);
+        const projects = this.projectStore.listProjects();
+        if (projects.length === 0) {
+          await this.emit(
+            replyBot,
+            event.conversationId,
+            "当前尚未关联任何项目。请在桌面插件「项目」页添加本地代码仓库，或在 T3 Code 中打开项目后自动同步。",
+            event.messageId,
+            `${event.eventId}:projects-empty`,
+          );
+          return;
+        }
+        const lines = ["**可用项目清单**（聊天中可用 `#项目名` 或直接提及名称/别名指派）"];
+        for (const p of projects) {
+          const aliasText = p.aliases.length > 0 ? ` · 别名：${p.aliases.join(" / ")}` : "";
+          lines.push(`- \`#${p.id}\` **${p.name}**${aliasText} · 基线 \`${p.baseBranch}\` · \`${p.path}\``);
+        }
+        await this.emit(replyBot, event.conversationId, lines.join("\n"), event.messageId, `${event.eventId}:projects`);
+        return;
+      }
+
       case "bots": {
         const healthEntries = await Promise.all(
           this.runners.listServerIds().map(async (serverId) => {
@@ -1939,14 +2541,13 @@ export class TeamOrchestrator {
           }),
         );
         const healthMap = new Map(healthEntries);
-        const sessions = new Map(
-          this.store.listRoleSessions(event.conversationId).map((s) => [s.botId, s.sessionId]),
-        );
+        const sessions = this.store.listRoleSessions(event.conversationId);
         const lines = ["**团队角色清单**"];
         for (const [id, role] of Object.entries(this.config.roles)) {
           const eff = this.resolveRoleExecution(role);
           const runnerState = healthMap.get(eff.runner) ?? "unconfigured";
-          const sess = sessions.get(id) ?? "未启动";
+          const roleSessions = sessions.filter((s) => s.botId === id);
+          const sess = roleSessions.length > 0 ? `${roleSessions.length} 个隔离线程` : "未启动";
           lines.push(
             `- \`@${id}\` (${role.displayName}) · runner=\`${eff.runner}\` [${runnerState}] · model=\`${eff.displayLabel}\` · isolation=\`${role.isolation ?? "none"}\` · session=\`${sess}\``,
           );
@@ -1955,18 +2556,15 @@ export class TeamOrchestrator {
         return;
       }
 
+      // Kept strictly for backward compatibility with existing callers/tests; UI no longer requires /use.
       case "use": {
         const project = args.join(" ").trim();
         if (!project) {
           const cur = this.store.getConversationSettings(event.conversationId).projectPath;
-          const desc = cur ? `当前已绑定目录：\`${cur}\`` : "当前为无目录模式（默认 Scratch，无需绑定目录即可直接对话）";
-          await this.emit(
-            replyBot,
-            event.conversationId,
-            `${desc}\n用法：\`/use <项目路径或 T3 Project ID>\` 绑定目录，或 \`/use off\` 切回无目录模式。`,
-            event.messageId,
-            `${event.eventId}:use-help`,
-          );
+          const desc = cur
+            ? `当前临时目录：\`${cur}\``
+            : "当前未固定目录（推荐直接在消息里提项目名或用 `#项目名`，使用 `/projects` 查看项目列表）";
+          await this.emit(replyBot, event.conversationId, desc, event.messageId, `${event.eventId}:use-help`);
           return;
         }
         const lowered = project.toLowerCase();
@@ -1981,11 +2579,13 @@ export class TeamOrchestrator {
           );
           return;
         }
-        this.store.setProjectPath(event.conversationId, project);
+        const matched = this.projectStore.matchReference(project);
+        const targetPath = matched?.path ?? project;
+        this.store.setProjectPath(event.conversationId, targetPath);
         await this.emit(
           replyBot,
           event.conversationId,
-          `已将当前会话绑定到项目：\`${project}\`（已重置旧角色会话）。`,
+          `已将当前会话绑定到项目：\`${targetPath}\`（已重置旧角色会话）。`,
           event.messageId,
           `${event.eventId}:use-ok`,
         );
@@ -2055,9 +2655,10 @@ export class TeamOrchestrator {
       case "status": {
         const settings = this.store.getConversationSettings(event.conversationId);
         const jobs = this.activeJobs.get(event.conversationId) ?? [];
+        const projects = this.projectStore.listProjects();
         const lines = [
           `**当前会话状态**`,
-          `- 工作目录：${settings.projectPath ? `\`${settings.projectPath}\`` : "无（默认 Scratch 模式；仅需操作代码仓时用 `/use <路径>`）"}`,
+          `- 可用项目：${projects.length > 0 ? projects.map((p) => `\`${p.name}\``).join("、") : "暂无（发 `/projects` 或在插件「项目」页添加）"}`,
           `- 触发模式：\`${settings.mode}\``,
           `- 运行中任务：${jobs.length}`,
         ];
@@ -2114,7 +2715,7 @@ export class TeamOrchestrator {
         await this.emit(
           replyBot,
           event.conversationId,
-          `未知命令 \`/${cmd}\`。支持：\`/bots\` \`/use\` \`/unuse\` \`/new\` \`/status\` \`/stop\` \`/mode\``,
+          `未知命令 \`/${cmd}\`。支持：\`/projects\` \`/bots\` \`/new\` \`/status\` \`/stop\` \`/mode\``,
           event.messageId,
           `${event.eventId}:cmd-unknown`,
         );
@@ -2126,9 +2727,11 @@ export class TeamOrchestrator {
     roleId: string,
     prompt: string,
     existingRunId?: string,
+    explicitProject?: ProjectConfig | null,
   ): Promise<void> {
     this.cancelledConversations.delete(event.conversationId);
-    const project = this.store.getConversationSettings(event.conversationId).projectPath;
+    const legacyPath = this.store.getConversationSettings(event.conversationId).projectPath;
+    const target = this.toProjectTarget(explicitProject ?? null, explicitProject ? null : legacyPath);
     const role = this.config.roles[roleId];
     const eff = role ? this.resolveRoleExecution(role) : null;
     const initialLane: TaskLane = roleId === "reviewer" ? "review" : "developing";
@@ -2144,7 +2747,10 @@ export class TeamOrchestrator {
         lane: initialLane,
         maxHops: this.config.maxHops,
         modelLabel: eff?.displayLabel ?? null,
-        summary: `@${roleId} 正在处理请求…`,
+        projectId: target.id,
+        projectName: target.name,
+        projectPath: target.path,
+        summary: `@${roleId} 正在处理${target.name ? `（项目：${target.name}）` : ""}…`,
       });
     } else {
       this.store.updateTaskRun(
@@ -2154,6 +2760,9 @@ export class TeamOrchestrator {
           lane: initialLane,
           hops: 1,
           modelLabel: eff?.displayLabel ?? null,
+          projectId: target.id,
+          projectName: target.name,
+          projectPath: target.path,
           summary: `@${roleId} 正在执行…`,
         },
         { at: Date.now(), actor: `@${roleId}`, summary: "开始执行单角色回合" },
@@ -2163,9 +2772,9 @@ export class TeamOrchestrator {
     const outcome = await this.executeRoleTurn({
       conversationId: event.conversationId,
       roleId,
-      project,
+      project: target,
       runId,
-      prompt: this.withSkill(roleId, prompt, project),
+      prompt: this.withSkill(roleId, prompt, target),
     });
 
     const nextLane: TaskLane = outcome.status === "waiting_human" ? "review" : "done";
@@ -2181,6 +2790,7 @@ export class TeamOrchestrator {
         lane: nextLane,
         hops: 1,
         verdict,
+        worktreePath: outcome.worktreePath,
         branch: outcome.branch ?? outcome.worktreePath ?? null,
         externalRef: outcome.externalRef,
         summary:
@@ -2194,20 +2804,25 @@ export class TeamOrchestrator {
       { at: Date.now(), actor: `@${roleId}`, summary: `回合结束（${verdict}）` },
     );
 
-    await this.reportOutcome(roleId, event.conversationId, event.messageId, `${event.eventId}:single`, outcome);
+    await this.reportOutcome(roleId, event.conversationId, event.messageId, `${event.eventId}:single`, outcome, target);
   }
 
   private async runChiefFlow(
     event: BotInboundEvent,
     userText: string,
     existingRunId?: string,
+    explicitProject?: ProjectConfig | null,
   ): Promise<void> {
     const chiefId = this.config.coordinatorBotId;
     this.cancelledConversations.delete(event.conversationId);
 
-    const project = this.store.getConversationSettings(event.conversationId).projectPath;
+    const legacyPath = this.store.getConversationSettings(event.conversationId).projectPath;
+    const projects = this.projectStore.listProjects();
+    const recentTurns = this.store.listRecentTurns(event.conversationId, 6);
     const chiefEff = this.resolveRoleExecution(this.config.roles[chiefId]);
     const runId = existingRunId ?? `run-${event.eventId}`;
+
+    const initialTarget = this.toProjectTarget(explicitProject ?? null, explicitProject ? null : legacyPath);
 
     if (!existingRunId) {
       this.store.createTaskRun({
@@ -2219,7 +2834,10 @@ export class TeamOrchestrator {
         lane: "backlog",
         maxHops: this.config.maxHops,
         modelLabel: chiefEff.displayLabel,
-        summary: `@${chiefId} 正在分析需求并规划路由…`,
+        projectId: initialTarget.id,
+        projectName: initialTarget.name,
+        projectPath: initialTarget.path,
+        summary: `@${chiefId} 正在结合上下文分析需求与目标项目…`,
       });
     } else {
       this.store.updateTaskRun(
@@ -2228,6 +2846,9 @@ export class TeamOrchestrator {
           roleId: chiefId,
           lane: "developing",
           modelLabel: chiefEff.displayLabel,
+          projectId: initialTarget.id,
+          projectName: initialTarget.name,
+          projectPath: initialTarget.path,
           summary: `@${chiefId} 正在拆解需求…`,
         },
         { at: Date.now(), actor: `@${chiefId}`, summary: "开始拆解规划" },
@@ -2235,10 +2856,36 @@ export class TeamOrchestrator {
     }
 
     const availableRoles = Object.keys(this.config.roles).filter((r) => r !== chiefId);
+    const projectsListBlock =
+      projects.length > 0
+        ? projects
+            .map((p) => {
+              const aliasStr = p.aliases.length > 0 ? ` aliases=[${p.aliases.join(", ")}]` : "";
+              return `- id="${p.id}" name="${p.name}"${aliasStr} baseBranch="${p.baseBranch}" path="${p.path}"`;
+            })
+            .join("\n")
+        : "(none registered)";
+
+    const recentContextBlock =
+      recentTurns.length > 0
+        ? recentTurns
+            .map(
+              (t) =>
+                `[${t.sender}${t.projectName ? ` | project=${t.projectName}` : ""}]: ${t.text.replace(/\s+/g, " ").slice(0, 140)}`,
+            )
+            .join("\n")
+        : "(no prior turns)";
+
     const chiefPrompt = [
-      this.withSkill(chiefId, "", project),
+      this.withSkill(chiefId, "", initialTarget),
       `Available specialist roles: ${availableRoles.join(", ")}`,
-      `Bound project: ${project ?? "None (scratch / no directory bound)"}`,
+      `Available projects:\n${projectsListBlock}`,
+      explicitProject
+        ? `Explicitly selected project: id="${explicitProject.id}" name="${explicitProject.name}" path="${explicitProject.path}"`
+        : legacyPath
+          ? `Conversation fallback project path: ${legacyPath}`
+          : `Explicitly selected project: None (infer from user message or recent context; use null for pure Q&A / Scratch)`,
+      `Recent conversation context:\n${recentContextBlock}`,
       `User request:\n${userText}`,
       `IMPORTANT: Do NOT edit files or perform the coding task yourself. Return ONLY your routing decision matching the JSON schema.`,
     ].join("\n\n");
@@ -2246,7 +2893,7 @@ export class TeamOrchestrator {
     const planOutcome = await this.executeRoleTurn({
       conversationId: event.conversationId,
       roleId: chiefId,
-      project,
+      project: initialTarget.path ? initialTarget : this.toProjectTarget(null),
       runId,
       prompt: chiefPrompt,
       outputSchema: this.chiefSchema,
@@ -2266,7 +2913,7 @@ export class TeamOrchestrator {
         },
         { at: Date.now(), actor: `@${chiefId}`, summary: `规划中止（${planOutcome.status}）` },
       );
-      await this.reportOutcome(chiefId, event.conversationId, event.messageId, `${event.eventId}:plan-err`, planOutcome);
+      await this.reportOutcome(chiefId, event.conversationId, event.messageId, `${event.eventId}:plan-err`, planOutcome, initialTarget);
       return;
     }
 
@@ -2278,16 +2925,41 @@ export class TeamOrchestrator {
     const action = typeof plan?.action === "string" ? plan.action : "direct_reply";
     const chiefReply = typeof plan?.reply === "string" && plan.reply.trim() ? plan.reply.trim() : planOutcome.text;
 
+    // Resolve final target project: explicit > @chief plan.project > unique text mention > legacy /use > Scratch
+    let resolvedProjConfig: ProjectConfig | null = explicitProject ?? null;
+    if (!resolvedProjConfig && typeof plan?.project === "string" && plan.project.trim()) {
+      resolvedProjConfig = this.projectStore.matchReference(plan.project);
+    }
+    if (!resolvedProjConfig && plan?.project !== null) {
+      resolvedProjConfig = this.projectStore.inferUniqueMentionInText(userText);
+    }
+    const target = this.toProjectTarget(
+      resolvedProjConfig,
+      !resolvedProjConfig && plan?.project !== null ? legacyPath : null,
+    );
+
+    this.store.updateTaskRun(runId, {
+      projectId: target.id,
+      projectName: target.name,
+      projectPath: target.path,
+    });
+    if (target.path) {
+      this.store.recordConversationTurn({
+        conversationId: event.conversationId,
+        messageId: `${event.messageId}:chief-plan`,
+        sender: `@${chiefId}`,
+        text: `${chiefReply} (project=${target.name ?? target.path})`,
+        projectId: target.id,
+        projectName: target.name,
+        projectPath: target.path,
+        taskRunId: runId,
+      });
+    }
+
     if (action === "direct_reply") {
       this.store.updateTaskRun(
         runId,
-        {
-          lane: "done",
-          verdict: "DONE",
-          hops: 1,
-          summary: chiefReply.slice(0, 220),
-          finishedAt: Date.now(),
-        },
+        { lane: "done", verdict: "DONE", hops: 1, summary: chiefReply.slice(0, 220), finishedAt: Date.now() },
         { at: Date.now(), actor: `@${chiefId}`, summary: "直接回复完成" },
       );
       await this.emit(chiefId, event.conversationId, chiefReply, event.messageId, `${event.eventId}:direct`);
@@ -2298,12 +2970,7 @@ export class TeamOrchestrator {
       const q = typeof plan?.question === "string" && plan.question.trim() ? plan.question.trim() : chiefReply;
       this.store.updateTaskRun(
         runId,
-        {
-          lane: "review",
-          verdict: "WAITING_HUMAN",
-          hops: 1,
-          summary: `等待确认：${q.slice(0, 180)}`,
-        },
+        { lane: "review", verdict: "WAITING_HUMAN", hops: 1, summary: `等待确认：${q.slice(0, 180)}` },
         { at: Date.now(), actor: `@${chiefId}`, summary: "等待人工补充确认" },
       );
       await this.emit(chiefId, event.conversationId, `需要你确认：\n${q}`, event.messageId, `${event.eventId}:ask`);
@@ -2314,6 +2981,7 @@ export class TeamOrchestrator {
       typeof plan?.task_prompt === "string" && plan.task_prompt.trim()
         ? plan.task_prompt.trim()
         : userText;
+    const projectEcho = target.name ? `目标项目：\`${target.name}\`` : "无项目（Scratch）";
 
     if (action === "dispatch") {
       const targetRole =
@@ -2333,23 +3001,23 @@ export class TeamOrchestrator {
           lane: targetRole === "reviewer" ? "review" : "developing",
           hops: 1,
           modelLabel: targetEff.displayLabel,
-          summary: `${chiefReply} → 派单给 @${targetRole}`,
+          summary: `${projectEcho} · ${chiefReply} → 派单给 @${targetRole}`,
         },
-        { at: Date.now(), actor: `@${chiefId}`, summary: `派单给 @${targetRole}` },
+        { at: Date.now(), actor: `@${chiefId}`, summary: `派单给 @${targetRole}（${projectEcho}）` },
       );
       await this.emit(
         chiefId,
         event.conversationId,
-        `${chiefReply}\n→ 派单给 \`@${targetRole}\` 执行中…`,
+        `${chiefReply}\n→ ${projectEcho} · 派单给 \`@${targetRole}\` 执行中…`,
         event.messageId,
         `${event.eventId}:dispatch-ack`,
       );
       const workerOutcome = await this.executeRoleTurn({
         conversationId: event.conversationId,
         roleId: targetRole,
-        project,
+        project: target,
         runId,
-        prompt: this.withSkill(targetRole, taskPrompt, project),
+        prompt: this.withSkill(targetRole, taskPrompt, target),
       });
       if (this.cancelledConversations.has(event.conversationId)) return;
       const doneLane: TaskLane = workerOutcome.status === "waiting_human" ? "review" : "done";
@@ -2359,6 +3027,7 @@ export class TeamOrchestrator {
         {
           lane: doneLane,
           verdict,
+          worktreePath: workerOutcome.worktreePath,
           branch: workerOutcome.branch ?? workerOutcome.worktreePath ?? null,
           externalRef: workerOutcome.externalRef,
           summary: (workerOutcome.error || workerOutcome.text || "执行完成").slice(0, 220),
@@ -2366,7 +3035,7 @@ export class TeamOrchestrator {
         },
         { at: Date.now(), actor: `@${targetRole}`, summary: `执行完成（${verdict}）` },
       );
-      await this.reportOutcome(targetRole, event.conversationId, event.messageId, `${event.eventId}:worker`, workerOutcome);
+      await this.reportOutcome(targetRole, event.conversationId, event.messageId, `${event.eventId}:worker`, workerOutcome, target);
       return;
     }
 
@@ -2387,9 +3056,9 @@ export class TeamOrchestrator {
         lane: "developing",
         hops: 1,
         modelLabel: coderEff.displayLabel,
-        summary: `启动协作流水线：@${coderRole}${reviewerRole ? ` → @${reviewerRole}` : ""}`,
+        summary: `${projectEcho} · 启动协作流水线：@${coderRole}${reviewerRole ? ` → @${reviewerRole}` : ""}`,
       },
-      { at: Date.now(), actor: `@${chiefId}`, summary: `启动流水线 → 派单给 @${coderRole}` },
+      { at: Date.now(), actor: `@${chiefId}`, summary: `启动流水线（${projectEcho}）→ @${coderRole}` },
     );
 
     const pipelineSurfaceId = `pipe-${event.eventId}`;
@@ -2397,7 +3066,7 @@ export class TeamOrchestrator {
     await this.emit(
       chiefId,
       event.conversationId,
-      `${chiefReply}\n→ 启动协作流水线：\`@${coderRole}\`${reviewerRole ? ` → \`@${reviewerRole}\`` : ""}（上限 ${this.config.maxHops} 棒）`,
+      `${chiefReply}\n→ ${projectEcho} · 启动协作流水线：\`@${coderRole}\`${reviewerRole ? ` → \`@${reviewerRole}\`` : ""}（上限 ${this.config.maxHops} 棒）`,
       event.messageId,
       `${event.eventId}:pipe-ack`,
       {
@@ -2407,6 +3076,7 @@ export class TeamOrchestrator {
           progress: 25,
           tone: "primary",
           summary: chiefReply,
+          projectName: target.name,
           running: true,
         }),
         surfaceUpdate: { surfaceId: pipelineSurfaceId, rev: pipelineRev },
@@ -2417,8 +3087,11 @@ export class TeamOrchestrator {
     let currentPrompt = taskPrompt;
     let lastCoderSummary = "";
     let lastWorktreePath: string | null = null;
+    let lastBranch: string | null = null;
     let lastExternalRef: string | null = null;
     let finalVerdict = "DONE";
+    let readyToMerge = false;
+    let diffSummary: string | null = null;
 
     while (hops < this.config.maxHops) {
       if (this.cancelledConversations.has(event.conversationId)) return;
@@ -2435,19 +3108,23 @@ export class TeamOrchestrator {
       const coderOutcome = await this.executeRoleTurn({
         conversationId: event.conversationId,
         roleId: coderRole,
-        project,
+        project: target,
         runId,
-        prompt: this.withSkill(coderRole, currentPrompt, project),
+        prompt: this.withSkill(coderRole, currentPrompt, target),
       });
       if (this.cancelledConversations.has(event.conversationId)) return;
 
       lastExternalRef = coderOutcome.externalRef ?? lastExternalRef;
+      lastWorktreePath = coderOutcome.worktreePath ?? lastWorktreePath;
+      lastBranch = coderOutcome.branch ?? lastBranch;
+
       await this.reportOutcome(
         coderRole,
         event.conversationId,
         event.messageId,
         `${event.eventId}:hop-${hops}-coder`,
         coderOutcome,
+        target,
       );
 
       if (coderOutcome.status !== "done") {
@@ -2457,7 +3134,8 @@ export class TeamOrchestrator {
           {
             lane: coderOutcome.status === "waiting_human" ? "review" : "done",
             verdict: finalVerdict,
-            branch: coderOutcome.branch ?? coderOutcome.worktreePath ?? lastWorktreePath,
+            worktreePath: lastWorktreePath,
+            branch: lastBranch ?? lastWorktreePath,
             externalRef: lastExternalRef,
             summary: (coderOutcome.error || coderOutcome.question || "编码阶段中止").slice(0, 220),
             finishedAt: coderOutcome.status === "waiting_human" ? null : Date.now(),
@@ -2468,11 +3146,11 @@ export class TeamOrchestrator {
       }
 
       lastCoderSummary = coderOutcome.text;
-      lastWorktreePath = coderOutcome.worktreePath ?? lastWorktreePath;
       this.store.updateTaskRun(
         runId,
         {
-          branch: coderOutcome.branch ?? lastWorktreePath,
+          worktreePath: lastWorktreePath,
+          branch: lastBranch ?? lastWorktreePath,
           externalRef: lastExternalRef,
           summary: lastCoderSummary.slice(0, 220),
         },
@@ -2503,8 +3181,8 @@ export class TeamOrchestrator {
         `Coder summary:\n${lastCoderSummary}`,
         lastWorktreePath
           ? `Worktree path to inspect: ${lastWorktreePath}`
-          : project
-            ? `Project path: ${project}`
+          : target.path
+            ? `Project path: ${target.path}`
             : `Workspace: None (scratch mode)`,
         `Inspect the actual changes and return structured PASS/REJECT verdict.`,
       ].join("\n\n");
@@ -2512,9 +3190,9 @@ export class TeamOrchestrator {
       const reviewOutcome = await this.executeRoleTurn({
         conversationId: event.conversationId,
         roleId: reviewerRole,
-        project,
+        project: target,
         runId,
-        prompt: this.withSkill(reviewerRole, reviewPrompt, project),
+        prompt: this.withSkill(reviewerRole, reviewPrompt, target),
         outputSchema: this.reviewSchema,
       });
       if (this.cancelledConversations.has(event.conversationId)) return;
@@ -2527,6 +3205,7 @@ export class TeamOrchestrator {
           event.messageId,
           `${event.eventId}:hop-${hops}-rev-err`,
           reviewOutcome,
+          target,
         );
         finalVerdict = `REVIEW_ERROR (${reviewOutcome.status})`;
         break;
@@ -2560,18 +3239,40 @@ export class TeamOrchestrator {
 
       if (verdict === "PASS") {
         finalVerdict = "PASS";
-        this.store.updateTaskRun(
-          runId,
-          {
-            lane: "done",
-            verdict: "PASS",
-            hops,
-            externalRef: lastExternalRef,
-            summary: summary.slice(0, 220),
-            finishedAt: Date.now(),
-          },
-          { at: Date.now(), actor: `@${reviewerRole}`, summary: `审查 PASS · ${summary.slice(0, 80)}` },
-        );
+        if (target.path && lastBranch && existsSync(target.path)) {
+          diffSummary = computeGitDiffSummary(target.path, target.baseBranch, lastBranch);
+          readyToMerge = true;
+          this.store.updateTaskRun(
+            runId,
+            {
+              lane: "review",
+              verdict: "READY_TO_MERGE",
+              hops,
+              worktreePath: lastWorktreePath,
+              branch: lastBranch,
+              externalRef: lastExternalRef,
+              diffSummary,
+              summary: `审查 PASS · 等待人工确认合并到 ${target.baseBranch}。${summary.slice(0, 140)}`,
+              finishedAt: null,
+            },
+            { at: Date.now(), actor: `@${reviewerRole}`, summary: `审查 PASS · 待人工合并到 ${target.baseBranch}` },
+          );
+        } else {
+          this.store.updateTaskRun(
+            runId,
+            {
+              lane: "done",
+              verdict: "PASS",
+              hops,
+              worktreePath: lastWorktreePath,
+              branch: lastBranch ?? lastWorktreePath,
+              externalRef: lastExternalRef,
+              summary: summary.slice(0, 220),
+              finishedAt: Date.now(),
+            },
+            { at: Date.now(), actor: `@${reviewerRole}`, summary: `审查 PASS · ${summary.slice(0, 80)}` },
+          );
+        }
         break;
       }
 
@@ -2583,6 +3284,8 @@ export class TeamOrchestrator {
             lane: "done",
             verdict: "HALTED_MAX_HOPS",
             hops,
+            worktreePath: lastWorktreePath,
+            branch: lastBranch ?? lastWorktreePath,
             externalRef: lastExternalRef,
             summary: `达 ${this.config.maxHops} 棒上限自动熔断：${summary.slice(0, 160)}`,
             finishedAt: Date.now(),
@@ -2614,14 +3317,20 @@ export class TeamOrchestrator {
     if (this.cancelledConversations.has(event.conversationId)) return;
 
     const existingTask = this.store.getTaskRun(runId);
-    if (existingTask && existingTask.lane !== "done" && existingTask.verdict !== "WAITING_HUMAN") {
+    if (
+      existingTask &&
+      existingTask.lane !== "done" &&
+      existingTask.verdict !== "WAITING_HUMAN" &&
+      existingTask.verdict !== "READY_TO_MERGE"
+    ) {
       this.store.updateTaskRun(
         runId,
         {
           lane: "done",
           verdict: finalVerdict,
           hops,
-          branch: lastWorktreePath,
+          worktreePath: lastWorktreePath,
+          branch: lastBranch ?? lastWorktreePath,
           externalRef: lastExternalRef,
           summary:
             finalVerdict === "HALTED_MAX_HOPS"
@@ -2633,8 +3342,9 @@ export class TeamOrchestrator {
       );
     }
 
-    const closing =
-      finalVerdict === "HALTED_MAX_HOPS"
+    const closing = readyToMerge
+      ? `审查已 PASS（共 ${hops} 棒），改动位于分支 \`${lastBranch}\`，请查看 Diff 后决定是否合并到 \`${target.baseBranch}\`。`
+      : finalVerdict === "HALTED_MAX_HOPS"
         ? `协作已达最大交棒上限（${this.config.maxHops} 棒）自动熔断。请人工核查${lastWorktreePath ? ` \`${lastWorktreePath}\`` : ""} 后决定下一步。`
         : `协作结束（状态：\`${finalVerdict}\`，共 ${hops} 棒）。${lastWorktreePath ? `\n工作区：\`${lastWorktreePath}\`` : ""}`;
 
@@ -2648,11 +3358,15 @@ export class TeamOrchestrator {
       {
         a2ui: this.buildPipelineProgressA2ui({
           surfaceId: pipelineSurfaceId,
-          phase: finalVerdict,
-          progress: 100,
-          tone: finalVerdict === "PASS" || finalVerdict === "DONE" ? "success" : "warning",
+          phase: readyToMerge ? "等待人工验收合并" : finalVerdict,
+          progress: readyToMerge ? 90 : 100,
+          tone: readyToMerge ? "warning" : finalVerdict === "PASS" || finalVerdict === "DONE" ? "success" : "warning",
           summary: closing,
-          branch: lastWorktreePath,
+          projectName: target.name,
+          branch: lastBranch ?? lastWorktreePath,
+          diffSummary,
+          readyToMergeRunId: readyToMerge ? runId : null,
+          baseBranch: target.baseBranch,
         }),
         surfaceUpdate: { surfaceId: pipelineSurfaceId, rev: pipelineRev },
       },
@@ -2662,7 +3376,7 @@ export class TeamOrchestrator {
   private async executeRoleTurn(params: {
     conversationId: string;
     roleId: string;
-    project: string | null;
+    project: ResolvedProjectTarget;
     runId?: string;
     prompt: string;
     outputSchema?: Record<string, unknown>;
@@ -2682,30 +3396,30 @@ export class TeamOrchestrator {
     }
 
     const resolved = this.resolveRoleExecution(role);
-    let binding = this.store.getRoleSession(params.conversationId, params.roleId);
-    // Hot-swap support: if roles.json or host default switched this role to another runner server, open a fresh session.
+    const projectPath = params.project.path;
+    let binding = this.store.getRoleSession(params.conversationId, params.roleId, projectPath);
     if (binding && binding.runnerServerId !== resolved.runner) {
       binding = null;
     }
 
     try {
       if (!binding) {
-        const useWorktree = Boolean(params.project) && role.isolation === "worktree";
+        const useWorktree = Boolean(projectPath) && role.isolation === "worktree";
         const opened = await this.runners.callTool(resolved.runner, "runner_open_session", {
-          ...(params.project ? { project: params.project } : {}),
+          ...(projectPath ? { project: projectPath } : {}),
           target: role.target,
           provider: resolved.provider,
           model: resolved.model,
           options: role.options,
-          title: `${params.roleId} · ${params.conversationId}`,
+          title: `${params.roleId}${params.project.name ? ` · ${params.project.name}` : ""} · ${params.conversationId}`,
           isolation: useWorktree
-            ? { mode: "worktree", baseRef: role.baseRef ?? "main" }
+            ? { mode: "worktree", baseRef: params.project.baseBranch || role.baseRef || "main" }
             : { mode: "none" },
         });
         const sessionId = String(opened.sessionId ?? "");
         if (!sessionId) throw new Error(`runner "${resolved.runner}" returned empty sessionId`);
-        this.store.saveRoleSession(params.conversationId, params.roleId, resolved.runner, sessionId);
-        binding = this.store.getRoleSession(params.conversationId, params.roleId)!;
+        this.store.saveRoleSession(params.conversationId, params.roleId, resolved.runner, sessionId, projectPath);
+        binding = this.store.getRoleSession(params.conversationId, params.roleId, projectPath)!;
       }
 
       const started = await this.runners.callTool(resolved.runner, "runner_start_turn", {
@@ -2795,6 +3509,7 @@ export class TeamOrchestrator {
     replyToMessageId: string,
     keyBase: string,
     outcome: TurnOutcome,
+    project?: ResolvedProjectTarget,
   ): Promise<void> {
     if (outcome.status === "cancelled") return;
     if (outcome.status === "waiting_human") {
@@ -2819,6 +3534,7 @@ export class TeamOrchestrator {
       return;
     }
     const suffixParts: string[] = [];
+    if (project?.name) suffixParts.push(`project: \`${project.name}\``);
     if (outcome.branch) suffixParts.push(`branch: \`${outcome.branch}\``);
     if (outcome.externalRef) suffixParts.push(`thread: ${outcome.externalRef}`);
     const body =
@@ -2862,11 +3578,13 @@ export class TeamOrchestrator {
     }
   }
 
-  private withSkill(roleId: string, body: string, projectPath?: string | null): string {
+  private withSkill(roleId: string, body: string, target?: ResolvedProjectTarget): string {
     return this.promptStore.composePrompt({
       roleId,
       skillRelPath: this.config.roles[roleId]?.skill,
-      projectPath,
+      projectPath: target?.path ?? null,
+      projectInstructions: target?.instructions ?? null,
+      autoReadAgentsMdOverride: target?.autoReadAgentsMd,
       body,
     });
   }

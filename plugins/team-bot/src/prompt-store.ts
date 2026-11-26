@@ -282,6 +282,8 @@ export class TeamPromptStore {
     roleId: string;
     skillRelPath?: string;
     projectPath?: string | null;
+    projectInstructions?: string | null;
+    autoReadAgentsMdOverride?: boolean;
     body: string;
   }): string {
     const view = this.getRoleView(params.roleId, params.skillRelPath);
@@ -302,7 +304,16 @@ export class TeamPromptStore {
       );
     }
 
-    if (this.state.autoReadRepoAgentsMd && params.projectPath) {
+    if (params.projectInstructions && params.projectInstructions.trim()) {
+      sections.push(`## Project Instructions\n${params.projectInstructions.trim()}`);
+    }
+
+    const shouldReadRepoGuide =
+      typeof params.autoReadAgentsMdOverride === "boolean"
+        ? params.autoReadAgentsMdOverride
+        : this.state.autoReadRepoAgentsMd;
+
+    if (shouldReadRepoGuide && params.projectPath) {
       const repoGuide = this.readRepoGuide(params.projectPath);
       if (repoGuide) {
         sections.push(`## Repository Guidelines (${repoGuide.fileName})\n${repoGuide.text}`);

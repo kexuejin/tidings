@@ -16,6 +16,7 @@ const mcpPath = process.env.TENON_MCP_CONFIG_FILE ?? process.env.TEAM_BOT_MCP_FI
 const dataDir = process.env.TENON_DATA_DIR ?? join(baseDir, ".data");
 const dbPath = process.env.TEAM_BOT_DB ?? join(dataDir, "team-bot.sqlite");
 const promptsPath = process.env.TEAM_BOT_PROMPTS_FILE ?? join(dataDir, "team-prompts.json");
+const projectsPath = process.env.TEAM_BOT_PROJECTS_FILE ?? join(dataDir, "team-projects.json");
 const host = process.env.TENON_PLUGIN_HOST ?? process.env.TEAM_BOT_HOST ?? "127.0.0.1";
 const port = Number(process.env.TENON_BOT_PORT ?? process.env.TENON_PLUGIN_PORT ?? process.env.TEAM_BOT_PORT ?? "41301");
 const tenonControlUrl = process.env.TENON_CONTROL_URL ?? "http://127.0.0.1:41100";
@@ -42,6 +43,7 @@ const orchestrator = new TeamOrchestrator({
   baseDir,
   rolesFilePath: rolesPath,
   promptsFilePath: promptsPath,
+  projectsFilePath: projectsPath,
   runners,
   store,
   sender,

@@ -5,6 +5,9 @@
       "type": "string",
       "enum": ["direct_reply", "dispatch", "pipeline", "ask_user"]
     },
+    "project": {
+      "type": ["string", "null"]
+    },
     "target_role": {
       "type": "string"
     },

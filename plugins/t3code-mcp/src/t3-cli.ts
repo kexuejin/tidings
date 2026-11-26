@@ -3,7 +3,8 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 
 export function resolveT3Home(explicit?: string): string {
   if (explicit && explicit.trim().length > 0) return explicit.trim();
@@ -36,6 +37,59 @@ export interface DiscoveredT3Provider {
 export interface LocalT3Catalog {
   defaultSelection: { provider: string; model: string } | null;
   providers: DiscoveredT3Provider[];
+}
+
+export interface DiscoveredT3Project {
+  id: string;
+  title: string;
+  path: string;
+}
+
+/**
+ * Reads active (non-deleted, non-archived) local T3 Code projects from `$T3CODE_HOME/userdata/statev2.sqlite`.
+ * Excludes scratch folders and missing paths on disk; returns [] cleanly if statev2.sqlite is absent.
+ */
+export function discoverLocalT3Projects(t3Home?: string): DiscoveredT3Project[] {
+  const home = resolveT3Home(t3Home);
+  const dbPath = join(home, "userdata", "statev2.sqlite");
+  if (!existsSync(dbPath)) return [];
+  const scratchResolved = resolve(resolveT3ScratchProject());
+  let db: DatabaseSync | null = null;
+  try {
+    db = new DatabaseSync(dbPath, { readOnly: true });
+    const rows = db
+      .prepare(
+        `SELECT project_id, title, workspace_root
+         FROM projection_projects
+         WHERE deleted_at IS NULL AND archived_at IS NULL
+         ORDER BY updated_at DESC`,
+      )
+      .all() as Array<Record<string, unknown>>;
+    const out: DiscoveredT3Project[] = [];
+    const seenPaths = new Set<string>();
+    for (const row of rows) {
+      const id = typeof row.project_id === "string" ? row.project_id.trim() : "";
+      const title = typeof row.title === "string" ? row.title.trim() : "";
+      const rawPath = typeof row.workspace_root === "string" ? row.workspace_root.trim() : "";
+      if (!id || !rawPath) continue;
+      if (title.toLowerCase() === "no project") continue;
+      const absPath = resolve(rawPath);
+      if (absPath === scratchResolved) continue;
+      if (!existsSync(absPath)) continue;
+      if (seenPaths.has(absPath)) continue;
+      seenPaths.add(absPath);
+      out.push({ id, title: title || absPath.split("/").pop() || id, path: absPath });
+    }
+    return out;
+  } catch {
+    return [];
+  } finally {
+    try {
+      db?.close();
+    } catch {
+      // Ignore close errors on read-only inspection.
+    }
+  }
 }
 
 function readJsonFileSafe(filePath: string): Record<string, unknown> | null {
@@ -246,6 +300,7 @@ export interface T3CliExecutor {
   probeHealth(projectPath?: string): Promise<{ healthy: boolean; detail: string }>;
   runTurn(input: T3TurnInput): RunningHandle;
   showThread(threadId: string): Promise<T3ThreadDetails | null>;
+  ensureProject?(projectPath: string, title?: string): Promise<{ ok: boolean; detail: string }>;
 }
 
 export function resolveT3Binary(explicit?: string): string {
@@ -418,6 +473,31 @@ export class RealT3CliExecutor implements T3CliExecutor {
     };
 
     return { promise, cancel };
+  }
+
+  async ensureProject(projectPath: string, title?: string): Promise<{ ok: boolean; detail: string }> {
+    const abs = resolve(projectPath);
+    if (!existsSync(abs)) {
+      return { ok: false, detail: `directory does not exist: ${abs}` };
+    }
+    const existing = discoverLocalT3Projects();
+    if (existing.some((p) => resolve(p.path) === abs)) {
+      return { ok: true, detail: "already registered" };
+    }
+    const args = ["project", "add"];
+    if (title && title.trim()) {
+      args.push("--title", title.trim());
+    }
+    args.push(abs);
+    const res = await this.execSimple(args, 10000);
+    if (res.exitCode === 0) {
+      return { ok: true, detail: res.stdout.trim() || "project registered" };
+    }
+    const detail = (res.stderr || res.stdout || `t3 project add failed (${res.exitCode})`).trim();
+    if (/already|exists/i.test(detail)) {
+      return { ok: true, detail };
+    }
+    return { ok: false, detail };
   }
 
   async showThread(threadId: string): Promise<T3ThreadDetails | null> {

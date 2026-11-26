@@ -6,6 +6,7 @@ import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
   discoverLocalT3Catalog,
+  discoverLocalT3Projects,
   resolveT3ScratchProject,
   type LocalT3Catalog,
   type RunningHandle,
@@ -172,6 +173,7 @@ export class RunnerService {
         : this.defaultProject;
     const health = await this.executor.probeHealth(probeProject);
     const catalog = this.getCatalog();
+    const projects = discoverLocalT3Projects(this.t3Home);
     const resolvedTargets = this.buildResolvedTargets();
     return {
       healthy: health.healthy,
@@ -179,6 +181,7 @@ export class RunnerService {
       profile: "runner",
       backend: "t3code-cli",
       defaultSelection: catalog.defaultSelection,
+      projects,
       providers: catalog.providers.map((p) => ({
         instanceId: p.instanceId,
         displayName: p.displayName,
@@ -315,68 +318,80 @@ export class RunnerService {
     this.jobs.set(jobId, job);
 
     const isScratch = session.project === null;
-    const handle = this.executor.runTurn({
-      project: session.project ?? this.scratchProject,
-      scratch: isScratch,
-      threadId: session.t3ThreadId ?? undefined,
-      prompt,
-      title: session.title ?? undefined,
-      provider: session.provider ?? undefined,
-      model: session.model ?? undefined,
-      options: session.options,
-      worktree: session.t3ThreadId || isScratch ? undefined : (session.worktree ?? undefined),
-      branch: session.t3ThreadId || isScratch ? undefined : (session.branch ?? undefined),
-      outputSchema,
-    });
-    this.activeHandles.set(jobId, handle);
+    const launchTurn = () => {
+      if (this.closed || job.status !== "running") return;
+      const handle = this.executor.runTurn({
+        project: session.project ?? this.scratchProject,
+        scratch: isScratch,
+        threadId: session.t3ThreadId ?? undefined,
+        prompt,
+        title: session.title ?? undefined,
+        provider: session.provider ?? undefined,
+        model: session.model ?? undefined,
+        options: session.options,
+        worktree: session.t3ThreadId || isScratch ? undefined : (session.worktree ?? undefined),
+        branch: session.t3ThreadId || isScratch ? undefined : (session.branch ?? undefined),
+        outputSchema,
+      });
+      this.activeHandles.set(jobId, handle);
 
-    void handle.promise.then(async (res) => {
-      this.activeHandles.delete(jobId);
-      if (this.closed) return;
-
-      // Preserve explicit cancellation triggered while waiting.
-      if (job.status === "cancelled") {
-        if (res.threadId && !session.t3ThreadId && !this.closed) {
-          this.updateSessionThread(sessionId, res.threadId, null, null, null);
-        }
-        return;
-      }
-
-      const resolvedThreadId = res.threadId ?? session.t3ThreadId;
-      let link = session.externalRef;
-      let worktreePath = session.worktreePath;
-      let branch = session.branch;
-
-      if (resolvedThreadId) {
-        const details = await this.executor.showThread(resolvedThreadId);
+      void handle.promise.then(async (res) => {
+        this.activeHandles.delete(jobId);
         if (this.closed) return;
-        if (details) {
-          link = details.link ?? link;
-          worktreePath = details.worktreePath ?? worktreePath;
-          branch = details.branch ?? branch;
+
+        // Preserve explicit cancellation triggered while waiting.
+        if (job.status === "cancelled") {
+          if (res.threadId && !session.t3ThreadId && !this.closed) {
+            this.updateSessionThread(sessionId, res.threadId, null, null, null);
+          }
+          return;
         }
-        this.updateSessionThread(sessionId, resolvedThreadId, worktreePath, link, branch);
-      }
 
-      job.externalRef = link;
-      job.worktreePath = worktreePath;
-      job.branch = branch;
-      job.finishedAt = Date.now();
+        const resolvedThreadId = res.threadId ?? session.t3ThreadId;
+        let link = session.externalRef;
+        let worktreePath = session.worktreePath;
+        let branch = session.branch;
 
-      if (res.exitCode === 0) {
-        job.status = "done";
-        job.text = res.reply ?? "";
-        job.structuredOutput = res.output ?? null;
-      } else if (res.exitCode === 2 || res.status === "waiting") {
-        job.status = "waiting_human";
-        job.question =
-          res.stderr ||
-          "The T3 Code thread is waiting for a human response. Open the thread link in T3 Code to answer.";
-      } else {
-        job.status = "failed";
-        job.error = res.error || res.stderr || `t3 turn failed (exit=${res.exitCode})`;
-      }
-    });
+        if (resolvedThreadId) {
+          const details = await this.executor.showThread(resolvedThreadId);
+          if (this.closed) return;
+          if (details) {
+            link = details.link ?? link;
+            worktreePath = details.worktreePath ?? worktreePath;
+            branch = details.branch ?? branch;
+          }
+          this.updateSessionThread(sessionId, resolvedThreadId, worktreePath, link, branch);
+        }
+
+        job.externalRef = link;
+        job.worktreePath = worktreePath;
+        job.branch = branch;
+        job.finishedAt = Date.now();
+
+        if (res.exitCode === 0) {
+          job.status = "done";
+          job.text = res.reply ?? "";
+          job.structuredOutput = res.output ?? null;
+        } else if (res.exitCode === 2 || res.status === "waiting") {
+          job.status = "waiting_human";
+          job.question =
+            res.stderr ||
+            "The T3 Code thread is waiting for a human response. Open the thread link in T3 Code to answer.";
+        } else {
+          job.status = "failed";
+          job.error = res.error || res.stderr || `t3 turn failed (exit=${res.exitCode})`;
+        }
+      });
+    };
+
+    if (!isScratch && !session.t3ThreadId && session.project && this.executor.ensureProject) {
+      void this.executor
+        .ensureProject(session.project)
+        .catch(() => ({ ok: false, detail: "auto-register skipped" }))
+        .then(() => launchTurn());
+    } else {
+      launchTurn();
+    }
 
     return {
       jobId,
@@ -507,6 +522,12 @@ export class RunnerService {
         ? catalog.providers.map((p) => p.displayName).join(" / ")
         : "未发现本机 T3 缓存（请先启动 T3 Code）";
 
+    const discoveredProjects = discoverLocalT3Projects(this.t3Home);
+    const projectsSummary =
+      discoveredProjects.length > 0
+        ? `${discoveredProjects.length} 个（${discoveredProjects.slice(0, 4).map((p) => p.title).join(" / ")}${discoveredProjects.length > 4 ? "…" : ""}）`
+        : "0 个（在团队项目页或 T3 Code 中添加本地仓库后自动同步）";
+
     return [
       {
         createSurface: {
@@ -566,23 +587,16 @@ export class RunnerService {
             {
               id: "workspace_card",
               component: "Card",
-              title: "工作空间策略",
-              children: ["inp_scratch", "inp_default_project"],
+              title: "项目与无目录空间（引擎不绑定固定目录，按任务动态指派项目）",
+              children: ["kv_projects", "inp_scratch"],
             },
+            { id: "kv_projects", component: "KeyValue", label: "已发现本机 T3 项目", value: { path: "/projectsSummary" } },
             {
               id: "inp_scratch",
               component: "TextInput",
-              label: "无目录会话空间（Scratch 目录）",
+              label: "无项目对话空间（Scratch 目录）",
               bindingPath: "scratchProject",
               defaultValue: this.scratchProject,
-            },
-            {
-              id: "inp_default_project",
-              component: "TextInput",
-              label: "固定默认仓库路径（留空则按需用 /use 绑定）",
-              bindingPath: "defaultProject",
-              placeholder: "留空 = 默认无目录轻聊模式",
-              defaultValue: this.defaultProject ?? "",
             },
             {
               id: "actions",
@@ -600,11 +614,11 @@ export class RunnerService {
           value: {
             notice: this.lastUiNotice,
             enabledProviders: enabledProvidersSummary,
+            projectsSummary,
             defaultProvider: currentProvider,
             defaultModel: currentSelectionKey,
             customModel: "",
             scratchProject: this.scratchProject,
-            defaultProject: this.defaultProject ?? "",
           },
         },
       },

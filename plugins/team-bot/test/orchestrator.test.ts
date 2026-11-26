@@ -565,12 +565,147 @@ test("kanban task_runs lifecycle, prompt/skill persistence, AGENTS.md injection,
     assert.equal(cfg.roles.coder.provider, "antigravity");
     assert.equal(cfg.roles.coder.model, "gemini-4-neon");
 
-    // 4. Verify all 3 A2UI pages stay strictly under Tenon's 24 KiB wire budget
-    for (const page of ["board", "prompts", "settings"] as const) {
+    // 4. Verify all 4 A2UI pages stay strictly under Tenon's 24 KiB wire budget
+    for (const page of ["board", "projects", "prompts", "settings"] as const) {
       const surface = await orch.getUiSurfaceAsync(page);
       const bytes = Buffer.byteLength(JSON.stringify(surface), "utf8");
       assert.ok(bytes < 24_576, `A2UI page '${page}' exceeded 24 KiB (${bytes} B)`);
     }
+
+    store.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("first-class projects with aliases, multi-project session isolation, and human review-to-merge gate", async () => {
+  const { execFileSync } = await import("node:child_process");
+  const { mkdirSync, writeFileSync } = await import("node:fs");
+  const dir = mkdtempSync(join(tmpdir(), "teambot-proj-"));
+  const repoA = join(dir, "repo-alpha");
+  const repoB = join(dir, "repo-beta");
+  const projectsFile = join(dir, "team-projects.json");
+  mkdirSync(repoA, { recursive: true });
+  mkdirSync(repoB, { recursive: true });
+
+  try {
+    // Initialize a real Git repo for repoA with a feature branch to test real Diff + Merge!
+    execFileSync("git", ["init", "-b", "main"], { cwd: repoA });
+    execFileSync("git", ["config", "user.name", "Test"], { cwd: repoA });
+    execFileSync("git", ["config", "user.email", "test@local"], { cwd: repoA });
+    writeFileSync(join(repoA, "hello.txt"), "v1\n", "utf8");
+    execFileSync("git", ["add", "."], { cwd: repoA });
+    execFileSync("git", ["commit", "-m", "init"], { cwd: repoA });
+    execFileSync("git", ["checkout", "-b", "feat/demo-change"], { cwd: repoA });
+    writeFileSync(join(repoA, "hello.txt"), "v1\nv2\n", "utf8");
+    execFileSync("git", ["add", "."], { cwd: repoA });
+    execFileSync("git", ["commit", "-m", "add v2"], { cwd: repoA });
+    execFileSync("git", ["checkout", "main"], { cwd: repoA });
+
+    const runners = new FakeMultiRunnerClient(["t3code"]);
+    runners.turnHandler = (_serverId, _sessionId, args) => {
+      const prompt = String(args.prompt ?? "");
+      if (args.outputSchema && prompt.includes("Available specialist roles")) {
+        return {
+          status: "done",
+          text: "Routing to alpha",
+          structuredOutput: {
+            action: "pipeline",
+            project: "alpha",
+            reply: "已识别项目 Alpha，启动开发与审查。",
+            task_prompt: "Add v2 line",
+          },
+        };
+      }
+      if (args.outputSchema) {
+        return {
+          status: "done",
+          text: "PASS",
+          structuredOutput: {
+            verdict: "PASS",
+            summary: "Diff looks clean and minimal.",
+            issues: [],
+          },
+        };
+      }
+      return {
+        status: "done",
+        text: "Updated hello.txt on feat/demo-change",
+        worktreePath: repoA,
+        branch: "feat/demo-change",
+      };
+    };
+
+    const sender = new RecordingSender();
+    const store = new TeamStateStore(":memory:");
+    const orch = new TeamOrchestrator({
+      config: makeConfig({
+        roles: {
+          chief: { displayName: "统筹路由", runner: "t3code", isolation: "none", skill: "skills/chief.md" },
+          coder: { displayName: "开发实现", runner: "t3code", isolation: "worktree", skill: "skills/coder.md" },
+          reviewer: { displayName: "独立审查", runner: "t3code", isolation: "none", skill: "skills/reviewer.md" },
+        },
+      }),
+      baseDir,
+      projectsFilePath: projectsFile,
+      runners,
+      store,
+      sender,
+      chiefSchema,
+      reviewSchema,
+    });
+
+    // 1. Register two projects with Chinese aliases (no conversation /use binding!)
+    const addA = await orch.handleUiAction({
+      surfaceId: "team-bot-projects",
+      actionId: "add_project",
+      dataModel: {
+        new_project_path: repoA,
+        new_project_name: "Alpha",
+        new_project_aliases: "阿尔法, alpha",
+        new_project_branch: "main",
+      },
+    });
+    assert.equal(addA.ok, true);
+    const addB = await orch.handleUiAction({
+      surfaceId: "team-bot-projects",
+      actionId: "add_project",
+      dataModel: {
+        new_project_path: repoB,
+        new_project_name: "Beta",
+        new_project_aliases: "贝塔",
+        new_project_branch: "main",
+      },
+    });
+    assert.equal(addB.ok, true);
+
+    // 2. Direct @coder with #alias in SAME conversation opens isolated per-project sessions
+    await orch.handleEvent(msgEvent({ botId: "coder", conversationId: "group:multi", text: "#阿尔法 检查状态" }));
+    await orch.handleEvent(msgEvent({ botId: "coder", conversationId: "group:multi", text: "#贝塔 检查状态" }));
+    const coderOpens = runners.calls.filter((c) => c.toolName === "runner_open_session");
+    assert.equal(coderOpens.length, 2);
+    assert.equal(coderOpens[0].args.project, repoA);
+    assert.equal(coderOpens[1].args.project, repoB);
+
+    // 3. Natural language to @chief without /use -> resolves Alpha, runs coder+reviewer, stops at READY_TO_MERGE with real diff
+    await orch.handleEvent(msgEvent({ botId: "chief", conversationId: "group:multi", text: "帮我在 阿尔法 里加一行 v2" }));
+    const readyTask = store.listTaskRuns(10).find((t) => t.verdict === "READY_TO_MERGE");
+    assert.ok(readyTask, "expected task to stop in review lane with READY_TO_MERGE");
+    assert.equal(readyTask.lane, "review");
+    assert.equal(readyTask.projectName, "Alpha");
+    assert.ok(readyTask.diffSummary?.includes("+v2"), `expected real git diff in task, got: ${readyTask.diffSummary}`);
+
+    // 4. Human clicks merge_task -> real git merge into main -> lane becomes done / MERGED
+    const merged = await orch.handleUiAction({
+      surfaceId: "team-bot-board",
+      actionId: `merge_task:${readyTask.runId}`,
+      dataModel: {},
+    });
+    assert.equal(merged.ok, true, merged.notice);
+    const afterMerge = store.getTaskRun(readyTask.runId)!;
+    assert.equal(afterMerge.lane, "done");
+    assert.equal(afterMerge.verdict, "MERGED");
+    assert.equal(readFileSync(join(repoA, "hello.txt"), "utf8"), "v1\nv2\n");
 
     store.close();
   } finally {
