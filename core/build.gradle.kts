@@ -65,7 +65,13 @@ kotlin {
         // iOS 必须用 **KMP 根模块**（luciola-multiplatform）：只有它发布了 iosArm64 /
         // iosSimulatorArm64 变体（klib + 内嵌 xcframework）。luciola-jvm 只有桌面 dylib、
         // luciola-android 只有 AAR —— 用错坐标 JVM 侧完全看不出问题，只有 iOS 编译才炸。
-        val iosMain by getting { dependencies { implementation(libs.luciola.multiplatform) } }
+        // iOS 侧 native cinterop 绑定已随判据层整体剥离；iOS 的 crypto/QR/协议/
+        // 会话/持久化判定一律走 Kotlin 权威实现。
+        val iosMain by getting {
+            dependencies {
+                implementation(libs.luciola.multiplatform)
+            }
+        }
         getByName("jvmSharedMain").dependencies {
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.ktor.network)
@@ -162,6 +168,63 @@ tasks.withType<Test>().configureEach {
     }
     // 让用例自己判断「能不能跑真引擎」；空串 = 没有。
     systemProperty("tenon.luciola.nativeDir", luciolaNativeDir?.absolutePath ?: "")
+    // crypto-stdlib 接线对拍用例读 Kotlin 真跑 golden；路径只从仓库相对约定取，
+    // 允许显式系统属性覆盖（CI / 本机重录）。缺文件时用例如实 SKIP，不冒充通过。
+    systemProperty(
+        "tenon.crypto.golden",
+        System.getProperty("tenon.crypto.golden")
+            ?: rootProject.file("core/src/jvmTest/resources/rust-strip-golden/crypto-stdlib/golden.jsonl").absolutePath,
+    )
+    // 批四薄校验 / QR 的接线对拍读各自 Kotlin 真跑 golden；同样只从仓库相对约定取。
+    systemProperty(
+        "tenon.validation.golden",
+        System.getProperty("tenon.validation.golden")
+            ?: rootProject.file("core/src/jvmTest/resources/rust-strip-golden/crypto-stdlib/validation-golden.jsonl").absolutePath,
+    )
+    systemProperty(
+        "tenon.qr.golden",
+        System.getProperty("tenon.qr.golden")
+            ?: rootProject.file("core/src/jvmTest/resources/rust-strip-golden/crypto-stdlib/qr-golden.jsonl").absolutePath,
+    )
+    // protocol 随机差分录制器的输出目录：默认写 build/ 下（不污染入库 golden），
+    // --rerecord 传系统属性指向暂存目录做逐字节对账。仓库相对约定，不写死个人路径。
+    systemProperty(
+        "tenon.protocol.random.out",
+        System.getProperty("tenon.protocol.random.out")
+            ?: rootProject.file("build/protocol-random-diff").absolutePath,
+    )
+    // session 随机差分录制器的输出目录：与 protocol 同口径，默认 build/ 下（不污染入库 golden），
+    // --rerecord 传系统属性指向暂存目录逐字节对账。仓库相对约定，不写死个人路径。
+    systemProperty(
+        "tenon.session.random.out",
+        System.getProperty("tenon.session.random.out")
+            ?: rootProject.file("build/session-random-diff").absolutePath,
+    )
+    // persist 随机差分录制器的输出目录：与 session/protocol 同口径，默认 build/ 下
+    // （不污染入库 golden），--rerecord 传系统属性指向暂存目录逐字节对账。仓库相对约定，
+    // 不写死个人路径。
+    systemProperty(
+        "tenon.persist.random.out",
+        System.getProperty("tenon.persist.random.out")
+            ?: rootProject.file("build/persist-random-diff").absolutePath,
+    )
+    // transport 双实现编解码对拍录制器：输入 / 输出目录 / golden 文件名可由系统属性覆盖
+    // （--rerecord 指向暂存目录逐字节对账）；默认仓库相对约定，不写死个人路径。
+    systemProperty(
+        "tenon.transport.parity.input",
+        System.getProperty("tenon.transport.parity.input")
+            ?: "crates/transport/cases/transport-random-inputs.jsonl",
+    )
+    systemProperty(
+        "tenon.transport.parity.out",
+        System.getProperty("tenon.transport.parity.out")
+            ?: rootProject.file("build/transport-parity").absolutePath,
+    )
+    systemProperty(
+        "tenon.transport.parity.golden",
+        System.getProperty("tenon.transport.parity.golden")
+            ?: "transport-random-golden.jsonl",
+    )
 }
 
 // ## 为什么验收用例要单独一个 JVM

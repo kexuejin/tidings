@@ -78,7 +78,7 @@ private var listRequestSeq: Long = 0
 
 fun handleSetShareRoot(path: String?) {
     val clean = path?.trim()?.takeIf { it.isNotEmpty() }
-    persistShareSettings(host.state.value.settings.copy(shareRoot = clean))
+    persistShareSettings { it.copy(shareRoot = clean) }
     host.info(if (clean != null) BannerMessage.CabinetDirUpdated else BannerMessage.CabinetShareStopped)
     host.publish()
 }
@@ -95,29 +95,37 @@ fun handlePickShareRoot() {
 
 
 fun handleSetShareMode(mode: String) {
-    persistShareSettings(host.state.value.settings.copy(shareMode = mode))
+    persistShareSettings { it.copy(shareMode = mode) }
     host.publish()
 }
 
 
 fun handleSetShareGrant(nodeId: String, mode: String) {
-    val current = host.state.value.settings
-    val updated = current.shareGrants.filterNot { it.nodeId == nodeId } + ShareGrantEntry(nodeId, mode)
-    persistShareSettings(current.copy(shareGrants = updated))
+    persistShareSettings { current ->
+        current.copy(
+            shareGrants = current.shareGrants.filterNot { it.nodeId == nodeId } + ShareGrantEntry(nodeId, mode),
+        )
+    }
     host.publish()
 }
 
 
 fun handleRemoveShareGrant(nodeId: String) {
-    val current = host.state.value.settings
-    persistShareSettings(current.copy(shareGrants = current.shareGrants.filterNot { it.nodeId == nodeId }))
+    persistShareSettings { current ->
+        current.copy(shareGrants = current.shareGrants.filterNot { it.nodeId == nodeId })
+    }
     host.publish()
 }
 
-fun persistShareSettings(next: RelaySettings) {
-    val current = host.state.value.settings
-    val capsChanged = next.isShareEnabled() != current.isShareEnabled()
-    host.handlePersist(if (capsChanged) next.copy(profileRev = next.profileRev + 1) else next)
+fun persistShareSettings(transform: (RelaySettings) -> RelaySettings) {
+    // P1-3：能力位变化与 profileRev 递增都基于锁内最新的 settings 计算，
+    // 否则并发改共享目录/授权时会把对方的字段整体盖回去。
+    var capsChanged = false
+    host.handlePersist { current ->
+        val next = transform(current)
+        capsChanged = next.isShareEnabled() != current.isShareEnabled()
+        if (capsChanged) next.copy(profileRev = current.profileRev + 1) else next
+    }
     if (!capsChanged) return
     val rt = host.runtime ?: return
     val settings = host.state.value.settings

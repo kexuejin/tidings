@@ -3,7 +3,6 @@
 package com.kapp.tenon.domain
 
 import com.kapp.tenon.core.protocol.ConvId
-import com.kapp.tenon.core.protocol.EntityTypes
 import com.kapp.tenon.core.protocol.GroupWorkspaceInfo
 import com.kapp.tenon.platform.InMemoryAppPlatform
 import kotlin.test.AfterTest
@@ -153,7 +152,6 @@ class GroupAgentStationingTest {
             seat.allowedWorkspaces,
             "白名单投影 = 解析出的执行点（标题退群指针的目录名）",
         )
-        assertEquals(EntityTypes.SINGLE, seat.entityType, "新席位默认单兵")
     }
 
     /** agent 没宣告这个目录（解析 null）：允许加入，席位标「不可执行」—— 不猜、不撤。 */
@@ -178,22 +176,15 @@ class GroupAgentStationingTest {
         assertEquals("dsh-assistant", seat.name, "职责缺省归一到单兵默认（D13）")
     }
 
-    /** 同一 agent 再入驻：沿用既有名字与团队字段（@ token 不能漂），只重写投影。 */
+    /** 同一 agent 再入驻：沿用既有名字（@ token 不能漂），只重写工作区投影。 */
     @Test
-    fun restationingKeepsTheExistingNameAndTeamFields() = runBlocking {
+    fun restationingKeepsTheExistingNameAndRewritesTheProjection() = runBlocking {
         val controller = controller()
         val port = FakeDirectoryPort().also { it.resolved = null }
         controller.hostDirectoryPort = port
         controller.givenLocalAgent("dsh")
         val gid = controller.groupWithPointer(port)
         controller.handleAddGroupAgent(gid, "dsh", null)
-        // 编个团队再入驻（模拟换指针 / 重新解析）。
-        controller.handleSetGroupTeamDeclaration(
-            gid, "dsh",
-            listOf(com.kapp.tenon.core.protocol.TeamMemberDraft("m-1", "coder", "编码")),
-        )
-        val teamBefore = controller.state.value.settings.groups.single { it.groupId == gid }
-            .virtualAgents.orEmpty().single { it.hostNodeId == self }
 
         port.resolved = "ws-resolved"
         controller.handleAddGroupAgent(gid, "dsh", "coder")
@@ -202,8 +193,10 @@ class GroupAgentStationingTest {
             .virtualAgents.orEmpty().single { it.hostNodeId == self }
         assertEquals("dsh-assistant", seat.name, "既有席位沿用既有名字（职责参数不再参与命名）")
         assertEquals("ws-resolved", seat.defaultWsId, "投影按新解析重写")
-        assertEquals(EntityTypes.TEAM, seat.entityType, "团队字段不因重入驻被抹掉")
-        assertEquals(teamBefore.teamMembers, seat.teamMembers, "组员清单原样保留")
+        assertEquals(
+            listOf(GroupWorkspaceInfo("ws-resolved", "proj")),
+            seat.allowedWorkspaces,
+        )
     }
 
     /** 本机不是这个 agent 的宿主 / 群不存在：结构化拒绝，什么都没写。 */

@@ -51,14 +51,10 @@ class GroupMergeSelfDeclarationTest {
         agentId: String = "dsh",
         wsId: String? = "ws-1",
         name: String = "dsh-teahouse-mobile",
-        entityType: String = EntityTypes.SINGLE,
-        teamMembers: List<TeamMemberInfo> = emptyList(),
     ) = VirtualAgentMember(
         agentId = agentId,
         hostNodeId = member,
         name = name,
-        entityType = entityType,
-        teamMembers = teamMembers,
         defaultWsId = wsId,
     )
 
@@ -79,26 +75,19 @@ class GroupMergeSelfDeclarationTest {
     }
 
     @Test
-    fun aMemberMayTurnItsOwnSeatIntoATeam() {
-        val team = ownSeat(
-            entityType = EntityTypes.TEAM,
-            teamMembers = listOf(
-                TeamMemberInfo(agentId = "coder", name = "coder", role = "编码"),
-                TeamMemberInfo(agentId = "reviewer", name = "reviewer", role = "审查"),
-            ),
-        )
+    fun aMemberMayChangeItsOwnSeatWorkspace() {
         val local = localMeta(listOf(ownSeat()))
-        val decision = GroupMerge.decide(local, incoming(local, listOf(team)), member)
+        val changed = ownSeat(wsId = "ws-2")
+        val decision = GroupMerge.decide(local, incoming(local, listOf(changed)), member)
         val applied = assertIs<GroupMergeDecision.Apply>(decision)
-        assertEquals(EntityTypes.TEAM, applied.meta.virtualAgents?.single()?.entityType)
-        assertEquals(2, applied.meta.virtualAgents?.single()?.teamMembers?.size)
+        assertEquals("ws-2", applied.meta.virtualAgents?.single()?.defaultWsId)
     }
 
     @Test
     fun aMemberMayWithdrawItsOwnSeat() {
         val local = localMeta(listOf(ownSeat(), foreignSeat()))
         val decision = GroupMerge.decide(local, incoming(local, listOf(foreignSeat())), member)
-        assertIs<GroupMergeDecision.Apply>(decision, "撤销自己的声明（含团队关闭）必须能过")
+        assertIs<GroupMergeDecision.Apply>(decision, "撤销自己的声明必须能过")
     }
 
     // ------------------------------------------------------------ foreign 动不得
@@ -170,7 +159,7 @@ class GroupMergeSelfDeclarationTest {
         val explicit = ownSeat(name = "dsh").let { listOf(it) }
         assertIs<GroupMergeDecision.Apply>(
             GroupMerge.decide(local, incoming(local, explicit), member),
-            "缺省 vs 显式 single/空组员/空 ws 是同一条声明（规范形归一）",
+            "缺省 vs 显式空 ws / 空档案是同一条声明（规范形归一）",
         )
     }
 

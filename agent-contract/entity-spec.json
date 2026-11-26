@@ -1,0 +1,476 @@
+{
+  "schemaVersion": 1,
+  "note": "三栈（Kotlin 移动+领域层 / Rust ui-data / TS 桌面 Web UI）共享实体与取值域的语言无关唯一真源。仿 driver-specs.json / AgentAckKinds 的单一源模式：本文件定义规范字段名、类型与取值域；各栈源码里的常量/字段只是被 entitySpecParityGate 钉住的投影，不许独立演进。改字段或枚举 = 先改本文件，再同步三栈投影并跑门禁。移动端技术栈不动（用户裁决），因此某些规范字段在 Kotlin 侧没有投影——用 null 显式标注，不假装一致。",
+  "ownership": {
+    "spec": "agent-contract/entity-spec.json（本文件）",
+    "gate": "tools/entity-spec-parity-gate.py + :entitySpecParityGate/:entitySpecSelfTest",
+    "projections": "Rust crates/ui-data/src/lib.rs；TS desktop-native/ui/src/*.ts；Kotlin app/src/jvmTest EntitySpecParityGuardTest 守 MessageUi 与 CodecMsg 取值域"
+  },
+  "domains": {
+    "taskCardStatus": {
+      "values": [
+        "open",
+        "doing",
+        "approval",
+        "done",
+        "blocked"
+      ],
+      "why": "看板 5 列。approval 是待审批卡（chat-stream.ts 的审批卡按 approval/pending 渲染）；Rust 过去漏此值导致该列结构性恒 0。",
+      "declarations": {
+        "rust": {
+          "file": "crates/ui-data/src/lib.rs",
+          "mode": "bracket",
+          "pattern": "pub const STATUSES: &\\[&str\\] = &\\[(.*?)\\];"
+        },
+        "ts": {
+          "file": "desktop-native/ui/src/board.ts",
+          "mode": "bracket",
+          "pattern": "const STATUSES = \\[(.*?)\\];"
+        }
+      }
+    },
+    "taskCardSource": {
+      "values": [
+        "group",
+        "bot",
+        "cron",
+        "mail",
+        "webhook"
+      ],
+      "why": "多来源工单：群 / 派活 / 定时 / 邮件 / webhook。",
+      "declarations": {
+        "rust": {
+          "file": "crates/ui-data/src/lib.rs",
+          "mode": "bracket",
+          "pattern": "pub const SOURCES: &\\[&str\\] = &\\[(.*?)\\];"
+        }
+      }
+    },
+    "pushTarget": {
+      "values": [
+        "group",
+        "assistant",
+        "push_group",
+        "board_only"
+      ],
+      "why": "卡推送到哪。",
+      "declarations": {
+        "rust": {
+          "file": "crates/ui-data/src/lib.rs",
+          "mode": "bracket",
+          "pattern": "pub const PUSH_TARGETS: &\\[&str\\] = &\\[(.*?)\\];"
+        }
+      }
+    },
+    "pushOn": {
+      "values": [
+        "terminal_only",
+        "every_change"
+      ],
+      "why": "推送时机：仅终态（默认防刷屏）/ 每次变化。",
+      "declarations": {
+        "rust": {
+          "file": "crates/ui-data/src/lib.rs",
+          "mode": "bracket",
+          "pattern": "pub const PUSH_ON: &\\[&str\\] = &\\[(.*?)\\];"
+        }
+      }
+    },
+    "taskAction": {
+      "values": [
+        "start",
+        "retry",
+        "delegate",
+        "escalate",
+        "done",
+        "takeover",
+        "request_approval"
+      ],
+      "why": "卡动作取值域。request_approval 是数据层把卡推进到 approval 的单一写入动作（让看板审批列可达）。Kotlin 的 InvokeBoardActions 是协议 actionId 命名空间（invoke-*），不是同一取值域，故不在此对拍。",
+      "declarations": {
+        "rust": {
+          "file": "crates/ui-data/src/lib.rs",
+          "mode": "bracket",
+          "pattern": "pub const ACTIONS: &\\[&str\\] = &\\[(.*?)\\];"
+        }
+      }
+    },
+    "conversationKind": {
+      "values": [
+        "single",
+        "group"
+      ],
+      "why": "会话两种形态；群不绑定工作目录（用户裁决）。",
+      "declarations": {
+        "rust": {
+          "file": "crates/ui-data/src/lib.rs",
+          "mode": "matches",
+          "pattern": "c\\.kind != \"([a-z]+)\""
+        }
+      }
+    },
+    "messageAgentState": {
+      "values": [
+        "accept",
+        "blocked",
+        "completed",
+        "failed"
+      ],
+      "why": "协议群文本的 agentState 四态（GroupAgentStates 公共 object，Kotlin 单一源；校验端与 AssistantQuestNotice 生产端共引用）。不是 TaskCard 状态，别混。",
+      "declarations": {
+        "kotlin": {
+          "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecMsg.kt",
+          "mode": "matches",
+          "pattern": "const val (?:ACCEPT|BLOCKED|COMPLETED|FAILED)\\s*=\\s*\"([a-z]+)\""
+        }
+      }
+    }
+  },
+  "entities": {
+    "Conversation": {
+      "fields": {
+        "id": {
+          "type": "string",
+          "nullable": false,
+          "note": "Kotlin ConversationUi 已从 peerId 改名为 convId。",
+          "aliases": {
+            "rust": "id",
+            "ts": "id",
+            "kotlin": "convId"
+          }
+        },
+        "kind": {
+          "type": "string",
+          "nullable": false,
+          "domain": "conversationKind",
+          "note": "TS UI 的 Conversation.kind 是展示分类（peer/group/bot），不是存储态 single/group——刻意不投影，避免把两个语义混成一个域。",
+          "aliases": {
+            "rust": "kind",
+            "ts": null,
+            "kotlin": null
+          }
+        },
+        "members": {
+          "type": "string[]",
+          "nullable": false,
+          "aliases": {
+            "rust": "members",
+            "ts": null,
+            "kotlin": null
+          }
+        },
+        "unread": {
+          "type": "int",
+          "nullable": false,
+          "aliases": {
+            "rust": "unread",
+            "ts": null,
+            "kotlin": null
+          }
+        },
+        "lastMessage": {
+          "type": "string",
+          "nullable": false,
+          "aliases": {
+            "rust": "last_message",
+            "ts": null,
+            "kotlin": null
+          }
+        },
+        "at": {
+          "type": "int64",
+          "nullable": false,
+          "aliases": {
+            "rust": "ts",
+            "ts": null,
+            "kotlin": null
+          }
+        }
+      },
+      "projectionFiles": {
+        "rust": "crates/ui-data/src/lib.rs",
+        "ts": "desktop-native/ui/src/main.ts",
+        "kotlin": "app/src/commonMain/kotlin/com/kapp/tenon/domain/model/AgentUi.kt"
+      }
+    },
+    "Message": {
+      "fields": {
+        "id": {
+          "type": "string",
+          "nullable": false,
+          "aliases": {
+            "rust": "id",
+            "ts": "id",
+            "kotlin": "id"
+          }
+        },
+        "conversationId": {
+          "type": "string",
+          "nullable": false,
+          "note": "Rust/TS 叫 conversation_id；Kotlin MessageUi 叫 peerId（会话键，历史命名）",
+          "aliases": {
+            "rust": "conversation_id",
+            "ts": "conversation_id",
+            "kotlin": "peerId"
+          }
+        },
+        "senderId": {
+          "type": "string",
+          "nullable": true,
+          "note": "真正的说话者；真人=nodeId，bot=`bot:<hostNodeId>:<agentId>`（写侧唯一形态，由 `BotSenderId.of` 产出；agentId 段预算见 `BotSenderId.MAX_AGENT_ID`）。旧的 `bot:<kind>` 两段形态仅读侧兼容（历史消息），写侧禁止。不是信封 from。",
+          "aliases": {
+            "rust": "sender_id",
+            "ts": "sender_id",
+            "kotlin": "senderId"
+          }
+        },
+        "at": {
+          "type": "int64",
+          "nullable": false,
+          "aliases": {
+            "rust": "ts",
+            "ts": "ts",
+            "kotlin": "at"
+          }
+        },
+        "text": {
+          "type": "string",
+          "nullable": true,
+          "note": "Rust/TS 把正文放在 payload.text；Kotlin 是 MessageUi.text 字段",
+          "aliases": {
+            "rust": "payload.text",
+            "ts": "payload.text",
+            "kotlin": "text"
+          }
+        },
+        "topic": {
+          "type": "string",
+          "nullable": true,
+          "aliases": {
+            "rust": "topic",
+            "ts": "topic",
+            "kotlin": null
+          }
+        },
+        "agentIntent": {
+          "type": "json",
+          "nullable": true,
+          "aliases": {
+            "rust": "agent_intent",
+            "ts": "agent_intent",
+            "kotlin": null
+          }
+        },
+        "replyTo": {
+          "type": "string",
+          "nullable": true,
+          "aliases": {
+            "rust": "reply_to",
+            "ts": "reply_to",
+            "kotlin": "replyTo"
+          }
+        },
+        "agentState": {
+          "type": "string",
+          "nullable": true,
+          "domain": "messageAgentState",
+          "aliases": {
+            "rust": null,
+            "ts": null,
+            "kotlin": "agentState"
+          }
+        },
+        "payload": {
+          "type": "json",
+          "nullable": false,
+          "aliases": {
+            "rust": "payload",
+            "ts": "payload",
+            "kotlin": null
+          }
+        }
+      },
+      "projectionFiles": {
+        "rust": "crates/ui-data/src/lib.rs",
+        "ts": "desktop-native/ui/src/main.ts",
+        "kotlin": "app/src/commonMain/kotlin/com/kapp/tenon/domain/model/MessageUi.kt"
+      }
+    },
+    "TaskCard": {
+      "fields": {
+        "cardId": {
+          "type": "string",
+          "nullable": false,
+          "aliases": {
+            "rust": "card_id",
+            "ts": "card_id",
+            "kotlin": null
+          }
+        },
+        "rev": {
+          "type": "int",
+          "nullable": false,
+          "aliases": {
+            "rust": "rev",
+            "ts": "rev",
+            "kotlin": null
+          }
+        },
+        "title": {
+          "type": "string",
+          "nullable": false,
+          "aliases": {
+            "rust": "title",
+            "ts": "title",
+            "kotlin": null
+          }
+        },
+        "status": {
+          "type": "string",
+          "nullable": false,
+          "domain": "taskCardStatus",
+          "aliases": {
+            "rust": "status",
+            "ts": "status",
+            "kotlin": null
+          }
+        },
+        "source": {
+          "type": "string",
+          "nullable": false,
+          "domain": "taskCardSource",
+          "aliases": {
+            "rust": "source",
+            "ts": "source",
+            "kotlin": null
+          }
+        },
+        "assignee": {
+          "type": "string",
+          "nullable": false,
+          "aliases": {
+            "rust": "assignee",
+            "ts": "assignee",
+            "kotlin": null
+          }
+        },
+        "progress": {
+          "type": "int",
+          "nullable": false,
+          "aliases": {
+            "rust": "progress",
+            "ts": "progress",
+            "kotlin": null
+          }
+        },
+        "actions": {
+          "type": "string[]",
+          "nullable": false,
+          "domain": "taskAction",
+          "aliases": {
+            "rust": "actions",
+            "ts": null,
+            "kotlin": null
+          }
+        },
+        "sourceMessageId": {
+          "type": "string",
+          "nullable": false,
+          "aliases": {
+            "rust": "source_message_id",
+            "ts": "source_message_id",
+            "kotlin": null
+          }
+        },
+        "sourceConversationId": {
+          "type": "string",
+          "nullable": false,
+          "aliases": {
+            "rust": "source_conversation_id",
+            "ts": "source_conversation_id",
+            "kotlin": null
+          }
+        },
+        "pushTarget": {
+          "type": "string",
+          "nullable": false,
+          "domain": "pushTarget",
+          "aliases": {
+            "rust": "push_target",
+            "ts": null,
+            "kotlin": null
+          }
+        },
+        "pushOn": {
+          "type": "string",
+          "nullable": false,
+          "domain": "pushOn",
+          "aliases": {
+            "rust": "push_on",
+            "ts": null,
+            "kotlin": null
+          }
+        },
+        "topic": {
+          "type": "string",
+          "nullable": true,
+          "aliases": {
+            "rust": "topic",
+            "ts": "topic",
+            "kotlin": null
+          }
+        },
+        "contextRefs": {
+          "type": "string[]",
+          "nullable": false,
+          "aliases": {
+            "rust": "context_refs",
+            "ts": null,
+            "kotlin": null
+          }
+        },
+        "issueKey": {
+          "type": "string",
+          "nullable": true,
+          "aliases": {
+            "rust": "issue_key",
+            "ts": null,
+            "kotlin": null
+          }
+        },
+        "attempt": {
+          "type": "int",
+          "nullable": false,
+          "aliases": {
+            "rust": "attempt",
+            "ts": null,
+            "kotlin": null
+          }
+        },
+        "participants": {
+          "type": "string[]",
+          "nullable": false,
+          "aliases": {
+            "rust": "participants",
+            "ts": null,
+            "kotlin": null
+          }
+        },
+        "payload": {
+          "type": "json",
+          "nullable": false,
+          "aliases": {
+            "rust": "payload",
+            "ts": null,
+            "kotlin": null
+          }
+        }
+      },
+      "projectionFiles": {
+        "rust": "crates/ui-data/src/lib.rs",
+        "ts": "desktop-native/ui/src/board.ts",
+        "kotlin": null
+      }
+    }
+  }
+}

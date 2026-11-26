@@ -55,12 +55,14 @@ import com.kapp.tenon.domain.peer
 import com.kapp.tenon.domain.senderContext
 import com.kapp.tenon.domain.RelayUiState
 import com.kapp.tenon.domain.isPendingApproval
-import com.kapp.tenon.domain.mayDecideApproval
 import com.kapp.tenon.core.nowMillis
 import com.kapp.tenon.core.transport.LocalFile
+import com.kapp.tenon.feature.chat.GroupTopicBar
+import com.kapp.tenon.feature.chat.SenderFilter
+import com.kapp.tenon.feature.chat.SenderFilterChips
+import com.kapp.tenon.feature.chat.filterBySender
 import com.kapp.tenon.generated.resources.Res
 import com.kapp.tenon.core.protocol.ConvId
-import com.kapp.tenon.core.protocol.isTeam
 import com.kapp.tenon.generated.resources.chat_qa_diff
 import com.kapp.tenon.generated.resources.chat_qa_status
 import com.kapp.tenon.generated.resources.chat_qa_stop
@@ -95,8 +97,6 @@ import com.kapp.tenon.generated.resources.quest_dispatch_toggle
 import com.kapp.tenon.generated.resources.chat_pk
 import com.kapp.tenon.generated.resources.common_agent
 import com.kapp.tenon.generated.resources.common_profile_unavailable
-import com.kapp.tenon.generated.resources.hub_view_teams
-import com.kapp.tenon.generated.resources.team_exec_member_note
 import com.kapp.tenon.generated.resources.chat_voice_record
 import com.kapp.tenon.generated.resources.hist_search_title
 import com.kapp.tenon.generated.resources.ic_attachment
@@ -178,8 +178,6 @@ fun ChatScreen(
     val onRequestScreenView = actions.onRequestScreenView
     val onSendPk = actions.onSendPk
     val onSendVoice = actions.onSendVoice
-    val onRespondApproval = actions.onRespondApproval
-    val onRespondChoice = actions.onRespondChoice
     val onSearchInConversation = actions.onSearchInConversation
     val onClearMessages = actions.onClearMessages
     val onCloseAndClearConversation = actions.onCloseAndClearConversation
@@ -253,7 +251,8 @@ fun ChatScreen(
     }
 
     val flowMessages by (data.messageFlow)?.collectAsState(initial = null) ?: remember { mutableStateOf(null) }
-    val messages = flowMessages ?: messagesWith(chatSlice, peerId)
+    val allMessages = flowMessages ?: messagesWith(chatSlice, peerId)
+    // U4 #主题：群聊顶部主题栏按 tag 过滤消息；未选主题时原样展示（不改既有行为）。
 
     // 身份解析上下文（冒泡署名 / 头像 / Markdown / 群成员面板 / @ 候选 / agentInvolved
     // 共用这一份事实）。判据只在 `SenderIdentity` 里写一次，这里不再各自 `peer()` 一遍。
@@ -268,6 +267,17 @@ fun ChatScreen(
     // 的 nodeId**；手机上它的 agentKindsByHost 里那个 nodeId 有 `dsh`（它确实能跑 agent），
     // 于是被渲染成 `dsh` —— 用户看到自己说的话署名成了 agent。
     val bubbleCtx = remember(identityCtx) { identityCtx.copy(bareNodeIdIsHuman = true) }
+
+    // U4 #主题：群聊顶部主题栏按 tag 过滤消息；未选主题时原样展示（不改既有行为）。
+    var activeTopic by rememberSaveable(peerId) { mutableStateOf<String?>(null) }
+    // P0：只看人 / 只看 bot 过滤，身份判定复用既有 bubbleCtx（不另造身份逻辑）。
+    var senderFilter by rememberSaveable(peerId) { mutableStateOf(SenderFilter.ALL) }
+    val topicFiltered = if (activeTopic != null) allMessages.filter { topicOf(it) == activeTopic } else allMessages
+    val messages = filterBySender(topicFiltered, senderFilter) { msg ->
+        com.kapp.tenon.domain.ChatSenderAttribution.identityOf(
+            msg, group != null, peer.nodeId, identityCtx, bubbleCtx,
+        )?.isAgent == true
+    }
     val groupRows = remember(identityCtx) { groupParticipantRows(identityCtx) }
     // `@` 候选：**外壳与内置输入栏共用这一份**。桌面壳的输入卡片也要它 —— 否则
     // 桌面上输 `@` 什么都不弹（真机反馈）。
@@ -284,57 +294,6 @@ fun ChatScreen(
             .filter { it.canMention }
     }
     val profileNote = stringResource(Res.string.common_profile_unavailable)
-    // **团队组员候选**（团队执行方案 §7.2）：Leader 席位下追加 `name · role` 条目，
-    // 选中插入 `@name ` —— 与匹配池同源（组员名已由 P0-0.1 进 mentionKeys）。
-    // 手打 `@coder` 同样生效（不强制走候选）。
-    val teamMemberTargets = if (group != null) {
-        group.virtualAgents.orEmpty()
-            .filter { it.isTeam }
-            .flatMap { seat -> seat.teamMembers }
-            .map { member ->
-                val roleLabel = member.role.ifBlank { null }
-                val teamNote = if (roleLabel == null) {
-                    stringResource(Res.string.team_exec_member_note, "")
-                } else {
-                    stringResource(Res.string.team_exec_member_note, roleLabel)
-                }
-                MentionTarget(
-                    token = member.name,
-                    label = member.name,
-                    note = teamNote,
-                    isAgent = true,
-                )
-            }
-            .filter { candidate -> mentionIdentities.none { it.mentionToken == "@" + candidate.token } }
-    } else {
-        emptyList()
-    }
-    // **团队行**（整队）：`@开发团队` 一次点名整支队，不用先 @ 领队。
-    // 团队名是展示串（多为中文），手打成本高 —— 候选不给这一行，这个能力就只有
-    // 记得住名字的人能用。带空白的团队名不进候选（`@` 打不出来，与匹配池同一条）。
-    //
-    // **排在组员之前**：候选面板是固定高度的 ScrollView（真机实测只放得下 5 行），
-    // 一支两人小队就能把整队行挤到折叠线以下 —— 那是"整队"这个主行动在界面上消失。
-    // 组员是补充（点某个人干一件事），整队才是这支队伍的主入口。
-    val teamTargets = if (group != null) {
-        group.virtualAgents.orEmpty()
-            .filter { it.isTeam }
-            .mapNotNull { seat ->
-                seat.teamName?.trim()?.takeIf { it.isNotEmpty() && it.none { c -> c.isWhitespace() } }
-            }
-            .distinctBy { it.lowercase() }
-            .filter { name -> mentionIdentities.none { it.mentionToken == "@" + name } }
-            .map { name ->
-                MentionTarget(
-                    token = name,
-                    label = name,
-                    note = stringResource(Res.string.hub_view_teams),
-                    isAgent = true,
-                )
-            }
-    } else {
-        emptyList()
-    }
     val mentionTargets = mentionIdentities.map { identity ->
         MentionTarget(
             token = identity.mentionToken,
@@ -346,7 +305,7 @@ fun ChatScreen(
             // 真人候选不标：这条提示说的是「派给智能体宿主的活现在不会开始」。
             isHostOffline = identity.isAgent && identity.online == false,
         )
-    } + teamTargets + teamMemberTargets
+    }
     // 发送侧要用同一份离线事实：token → 显示名，提示里报的是用户认识的那个名字。
     val offlineMentionByToken = mentionTargets
         .filter { it.isHostOffline }
@@ -505,7 +464,6 @@ fun ChatScreen(
                     agentName = name,
                     agentId = member.agentId,
                     hostNodeId = member.hostNodeId,
-                    isTeam = member.isTeam,
                     workspaces = workspaces,
                     defaultWsId = member.defaultWsId,
                 )
@@ -906,6 +864,16 @@ fun ChatScreen(
             HorizontalDivider()
         }
 
+        if (group != null) {
+            GroupTopicBar(
+                topics = allMessages.mapNotNull { topicOf(it) }.distinct().sorted(),
+                selected = activeTopic,
+                onSelect = { activeTopic = it },
+            )
+            SenderFilterChips(selected = senderFilter, onSelect = { senderFilter = it })
+            HorizontalDivider()
+        }
+
         if (activeQuestId != null) {
             FractalBreadcrumbBar(
                 questId = activeQuestId,
@@ -942,21 +910,6 @@ fun ChatScreen(
             }
             inScope.filter { isPendingApproval(it, approvalsNow) }
         }
-        if ((peer.isAgent || isWorkspaceGroup) && agentApprovals.isNotEmpty() &&
-            (onRespondApproval != null || onRespondChoice != null)
-        ) {
-            ChatApprovalBanner(
-                approvals = agentApprovals,
-                now = approvalsNow,
-                onRespond = onRespondApproval,
-                onRespondChoice = onRespondChoice,
-                // 唯一判据（:core）：修复前这里是第四份手抄 —— 与看板那份（只挡 RO）对不上，
-                // 于是同一个用户在两个入口看到两种权限。
-                isReadOnly = { appr -> !mayDecideApproval(appr, agentSlice, nodeSlice, settingsSlice, approvalsNow) },
-                modifier = Modifier.padding(horizontal = sp.lg, vertical = sp.xs),
-            )
-        }
-
         // 宿主设备睡眠/离线感知 Banner（工作区协同规范 v3.1）
         val isHostSleeping = if (group != null) {
             val hostNodes = group.virtualAgents?.mapNotNull { it.hostNodeId } ?: emptyList()
@@ -1501,7 +1454,6 @@ fun ChatScreen(
         identityCtx = identityCtx,
         actions = actions,
         groupActions = groupActions,
-        teamExecutionPort = groupActions.teamExecutionPort,
         receivedFileActions = receivedFileActions,
         scrollToMessage = ::scrollToMessage,
         onMentionSender = mentionSender,
@@ -1542,7 +1494,6 @@ fun ChatScreen(
             currentDisplayName = peer.displayName,
             currentRemark = settingsSlice.settings.peerRemarks[peer.nodeId].orEmpty(),
             currentAssistantRoleKey = settingsSlice.settings.assistantRoleKey,
-            automationTaskCount = settingsSlice.settings.automationTasks.size,
             onDismiss = { showConversationInfo = false },
             onSaveRemark = { remark ->
                 actions.onSetPeerRemark?.invoke(peer.nodeId, remark)

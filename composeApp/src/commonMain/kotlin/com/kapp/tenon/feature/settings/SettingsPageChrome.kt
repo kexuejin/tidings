@@ -461,7 +461,11 @@ const val SETTINGS_PAGE_NOTIFY = "notify"
 const val SETTINGS_PAGE_ACCESS = "access"
 
 /**
- * 「自动化任务控制台」独立页。
+ * 「定时任务」独立页（定时给 bot 派活）。
+ *
+ * 这个页键此前是悬空的：常量存在、三个宿主都没传实现，`App.kt` 也没有路由分支。
+ * 现在它既接设置首页入口（`SettingsHomeScreen`），也接助理会话信息 / 接入与通道
+ * 那两处原本悬空的 `onOpenAutomationConsole` 回调 —— 三处宿主都传 `{ settingsPage = ... }`。
  */
 const val SETTINGS_PAGE_AUTOMATION = "automation"
 
@@ -469,13 +473,19 @@ const val SETTINGS_PAGE_AUTOMATION = "automation"
 /**
  * 「宿主授权」（手机设置）：各宿主的免批规则读撤（cap `atr1`）。补发现性 ——
  * 原先唯一入口是「智能体 → 工作区 → 详情」两层深。执行设备与授权清单有意不进
- * 这一页（agent × 宿主键，家在智能体页）；写编制档位有意不做跨端（见
- * RosterWriteSection 的 KDoc 裁决）。
+ * 这一页（agent × 宿主键，家在智能体页）；写编制档位开关因无写路径消费已退场。
  */
 const val SETTINGS_PAGE_HOST_AUTH = "hostAuth"
 
 const val SETTINGS_PAGE_APPEAR = "appear"
 const val SETTINGS_PAGE_CAPS = "caps"
+
+/**
+ * 「插件管理」页键。原型 `m-set-plugins` 与桌面 `d-settings-plugins` 是同一屏：
+ * 列表来自宿主控制面的只读状态端点，移动端没有本地控制面时如实显示读不到。
+ */
+const val SETTINGS_PAGE_PLUGINS = "plugins"
+
 const val SETTINGS_PAGE_DATA = "data"
 const val SETTINGS_PAGE_DIAG = "diag"
 const val SETTINGS_PAGE_UPDATE = "update"

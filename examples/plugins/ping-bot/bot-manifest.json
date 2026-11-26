@@ -1,0 +1,5 @@
+{
+  "key": "ping-bot",
+  "hostContractVersion": "ref:agent-contract/bot-contract-spec.json#/hostContractVersion",
+  "capabilities": ["command", "callback"]
+}

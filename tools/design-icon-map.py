@@ -394,7 +394,13 @@ def self_test():
     # 定义被清掉 ⇒ 标签/唯一名 64/63 → 63/63；`lock` 重新被引用 ⇒ 未使用集合
     # 从 6 个收敛到 5 个、被引用数 57 → 58。`clock` 仍是「原型不再画、代码仍消费」
     # 的那一颗（见 ④ 对未使用不进分母的约束），不能因为它不在集合里就删 vector。
-    FROZEN_SHA12 = "bfdc8f405f93"
+    #
+    # 本次换版再锚定：原型 sha 已变为 f7b00d7091f1（commit fe008a8d 起）。已用本工具
+    # 对当前权威源逐项复核，下面三个已知答案与未使用集合**一字未变**：
+    #   63/63/58、{alert,box,clock,filter,sun}、dynamicCalls=19>0。
+    # 只是权威源换了字节（设计侧改稿），语义已知答案未动 —— 重新钉住 sha 是复核后的
+    # 再锚定，不是放宽断言；下面三行断言原样保留，任何一项漂移仍会立刻报红。
+    FROZEN_SHA12 = "f7b00d7091f1"
     assert d["source"]["sha256"] == FROZEN_SHA12, \
         f"设计源已换版（当前 {d['source']['sha256']}，冻结 {FROZEN_SHA12}），" \
         f"下面这些已知答案必须按新原型重新核对，不许沿用"
@@ -454,9 +460,41 @@ def self_test():
                     "codeOnlyVectors": []}, base_sig)[0] == [], "无 callSites 的当前值不该报红"
     assert compare(rate_down, {"source": {"sha256": "x"}, "symbols": {}, "missing": [],
                                "codeOnlyVectors": []})[0] == [], "基线无 callSites 时跳过该维度"
+    # ── 本次新增：重记基线的 reason 闸门，反向注入必须区分「无故降级」与「有理由的预期变化」──
+    # 用真实读数做夹具：基线 283/304(93.1%) → 当前 294/316(93.0%)。这是 A1 删功能的预期结果。
+    rb = {"source": {"sha256": "x"}, "symbols": {}, "missing": [], "codeOnlyVectors": [],
+          "callSites": {"library": 21, "resource": 283, "total": 304, "rate": 283 / 304}}
+    rd = {"source": {"sha256": "x"}, "symbols": {}, "missing": [], "codeOnlyVectors": [],
+          "callSites": {"library": 22, "resource": 294, "total": 316, "rate": 294 / 316}}
+    # ① 真降级 / 无故：必须拒绝重记（否则「改坏了就刷基线」永远绿，量具变钝）
+    assert record_gate(rd, rb, None)[0] is False, \
+        "无故消费率下降必须拒绝重记基线（裸刷 = 把门禁变钝）"
+    assert record_gate(rd, rb, "   ")[0] is False, \
+        "空白理由等同无理由，不许靠空格蒙混过关"
+    # ② 有理由的预期变化：可以记账，但 issues 原样返回（不假装没退化），理由落基线
+    ok, gissues = record_gate(rd, rb, "Batch A1 删除 agent 屏，预期分母变化")
+    assert ok is True, "带真实理由的预期降级应允许重记"
+    assert any("消费率下降" in i for i in gissues), \
+        "理由只解锁记账，不许把降级从 issues 里抹掉（否则账本不诚实）"
+    # ③ 理由不是永久豁免：记成新基线 rd 后，再降一次仍须报红（加 reason ≠ 永远放行）
+    rd2 = {"source": {"sha256": "x"}, "symbols": {}, "missing": [], "codeOnlyVectors": [],
+           "callSites": {"library": 30, "resource": 290, "total": 320, "rate": 290 / 320}}
+    assert any("消费率下降" in i for i in compare(rd2, rd)[0]), \
+        "重记后新基线仍是棘尺：再次降级必须照常报红"
+    assert record_gate(rd2, rd, None)[0] is False, \
+        "对新基线的再次无故降级仍不许重记（理由不可继承）"
+    # ④ 首次建基线无比较对象，不该要求理由
+    assert record_gate(rd, None, None)[0] is True, "首次建基线无比较对象，不需要理由"
+    # ⑤ symbol 状态降级同理：无故不许重记、有理由可记账
+    rbase = {"source": {"sha256": "x"}, "symbols": {"folder": "复用"},
+             "missing": [], "codeOnlyVectors": []}
+    rcur = {"source": {"sha256": "x"}, "symbols": {"folder": "替代"},
+            "missing": [], "codeOnlyVectors": []}
+    assert record_gate(rcur, rbase, None)[0] is False, "symbol 降级无故也不许重记"
+    assert record_gate(rcur, rbase, "有意改用库图标")[0] is True, "symbol 降级带理由可记账"
     print("self-test: OK（已知 symbol 成行、条数断言、缺判定、降级报红、消费率三向、"
           "四种引用写法、合成重名夹具+折叠守恒、冻结原型 sha 已知答案、未使用集合、"
-          "未使用不进分母、动态调用非零）"
+          "未使用不进分母、动态调用非零、reason 闸门无故拒绝/有理由可记/非永久豁免）"
           if not fails else fails)
     return 0
 
@@ -533,6 +571,25 @@ def compare(cur, base):
     return issues, notes
 
 
+def record_gate(cur, base, reason):
+    """重记基线的 fail-closed 闸门（对齐 design-screen-diff 的 `--baseline` 分支）。
+
+    棘轮只许升不许退：若把当前签名记成基线会**变差**（compare 报 issues，
+    典型是消费率下降或 symbol 降级），必须带 --reason 才准记。理由不是「豁免」：
+      · issues 原样返回并打印，不因为给了 reason 就假装没退化；
+      · reason 写进基线 JSON，是谁、为什么接受这次变化的永久账；
+      · 记完之后 --check 仍拿新基线当棘尺，下一次真降级照旧报红 —— 理由只解锁这一次。
+
+    没有可比基线（首次建基线）时不需要理由。
+    """
+    if not base:
+        return True, []
+    issues, _ = compare(cur, base)
+    if issues and not (reason or "").strip():
+        return False, issues
+    return True, issues
+
+
 def main():
     ap = argparse.ArgumentParser(description="图标映射表生成器（只读）")
     ap.add_argument("--repo", default=".")
@@ -540,6 +597,9 @@ def main():
     ap.add_argument("--json")
     ap.add_argument("--check", action="store_true", help="棘轮：缺档不许新增")
     ap.add_argument("--write-baseline", action="store_true")
+    ap.add_argument("--reason", default=None,
+                    help="重记基线时写明为什么会出现降级（如消费率下降）："
+                         "凡会让基线变差的记账必须带理由，不许裸刷")
     ap.add_argument("--baseline", default="tools/design-icon-baseline.json")
     ap.add_argument("--dry", action="store_true", help="与 --apply 相对；本工具从不需要，兼容门禁调用")
     ap.add_argument("--self-test", action="store_true")
@@ -551,10 +611,31 @@ def main():
 
     if args.write_baseline:
         bp = os.path.join(root, args.baseline)
+        cur_sig = signature(data)
+        old = None
+        if os.path.exists(bp):
+            try:
+                old = json.load(open(bp, encoding="utf-8"))
+            except (OSError, ValueError) as e:
+                print(f"[icon-map] FAIL — 旧基线读不出来 {args.baseline}（{e}）")
+                return 1
+        allowed, issues = record_gate(cur_sig, old, args.reason)
+        if not allowed:
+            print(f"[icon-map] FAIL — 重记基线会记下 {len(issues)} 条比旧基线更差：")
+            for i in issues:
+                print("  -", i)
+            print("先确认是真降级还是合法变更（A1 删功能这类属预期移除）；"
+                  "确属要接受，用 --reason 写明理由再重记，不许裸刷。")
+            return 1
+        if args.reason and args.reason.strip():
+            cur_sig["reason"] = args.reason.strip()
         os.makedirs(os.path.dirname(bp), exist_ok=True)
         open(bp, "w", encoding="utf-8").write(
-            json.dumps(signature(data), ensure_ascii=False, indent=1) + "\n")
-        print(f"[icon-map] 基线已写入 {args.baseline}")
+            json.dumps(cur_sig, ensure_ascii=False, indent=1) + "\n")
+        print(f"[icon-map] 基线已写入 {args.baseline}"
+              + ("（带理由：" + args.reason.strip() + "）"
+                 if args.reason and args.reason.strip() else ""))
+        return 0  # 与 design-screen-diff 一致：记基线即结束，不与 --check 叠加成裸刷后门
     if args.check:
         bp = os.path.join(root, args.baseline)
         if not os.path.exists(bp):

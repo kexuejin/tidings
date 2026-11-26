@@ -171,9 +171,9 @@ class CodebuddyAndZcodeCliWiringTest {
 
     @Test
     fun profileModelFlagCredentialAndSandboxHomeStayAligned() {
-        assertEquals("tencent", AgentProfiles.vendorOf("codebuddy"))
-        assertEquals("zhipu", AgentProfiles.vendorOf("zcode"))
-        assertTrue(AgentProfiles.knownKeys().containsAll(setOf("codebuddy", "zcode")), "否则驱动注册了也不进驱动下拉")
+        assertEquals("tencent", BotProfiles.vendorOf("codebuddy"))
+        assertEquals("zhipu", BotProfiles.vendorOf("zcode"))
+        assertTrue(BotProfiles.knownKeys().containsAll(setOf("codebuddy", "zcode")), "否则驱动注册了也不进驱动下拉")
         assertTrue(DriverModelFlags.supports("codebuddy"), "本机 --help 有 --model")
         assertFalse(DriverModelFlags.supports("zcode"), "本机 --help 没有按次选模型，不许静默忽略")
         assertTrue(

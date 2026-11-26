@@ -101,7 +101,7 @@ internal class PresenceIngest(
      */
     private fun learnPin(profile: Profile) {
         val raw = profile.tlsPin ?: return
-        if (com.kapp.tenon.core.crypto.TlsPin.parse(raw) == null) return
+        if (com.kapp.tenon.core.crypto.TlsPinAuthority.parse(raw) == null) return
         onPeerPin(profile.nodeId, raw)
     }
 

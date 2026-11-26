@@ -55,7 +55,7 @@ class RealDataTriggerVerifyTest {
         assertEquals("@dsh-teahouse-mobile", token)
         assertTrue(
             RelayController.shouldTriggerAgent(
-                text = "$token test",
+                hasAgentIntent = true, text = "$token test",
                 groupId = "g-1",
                 isWorkspaceGroup = false,
                 repliedToIsAgent = false,

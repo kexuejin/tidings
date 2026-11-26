@@ -231,7 +231,11 @@ class QuestStreamHub(
         var cut = text.length - ((bytes - PENDING_MAX_BYTES) / 2).coerceAtLeast(0)
         cut = cut.coerceIn(0, text.length)
         while (cut > 0 && cut < text.length && text[cut - 1].isHighSurrogate()) cut--
-        if (cut <= 0) st.pending.clear() else st.pending.delete(0, cut)
+        if (cut <= 0) st.pending.clear() else {
+            val kept = text.substring(cut)
+            st.pending.clear()
+            st.pending.append(kept)
+        }
     }
 
     /** 把 pending 冲成一个 ring 批（带 seq），返回冲出的批（无积压返回 null）。调用方持锁。 */

@@ -146,6 +146,9 @@ internal interface ConversationDomainHost {
     /** 横切：设置落盘 + 推状态。 */
     fun handlePersist(settings: RelaySettings)
 
+    /** P1-3：原子读-改-落盘（调用方把计算搬进 lambda）。 */
+    fun handlePersist(transform: (RelaySettings) -> RelaySettings)
+
     /** 生成本机乐观消息 id。 */
     fun localMessageId(): String
 
@@ -194,14 +197,17 @@ internal interface ConversationDomainHost {
     /** 壳层桥：打断拦截（返回 true = 已消费）。 */
     val onAgentAbort: ((convId: String, text: String) -> Boolean)?
 
-    /** 壳层桥：群模板配置拦截（§16.6 入口 A；返回 true = 已消费，false = 句式不匹配）。 */
-    val onDelegationTeamConfig: ((convId: String, text: String) -> Boolean)?
-
     /** 壳层桥：快捷指令拦截（§9.2；返回 true = 已消费，false = 不是快捷指令）。 */
     val onQuickAction: ((convId: String, text: String) -> Boolean)?
 
     /** 壳层桥：诊断日志（§7.2；null = 不记 —— 手机端。宿主接 RelayLog，`:cli` 接 stdout）。 */
     val diagnosticLogSink: ((tag: String, message: String) -> Unit)?
+
+    /**
+     * 恢复批次读失败时把对端重新挂回待拉集合（落盘由宿主收口）。
+     * 组件只拿到这一条窄缝，碰不到 [RelayController] 的其它字段。
+     */
+    fun markRecoveryPullPending(peerIds: Collection<String>) = Unit
 
     /** 本域自己的群分片（消息分片的入站总分发会调它）。 */
     val groups: RelayControllerGroupsComponent
@@ -325,6 +331,9 @@ internal class ConversationDomainService(
 
     override fun warn(message: BannerMessage) = host.warn(message)
 
+    override fun markRecoveryPullPending(peerIds: Collection<String>) =
+        host.markRecoveryPullPending(peerIds)
+
     override fun info(message: BannerMessage) = host.info(message)
 
     override fun showNotification(title: String, body: String, focusPeerId: String?) =
@@ -350,6 +359,8 @@ internal class ConversationDomainService(
     override fun handlePersistThreads() = host.handlePersistThreads()
 
     override fun handlePersist(settings: RelaySettings) = host.handlePersist(settings)
+
+    override fun handlePersist(transform: (RelaySettings) -> RelaySettings) = host.handlePersist(transform)
 
     override fun localMessageId(): String = host.localMessageId()
 
@@ -382,9 +393,6 @@ internal class ConversationDomainService(
 
     override val onAgentAbort: ((convId: String, text: String) -> Boolean)?
         get() = host.onAgentAbort
-
-    override val onDelegationTeamConfig: ((convId: String, text: String) -> Boolean)?
-        get() = host.onDelegationTeamConfig
 
     override val onQuickAction: ((convId: String, text: String) -> Boolean)?
         get() = host.onQuickAction

@@ -29,6 +29,26 @@ Android 与桌面都能编（它们本来就是 JVM），**只有 iOS 目标编�
 1. 扫描根必须存在（写错路径 ⇒ 空集合 ⇒ 「没有 offender」恒真）。
 2. 扫到的文件数必须超过下限。
 
+## 2026-11-26 补：StringBuilder.delete / deleteCharAt
+
+`StringBuilder.delete(start, end)` / `deleteCharAt(index)` 是 JVM 独有的可变操作；
+Kotlin/Native 的 `StringBuilder` 没有这两个方法，commonMain 里一出现就是
+`Unresolved reference 'delete'`。真身：`QuestStreamHub.trimPendingLocked` 的
+UTF-8 头部裁剪写了 `st.pending.delete(0, cut)` —— Android/桌面全绿、iOS 编译红，
+而旧版门禁只查 `java.*` / `putIfAbsent` / `merge` / `@JvmName`，这一处恰好漏网。
+
+检测走「接收者必须是 StringBuilder」而不是见 `.delete(` 就红：
+`AutomationController.delete(id)`、`remarks.delete(nodeId)` 这类合法方法名不能误伤。
+判据是同文件里 `val x = StringBuilder(...)` / `x: StringBuilder` 绑定出的名字，
+以及 `StringBuilder(...).delete(...)` 这种直接构造接收者。
+
+## 量具自检
+
+`python3 tools/common-jvm-api-guard.py --self-test`
+在临时目录注入 StringBuilder.delete → 必须判红；移除 → 必须判绿；
+合法 `controller.delete(id)` / `mutableListOf().removeAt(0)` / 注释字符串里的 `.delete(`
+必须不误拒。自检调用的是同一个 `scan()`，不是复制的第二份字面量。
+
 ## 允许清单
 
 `ALLOWED` 里逐条写理由，并且**判陈旧**：清单里的行若已不存在，门禁变红，逼人删条目。
@@ -49,8 +69,9 @@ import argparse
 import os
 import re
 import sys
+import tempfile
 
-# 有 iOS 形态的模块才扫：:orchestration / :agentNode / :desktopApp / :cli 是 JVM-only，
+# 有 iOS 形态的模块才扫：:agentNode / :desktopApp / :cli 是 JVM-only，
 # 它们出现 JVM API 完全合法（那也是它们唯一的形态）。
 COMMON_ROOTS = (
     "core/src/commonMain/kotlin",
@@ -98,6 +119,20 @@ RULES: tuple[tuple[str, str, str], ...] = (
     (r"\bjavaClass\b", "javaClass", "JVM 反射属性；common 用 `this::class`"),
     (r"\bThread\s*\(", "Thread(", "java.lang.Thread；common 用协程"),
 )
+
+# 接收者相关的规则：不能像 RULES 那样逐行裸正则，否则 `controller.delete(id)` 这类
+# 合法方法名会误伤。判据在 scan_sb_deletes() 里；这里只放「签名 → 人话解释」。
+SB_DELETE_REASONS: dict[str, str] = {
+    "StringBuilder.delete":
+        "java.lang.StringBuilder.delete(start,end)；Kotlin/Native 的 StringBuilder 无此方法；"
+        "common 用 substring + clear + append",
+    "StringBuilder.deleteCharAt":
+        "java.lang.StringBuilder.deleteCharAt(index)；Kotlin/Native 的 StringBuilder 无此方法；"
+        "common 用 substring + clear + append",
+}
+
+REASON_BY_SIG: dict[str, str] = {sig: reason for _pattern, sig, reason in RULES}
+REASON_BY_SIG.update(SB_DELETE_REASONS)
 
 # import 行的粗判：common 源集里出现这些包名一律是错的（平台件走 expect/actual）。
 FORBIDDEN_IMPORTS = ("java.", "javax.", "kotlin.jvm.", "sun.", "jdk.")
@@ -162,12 +197,63 @@ def strip_comments_and_strings(text: str) -> str:
     return "".join(out)
 
 
-def scan(base: str) -> tuple[list[tuple[str, str, str]], int, list[str], list[str]]:
+def scan_sb_deletes(
+    code: str,
+    raw_lines: list[str],
+    aligned: bool,
+    rel: str,
+    allowed_sigs: set[str],
+) -> list[tuple[str, str, str]]:
+    """抓 common 源里的 StringBuilder.delete / deleteCharAt（JVM 专有方法）。
+
+    只认能证明接收者是 StringBuilder 的调用：同文件里 `val x = StringBuilder(...)` /
+    `x: StringBuilder` 绑定出的名字，或 `StringBuilder(...).delete(...)` 直接构造。
+    `controller.delete(id)`、`remarks.delete(nodeId)` 这类合法同名方法不误拒；
+    `MutableList.removeAt` 本来就不叫 delete，自然也不会命中。
+    """
+    names: set[str] = set()
+    # 类型标注：字段 / 局部变量 / 形参（`pending: StringBuilder`、`sb: StringBuilder`）。
+    names.update(m.group(1) for m in re.finditer(r"\b(\w+)\s*:\s*StringBuilder\b", code))
+    # 构造初始化：`val pending = StringBuilder()`、`st.pending = StringBuilder(64)`。
+    names.update(m.group(1) for m in re.finditer(r"\b(\w+)\s*=\s*StringBuilder\s*\(", code))
+
+    candidates: list[tuple[int, str]] = []  # (字符偏移, 签名)
+    # 直接构造接收者：StringBuilder(64).delete(0, 1)
+    for m in re.finditer(r"StringBuilder\s*\([^()\n]*\)\s*\.\s*(deleteCharAt|delete)\s*\(", code):
+        candidates.append((m.start(1), "StringBuilder." + m.group(1)))
+    # 具名接收者：st.pending.delete(0, cut) / sb.deleteCharAt(0)
+    if names:
+        call_re = re.compile(
+            r"(?<![A-Za-z0-9_])(?:%s)\s*\.\s*(deleteCharAt|delete)\s*\("
+            % "|".join(re.escape(n) for n in sorted(names))
+        )
+        for m in call_re.finditer(code):
+            candidates.append((m.start(1), "StringBuilder." + m.group(1)))
+
+    offenders: list[tuple[str, str, str]] = []
+    for pos, sig in candidates:
+        if sig in allowed_sigs:
+            continue
+        idx = code.count("\n", 0, pos)
+        parts = code.splitlines()
+        shown = (
+            raw_lines[idx].strip()[:200] if aligned and idx < len(raw_lines)
+            else (parts[idx].strip()[:160] if idx < len(parts) else sig)
+        )
+        offenders.append((rel, sig, shown))
+    return offenders
+
+
+def scan(
+    base: str,
+    roots: tuple[str, ...] = COMMON_ROOTS,
+    per_root_min: dict[str, int] = PER_ROOT_MIN_FILES,
+) -> tuple[list[tuple[str, str, str]], int, list[str], list[str]]:
     offenders: list[tuple[str, str, str]] = []
     scanned = 0
     missing: list[str] = []
     thin: list[str] = []
-    for root in COMMON_ROOTS:
+    for root in roots:
         top = os.path.join(base, root)
         if not os.path.isdir(top):
             missing.append(root)
@@ -205,22 +291,105 @@ def scan(base: str) -> tuple[list[tuple[str, str, str]], int, list[str], list[st
                             continue
                         if re.search(pattern, line):
                             offenders.append((rel, sig, shown))
+                # StringBuilder.delete/deleteCharAt：接收者必须能证明是 StringBuilder。
+                offenders.extend(scan_sb_deletes(code, raw_lines, aligned, rel, allowed_sigs))
                 # 文件级：@Volatile 存在就必须有跨平台 import（JVM 默认 import 会掩盖它）。
                 if VOLATILE_ANNOTATION.search(code) and VOLATILE_IMPORT not in raw:
                     offenders.append((rel, "@Volatile 缺 import", VOLATILE_IMPORT + " 缺失"))
-        floor = PER_ROOT_MIN_FILES.get(root)
+        floor = per_root_min.get(root)
         if floor is not None and per_root < floor:
             thin.append("%s（%d < %d）" % (root, per_root, floor))
     return offenders, scanned, missing, thin
 
 
+def self_test() -> int:
+    """量具自检：临时目录里注入 StringBuilder.delete → 红；移除 → 绿；合法同名方法不误拒。
+
+    走的是与正式门禁同一个 `scan()`（文件遍历 → 剥注释 → 逐条规则），所以自检变绿
+    能证明「规则真的接到了文件」，不是只测了一个独立复制的正则。
+    """
+    failures = 0
+
+    def show(name: str, ok: bool, detail: str) -> None:
+        nonlocal failures
+        if ok:
+            print("  ok   " + name + " — " + detail)
+        else:
+            failures += 1
+            print("  FAIL " + name + " — " + detail)
+
+    roots = ("app/src/commonMain/kotlin",)
+    with tempfile.TemporaryDirectory() as tmp:
+        d = os.path.join(tmp, roots[0], "com", "kapp", "tenon")
+        os.makedirs(d, exist_ok=True)
+        f = os.path.join(d, "Probe.kt")
+
+        def hits(code: str) -> list[tuple[str, str, str]]:
+            with open(f, "w", encoding="utf-8") as fh:
+                fh.write(code)
+            offenders, _scanned, _missing, _thin = scan(tmp, roots=roots, per_root_min={})
+            return [o for o in offenders if o[1] in SB_DELETE_REASONS]
+
+        def expect(name: str, code: str, want_red: bool) -> None:
+            got = hits(code)
+            sigs = [o[1] for o in got]
+            show(name, bool(got) == want_red, "命中=" + str(sigs) if got else "无命中")
+
+        real_bad = (
+            "class HostQuestState { val pending = StringBuilder() }\n"
+            "private fun trimPendingLocked(st: HostQuestState) {\n"
+            "    val bytes = st.pending.toString().encodeToByteArray().size\n"
+            "    if (bytes <= 65536) return\n"
+            "    val text = st.pending.toString()\n"
+            "    var cut = text.length - ((bytes - 65536) / 2).coerceAtLeast(0)\n"
+            "    cut = cut.coerceIn(0, text.length)\n"
+            "    while (cut > 0 && cut < text.length && text[cut - 1].isHighSurrogate()) cut--\n"
+            "    if (cut <= 0) st.pending.clear() else st.pending.delete(0, cut)\n"
+            "}\n"
+        )
+        real_good = real_bad.replace(
+            "    if (cut <= 0) st.pending.clear() else st.pending.delete(0, cut)",
+            "    if (cut <= 0) st.pending.clear() else {\n"
+            "        val kept = text.substring(cut)\n"
+            "        st.pending.clear()\n"
+            "        st.pending.append(kept)\n"
+            "    }",
+        )
+        expect("注入真实缺陷 st.pending.delete(0, cut) 变红", real_bad, True)
+        expect("恢复 substring/clear/append 变绿", real_good, False)  # 反向钉：修复写法不被误伤
+        expect("StringBuilder(...).delete(...) 直接构造变红",
+               "fun f() { StringBuilder(64).delete(0, 1) }\n", True)
+        expect("StringBuilder 形参 .deleteCharAt(...) 变红",
+               "fun f(sb: StringBuilder) { sb.deleteCharAt(0) }\n", True)
+        expect("合法 controller.delete(id) 不误拒",
+               "class Probe { lateinit var controller: AutomationController\n"
+               "  fun f() { controller.delete(\"id\") } }\n", False)
+        expect("MutableList.removeAt 不误拒",
+               "fun f() { val xs = mutableListOf<Int>(); xs.removeAt(0) }\n", False)
+        expect("注释与字符串里的 .delete( 不误拒",
+               "// st.pending.delete(0, 1) 只是说明文字\n"
+               "/* remarks.delete(nodeId) 只是等价物注释 */\n"
+               "val s = \"pending.delete(0, 1)\"\n", False)
+
+    if failures:
+        print("commonJvmApiGate 量具自检失败 %d 项" % failures)
+        return 1
+    print("commonJvmApiGate 量具自检全过（注入变红、恢复变绿、合法同名方法不误拒）")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
+    ap.add_argument("--check", action="store_true", help="扫 common 源集，出现 JVM 专有 API 即失败")
+    ap.add_argument("--self-test", action="store_true", help="量具自检：反向注入必须红、恢复必须绿")
     ap.add_argument("--root", default=None, help="仓库根（默认按脚本位置推断）")
     args = ap.parse_args()
     base = os.path.abspath(args.root) if args.root else os.path.abspath(
         os.path.join(os.path.dirname(__file__), "..")
     )
+    if args.self_test:
+        return self_test()
+    # 不传 --check 也照常扫（兼容 gradle 门禁与旧的 `--root X` 直接调用）。
 
     failed = False
     offenders, scanned, missing, thin = scan(base)
@@ -247,7 +416,7 @@ def main() -> int:
             if key in seen:
                 continue
             seen.add(key)
-            reason = next((r for p, s, r in RULES if s == sig), "平台专有包名")
+            reason = REASON_BY_SIG.get(sig, "平台专有包名")
             print("  · %s  [%s]  %s" % (rel, sig, reason))
             print("    " + snippet)
         print("  改法：换成 common 写法（见每条后面的提示）；确实只能在 JVM 上做的，"

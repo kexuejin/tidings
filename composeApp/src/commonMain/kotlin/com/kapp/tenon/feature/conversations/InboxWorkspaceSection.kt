@@ -44,7 +44,7 @@ import org.jetbrains.compose.resources.stringResource
 
 /*
  * 消息页签里「工作区」行与「未归属会话」行的家 —— 只剩**被引用**的两件：
- * [InboxUnitRow]（工作区看板 `AgentWorkspaceBoard` 复用）与 [UnassignedSessionsRow]（同）。
+ * [InboxUnitRow] 与 [UnassignedSessionsRow]。
  *
  * ## 为什么这个文件瘦了一大圈
  *
@@ -66,25 +66,24 @@ import org.jetbrains.compose.resources.stringResource
  * 一个数字也不混排：一段只有一把尺子，跨段不 join。
  */
 /**
- * 一行 = 看板同款的**一张卡**。
+ * 一行 = 一张工作区卡。
  *
  * ## 为什么这里不再自己画
  *
- * 以前这里是「一组行共一张 `Surface`、行间一条分隔线」的紧凑行，与工作区看板
- * `AgentConsoleScreen` 里那张 `WorkspaceCard` 是**同一张卡写了两遍**（头像 + 状态点 + 标题 +
- * 徽标 + 待审批药丸 + 活跃会话）。两处各自演化，已经在用词与计数上出现分歧。
- * 现在两屏共用 `WorkspaceUnitCard`，这里只负责把这一行的语义算成卡片要的字段。
+ * 以前这里是「一组行共一张 `Surface`、行间一条分隔线」的紧凑行，与别处的卡片是
+ * **同一张卡写了两遍**（头像 + 状态点 + 标题 + 徽标 + 待审批药丸 + 活跃会话）。
+ * 两处各自演化，已经在用词与计数上出现分歧。现在共用 `WorkspaceUnitCard`，
+ * 这里只负责把这一行的语义算成卡片要的字段。
  *
- * ## 两屏的差异只剩三处，都留在这里
+ * ## 本段的口径都留在这里
  *
- * 1. **标题阶梯**：本段是 `wsTitle → Agent 身份键 → 「未上报类型」`。阶梯里**没有**
- *    路径末段 / host / 端口 —— 拿它们冒充工作区名是明令禁止的（看板直接用节点名）。
- * 2. **副行**：本段如实写"这一行是谁的"，看板写"在线 · TCP 11800"。
- * 3. **头像**：本段按行分 Agent（机器人）与工作区（终端），看板用节点头像。
+ * 1. **标题阶梯**：`wsTitle → Agent 身份键 → 「未上报类型」`。阶梯里**没有**
+ *    路径末段 / host / 端口 —— 拿它们冒充工作区名是明令禁止的。
+ * 2. **副行**：如实写"这一行是谁的"。
+ * 3. **头像**：按行分 Agent（机器人）与工作区（终端）。
  *
  * 行尾那颗聊天按钮才是"打开聊天"，整卡点击是**下钻**（Agent 行 → 该 Agent 的会话详情、
- * 工作区行 → 工作区详情）—— 换之前整卡点击与"去会话"都落在打开聊天上，看板上根本
- * 下钻不去（父稿 §5）。
+ * 工作区行 → 工作区详情）—— 换之前整卡点击与"去会话"都落在打开聊天上，根本下钻不去。
  */
 @Composable
 internal fun InboxUnitRow(
@@ -93,8 +92,6 @@ internal fun InboxUnitRow(
     now: Long,
     onOpenUnit: (WorkspaceUnitUi) -> Unit,
     onOpenChat: (String) -> Unit,
-    /** 收敛模式（智能体看板）：不画活跃会话块，改画会话计数行。 */
-    showActiveSession: Boolean = true,
 ) {
     val unknownKind = stringResource(Res.string.conv_inbox_ws_badge_unknown_kind)
     val agentKey = unit.agentKind ?: unknownKind
@@ -158,7 +155,6 @@ internal fun InboxUnitRow(
             access = unit.access,
         ),
         now = now,
-        showActiveSession = showActiveSession,
         onClick = { onOpenUnit(unit) },
         onOpenChat = { onOpenChat(unit.peerId) },
         avatar = {

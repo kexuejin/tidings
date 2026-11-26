@@ -107,7 +107,7 @@ class GroupDeclarationBypassGuardTest {
     }
 
     @Test
-    fun theThreeEntriesOnlyTranslateTheyDoNotBuildPatches() {
+    fun theTwoEntriesOnlyTranslateTheyDoNotBuildPatches() {
         data class Entry(val file: String, val signature: String)
 
         val entries = listOf(
@@ -118,10 +118,6 @@ class GroupDeclarationBypassGuardTest {
             Entry(
                 "app/src/commonMain/kotlin/com/kapp/tenon/domain/RelayControllerProjectDirectoryComponent.kt",
                 "fun RelayController.handleRemoveGroupAgent(",
-            ),
-            Entry(
-                "app/src/commonMain/kotlin/com/kapp/tenon/domain/RelayControllerGroupsComponent.kt",
-                "fun RelayController.handleSetGroupTeamDeclaration(",
             ),
         )
         for (entry in entries) {

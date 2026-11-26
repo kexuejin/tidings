@@ -1,0 +1,99 @@
+{
+  "generator_version": 1,
+  "seed": 20261122,
+  "count": 500,
+  "fixed_count": 36,
+  "case_format": {
+    "kind": "transport-codec",
+    "fns": [
+      "encodeChunk",
+      "decodeChunk",
+      "encodeAck",
+      "decodeAck",
+      "fingerprint"
+    ],
+    "fields": [
+      "id",
+      "fn",
+      "args",
+      "shape",
+      "category"
+    ],
+    "arg_contract": "encodeChunk: [tid:string, offset:int64, payloadHex:string]; decodeChunk: [rawHex:string]; encodeAck: [tid:string, upTo:int64]; decodeAck: [rawHex:string]; fingerprint: [keyHex:string]",
+    "verdict_contract": "encode: \"ok:<hex>\" | \"err\"; decode: null | [tid,offset,payloadHex] | [tid,upTo]; fingerprint: \"<sha256 hex>\"",
+    "limits": {
+      "maxTidBytes": 128,
+      "maxPayloadBytes": 262144,
+      "version": 1
+    },
+    "magic": {
+      "chunk": "54444348",
+      "ack": "54444341"
+    },
+    "not_covered": [
+      "key_to_hex / key_from_hex: Kotlin 生产无对应函数（仅测试夹具 hex 序列化），不硬凑",
+      "isChunkFrame / isAck: Kotlin 侧轻量分流判据，Rust 无对应导出",
+      "lossy UTF-8 transferId 解码: 生产 encode 输入是 String，只对拍合法 UTF-8 区间"
+    ],
+    "reject_contract": {
+      "id": "high_bit_u64",
+      "fields": [
+        "decodeChunk.offset",
+        "decodeAck.ackedUpTo"
+      ],
+      "rule": "数值字段最高位为 1 的帧两端 decode 必须都拒收：Kotlin expected=null / Rust verdict=null；不得解出任何数值（负数或 2^63..2^64 大正数）",
+      "detection": "按 args[0] 的帧结构识别（同样本结构在固定集/随机集都必须出现），不在 case 里另设特殊标记"
+    }
+  },
+  "paths": {
+    "fixed_inputs": "crates/transport/cases/transport-fixed-inputs.jsonl",
+    "fixed_golden": "crates/transport/cases/transport-fixed-golden.jsonl",
+    "random_inputs": "crates/transport/cases/transport-random-inputs.jsonl",
+    "random_golden": "crates/transport/cases/transport-random-golden.jsonl"
+  },
+  "oracle": "transport-parity-oracle",
+  "by_fn": {
+    "decodeAck": 62,
+    "decodeChunk": 63,
+    "encodeAck": 124,
+    "encodeChunk": 189,
+    "fingerprint": 62
+  },
+  "by_shape": {
+    "ack-decode-bad": 21,
+    "ack-decode-random": 20,
+    "ack-decode-valid": 21,
+    "ack-tid-empty": 21,
+    "ack-tid-over": 21,
+    "ack-upto-extreme": 20,
+    "ack-upto-negative": 20,
+    "ack-upto-zero": 21,
+    "ack-valid": 21,
+    "decode-badmagic": 9,
+    "decode-badtidlen": 9,
+    "decode-badver": 9,
+    "decode-extra": 9,
+    "decode-random": 9,
+    "decode-truncated": 9,
+    "decode-valid": 9,
+    "fp-empty": 21,
+    "fp-key": 21,
+    "fp-long": 20,
+    "offset-boundary": 16,
+    "offset-extreme": 16,
+    "offset-negative": 15,
+    "offset-zero": 16,
+    "payload-boundary": 2,
+    "payload-empty": 2,
+    "payload-over": 2,
+    "payload-small": 57,
+    "tid-ascii": 13,
+    "tid-empty": 13,
+    "tid-long": 12,
+    "tid-over": 12,
+    "tid-unicode": 13
+  },
+  "by_kind": {
+    "random": 500
+  }
+}

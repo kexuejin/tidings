@@ -79,6 +79,12 @@ object Limits {
     const val NICK = 32
     const val COMPANY = 32
     const val DEPT = 32
+    /**
+     * 节点资料 `profile.team` 的长度上限（`CodecProfile` 消费）。
+     *
+     * 名字容易和已退场的团队席位字段混淆：这里守的是**用户资料里的「所属团队」文本**，
+     * 与 `VirtualAgentMember` 的 team 字段无关。全仓核实后仍有真实消费者，故保留。
+     */
     const val TEAM = 32
     const val HOST = 64
     const val VER = 16
@@ -116,27 +122,13 @@ object Limits {
     const val AGENT_STATE = 16
 
     /**
-     * 团队组员的**角色标签**（团队创建方案 §3.4，v1 新增）。
-     *
-     * 不复用 [AGENT_KIND]：那是驱动类型（dsh/codex…），role 是自由文本角色（编码/审查/测试，
-     * 允许中文）。两者语义不同，合并成一个常量就是在给未来的自己埋「改哪个都不对」的坑。
-     */
-    const val TEAM_ROLE = 32
-
-    /** 一个团队的组员数上限（v1；预设 3–4，8 足够表达分工且控帧）。 */
-    const val TEAM_MEMBERS_MAX = 8
-
-    /**
-     * 一份 `group.info` 里 `virtualAgents` 的声明条数上限（收端约束，v1 新增）。
+     * 一份 `group.info` 里 `virtualAgents` 的声明条数上限（收端约束）。
      *
      * 真机单 agent 最多 15 个席位（`dsh-029bbbf3` 有 15 个 ws）；48 留足多 agent。
-     * 与 [GROUP_MAX_TEAM_MEMBERS_TOTAL] 共同把最坏合法帧控制在 64 KiB 内 ——
-     * 两个上限一起调、一起过 `GroupInfoFrameBudgetTest`，不许只改常量。
+     * 团队字段退场后，这份预算单独约束声明条数，并配合 `GroupInfoFrameBudgetTest`
+     * 保证最坏合法帧仍在 64 KiB 内 —— 调大它先跑那条测试，不许只改常量。
      */
     const val GROUP_MAX_VIRTUAL_AGENTS = 48
-
-    /** 一份 `group.info` 里全部声明的组员**总数**上限（收端约束，v1 新增）。 */
-    const val GROUP_MAX_TEAM_MEMBERS_TOTAL = 64
     const val AGENT_TITLE = 200
     const val AGENT_EVENT_TYPE = 32
 
@@ -286,6 +278,19 @@ object Limits {
     const val AGENT_WS_ID = 64
     const val AGENT_WS_TITLE = 200
     const val AGENT_WS_PATH = 512
+
+    /**
+     * §14.4 工作区感知：`agent-session` 的 `gitBranch` / `segmentId` 两键（追加在尾键）。
+     *
+     * 长度按 UTF-16 码元（与 `strOrNull` 同口径）：分支名取 200（与 `AGENT_WS_TITLE`
+     * 同档，容纳 `feature/...` 这类长分支），分段 id 取 64（与 `AGENT_ID` 同档，它只是
+     * 一个不透明标识）。两键满打满算 200+64+键名 ≈ 280 B，远在
+     * [UNKNOWN_KEY_BYTES_MAX] 的 1024 B 之内 —— 即使发给**旧接收端**（把它们当未知键），
+     * 也不会撑爆未知键预算导致整帧拒收。长度超限在 `validateAgentSession` 里整帧拒，
+     * 控制面自检（编码后 `decodeTcp`）当场回 400，不产出注定被拒的帧。
+     */
+    const val AGENT_GIT_BRANCH = 200
+    const val AGENT_SEGMENT_ID = 64
 
     /**
      * PPE-1 增补 D2：接收侧「忽略未知键」的放大预算 —— 未知键个数与未知键

@@ -1,0 +1,63 @@
+{
+  "generator_version": 1,
+  "seed": 20261122,
+  "count": 500,
+  "case_format": {
+    "kind": "session-pure",
+    "category": "random",
+    "fns": [
+      "clampUtf8",
+      "clampGroupText",
+      "clampDirectText",
+      "canTransition"
+    ],
+    "fields": [
+      "id",
+      "fn",
+      "args",
+      "shape",
+      "category"
+    ],
+    "group_limit": 32768,
+    "direct_limit": 4096,
+    "run_states": [
+      "running",
+      "succeeded",
+      "failed",
+      "cancelled"
+    ],
+    "arg_contract": "clampUtf8: [text|null, Kotlin Int limit]; clampGroupText: [text]; clampDirectText: [text]; canTransition: [from, to]"
+  },
+  "paths": {
+    "inputs": "core/src/jvmTest/resources/rust-strip-golden/session/session-random-inputs.jsonl",
+    "golden": "core/src/jvmTest/resources/rust-strip-golden/session/session-random-golden.jsonl"
+  },
+  "oracle": "session-random-oracle",
+  "by_fn": {
+    "canTransition": 62,
+    "clampDirectText": 62,
+    "clampGroupText": 62,
+    "clampUtf8": 314
+  },
+  "by_shape": {
+    "ascii": 63,
+    "boundary": 63,
+    "direct-boundary": 16,
+    "direct-empty": 16,
+    "direct-over": 15,
+    "direct-unicode": 15,
+    "empty": 32,
+    "group-boundary": 16,
+    "group-empty": 16,
+    "group-over": 15,
+    "group-unicode": 15,
+    "long": 62,
+    "null": 31,
+    "transition-all": 58,
+    "transition-out": 4,
+    "unicode": 63
+  },
+  "by_kind": {
+    "random": 500
+  }
+}

@@ -113,14 +113,50 @@ class GateListSyncGuardTest {
         }
     }
 
+    /**
+     * B1 整批退役了四道 shadow parity 门与编排模块，但当时只 grep 了任务名，
+     * 漏掉 CI 里的 `-P<名>.requireArtifact=true` —— 属性名不以 `:` 开头，
+     * 上面的集合比对天然看不见，于是 CI 假装仍在强制已退役的门。
+     * 这里是反向钉：活跃命令行（剥注释）里不许再出现退役任务名或属性名。
+     * 名单来自 b1-orchestration-removed.md §2 与 brain-contract-retired.md；
+     * 历史证据文字提及不受此约束。
+     */
+    @Test
+    fun retiredTaskAndPropertyNamesAreAbsentFromCi() {
+        val active = read(".github/workflows/ci.yml")
+            .lines()
+            .filterNot { it.trimStart().startsWith("#") }
+            .joinToString("\n")
+        val retired = listOf(
+            "botShadowParity",
+            "ticketShadowParity",
+            "autoMergeShadowParity",
+            "questShadowParity",
+            "orchestration",
+            // brain 契约簇整簇退役（自洽孤儿，生产消费者 0）：不让这两道门从 CI 复活。
+            "brainContractGate",
+            "brainContractGateSelfTest",
+        )
+        for (name in retired) {
+            val badTask = ":$name"
+            val badProperty = "-P$name."
+            assertTrue(
+                badTask !in active && badProperty !in active,
+                "ci.yml 仍有已退役任务/属性名 $name（见 b1-orchestration-removed.md §2）",
+            )
+        }
+    }
+
     @Test
     fun testTasksAreTheSameInAgentsReadmeAndCi() {
         val agents = testsOf(gradleCommand(read("AGENTS.md"), ":core:jvmTest", "AGENTS.md"))
         val readme = testsOf(gradleCommand(read("README.md"), ":core:jvmTest", "README.md"))
         val ci = testsOf(gradleCommand(read(".github/workflows/ci.yml"), ":core:jvmTest", "ci.yml"))
 
+        // 编排主体移除后清单从 9 条测试任务降到 8 条（:orchestration:test 随模块消失）。
+        // 下限跟着降，但「三处同源、彼此相等」的判据不变 —— 不许借机再少一条。
         for ((name, set) in listOf("AGENTS.md" to agents, "README.md" to readme, "ci.yml" to ci)) {
-            assertTrue(set.size >= 9, "$name 只抽到 ${set.size} 条测试任务：$set")
+            assertTrue(set.size >= 8, "$name 只抽到 ${set.size} 条测试任务：$set")
         }
         assertEquals(agents, readme, "README 的测试清单与 AGENTS.md §1 不一致：${agents - readme} / ${readme - agents}")
         assertEquals(agents, ci, "ci.yml 的测试清单与 AGENTS.md §1 不一致：${agents - ci} / ${ci - agents}")

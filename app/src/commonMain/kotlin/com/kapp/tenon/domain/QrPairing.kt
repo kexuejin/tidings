@@ -3,6 +3,7 @@
 package com.kapp.tenon.domain
 
 import com.kapp.tenon.core.crypto.TlsPin
+import com.kapp.tenon.core.crypto.TlsPinAuthority
 import com.kapp.tenon.core.protocol.IpAddressUtils
 import com.kapp.tenon.core.protocol.Ipv6Scope
 import com.kapp.tenon.core.protocol.Protocol
@@ -888,7 +889,7 @@ internal fun decodeNodeId(raw: String): String {
  * 少一条 pin 是降级，编一条 pin 是漏洞。
  */
 internal fun encodePin(tlsPin: String): String? {
-    val parsed = TlsPin.parse(tlsPin) ?: return null
+    val parsed = TlsPinAuthority.parse(tlsPin) ?: return null
     val hex = parsed.wire.removePrefix(TlsPin.PREFIX)
     if (hex.length != TlsPin.HEX_LENGTH) return null
     val bytes = ByteArray(hex.length / 2) { i -> hex.substring(i * 2, i * 2 + 2).toInt(16).toByte() }

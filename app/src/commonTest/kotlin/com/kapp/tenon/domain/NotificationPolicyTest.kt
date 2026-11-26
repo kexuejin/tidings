@@ -185,4 +185,46 @@ class NotificationPolicyTest {
             "关掉 Agent 消息通知不该让人戳不动我",
         )
     }
+    // ---- P0-3：卡片推送的四档承接与防环 ----
+
+    /** 静音会话里的卡推送也必须被挡住（会话静音优先于一切）。 */
+    @Test
+    fun mutedConversationSuppressesCardPush() {
+        val muted = settings().copy(mutedConvIds = listOf("group:g1"))
+        assertFalse(shouldPushCard(muted, fromAgent = true, convId = "group:g1",
+            state = "failed", localHour = 12))
+    }
+
+    /** 静默时段（22–08）同理：卡推送不能绕过免打扰。 */
+    @Test
+    fun quietHoursSuppressCardPush() {
+        val s = settings(quietHours = true)
+        assertFalse(shouldPushCard(s, fromAgent = true, convId = null, state = "failed", localHour = 23))
+        assertTrue(shouldPushCard(s, fromAgent = true, convId = null, state = "failed", localHour = 12))
+    }
+
+    /** terminalOnly 默认：非终态卡不推；终态卡推。 */
+    @Test
+    fun terminalOnlyGateBlocksProgressTicks() {
+        val s = settings()
+        assertFalse(shouldPushCard(s, fromAgent = true, convId = null, state = "running", localHour = 12))
+        assertTrue(shouldPushCard(s, fromAgent = true, convId = null, state = "failed", localHour = 12))
+        assertTrue(shouldPushCard(s, fromAgent = true, convId = null, state = "running", localHour = 12,
+            pushOn = CardPushMode.ALL))
+    }
+
+    /** bot 消息不唤醒 bot（防环）。 */
+    @Test
+    fun botMessageNeverWakesBot() {
+        assertFalse(shouldPushCard(settings(), fromAgent = true, convId = null,
+            state = "failed", localHour = 12, targetIsAgent = true))
+    }
+
+    /** Agent 单独开关关闭时，卡推送也闭嘴（第四档）。 */
+    @Test
+    fun agentSwitchSuppressesCardPush() {
+        assertFalse(shouldPushCard(settings(agent = false), fromAgent = true, convId = null,
+            state = "failed", localHour = 12))
+    }
+
 }

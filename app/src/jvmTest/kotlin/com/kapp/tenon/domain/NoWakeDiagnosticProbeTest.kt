@@ -64,7 +64,7 @@ class NoWakeDiagnosticProbeTest {
         return groupId
     }
 
-    private fun groupText(id: String, from: String, groupId: String, text: String) = makeEnvelope(
+    private fun groupText(id: String, from: String, groupId: String, text: String, withIntent: Boolean = false) = makeEnvelope(
         type = MsgTypes.MSG,
         id = id,
         from = from,
@@ -73,6 +73,7 @@ class NoWakeDiagnosticProbeTest {
             put("text", text)
             put("groupId", groupId)
             put("groupRev", 1)
+            if (withIntent) put("agentIntent", buildJsonObject { put("agentId", "gpu-runner") })
         },
     )
 
@@ -119,6 +120,20 @@ class NoWakeDiagnosticProbeTest {
     }
 
     @Test
+    fun mentionWithoutAgentIntentNeverWakesTheExecutor() = runBlocking {
+        val host = controller()
+        val groupId = hostedGroup(host)
+        val dispatched = mutableListOf<String>()
+        host.onAgentPrompt = { _, _, prompt, _, _ -> dispatched.add(prompt) }
+
+        // 闲聊 @bot（没有派活意图）：群成员身份是可达性不是授权，绝不能进执行器。
+        host.messagesCtl.handleOnInbound(groupText("env-chat-mention", peerNode, groupId, "@gpu-runner 早上好别干活"))
+
+        assertTrue(dispatched.isEmpty(), "无 agentIntent 的 @ 居然叫醒了执行器（P0 误执行事故）")
+        host.stop()
+    }
+
+    @Test
     fun anExplicitMentionStillDispatchesThroughTheSameChain() = runBlocking {
         val host = controller()
         val groupId = hostedGroup(host)
@@ -127,7 +142,7 @@ class NoWakeDiagnosticProbeTest {
         host.onAgentPrompt = { _, _, prompt, _, _ -> dispatched.add(prompt) }
         host.diagnosticLogSink = { tag, msg -> logs.add(tag to msg) }
 
-        host.messagesCtl.handleOnInbound(groupText("env-mention-1", peerNode, groupId, "@gpu-runner 跑回归"))
+        host.messagesCtl.handleOnInbound(groupText("env-mention-1", peerNode, groupId, "@gpu-runner 跑回归", withIntent = true))
 
         awaitUntil("显式点名照常派单") { dispatched.isNotEmpty() }
         assertEquals(
@@ -156,7 +171,7 @@ class NoWakeDiagnosticProbeTest {
             addressedKeys.add(key)
         }
 
-        host.messagesCtl.handleOnInbound(groupText("env-mention-key", peerNode, groupId, "@gpu-runner 跑回归"))
+        host.messagesCtl.handleOnInbound(groupText("env-mention-key", peerNode, groupId, "@gpu-runner 跑回归", withIntent = true))
 
         awaitUntil("显式点名派单") { prompts.isNotEmpty() }
         assertEquals("跑回归", prompts.single(), "交给执行器的仍是剥净 @ 的正文")

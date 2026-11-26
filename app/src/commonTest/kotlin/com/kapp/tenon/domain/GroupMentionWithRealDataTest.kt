@@ -27,7 +27,7 @@ class GroupMentionWithRealDataTest {
     private fun ctx(
         agentKindsByHost: Map<String, Set<String>> = mapOf(host to setOf("DSH")),
         agentAliasesByHost: Map<String, String> = mapOf(host to "DSH"),
-        agentSenderIds: Set<String> = setOf("agent:$host:dsh"),
+        agentSenderIds: Set<String> = setOf("bot:$host:dsh"),
     ): SenderIdentityContext {
         val group = GroupMeta(
             groupId = "g-1",

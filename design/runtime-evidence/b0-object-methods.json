@@ -1,0 +1,6283 @@
+{
+  "counts": {
+    "P": 456,
+    "S": 113,
+    "X": 40
+  },
+  "total": 609,
+  "methods": [
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/crypto/Aes256Gcm.kt",
+      "line": 333,
+      "object": "<companion>",
+      "symbol": "multiply",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/crypto/Aes256Gcm.kt",
+      "line": 333,
+      "object": "<companion>",
+      "symbol": "shiftRight",
+      "class": "P",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/crypto/ArtifactVerification.kt",
+      "line": 60,
+      "object": "ArtifactVerification",
+      "symbol": "verify",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/crypto/TlsPin.kt",
+      "line": 79,
+      "object": "<companion>",
+      "symbol": "parse",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/crypto/TlsPin.kt",
+      "line": 79,
+      "object": "<companion>",
+      "symbol": "ofSpki",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "PREFIX"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/persist/FileStores.kt",
+      "line": 163,
+      "object": "<companion>",
+      "symbol": "under",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/persist/FileStores.kt",
+      "line": 829,
+      "object": "<companion>",
+      "symbol": "logKey",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/persist/PeerTagRouter.kt",
+      "line": 33,
+      "object": "PeerTagRouter",
+      "symbol": "resolve",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/persist/PersistStores.kt",
+      "line": 53,
+      "object": "<companion>",
+      "symbol": "under",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/persist/RecoveryBundle.kt",
+      "line": 214,
+      "object": "RecoveryBundle",
+      "symbol": "exportIdentity",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/persist/RecoveryBundle.kt",
+      "line": 233,
+      "object": "RecoveryBundle",
+      "symbol": "sealBundle",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/persist/RecoveryBundle.kt",
+      "line": 255,
+      "object": "RecoveryBundle",
+      "symbol": "importIdentity",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/persist/RecoveryBundle.kt",
+      "line": 260,
+      "object": "RecoveryBundle",
+      "symbol": "identityPayloadOf",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/persist/RecoveryBundle.kt",
+      "line": 288,
+      "object": "RecoveryBundle",
+      "symbol": "openBundle",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/persist/RecoveryBundle.kt",
+      "line": 345,
+      "object": "RecoveryBundle",
+      "symbol": "validatePayloadForExport",
+      "class": "S",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": [
+        "payload"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/persist/RecoveryBundle.kt",
+      "line": 382,
+      "object": "RecoveryBundle",
+      "symbol": "buildHeader",
+      "class": "S",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": [
+        "iterations",
+        "nonce",
+        "salt"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/persist/RecoveryBundle.kt",
+      "line": 403,
+      "object": "RecoveryBundle",
+      "symbol": "encodeIdentityPayload",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "payload"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/persist/RecoveryBundle.kt",
+      "line": 428,
+      "object": "RecoveryBundle",
+      "symbol": "decodeIdentityPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/AgentExecAuthorizer.kt",
+      "line": 103,
+      "object": "AgentExecAuthorizer",
+      "symbol": "authorize",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/AgentExecPolicies.kt",
+      "line": 48,
+      "object": "AgentExecPolicies",
+      "symbol": "normalize",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/AgentMemberName.kt",
+      "line": 59,
+      "object": "AgentDuties",
+      "symbol": "normalize",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "ALL",
+        "DEFAULT_SINGLE"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/AgentMemberName.kt",
+      "line": 127,
+      "object": "AgentMemberName",
+      "symbol": "base",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/AgentMemberName.kt",
+      "line": 135,
+      "object": "AgentMemberName",
+      "symbol": "unique",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/AgentMemberName.kt",
+      "line": 135,
+      "object": "AgentMemberName",
+      "symbol": "slug",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/AgentMemberName.kt",
+      "line": 135,
+      "object": "AgentMemberName",
+      "symbol": "token",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/AgentSenderId.kt",
+      "line": 65,
+      "object": "AgentSenderId",
+      "symbol": "of",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "agentId"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/AgentSenderId.kt",
+      "line": 115,
+      "object": "AgentSenderId",
+      "symbol": "slugForSenderId",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "raw"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/AgentSenderId.kt",
+      "line": 124,
+      "object": "AgentSenderId",
+      "symbol": "parse",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/AgentSessionPick.kt",
+      "line": 87,
+      "object": "AgentSessionPick",
+      "symbol": "pick",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/AppFlavor.kt",
+      "line": 33,
+      "object": "<companion>",
+      "symbol": "fromIdOrNull",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/AppFlavor.kt",
+      "line": 82,
+      "object": "<companion>",
+      "symbol": "of",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "mode"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/AppFlavor.kt",
+      "line": 82,
+      "object": "<companion>",
+      "symbol": "fromEnvironment",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/AssistantNoticeClamper.kt",
+      "line": 37,
+      "object": "AssistantNoticeClamper",
+      "symbol": "safeSubstring",
+      "class": "P",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/AssistantNoticeClamper.kt",
+      "line": 45,
+      "object": "AssistantNoticeClamper",
+      "symbol": "clampNotice",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CidrUtils.kt",
+      "line": 29,
+      "object": "CidrUtils",
+      "symbol": "parseCidrBase",
+      "class": "P",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CidrUtils.kt",
+      "line": 55,
+      "object": "CidrUtils",
+      "symbol": "formatIpv4",
+      "class": "P",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CidrUtils.kt",
+      "line": 62,
+      "object": "CidrUtils",
+      "symbol": "normalizeCidr",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CidrUtils.kt",
+      "line": 65,
+      "object": "CidrUtils",
+      "symbol": "parseCidrHosts",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CidrUtils.kt",
+      "line": 78,
+      "object": "CidrUtils",
+      "symbol": "buildCidrHostPlan",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 37,
+      "object": "RejectReason",
+      "symbol": "badPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 108,
+      "object": "Codec",
+      "symbol": "validatePayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 119,
+      "object": "Codec",
+      "symbol": "encode",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 120,
+      "object": "Codec",
+      "symbol": "decode",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 122,
+      "object": "Codec",
+      "symbol": "encodeToBytes",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 124,
+      "object": "Codec",
+      "symbol": "decode",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 126,
+      "object": "Codec",
+      "symbol": "decodeEnvelopeObject",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 129,
+      "object": "Codec",
+      "symbol": "intOf",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 130,
+      "object": "Codec",
+      "symbol": "ackPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 131,
+      "object": "Codec",
+      "symbol": "profilePayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 134,
+      "object": "Codec",
+      "symbol": "presencePayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 136,
+      "object": "Codec",
+      "symbol": "avatarGetPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 138,
+      "object": "Codec",
+      "symbol": "avatarDataPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 140,
+      "object": "Codec",
+      "symbol": "avatarMissPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 145,
+      "object": "Codec",
+      "symbol": "textPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 153,
+      "object": "Codec",
+      "symbol": "textPayloadWithCard",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 165,
+      "object": "Codec",
+      "symbol": "groupTextPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 184,
+      "object": "Codec",
+      "symbol": "recallPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 188,
+      "object": "Codec",
+      "symbol": "nudgePayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 190,
+      "object": "Codec",
+      "symbol": "groupInfoPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 194,
+      "object": "Codec",
+      "symbol": "groupNeedPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 196,
+      "object": "Codec",
+      "symbol": "pkPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 204,
+      "object": "Codec",
+      "symbol": "agentSessionPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 226,
+      "object": "Codec",
+      "symbol": "agentEventPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 237,
+      "object": "Codec",
+      "symbol": "agentQueuePayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 244,
+      "object": "Codec",
+      "symbol": "agentRunPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 250,
+      "object": "Codec",
+      "symbol": "agentApprovalPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 262,
+      "object": "Codec",
+      "symbol": "agentCancelPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 265,
+      "object": "Codec",
+      "symbol": "agentAckPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 269,
+      "object": "Codec",
+      "symbol": "agentArtifactPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 279,
+      "object": "Codec",
+      "symbol": "channelPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 298,
+      "object": "Codec",
+      "symbol": "channelResultPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 310,
+      "object": "Codec",
+      "symbol": "streamSubPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 314,
+      "object": "Codec",
+      "symbol": "streamChunkPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 317,
+      "object": "Codec",
+      "symbol": "streamCancelPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 321,
+      "object": "Codec",
+      "symbol": "questSyncReqPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 326,
+      "object": "Codec",
+      "symbol": "questSyncRespPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 334,
+      "object": "Codec",
+      "symbol": "agentWorkspacePayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 346,
+      "object": "Codec",
+      "symbol": "agentGrantRequestPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 353,
+      "object": "Codec",
+      "symbol": "agentGrantPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 366,
+      "object": "Codec",
+      "symbol": "agentGrantListPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 375,
+      "object": "Codec",
+      "symbol": "agentSessionPagePayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 383,
+      "object": "Codec",
+      "symbol": "agentToolRulesRequestPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 391,
+      "object": "Codec",
+      "symbol": "agentToolRulesListPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 394,
+      "object": "Codec",
+      "symbol": "shareListPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 398,
+      "object": "Codec",
+      "symbol": "shareListOkPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 410,
+      "object": "Codec",
+      "symbol": "shareDenyPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 413,
+      "object": "Codec",
+      "symbol": "shareGetPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 417,
+      "object": "Codec",
+      "symbol": "decodeTcp",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 418,
+      "object": "Codec",
+      "symbol": "decodeTcp",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 418,
+      "object": "Codec",
+      "symbol": "utf8ByteLength",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 419,
+      "object": "Codec",
+      "symbol": "validateGroup",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 423,
+      "object": "Codec",
+      "symbol": "decodeGroupInfo",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 426,
+      "object": "Codec",
+      "symbol": "decodeGroupNeed",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 429,
+      "object": "Codec",
+      "symbol": "scanRangesPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 431,
+      "object": "Codec",
+      "symbol": "decodeScanRanges",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 432,
+      "object": "Codec",
+      "symbol": "validateGroupRef",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 432,
+      "object": "Codec",
+      "symbol": "validateProfile",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 432,
+      "object": "Codec",
+      "symbol": "decodePkMsg",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 432,
+      "object": "Codec",
+      "symbol": "decodeShareMessage",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 432,
+      "object": "Codec",
+      "symbol": "agentInvokePayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Codec.kt",
+      "line": 432,
+      "object": "Codec",
+      "symbol": "agentInvokeResultPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecAgent.kt",
+      "line": 105,
+      "object": "CodecAgent",
+      "symbol": "validateAgentSession",
+      "class": "S",
+      "modifiers": [
+        "internal"
+      ],
+      "evidence": [
+        "o"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecAgent.kt",
+      "line": 146,
+      "object": "CodecAgent",
+      "symbol": "validateAgentEvent",
+      "class": "S",
+      "modifiers": [
+        "internal"
+      ],
+      "evidence": [
+        "o"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecAgent.kt",
+      "line": 177,
+      "object": "CodecAgent",
+      "symbol": "validateAgentEventAttachment",
+      "class": "P",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecAgent.kt",
+      "line": 193,
+      "object": "CodecAgent",
+      "symbol": "validateAgentQueue",
+      "class": "S",
+      "modifiers": [
+        "internal"
+      ],
+      "evidence": [
+        "o"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecAgent.kt",
+      "line": 203,
+      "object": "CodecAgent",
+      "symbol": "validateAgentRun",
+      "class": "S",
+      "modifiers": [
+        "internal"
+      ],
+      "evidence": [
+        "o"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecAgent.kt",
+      "line": 214,
+      "object": "CodecAgent",
+      "symbol": "validateAgentApproval",
+      "class": "S",
+      "modifiers": [
+        "internal"
+      ],
+      "evidence": [
+        "o"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecAgent.kt",
+      "line": 236,
+      "object": "CodecAgent",
+      "symbol": "validateAgentCancel",
+      "class": "S",
+      "modifiers": [
+        "internal"
+      ],
+      "evidence": [
+        "o"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecAgent.kt",
+      "line": 247,
+      "object": "CodecAgent",
+      "symbol": "validateAgentAck",
+      "class": "S",
+      "modifiers": [
+        "internal"
+      ],
+      "evidence": [
+        "o"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecAgent.kt",
+      "line": 265,
+      "object": "CodecAgent",
+      "symbol": "validateAgentWorkspace",
+      "class": "S",
+      "modifiers": [
+        "internal"
+      ],
+      "evidence": [
+        "o"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecAgent.kt",
+      "line": 296,
+      "object": "CodecAgent",
+      "symbol": "validateAgentGrantRequest",
+      "class": "S",
+      "modifiers": [
+        "internal"
+      ],
+      "evidence": [
+        "o"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecAgent.kt",
+      "line": 308,
+      "object": "CodecAgent",
+      "symbol": "validateAgentGrant",
+      "class": "S",
+      "modifiers": [
+        "internal"
+      ],
+      "evidence": [
+        "o"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecAgent.kt",
+      "line": 333,
+      "object": "CodecAgent",
+      "symbol": "validateAgentGrantList",
+      "class": "S",
+      "modifiers": [
+        "internal"
+      ],
+      "evidence": [
+        "o"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecAgent.kt",
+      "line": 355,
+      "object": "CodecAgent",
+      "symbol": "validateAgentToolRulesRequest",
+      "class": "S",
+      "modifiers": [
+        "internal"
+      ],
+      "evidence": [
+        "o"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecAgent.kt",
+      "line": 366,
+      "object": "CodecAgent",
+      "symbol": "validateAgentToolRulesList",
+      "class": "S",
+      "modifiers": [
+        "internal"
+      ],
+      "evidence": [
+        "o"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecAgent.kt",
+      "line": 401,
+      "object": "CodecAgent",
+      "symbol": "validateAgentSessionPage",
+      "class": "S",
+      "modifiers": [
+        "internal"
+      ],
+      "evidence": [
+        "o"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecAgent.kt",
+      "line": 412,
+      "object": "CodecAgent",
+      "symbol": "validateAgentArtifact",
+      "class": "S",
+      "modifiers": [
+        "internal"
+      ],
+      "evidence": [
+        "o"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecAgent.kt",
+      "line": 457,
+      "object": "CodecAgent",
+      "symbol": "agentSessionPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecAgent.kt",
+      "line": 498,
+      "object": "CodecAgent",
+      "symbol": "agentEventPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecAgent.kt",
+      "line": 516,
+      "object": "CodecAgent",
+      "symbol": "agentQueuePayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecAgent.kt",
+      "line": 530,
+      "object": "CodecAgent",
+      "symbol": "agentRunPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecAgent.kt",
+      "line": 541,
+      "object": "CodecAgent",
+      "symbol": "agentApprovalPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecAgent.kt",
+      "line": 563,
+      "object": "CodecAgent",
+      "symbol": "agentCancelPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecAgent.kt",
+      "line": 576,
+      "object": "CodecAgent",
+      "symbol": "agentAckPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecAgent.kt",
+      "line": 590,
+      "object": "CodecAgent",
+      "symbol": "agentArtifactPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecAgent.kt",
+      "line": 615,
+      "object": "CodecAgent",
+      "symbol": "agentWorkspacePayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecAgent.kt",
+      "line": 630,
+      "object": "CodecAgent",
+      "symbol": "agentGrantRequestPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecAgent.kt",
+      "line": 642,
+      "object": "CodecAgent",
+      "symbol": "agentGrantPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecAgent.kt",
+      "line": 658,
+      "object": "CodecAgent",
+      "symbol": "agentGrantListPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecAgent.kt",
+      "line": 670,
+      "object": "CodecAgent",
+      "symbol": "agentToolRulesRequestPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecAgent.kt",
+      "line": 673,
+      "object": "CodecAgent",
+      "symbol": "agentToolRulesListPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecAgent.kt",
+      "line": 673,
+      "object": "CodecAgent",
+      "symbol": "agentSessionPagePayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecChannel.kt",
+      "line": 83,
+      "object": "ChannelTags",
+      "symbol": "isWellFormed",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecChannel.kt",
+      "line": 119,
+      "object": "ChannelResources",
+      "symbol": "isWellFormed",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecChannel.kt",
+      "line": 160,
+      "object": "CodecChannel",
+      "symbol": "validateChannel",
+      "class": "P",
+      "modifiers": [
+        "internal"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecChannel.kt",
+      "line": 225,
+      "object": "CodecChannel",
+      "symbol": "validateChannelResult",
+      "class": "P",
+      "modifiers": [
+        "internal"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecChannel.kt",
+      "line": 265,
+      "object": "CodecChannel",
+      "symbol": "channelPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecChannel.kt",
+      "line": 267,
+      "object": "CodecChannel",
+      "symbol": "channelResultPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecChannel.kt",
+      "line": 162,
+      "object": "ChannelTools",
+      "symbol": "isWellFormed",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecGroup.kt",
+      "line": 47,
+      "object": "CodecGroup",
+      "symbol": "validateGroup",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "o"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecGroup.kt",
+      "line": 200,
+      "object": "CodecGroup",
+      "symbol": "groupInfoPayload",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "meta"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecGroup.kt",
+      "line": 215,
+      "object": "CodecGroup",
+      "symbol": "validateGroupMeta",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "meta"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecGroup.kt",
+      "line": 219,
+      "object": "CodecGroup",
+      "symbol": "groupNeedPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecGroup.kt",
+      "line": 226,
+      "object": "CodecGroup",
+      "symbol": "decodeGroupInfo",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecGroup.kt",
+      "line": 311,
+      "object": "CodecGroup",
+      "symbol": "decodeGroupNeed",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecInvoke.kt",
+      "line": 74,
+      "object": "CodecInvoke",
+      "symbol": "validateInvoke",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecInvoke.kt",
+      "line": 110,
+      "object": "CodecInvoke",
+      "symbol": "validateInvokeResult",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecInvoke.kt",
+      "line": 158,
+      "object": "CodecInvoke",
+      "symbol": "agentInvokePayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecInvoke.kt",
+      "line": 188,
+      "object": "CodecInvoke",
+      "symbol": "agentInvokeResultPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecMsg.kt",
+      "line": 86,
+      "object": "CodecMsg",
+      "symbol": "textLimitFor",
+      "class": "S",
+      "modifiers": [
+        "internal"
+      ],
+      "evidence": [
+        "kind"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecMsg.kt",
+      "line": 93,
+      "object": "CodecMsg",
+      "symbol": "validateMsg",
+      "class": "P",
+      "modifiers": [
+        "internal"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecMsg.kt",
+      "line": 196,
+      "object": "CodecMsg",
+      "symbol": "validateGroupRef",
+      "class": "P",
+      "modifiers": [
+        "internal"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecMsg.kt",
+      "line": 216,
+      "object": "CodecMsg",
+      "symbol": "textPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecMsg.kt",
+      "line": 264,
+      "object": "CodecMsg",
+      "symbol": "textPayloadWithCard",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecMsg.kt",
+      "line": 283,
+      "object": "CodecMsg",
+      "symbol": "groupTextPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecMsg.kt",
+      "line": 339,
+      "object": "CodecMsg",
+      "symbol": "recallPayload",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "groupRev"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecMsg.kt",
+      "line": 339,
+      "object": "CodecMsg",
+      "symbol": "nudgePayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecPk.kt",
+      "line": 32,
+      "object": "CodecPk",
+      "symbol": "validatePk",
+      "class": "S",
+      "modifiers": [
+        "internal"
+      ],
+      "evidence": [
+        "o"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecPk.kt",
+      "line": 58,
+      "object": "CodecPk",
+      "symbol": "pkPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecPk.kt",
+      "line": 87,
+      "object": "CodecPk",
+      "symbol": "decodePkMsg",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecProfile.kt",
+      "line": 44,
+      "object": "CodecProfile",
+      "symbol": "isAvatarPresetValue",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecProfile.kt",
+      "line": 48,
+      "object": "CodecProfile",
+      "symbol": "isAvatarHash",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecProfile.kt",
+      "line": 55,
+      "object": "CodecProfile",
+      "symbol": "validateProfile",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "p"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecProfile.kt",
+      "line": 121,
+      "object": "CodecProfile",
+      "symbol": "isPortNumber",
+      "class": "P",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecProfile.kt",
+      "line": 124,
+      "object": "CodecProfile",
+      "symbol": "validateProfilePayload",
+      "class": "S",
+      "modifiers": [
+        "internal"
+      ],
+      "evidence": [
+        "o"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecProfile.kt",
+      "line": 128,
+      "object": "CodecProfile",
+      "symbol": "validatePresence",
+      "class": "S",
+      "modifiers": [
+        "internal"
+      ],
+      "evidence": [
+        "o"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecProfile.kt",
+      "line": 138,
+      "object": "CodecProfile",
+      "symbol": "profilePayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecProfile.kt",
+      "line": 141,
+      "object": "CodecProfile",
+      "symbol": "presencePayload",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "seq"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecProfile.kt",
+      "line": 141,
+      "object": "CodecProfile",
+      "symbol": "avatarGetPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecProfile.kt",
+      "line": 141,
+      "object": "CodecProfile",
+      "symbol": "avatarDataPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecProfile.kt",
+      "line": 141,
+      "object": "CodecProfile",
+      "symbol": "avatarMissPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecQuest.kt",
+      "line": 52,
+      "object": "CodecQuest",
+      "symbol": "validateQuestDispatch",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecQuest.kt",
+      "line": 57,
+      "object": "CodecQuest",
+      "symbol": "validateQuestNotice",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecQuest.kt",
+      "line": 83,
+      "object": "CodecQuest",
+      "symbol": "encodeQuestDispatch",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecQuest.kt",
+      "line": 86,
+      "object": "CodecQuest",
+      "symbol": "encodeQuestNotice",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecQuest.kt",
+      "line": 101,
+      "object": "CodecQuest",
+      "symbol": "decodeQuestNotice",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecQuest.kt",
+      "line": 112,
+      "object": "CodecQuest",
+      "symbol": "hasOnlyKeys",
+      "class": "P",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecQuestSync.kt",
+      "line": 32,
+      "object": "CodecQuestSync",
+      "symbol": "validateQuestSyncReq",
+      "class": "P",
+      "modifiers": [
+        "internal"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecQuestSync.kt",
+      "line": 53,
+      "object": "CodecQuestSync",
+      "symbol": "isCursorShape",
+      "class": "P",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecQuestSync.kt",
+      "line": 59,
+      "object": "CodecQuestSync",
+      "symbol": "validateQuestSyncResp",
+      "class": "P",
+      "modifiers": [
+        "internal"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecQuestSync.kt",
+      "line": 86,
+      "object": "CodecQuestSync",
+      "symbol": "questSyncReqPayload",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "cursor",
+        "quests"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecQuestSync.kt",
+      "line": 106,
+      "object": "CodecQuestSync",
+      "symbol": "questSyncRespPayload",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "cursor",
+        "hasMore",
+        "snapshots"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecQuestSync.kt",
+      "line": 137,
+      "object": "CodecQuestSync",
+      "symbol": "packSnapshots",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecRecovery.kt",
+      "line": 37,
+      "object": "CodecRecovery",
+      "symbol": "validateRecoveryReq",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecRecovery.kt",
+      "line": 39,
+      "object": "CodecRecovery",
+      "symbol": "validateRecoveryData",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecRecovery.kt",
+      "line": 52,
+      "object": "CodecRecovery",
+      "symbol": "hasOnlyKeys",
+      "class": "P",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecRecovery.kt",
+      "line": 52,
+      "object": "CodecRecovery",
+      "symbol": "intField",
+      "class": "P",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecScanRanges.kt",
+      "line": 31,
+      "object": "CodecScanRanges",
+      "symbol": "validateScanRanges",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "o"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecScanRanges.kt",
+      "line": 50,
+      "object": "CodecScanRanges",
+      "symbol": "scanRangesPayload",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "ranges"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecScanRanges.kt",
+      "line": 50,
+      "object": "CodecScanRanges",
+      "symbol": "decodeScanRanges",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecScreen.kt",
+      "line": 36,
+      "object": "CodecScreen",
+      "symbol": "validateScreen",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "o"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecScreen.kt",
+      "line": 63,
+      "object": "CodecScreen",
+      "symbol": "decodeScreenMessage",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecScreen.kt",
+      "line": 87,
+      "object": "CodecScreen",
+      "symbol": "screenRequestPayload",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "sessionId"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecScreen.kt",
+      "line": 92,
+      "object": "CodecScreen",
+      "symbol": "screenAcceptPayload",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "sessionId",
+        "token"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecScreen.kt",
+      "line": 99,
+      "object": "CodecScreen",
+      "symbol": "screenRejectPayload",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "reason",
+        "sessionId"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecScreen.kt",
+      "line": 102,
+      "object": "CodecScreen",
+      "symbol": "screenEndPayload",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "reason",
+        "sessionId"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecShadow.kt",
+      "line": 51,
+      "object": "CodecShadowSupport",
+      "symbol": "install",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecShadow.kt",
+      "line": 53,
+      "object": "CodecShadowSupport",
+      "symbol": "ensureInstalled",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecShadow.kt",
+      "line": 57,
+      "object": "CodecShadowSupport",
+      "symbol": "verdictOf",
+      "class": "P",
+      "modifiers": [
+        "internal"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecShadow.kt",
+      "line": 64,
+      "object": "CodecShadowSupport",
+      "symbol": "observeDecode",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecShadow.kt",
+      "line": 74,
+      "object": "CodecShadowSupport",
+      "symbol": "observeReencode",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecShadow.kt",
+      "line": 86,
+      "object": "CodecShadowSupport",
+      "symbol": "record",
+      "class": "S",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": [
+        "rust"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecShadow.kt",
+      "line": 93,
+      "object": "CodecShadowSupport",
+      "symbol": "stats",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecShadow.kt",
+      "line": 101,
+      "object": "CodecShadowSupport",
+      "symbol": "diffCount",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "decodeDiffs",
+        "reencodeDiffs"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecShadow.kt",
+      "line": 106,
+      "object": "CodecShadowSupport",
+      "symbol": "report",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecShadow.kt",
+      "line": 106,
+      "object": "CodecShadowSupport",
+      "symbol": "resetForTest",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecShare.kt",
+      "line": 32,
+      "object": "CodecShare",
+      "symbol": "validateShare",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "o"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecShare.kt",
+      "line": 59,
+      "object": "CodecShare",
+      "symbol": "decodeShareMessage",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecShare.kt",
+      "line": 83,
+      "object": "CodecShare",
+      "symbol": "shareListPayload",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "offset"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecShare.kt",
+      "line": 94,
+      "object": "CodecShare",
+      "symbol": "shareListOkPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecShare.kt",
+      "line": 110,
+      "object": "CodecShare",
+      "symbol": "shareDenyPayload",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "reason"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecShare.kt",
+      "line": 110,
+      "object": "CodecShare",
+      "symbol": "shareGetPayload",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "paths"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecStream.kt",
+      "line": 52,
+      "object": "CodecStream",
+      "symbol": "validateStreamSub",
+      "class": "P",
+      "modifiers": [
+        "internal"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecStream.kt",
+      "line": 62,
+      "object": "CodecStream",
+      "symbol": "validateStreamChunk",
+      "class": "P",
+      "modifiers": [
+        "internal"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecStream.kt",
+      "line": 75,
+      "object": "CodecStream",
+      "symbol": "validateStreamCancel",
+      "class": "P",
+      "modifiers": [
+        "internal"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecStream.kt",
+      "line": 80,
+      "object": "CodecStream",
+      "symbol": "streamSubPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecStream.kt",
+      "line": 94,
+      "object": "CodecStream",
+      "symbol": "streamChunkPayload",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "seq",
+        "text"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecStream.kt",
+      "line": 100,
+      "object": "CodecStream",
+      "symbol": "streamCancelPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecWire.kt",
+      "line": 134,
+      "object": "CodecWire",
+      "symbol": "strOrNull",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecWire.kt",
+      "line": 142,
+      "object": "CodecWire",
+      "symbol": "strAllowEmptyOrNull",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecWire.kt",
+      "line": 149,
+      "object": "CodecWire",
+      "symbol": "isStr",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecWire.kt",
+      "line": 150,
+      "object": "CodecWire",
+      "symbol": "isStrAllowEmpty",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecWire.kt",
+      "line": 153,
+      "object": "CodecWire",
+      "symbol": "intOf",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecWire.kt",
+      "line": 158,
+      "object": "CodecWire",
+      "symbol": "isInt",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecWire.kt",
+      "line": 162,
+      "object": "CodecWire",
+      "symbol": "boolOf",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecWire.kt",
+      "line": 166,
+      "object": "CodecWire",
+      "symbol": "utf8ByteLength",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "text"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecWire.kt",
+      "line": 168,
+      "object": "CodecWire",
+      "symbol": "hasOnlyKeys",
+      "class": "S",
+      "modifiers": [
+        "internal"
+      ],
+      "evidence": [
+        "o"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecWire.kt",
+      "line": 178,
+      "object": "CodecWire",
+      "symbol": "tolerantKeys",
+      "class": "P",
+      "modifiers": [
+        "internal"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecWire.kt",
+      "line": 188,
+      "object": "CodecWire",
+      "symbol": "isStrArray",
+      "class": "P",
+      "modifiers": [
+        "internal"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecWire.kt",
+      "line": 193,
+      "object": "CodecWire",
+      "symbol": "validatePayload",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "payload",
+        "type"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecWire.kt",
+      "line": 251,
+      "object": "CodecWire",
+      "symbol": "decode",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecWire.kt",
+      "line": 257,
+      "object": "CodecWire",
+      "symbol": "decode",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "text"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecWire.kt",
+      "line": 262,
+      "object": "CodecWire",
+      "symbol": "decodeTcp",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "text"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecWire.kt",
+      "line": 267,
+      "object": "CodecWire",
+      "symbol": "decodeTcp",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecWire.kt",
+      "line": 270,
+      "object": "CodecWire",
+      "symbol": "parseAndDecode",
+      "class": "S",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": [
+        "text"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecWire.kt",
+      "line": 282,
+      "object": "CodecWire",
+      "symbol": "decodeEnvelopeObject",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "raw"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecWire.kt",
+      "line": 282,
+      "object": "CodecWire",
+      "symbol": "encode",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecWire.kt",
+      "line": 282,
+      "object": "CodecWire",
+      "symbol": "encodeToBytes",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CodecWire.kt",
+      "line": 282,
+      "object": "CodecWire",
+      "symbol": "ackPayload",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/ConvId.kt",
+      "line": 46,
+      "object": "ConvId",
+      "symbol": "single",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/ConvId.kt",
+      "line": 48,
+      "object": "ConvId",
+      "symbol": "group",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "GROUP_PREFIX"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/ConvId.kt",
+      "line": 50,
+      "object": "ConvId",
+      "symbol": "externalAgent",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/ConvId.kt",
+      "line": 56,
+      "object": "ConvId",
+      "symbol": "quest",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/ConvId.kt",
+      "line": 58,
+      "object": "ConvId",
+      "symbol": "isGroup",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "GROUP_PREFIX"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/ConvId.kt",
+      "line": 58,
+      "object": "ConvId",
+      "symbol": "isAssistant",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "ASSISTANT"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/ConvId.kt",
+      "line": 58,
+      "object": "ConvId",
+      "symbol": "isExternalAgent",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "AGENT_PREFIX"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/ConvId.kt",
+      "line": 58,
+      "object": "ConvId",
+      "symbol": "isQuest",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "QUEST_PREFIX"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/ConvId.kt",
+      "line": 58,
+      "object": "ConvId",
+      "symbol": "groupIdOf",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CronValidation.kt",
+      "line": 23,
+      "object": "CronValidation",
+      "symbol": "validate",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/CronValidation.kt",
+      "line": 47,
+      "object": "CronValidation",
+      "symbol": "validateField",
+      "class": "P",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/DeviceTrustPolicy.kt",
+      "line": 52,
+      "object": "DeviceTrustPolicies",
+      "symbol": "normalize",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/DispatchPreflight.kt",
+      "line": 58,
+      "object": "DispatchPreflight",
+      "symbol": "evaluate",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/DispatchPreflight.kt",
+      "line": 58,
+      "object": "DispatchPreflight",
+      "symbol": "isDispatchable",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "ok"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/EntityTypes.kt",
+      "line": 46,
+      "object": "EntityTypes",
+      "symbol": "normalized",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "ALL",
+        "SINGLE"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/FileTransfer.kt",
+      "line": 465,
+      "object": "TcpFrames",
+      "symbol": "encodeBody",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/FileTransfer.kt",
+      "line": 502,
+      "object": "TcpFrames",
+      "symbol": "encode",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/FileTransfer.kt",
+      "line": 513,
+      "object": "TcpFrames",
+      "symbol": "encodeMsgFrame",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/FileTransfer.kt",
+      "line": 526,
+      "object": "TcpFrames",
+      "symbol": "msgFrameWireBytes",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/FileTransfer.kt",
+      "line": 531,
+      "object": "TcpFrames",
+      "symbol": "decodeBody",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/FileTransfer.kt",
+      "line": 538,
+      "object": "TcpFrames",
+      "symbol": "decodeObject",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "raw"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/FileTransfer.kt",
+      "line": 541,
+      "object": "TcpFrames",
+      "symbol": "badShape",
+      "class": "P",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/FileTransfer.kt",
+      "line": 541,
+      "object": "TcpFrames",
+      "symbol": "hasOnlyKeys",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "o"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/FileTransfer.kt",
+      "line": 541,
+      "object": "TcpFrames",
+      "symbol": "boundedString",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/FileTransfer.kt",
+      "line": 541,
+      "object": "TcpFrames",
+      "symbol": "nonNegativeSafeInteger",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/GroupMerge.kt",
+      "line": 110,
+      "object": "GroupMerge",
+      "symbol": "roleOf",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/GroupMerge.kt",
+      "line": 128,
+      "object": "GroupMerge",
+      "symbol": "normalize",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/GroupMerge.kt",
+      "line": 146,
+      "object": "GroupMerge",
+      "symbol": "decide",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/GroupMerge.kt",
+      "line": 257,
+      "object": "GroupMerge",
+      "symbol": "memberMayRedeclareSelf",
+      "class": "S",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": [
+        "actor",
+        "next"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/GroupMerge.kt",
+      "line": 293,
+      "object": "GroupMerge",
+      "symbol": "canonicalDeclaration",
+      "class": "P",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/GroupMerge.kt",
+      "line": 308,
+      "object": "GroupMerge",
+      "symbol": "sameManagementIdentity",
+      "class": "P",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/GroupMeta.kt",
+      "line": 265,
+      "object": "<companion>",
+      "symbol": "create",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/IntentTextSyntax.kt",
+      "line": 35,
+      "object": "IntentTextSyntax",
+      "symbol": "parse",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/IntentTextSyntax.kt",
+      "line": 53,
+      "object": "IntentTextSyntax",
+      "symbol": "parseHost",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/IpAddress.kt",
+      "line": 51,
+      "object": "IpAddressUtils",
+      "symbol": "unbracket",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/IpAddress.kt",
+      "line": 65,
+      "object": "IpAddressUtils",
+      "symbol": "bracketIfIpv6",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/IpAddress.kt",
+      "line": 71,
+      "object": "IpAddressUtils",
+      "symbol": "isIpv6",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/IpAddress.kt",
+      "line": 80,
+      "object": "IpAddressUtils",
+      "symbol": "isIpv4",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/IpAddress.kt",
+      "line": 90,
+      "object": "IpAddressUtils",
+      "symbol": "isPublicGuaIpv6",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/IpAddress.kt",
+      "line": 98,
+      "object": "IpAddressUtils",
+      "symbol": "sameIpv6Prefix",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "a",
+        "b"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/IpAddress.kt",
+      "line": 120,
+      "object": "IpAddressUtils",
+      "symbol": "isSameHost",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "a",
+        "b"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/IpAddress.kt",
+      "line": 135,
+      "object": "IpAddressUtils",
+      "symbol": "isPrivateOrLocal",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/IpAddress.kt",
+      "line": 172,
+      "object": "IpAddressUtils",
+      "symbol": "isProxyTunAddress",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/IpAddress.kt",
+      "line": 193,
+      "object": "IpAddressUtils",
+      "symbol": "isLanAddress",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/IpAddress.kt",
+      "line": 203,
+      "object": "IpAddressUtils",
+      "symbol": "getIpv6Scope",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/IpAddress.kt",
+      "line": 212,
+      "object": "IpAddressUtils",
+      "symbol": "getIpv6Scope",
+      "class": "S",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": [
+        "bytes"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/IpAddress.kt",
+      "line": 236,
+      "object": "IpAddressUtils",
+      "symbol": "parseIpv6Bytes",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/IpAddress.kt",
+      "line": 265,
+      "object": "IpAddressUtils",
+      "symbol": "parseHexWord",
+      "class": "P",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/LinkFrames.kt",
+      "line": 54,
+      "object": "Ping",
+      "symbol": "body",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/LinkFrames.kt",
+      "line": 54,
+      "object": "Ping",
+      "symbol": "encode",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/LinkFrames.kt",
+      "line": 54,
+      "object": "Ping",
+      "symbol": "json",
+      "class": "P",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/LinkFrames.kt",
+      "line": 54,
+      "object": "Pong",
+      "symbol": "body",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/LinkFrames.kt",
+      "line": 54,
+      "object": "Pong",
+      "symbol": "encode",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/LinkFrames.kt",
+      "line": 54,
+      "object": "Pong",
+      "symbol": "json",
+      "class": "P",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/LinkFrames.kt",
+      "line": 54,
+      "object": "LinkFrames",
+      "symbol": "body",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/LinkFrames.kt",
+      "line": 54,
+      "object": "LinkFrames",
+      "symbol": "encode",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/LinkFrames.kt",
+      "line": 54,
+      "object": "LinkFrames",
+      "symbol": "json",
+      "class": "P",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/MessageTypes.kt",
+      "line": 772,
+      "object": "AgentEventKinds",
+      "symbol": "shouldPersist",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "EPHEMERAL"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/MessageTypes.kt",
+      "line": 772,
+      "object": "AgentAckKinds",
+      "symbol": "isKnown",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "VALUES"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/MessageTypes.kt",
+      "line": 772,
+      "object": "AgentRiskLevels",
+      "symbol": "isKnown",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "VALUES"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Profile.kt",
+      "line": 201,
+      "object": "<companion>",
+      "symbol": "mobile",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Profile.kt",
+      "line": 210,
+      "object": "<companion>",
+      "symbol": "agent",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/Profile.kt",
+      "line": 210,
+      "object": "<companion>",
+      "symbol": "build",
+      "class": "P",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/ScreenImageMetadata.kt",
+      "line": 25,
+      "object": "ScreenImageMetadata",
+      "symbol": "isScreenSize",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/ScreenImageMetadata.kt",
+      "line": 35,
+      "object": "ScreenImageMetadata",
+      "symbol": "screenImageSize",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/ScreenImageMetadata.kt",
+      "line": 48,
+      "object": "ScreenImageMetadata",
+      "symbol": "inspectJpeg",
+      "class": "P",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/ScreenImageMetadata.kt",
+      "line": 73,
+      "object": "ScreenImageMetadata",
+      "symbol": "uint16be",
+      "class": "P",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/TaskPromptBudget.kt",
+      "line": 18,
+      "object": "TaskPromptBudget",
+      "symbol": "clamp",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/TcpFrame.kt",
+      "line": 21,
+      "object": "TcpFrame",
+      "symbol": "encode",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/TcpFrame.kt",
+      "line": 38,
+      "object": "TcpFrame",
+      "symbol": "decodeLength",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/TeamRosterValidation.kt",
+      "line": 160,
+      "object": "TeamRosterValidation",
+      "symbol": "validate",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/protocol/TeamRosterValidation.kt",
+      "line": 191,
+      "object": "TeamRosterValidation",
+      "symbol": "resolveNames",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/qr/QrEncoder.kt",
+      "line": 101,
+      "object": "QrEncoder",
+      "symbol": "encode",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "mask"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/qr/QrEncoder.kt",
+      "line": 119,
+      "object": "QrEncoder",
+      "symbol": "capacityBytes",
+      "class": "S",
+      "modifiers": [
+        "internal"
+      ],
+      "evidence": [
+        "version"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/qr/QrEncoder.kt",
+      "line": 130,
+      "object": "QrEncoder",
+      "symbol": "penaltyOf",
+      "class": "S",
+      "modifiers": [
+        "internal"
+      ],
+      "evidence": [
+        "penalty",
+        "size"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/qr/QrEncoder.kt",
+      "line": 132,
+      "object": "QrEncoder",
+      "symbol": "dataCodewordCount",
+      "class": "S",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": [
+        "version"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/qr/QrEncoder.kt",
+      "line": 139,
+      "object": "QrEncoder",
+      "symbol": "buildDataCodewords",
+      "class": "S",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": [
+        "bytes",
+        "version"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/qr/QrEncoder.kt",
+      "line": 160,
+      "object": "QrEncoder",
+      "symbol": "addErrorCorrection",
+      "class": "S",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": [
+        "data",
+        "version"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/qr/QrEncoder.kt",
+      "line": 199,
+      "object": "QrEncoder",
+      "symbol": "reedSolomonDivisor",
+      "class": "P",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/qr/QrEncoder.kt",
+      "line": 214,
+      "object": "QrEncoder",
+      "symbol": "reedSolomonRemainder",
+      "class": "S",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": [
+        "data",
+        "divisor"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/qr/QrEncoder.kt",
+      "line": 229,
+      "object": "QrEncoder",
+      "symbol": "gfMultiply",
+      "class": "S",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": [
+        "x",
+        "y"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/qr/QrEncoder.kt",
+      "line": 241,
+      "object": "QrEncoder",
+      "symbol": "buildMatrix",
+      "class": "S",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": [
+        "codewords",
+        "version"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/qr/QrEncoder.kt",
+      "line": 346,
+      "object": "QrEncoder",
+      "symbol": "drawFormatInfo",
+      "class": "P",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/qr/QrEncoder.kt",
+      "line": 366,
+      "object": "QrEncoder",
+      "symbol": "applyMask",
+      "class": "S",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": [
+        "isFunction",
+        "mask",
+        "modules",
+        "size"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/qr/QrEncoder.kt",
+      "line": 392,
+      "object": "QrEncoder",
+      "symbol": "penalty",
+      "class": "S",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": [
+        "modules",
+        "size"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/session/SessionShadow.kt",
+      "line": 37,
+      "object": "SessionShadowSupport",
+      "symbol": "install",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "value"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/session/SessionShadow.kt",
+      "line": 39,
+      "object": "SessionShadowSupport",
+      "symbol": "ensureInstalled",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/session/SessionShadow.kt",
+      "line": 41,
+      "object": "SessionShadowSupport",
+      "symbol": "observeGroup",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/session/SessionShadow.kt",
+      "line": 45,
+      "object": "SessionShadowSupport",
+      "symbol": "observeDirect",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/session/SessionShadow.kt",
+      "line": 49,
+      "object": "SessionShadowSupport",
+      "symbol": "observe",
+      "class": "P",
+      "modifiers": [
+        "private",
+        "inline"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/session/SessionShadow.kt",
+      "line": 65,
+      "object": "SessionShadowSupport",
+      "symbol": "stats",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/session/SessionShadow.kt",
+      "line": 71,
+      "object": "SessionShadowSupport",
+      "symbol": "diffCount",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "directDiffs",
+        "groupDiffs",
+        "value"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/session/SessionShadow.kt",
+      "line": 73,
+      "object": "SessionShadowSupport",
+      "symbol": "report",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/session/SessionShadow.kt",
+      "line": 78,
+      "object": "SessionShadowSupport",
+      "symbol": "resetForTest",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/FileChannelNegotiation.kt",
+      "line": 45,
+      "object": "FileChannelNegotiation",
+      "symbol": "canUseChannel",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/FileChannelRouter.kt",
+      "line": 269,
+      "object": "<companion>",
+      "symbol": "isChannelFrame",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/FileChunkAck.kt",
+      "line": 23,
+      "object": "FileChunkAck",
+      "symbol": "isAck",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/FileChunkAck.kt",
+      "line": 27,
+      "object": "FileChunkAck",
+      "symbol": "encode",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "ackedUpTo",
+        "transferId"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/FileChunkAck.kt",
+      "line": 42,
+      "object": "FileChunkAck",
+      "symbol": "decode",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/FileChunkFrame.kt",
+      "line": 30,
+      "object": "FileChunkFrame",
+      "symbol": "isChunkFrame",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/FileChunkFrame.kt",
+      "line": 32,
+      "object": "FileChunkFrame",
+      "symbol": "encode",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "offset",
+        "payload",
+        "transferId"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/FileChunkFrame.kt",
+      "line": 52,
+      "object": "FileChunkFrame",
+      "symbol": "decode",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/KnownPeerStore.kt",
+      "line": 25,
+      "object": "NoKnownPeerStore",
+      "symbol": "load",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/KnownPeerStore.kt",
+      "line": 25,
+      "object": "NoKnownPeerStore",
+      "symbol": "save",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/LinkCertificateDer.kt",
+      "line": 55,
+      "object": "LinkCertificateDer",
+      "symbol": "ipBytes",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/LinkCertificateDer.kt",
+      "line": 64,
+      "object": "LinkCertificateDer",
+      "symbol": "ipv4Bytes",
+      "class": "P",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/LinkCertificateDer.kt",
+      "line": 72,
+      "object": "LinkCertificateDer",
+      "symbol": "ipv6Bytes",
+      "class": "P",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/LinkCertificateDer.kt",
+      "line": 125,
+      "object": "LinkCertificateDer",
+      "symbol": "ecP256SpkiFromRawPoint",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/LinkCertificateDer.kt",
+      "line": 139,
+      "object": "LinkCertificateDer",
+      "symbol": "selfSigned",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/LinkCertificateDer.kt",
+      "line": 197,
+      "object": "LinkCertificateDer",
+      "symbol": "asn1Time",
+      "class": "P",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/LinkCertificateDer.kt",
+      "line": 215,
+      "object": "LinkCertificateDer",
+      "symbol": "pad",
+      "class": "S",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": [
+        "value"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/LinkCertificateDer.kt",
+      "line": 218,
+      "object": "LinkCertificateDer",
+      "symbol": "floorDiv",
+      "class": "P",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/LinkCertificateDer.kt",
+      "line": 224,
+      "object": "LinkCertificateDer",
+      "symbol": "civilFromDays",
+      "class": "S",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": [
+        "days"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/LinkCertificateDer.kt",
+      "line": 243,
+      "object": "LinkCertificateDer",
+      "symbol": "der",
+      "class": "S",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": [
+        "value"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/LinkCertificateDer.kt",
+      "line": 259,
+      "object": "LinkCertificateDer",
+      "symbol": "seq",
+      "class": "S",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": [
+        "parts"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/LinkCertificateDer.kt",
+      "line": 259,
+      "object": "LinkCertificateDer",
+      "symbol": "concat",
+      "class": "S",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": [
+        "parts"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/LinkCertificateDer.kt",
+      "line": 259,
+      "object": "LinkCertificateDer",
+      "symbol": "hex",
+      "class": "S",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": [
+        "text"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/LuciolaTransportFactory.kt",
+      "line": 408,
+      "object": "<companion>",
+      "symbol": "expectedPairSecret",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/LuciolaTransportFactory.kt",
+      "line": 412,
+      "object": "<companion>",
+      "symbol": "acceptsSecretlessRequests",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/LuciolaTransportFactory.kt",
+      "line": 414,
+      "object": "<companion>",
+      "symbol": "decideSecretless",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/LuciolaTransportFactory.kt",
+      "line": 423,
+      "object": "<companion>",
+      "symbol": "onPairingRequested",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/LuciolaTransportFactory.kt",
+      "line": 435,
+      "object": "<companion>",
+      "symbol": "onPaired",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/LuciolaTransportFactory.kt",
+      "line": 444,
+      "object": "<companion>",
+      "symbol": "onPairingRejected",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/NetworkBinder.kt",
+      "line": 68,
+      "object": "NoNetworkBinder",
+      "symbol": "networkFor",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/NetworkBinder.kt",
+      "line": 68,
+      "object": "NoNetworkBinder",
+      "symbol": "bind",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/NetworkBinder.kt",
+      "line": 68,
+      "object": "NetworkBinderHolder",
+      "symbol": "install",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/NetworkBinder.kt",
+      "line": 68,
+      "object": "NetworkBinderHolder",
+      "symbol": "current",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "holder"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/NetworkWatch.kt",
+      "line": 69,
+      "object": "NetworkWatch",
+      "symbol": "onChanged",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/NetworkWatch.kt",
+      "line": 78,
+      "object": "NetworkWatch",
+      "symbol": "notifyChanged",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/NetworkWatch.kt",
+      "line": 82,
+      "object": "NetworkWatch",
+      "symbol": "installIdleProvider",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/NetworkWatch.kt",
+      "line": 82,
+      "object": "NetworkWatch",
+      "symbol": "isIdleNow",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/OverlayCarrierPolicy.kt",
+      "line": 46,
+      "object": "OverlayCarrierPolicy",
+      "symbol": "mayCarryPlaintext",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/PairingAdmission.kt",
+      "line": 169,
+      "object": "PairingFrame",
+      "symbol": "looksLikePairingFrame",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/PairingAdmission.kt",
+      "line": 178,
+      "object": "PairingFrame",
+      "symbol": "encodeRequest",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "name",
+        "nodeId",
+        "publicKey",
+        "secret"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/PairingAdmission.kt",
+      "line": 186,
+      "object": "PairingFrame",
+      "symbol": "decodeRequest",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/PairingAdmission.kt",
+      "line": 208,
+      "object": "PairingFrame",
+      "symbol": "encodeReply",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "ok",
+        "reason"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/PairingAdmission.kt",
+      "line": 213,
+      "object": "PairingFrame",
+      "symbol": "decodeReply",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/PairingAdmission.kt",
+      "line": 226,
+      "object": "PairingFrame",
+      "symbol": "validate",
+      "class": "P",
+      "modifiers": [
+        "internal"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/PairingAdmission.kt",
+      "line": 236,
+      "object": "PairingFrame",
+      "symbol": "b64",
+      "class": "P",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/PairingAdmission.kt",
+      "line": 237,
+      "object": "PairingFrame",
+      "symbol": "unb64",
+      "class": "P",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/ScreenChannelFrame.kt",
+      "line": 50,
+      "object": "ScreenChannelFrame",
+      "symbol": "isScreenFrame",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/ScreenChannelFrame.kt",
+      "line": 63,
+      "object": "ScreenChannelFrame",
+      "symbol": "wrapInPlace",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/ScreenChannelFrame.kt",
+      "line": 81,
+      "object": "ScreenChannelFrame",
+      "symbol": "wrap",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/ScreenChannelFrame.kt",
+      "line": 98,
+      "object": "ScreenChannelFrame",
+      "symbol": "unwrap",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/ScreenChannelNegotiation.kt",
+      "line": 36,
+      "object": "ScreenChannelNegotiation",
+      "symbol": "canUseChannel",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/SecureChannelTransport.kt",
+      "line": 401,
+      "object": "<companion>",
+      "symbol": "parsePeerEndpoint",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/SecureChannelTransport.kt",
+      "line": 834,
+      "object": "<companion>",
+      "symbol": "onState",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/SecureChannelTransport.kt",
+      "line": 864,
+      "object": "<companion>",
+      "symbol": "onMessage",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/SecureChannelTransport.kt",
+      "line": 864,
+      "object": "<companion>",
+      "symbol": "onState",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/SecureChannelTransport.kt",
+      "line": 864,
+      "object": "<companion>",
+      "symbol": "onMessage",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/TcpFramedChannel.kt",
+      "line": 140,
+      "object": "<companion>",
+      "symbol": "encodeMsgFrame",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/TcpFramedChannel.kt",
+      "line": 140,
+      "object": "<companion>",
+      "symbol": "ackFor",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/TransferManager.kt",
+      "line": 735,
+      "object": "<companion>",
+      "symbol": "resolve",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/TransferManager.kt",
+      "line": 747,
+      "object": "<companion>",
+      "symbol": "resolveAwaitingAccept",
+      "class": "X",
+      "modifiers": [
+        "override",
+        "suspend"
+      ],
+      "evidence": [
+        "suspend"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/TransferManager.kt",
+      "line": 756,
+      "object": "<companion>",
+      "symbol": "describeRejection",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/TransferManager.kt",
+      "line": 769,
+      "object": "<companion>",
+      "symbol": "supportsWait",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/TransferManager.kt",
+      "line": 771,
+      "object": "<companion>",
+      "symbol": "receiveMessage",
+      "class": "X",
+      "modifiers": [
+        "override",
+        "suspend"
+      ],
+      "evidence": [
+        "suspend"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/TransferManager.kt",
+      "line": 774,
+      "object": "<companion>",
+      "symbol": "openScreen",
+      "class": "X",
+      "modifiers": [
+        "override",
+        "suspend"
+      ],
+      "evidence": [
+        "suspend"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/TransferManager.kt",
+      "line": 783,
+      "object": "<companion>",
+      "symbol": "openLink",
+      "class": "X",
+      "modifiers": [
+        "override",
+        "suspend"
+      ],
+      "evidence": [
+        "suspend"
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/TransferPartSweeper.kt",
+      "line": 59,
+      "object": "TransferPartSweeper",
+      "symbol": "discardPart",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/TransferPartSweeper.kt",
+      "line": 72,
+      "object": "TransferPartSweeper",
+      "symbol": "discardPartFile",
+      "class": "X",
+      "modifiers": [],
+      "evidence": [
+        "File("
+      ]
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/TransferPartSweeper.kt",
+      "line": 76,
+      "object": "TransferPartSweeper",
+      "symbol": "existingPartSize",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/TransferPartSweeper.kt",
+      "line": 81,
+      "object": "TransferPartSweeper",
+      "symbol": "leftoverParts",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/TransferPartSweeper.kt",
+      "line": 102,
+      "object": "TransferPartSweeper",
+      "symbol": "sweepStaleParts",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/TransferPartSweeper.kt",
+      "line": 128,
+      "object": "TransferPartSweeper",
+      "symbol": "sweepRootOrNull",
+      "class": "P",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/commonMain/kotlin/com/kapp/tenon/core/transport/TransferPartSweeper.kt",
+      "line": 142,
+      "object": "TransferPartSweeper",
+      "symbol": "listPartsUnder",
+      "class": "S",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": [
+        "root"
+      ]
+    },
+    {
+      "file": "core/src/jvmSharedMain/kotlin/com/kapp/tenon/core/crypto/EcP256Pkcs8.kt",
+      "line": 35,
+      "object": "EcP256Pkcs8",
+      "symbol": "scalarToPkcs8",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "scalar"
+      ]
+    },
+    {
+      "file": "core/src/jvmSharedMain/kotlin/com/kapp/tenon/core/crypto/EcP256Pkcs8.kt",
+      "line": 47,
+      "object": "EcP256Pkcs8",
+      "symbol": "pkcs8ToScalar",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/jvmSharedMain/kotlin/com/kapp/tenon/core/crypto/EcP256Pkcs8.kt",
+      "line": 72,
+      "object": "EcP256Pkcs8",
+      "symbol": "der",
+      "class": "S",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": [
+        "content"
+      ]
+    },
+    {
+      "file": "core/src/jvmSharedMain/kotlin/com/kapp/tenon/core/protocol/ProtocolNative.kt",
+      "line": 28,
+      "object": "ProtocolNative",
+      "symbol": "decodeVerdict",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/jvmSharedMain/kotlin/com/kapp/tenon/core/protocol/ProtocolNative.kt",
+      "line": 32,
+      "object": "ProtocolNative",
+      "symbol": "reencode",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/jvmSharedMain/kotlin/com/kapp/tenon/core/protocol/ProtocolNative.kt",
+      "line": 35,
+      "object": "ProtocolNative",
+      "symbol": "isKnownAckKind",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/jvmSharedMain/kotlin/com/kapp/tenon/core/protocol/ProtocolNative.kt",
+      "line": 59,
+      "object": "ProtocolRustBridge",
+      "symbol": "loadFrom",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "path"
+      ]
+    },
+    {
+      "file": "core/src/jvmSharedMain/kotlin/com/kapp/tenon/core/protocol/ProtocolNative.kt",
+      "line": 70,
+      "object": "ProtocolRustBridge",
+      "symbol": "ensureInitialized",
+      "class": "P",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/jvmSharedMain/kotlin/com/kapp/tenon/core/protocol/ProtocolNative.kt",
+      "line": 83,
+      "object": "ProtocolRustBridge",
+      "symbol": "forceUnavailableForTest",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/jvmSharedMain/kotlin/com/kapp/tenon/core/protocol/ProtocolNative.kt",
+      "line": 85,
+      "object": "ProtocolRustBridge",
+      "symbol": "call",
+      "class": "P",
+      "modifiers": [
+        "private",
+        "inline"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/jvmSharedMain/kotlin/com/kapp/tenon/core/protocol/ProtocolNative.kt",
+      "line": 97,
+      "object": "ProtocolRustBridge",
+      "symbol": "decodeVerdict",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/jvmSharedMain/kotlin/com/kapp/tenon/core/protocol/ProtocolNative.kt",
+      "line": 111,
+      "object": "ProtocolRustBridge",
+      "symbol": "reencode",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/jvmSharedMain/kotlin/com/kapp/tenon/core/protocol/ProtocolNative.kt",
+      "line": 121,
+      "object": "ProtocolRustBridge",
+      "symbol": "isKnownAckKind",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/jvmSharedMain/kotlin/com/kapp/tenon/core/protocol/ProtocolNative.kt",
+      "line": 129,
+      "object": "ProtocolRustBridge",
+      "symbol": "nativeOnlyDecodeVerdict",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/jvmSharedMain/kotlin/com/kapp/tenon/core/protocol/ProtocolNative.kt",
+      "line": 144,
+      "object": "ProtocolRustBridge",
+      "symbol": "nativeOnlyReencode",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/jvmSharedMain/kotlin/com/kapp/tenon/core/protocol/ProtocolNative.kt",
+      "line": 154,
+      "object": "ProtocolRustBridge",
+      "symbol": "stats",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/jvmSharedMain/kotlin/com/kapp/tenon/core/protocol/ProtocolNative.kt",
+      "line": 154,
+      "object": "ProtocolRustBridge",
+      "symbol": "fallbackRate",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/jvmSharedMain/kotlin/com/kapp/tenon/core/protocol/ProtocolNative.kt",
+      "line": 154,
+      "object": "ProtocolRustBridge",
+      "symbol": "resetStatsForTest",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/jvmSharedMain/kotlin/com/kapp/tenon/core/session/SessionNative.kt",
+      "line": 22,
+      "object": "SessionNative",
+      "symbol": "clampGroupText",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/jvmSharedMain/kotlin/com/kapp/tenon/core/session/SessionNative.kt",
+      "line": 26,
+      "object": "SessionNative",
+      "symbol": "clampDirectText",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/jvmSharedMain/kotlin/com/kapp/tenon/core/session/SessionNative.kt",
+      "line": 27,
+      "object": "SessionNative",
+      "symbol": "clampUtf8",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/jvmSharedMain/kotlin/com/kapp/tenon/core/session/SessionNative.kt",
+      "line": 30,
+      "object": "SessionNative",
+      "symbol": "canTransition",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/jvmSharedMain/kotlin/com/kapp/tenon/core/session/SessionNative.kt",
+      "line": 75,
+      "object": "SessionRustBridge",
+      "symbol": "loadFrom",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "path"
+      ]
+    },
+    {
+      "file": "core/src/jvmSharedMain/kotlin/com/kapp/tenon/core/session/SessionNative.kt",
+      "line": 85,
+      "object": "SessionRustBridge",
+      "symbol": "ensureInitialized",
+      "class": "P",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/jvmSharedMain/kotlin/com/kapp/tenon/core/session/SessionNative.kt",
+      "line": 95,
+      "object": "SessionRustBridge",
+      "symbol": "forceUnavailableForTest",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/jvmSharedMain/kotlin/com/kapp/tenon/core/session/SessionNative.kt",
+      "line": 99,
+      "object": "SessionRustBridge",
+      "symbol": "call",
+      "class": "P",
+      "modifiers": [
+        "private",
+        "inline"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/jvmSharedMain/kotlin/com/kapp/tenon/core/session/SessionNative.kt",
+      "line": 107,
+      "object": "SessionRustBridge",
+      "symbol": "clampGroupText",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/jvmSharedMain/kotlin/com/kapp/tenon/core/session/SessionNative.kt",
+      "line": 115,
+      "object": "SessionRustBridge",
+      "symbol": "clampDirectText",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/jvmSharedMain/kotlin/com/kapp/tenon/core/session/SessionNative.kt",
+      "line": 118,
+      "object": "SessionRustBridge",
+      "symbol": "canTransition",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/jvmSharedMain/kotlin/com/kapp/tenon/core/session/SessionNative.kt",
+      "line": 127,
+      "object": "SessionRustBridge",
+      "symbol": "nativeOnlyClampGroupText",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/jvmSharedMain/kotlin/com/kapp/tenon/core/session/SessionNative.kt",
+      "line": 130,
+      "object": "SessionRustBridge",
+      "symbol": "nativeOnlyClampDirectText",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/jvmSharedMain/kotlin/com/kapp/tenon/core/session/SessionNative.kt",
+      "line": 130,
+      "object": "SessionRustBridge",
+      "symbol": "nativeOnly",
+      "class": "P",
+      "modifiers": [
+        "private",
+        "inline"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/jvmSharedMain/kotlin/com/kapp/tenon/core/session/SessionNative.kt",
+      "line": 130,
+      "object": "SessionRustBridge",
+      "symbol": "stats",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/jvmSharedMain/kotlin/com/kapp/tenon/core/session/SessionNative.kt",
+      "line": 130,
+      "object": "SessionRustBridge",
+      "symbol": "fallbackRate",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/jvmSharedMain/kotlin/com/kapp/tenon/core/session/SessionNative.kt",
+      "line": 130,
+      "object": "SessionRustBridge",
+      "symbol": "resetStatsForTest",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "core/src/jvmSharedMain/kotlin/com/kapp/tenon/core/transport/LinkTls.jvmShared.kt",
+      "line": 515,
+      "object": "<companion>",
+      "symbol": "checkClientTrusted",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/jvmSharedMain/kotlin/com/kapp/tenon/core/transport/LinkTls.jvmShared.kt",
+      "line": 515,
+      "object": "<companion>",
+      "symbol": "checkServerTrusted",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/jvmSharedMain/kotlin/com/kapp/tenon/core/transport/LinkTls.jvmShared.kt",
+      "line": 515,
+      "object": "<companion>",
+      "symbol": "getAcceptedIssuers",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/jvmSharedMain/kotlin/com/kapp/tenon/core/transport/LinkTls.jvmShared.kt",
+      "line": 515,
+      "object": "<companion>",
+      "symbol": "ensure",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "addresses"
+      ]
+    },
+    {
+      "file": "core/src/jvmSharedMain/kotlin/com/kapp/tenon/core/transport/LinkTls.jvmShared.kt",
+      "line": 515,
+      "object": "<companion>",
+      "symbol": "loadKey",
+      "class": "P",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/jvmSharedMain/kotlin/com/kapp/tenon/core/transport/LinkTls.jvmShared.kt",
+      "line": 515,
+      "object": "<companion>",
+      "symbol": "loadCertificate",
+      "class": "P",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/jvmSharedMain/kotlin/com/kapp/tenon/core/transport/LinkTls.jvmShared.kt",
+      "line": 515,
+      "object": "<companion>",
+      "symbol": "generateKey",
+      "class": "P",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/jvmSharedMain/kotlin/com/kapp/tenon/core/transport/LinkTls.jvmShared.kt",
+      "line": 515,
+      "object": "<companion>",
+      "symbol": "selfSignedCertificateDer",
+      "class": "S",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": [
+        "addresses",
+        "keyPair"
+      ]
+    },
+    {
+      "file": "core/src/jvmMain/kotlin/com/kapp/tenon/core/protocol/CodecShadowPlatform.jvm.kt",
+      "line": 12,
+      "object": "<companion>",
+      "symbol": "decodeVerdict",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/jvmMain/kotlin/com/kapp/tenon/core/protocol/CodecShadowPlatform.jvm.kt",
+      "line": 15,
+      "object": "<companion>",
+      "symbol": "reencode",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/jvmMain/kotlin/com/kapp/tenon/core/session/SessionShadowPlatform.jvm.kt",
+      "line": 9,
+      "object": "<companion>",
+      "symbol": "clampGroupText",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "core/src/jvmMain/kotlin/com/kapp/tenon/core/session/SessionShadowPlatform.jvm.kt",
+      "line": 12,
+      "object": "<companion>",
+      "symbol": "clampDirectText",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/db/FtsTolerantSchema.kt",
+      "line": 122,
+      "object": "<companion>",
+      "symbol": "probeFts5",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/db/SchemaSelfHeal.kt",
+      "line": 172,
+      "object": "SchemaSelfHeal",
+      "symbol": "run",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/db/SchemaSelfHeal.kt",
+      "line": 204,
+      "object": "SchemaSelfHeal",
+      "symbol": "hasColumn",
+      "class": "S",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": [
+        "column",
+        "table"
+      ]
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/AgentInvokeBoardCard.kt",
+      "line": 47,
+      "object": "InvokeBoardCardBuilder",
+      "symbol": "build",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/AgentInvokeExecutor.kt",
+      "line": 51,
+      "object": "<companion>",
+      "symbol": "done",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/AgentInvokeExecutor.kt",
+      "line": 77,
+      "object": "<companion>",
+      "symbol": "withCard",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/AgentPromptAdmission.kt",
+      "line": 90,
+      "object": "AgentPromptAdmission",
+      "symbol": "admit",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/AgentPromptAdmission.kt",
+      "line": 130,
+      "object": "AgentPromptAdmission",
+      "symbol": "admitForExecution",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/AssistantQuestCardPayload.kt",
+      "line": 74,
+      "object": "AssistantQuestCardPayload",
+      "symbol": "build",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/ChatSenderAttribution.kt",
+      "line": 64,
+      "object": "ChatSenderAttribution",
+      "symbol": "identityOf",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/ChatSenderAttribution.kt",
+      "line": 67,
+      "object": "ChatSenderAttribution",
+      "symbol": "showsName",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/CognitiveFlow.kt",
+      "line": 170,
+      "object": "CognitiveFlow",
+      "symbol": "containsAny",
+      "class": "P",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/CognitiveFlow.kt",
+      "line": 174,
+      "object": "CognitiveFlow",
+      "symbol": "classify",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/CognitiveFlow.kt",
+      "line": 177,
+      "object": "CognitiveFlow",
+      "symbol": "readOnlyPrompt",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "READ_ONLY_DIRECTIVE"
+      ]
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/CognitiveFlow.kt",
+      "line": 177,
+      "object": "CognitiveFlow",
+      "symbol": "allowsTool",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/ConversationDomainService.kt",
+      "line": 395,
+      "object": "<companion>",
+      "symbol": "handleOnAgentSession",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/ConversationDomainService.kt",
+      "line": 395,
+      "object": "<companion>",
+      "symbol": "handleOnAgentEvent",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/ConversationDomainService.kt",
+      "line": 395,
+      "object": "<companion>",
+      "symbol": "handleOnAgentApproval",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/ConversationDomainService.kt",
+      "line": 395,
+      "object": "<companion>",
+      "symbol": "handleOnAgentAck",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/ConversationDomainService.kt",
+      "line": 395,
+      "object": "<companion>",
+      "symbol": "handleOnAgentQueue",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/ConversationDomainService.kt",
+      "line": 395,
+      "object": "<companion>",
+      "symbol": "handleOnAgentRun",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/ConversationDomainService.kt",
+      "line": 395,
+      "object": "<companion>",
+      "symbol": "handleOnAgentCancel",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/ConversationDomainService.kt",
+      "line": 395,
+      "object": "<companion>",
+      "symbol": "handleOnAgentArtifact",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/ConversationDomainService.kt",
+      "line": 395,
+      "object": "<companion>",
+      "symbol": "handleOnAgentWorkspace",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/ConversationDomainService.kt",
+      "line": 395,
+      "object": "<companion>",
+      "symbol": "handleOnAgentGrant",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/ConversationDomainService.kt",
+      "line": 395,
+      "object": "<companion>",
+      "symbol": "handleOnAgentGrantList",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/ConversationDomainService.kt",
+      "line": 395,
+      "object": "<companion>",
+      "symbol": "handleOnAgentToolRulesList",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/ConversationDomainService.kt",
+      "line": 395,
+      "object": "<companion>",
+      "symbol": "handleOnAgentInvoke",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/ConversationDomainService.kt",
+      "line": 395,
+      "object": "<companion>",
+      "symbol": "handleOnAgentInvokeResult",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/ConversationDomainService.kt",
+      "line": 395,
+      "object": "<companion>",
+      "symbol": "intentExecutorPresent",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/ConversationDomainService.kt",
+      "line": 395,
+      "object": "<companion>",
+      "symbol": "handleInboundAgentIntent",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/ConversationDomainService.kt",
+      "line": 395,
+      "object": "<companion>",
+      "symbol": "handleOnScreenEnvelope",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/ConversationDomainService.kt",
+      "line": 395,
+      "object": "<companion>",
+      "symbol": "handleOnShareEnvelope",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/ConversationDomainService.kt",
+      "line": 395,
+      "object": "<companion>",
+      "symbol": "handleOnScanRangesReceived",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/ConversationDomainService.kt",
+      "line": 395,
+      "object": "<companion>",
+      "symbol": "handleOnAvatarEnvelope",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/DiagnosticsExport.kt",
+      "line": 228,
+      "object": "ReceivedFileSharing",
+      "symbol": "share",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/DispatchWorkspaceChoice.kt",
+      "line": 38,
+      "object": "DispatchWorkspaceChoice",
+      "symbol": "resolve",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/QrPairing.kt",
+      "line": 81,
+      "object": "<companion>",
+      "symbol": "of",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/QrPairing.kt",
+      "line": 95,
+      "object": "<companion>",
+      "symbol": "ofPublicKeyOnly",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/QuestDiffParser.kt",
+      "line": 46,
+      "object": "QuestDiffParser",
+      "symbol": "parse",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "text"
+      ]
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/QuestDiffParser.kt",
+      "line": 98,
+      "object": "QuestDiffParser",
+      "symbol": "gitPathOf",
+      "class": "S",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": [
+        "line"
+      ]
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/QuestDiffParser.kt",
+      "line": 112,
+      "object": "QuestDiffParser",
+      "symbol": "trimForRender",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "MAX_LINES_PER_FILE",
+        "lines"
+      ]
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/QuestNoticeDelivery.kt",
+      "line": 46,
+      "object": "QuestNoticeDelivery",
+      "symbol": "deliverWithRetry",
+      "class": "X",
+      "modifiers": [
+        "suspend"
+      ],
+      "evidence": [
+        "suspend"
+      ]
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/QuestStreamHub.kt",
+      "line": 177,
+      "object": "<companion>",
+      "symbol": "countLines",
+      "class": "P",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/RelayControllerQuestWire.kt",
+      "line": 29,
+      "object": "RelayControllerQuestWire",
+      "symbol": "handleOnQuestDispatch",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/RelayControllerQuestWire.kt",
+      "line": 70,
+      "object": "RelayControllerQuestWire",
+      "symbol": "handleOnQuestNotice",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/RelaySettings.kt",
+      "line": 763,
+      "object": "<companion>",
+      "symbol": "capsFingerprintOf",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/RelaySettings.kt",
+      "line": 763,
+      "object": "<companion>",
+      "symbol": "firstRun",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/RelayUiTexts.kt",
+      "line": 235,
+      "object": "NoUiTexts",
+      "symbol": "screenCardText",
+      "class": "X",
+      "modifiers": [
+        "override",
+        "suspend"
+      ],
+      "evidence": [
+        "suspend"
+      ]
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/RelayUiTexts.kt",
+      "line": 235,
+      "object": "NoUiTexts",
+      "symbol": "nudgeNotice",
+      "class": "X",
+      "modifiers": [
+        "override",
+        "suspend"
+      ],
+      "evidence": [
+        "suspend"
+      ]
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/RelayUiTexts.kt",
+      "line": 235,
+      "object": "NoUiTexts",
+      "symbol": "workspaceGreeting",
+      "class": "X",
+      "modifiers": [
+        "override",
+        "suspend"
+      ],
+      "evidence": [
+        "suspend"
+      ]
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/RelayUiTexts.kt",
+      "line": 235,
+      "object": "NoUiTexts",
+      "symbol": "workspaceSessionBrief",
+      "class": "X",
+      "modifiers": [
+        "override",
+        "suspend"
+      ],
+      "evidence": [
+        "suspend"
+      ]
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/RelayUiTexts.kt",
+      "line": 235,
+      "object": "NoUiTexts",
+      "symbol": "invokeTimeoutTitle",
+      "class": "X",
+      "modifiers": [
+        "override",
+        "suspend"
+      ],
+      "evidence": [
+        "suspend"
+      ]
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/RelayUiTexts.kt",
+      "line": 235,
+      "object": "NoUiTexts",
+      "symbol": "invokeActionRetryLabel",
+      "class": "X",
+      "modifiers": [
+        "override",
+        "suspend"
+      ],
+      "evidence": [
+        "suspend"
+      ]
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/RelayUiTexts.kt",
+      "line": 235,
+      "object": "NoUiTexts",
+      "symbol": "invokeActionFallbackLabel",
+      "class": "X",
+      "modifiers": [
+        "override",
+        "suspend"
+      ],
+      "evidence": [
+        "suspend"
+      ]
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/RelayUiTexts.kt",
+      "line": 235,
+      "object": "NoUiTexts",
+      "symbol": "tagNoMatchTitle",
+      "class": "X",
+      "modifiers": [
+        "override",
+        "suspend"
+      ],
+      "evidence": [
+        "suspend"
+      ]
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/RelayUiTexts.kt",
+      "line": 235,
+      "object": "NoUiTexts",
+      "symbol": "agentUnavailableNotice",
+      "class": "X",
+      "modifiers": [
+        "override",
+        "suspend"
+      ],
+      "evidence": [
+        "suspend"
+      ]
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/RelayUiTexts.kt",
+      "line": 235,
+      "object": "NoUiTexts",
+      "symbol": "agentNotCompletedNotice",
+      "class": "X",
+      "modifiers": [
+        "override",
+        "suspend"
+      ],
+      "evidence": [
+        "suspend"
+      ]
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/RelayUiTexts.kt",
+      "line": 235,
+      "object": "NoUiTexts",
+      "symbol": "agentActionDeniedNotice",
+      "class": "X",
+      "modifiers": [
+        "override",
+        "suspend"
+      ],
+      "evidence": [
+        "suspend"
+      ]
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/RelayUiTexts.kt",
+      "line": 235,
+      "object": "NoUiTexts",
+      "symbol": "agentEventThinkingOnlyFallback",
+      "class": "X",
+      "modifiers": [
+        "override",
+        "suspend"
+      ],
+      "evidence": [
+        "suspend"
+      ]
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/RelayUiTexts.kt",
+      "line": 235,
+      "object": "NoUiTexts",
+      "symbol": "adjustOrNewTaskPrompt",
+      "class": "X",
+      "modifiers": [
+        "override",
+        "suspend"
+      ],
+      "evidence": [
+        "suspend"
+      ]
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/RelayUiTexts.kt",
+      "line": 235,
+      "object": "NoUiTexts",
+      "symbol": "sendAsAdjustmentLabel",
+      "class": "X",
+      "modifiers": [
+        "override",
+        "suspend"
+      ],
+      "evidence": [
+        "suspend"
+      ]
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/RelayUiTexts.kt",
+      "line": 235,
+      "object": "NoUiTexts",
+      "symbol": "sendAsNewTaskLabel",
+      "class": "X",
+      "modifiers": [
+        "override",
+        "suspend"
+      ],
+      "evidence": [
+        "suspend"
+      ]
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/RelayUiTexts.kt",
+      "line": 235,
+      "object": "NoUiTexts",
+      "symbol": "localAssignee",
+      "class": "X",
+      "modifiers": [
+        "override",
+        "suspend"
+      ],
+      "evidence": [
+        "suspend"
+      ]
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/RelayUiTexts.kt",
+      "line": 235,
+      "object": "NoUiTexts",
+      "symbol": "stageRoles",
+      "class": "X",
+      "modifiers": [
+        "override",
+        "suspend"
+      ],
+      "evidence": [
+        "suspend"
+      ]
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/RelayUiTexts.kt",
+      "line": 235,
+      "object": "NoUiTexts",
+      "symbol": "teamReadyBanner",
+      "class": "X",
+      "modifiers": [
+        "override",
+        "suspend"
+      ],
+      "evidence": [
+        "suspend"
+      ]
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/RelayUiTexts.kt",
+      "line": 235,
+      "object": "NoUiTexts",
+      "symbol": "diffReadyPrompt",
+      "class": "X",
+      "modifiers": [
+        "override",
+        "suspend"
+      ],
+      "evidence": [
+        "suspend"
+      ]
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/RelayUiTexts.kt",
+      "line": 235,
+      "object": "NoUiTexts",
+      "symbol": "diffReadyDetail",
+      "class": "X",
+      "modifiers": [
+        "override",
+        "suspend"
+      ],
+      "evidence": [
+        "suspend"
+      ]
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/RelayUiTexts.kt",
+      "line": 235,
+      "object": "NoUiTexts",
+      "symbol": "answeredNoChangesBanner",
+      "class": "X",
+      "modifiers": [
+        "override",
+        "suspend"
+      ],
+      "evidence": [
+        "suspend"
+      ]
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/RelayUiTexts.kt",
+      "line": 235,
+      "object": "NoUiTexts",
+      "symbol": "patchMergeHint",
+      "class": "X",
+      "modifiers": [
+        "override",
+        "suspend"
+      ],
+      "evidence": [
+        "suspend"
+      ]
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/SchedulerStore.kt",
+      "line": 223,
+      "object": "TriggerEventStates",
+      "symbol": "isKnown",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "VALUES"
+      ]
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/TeamPromptRouting.kt",
+      "line": 225,
+      "object": "TeamProfileMention",
+      "symbol": "byNameOrMemberToken",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/TeamPromptRouting.kt",
+      "line": 225,
+      "object": "TeamProfileMention",
+      "symbol": "mentionTokensOf",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/TeamScaffold.kt",
+      "line": 236,
+      "object": "TeamScaffoldParser",
+      "symbol": "parse",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/TeamScaffold.kt",
+      "line": 346,
+      "object": "TeamScaffoldParser",
+      "symbol": "normalizeKind",
+      "class": "P",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/TeamScaffold.kt",
+      "line": 364,
+      "object": "TeamScaffoldParser",
+      "symbol": "canonicalKey",
+      "class": "P",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/TeamScaffold.kt",
+      "line": 377,
+      "object": "TeamScaffoldParser",
+      "symbol": "normalizeRow",
+      "class": "P",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/TeamScaffold.kt",
+      "line": 432,
+      "object": "TeamScaffoldParser",
+      "symbol": "keepReviewersOffWorkerDriver",
+      "class": "P",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/TeamScaffold.kt",
+      "line": 449,
+      "object": "TeamScaffoldParser",
+      "symbol": "ensureOneWorker",
+      "class": "S",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": [
+        "rows"
+      ]
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/TeamScaffold.kt",
+      "line": 458,
+      "object": "TeamScaffoldParser",
+      "symbol": "parseJsonObject",
+      "class": "P",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/TeamScaffold.kt",
+      "line": 614,
+      "object": "TeamScaffoldFallback",
+      "symbol": "template",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/ThemeMode.kt",
+      "line": 68,
+      "object": "<companion>",
+      "symbol": "fromWire",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/model/ChatRowKinds.kt",
+      "line": 102,
+      "object": "ChatRowKinds",
+      "symbol": "of",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/model/ChatRowKinds.kt",
+      "line": 113,
+      "object": "ChatRowKinds",
+      "symbol": "bubbleContentOf",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/model/ChatRowKinds.kt",
+      "line": 121,
+      "object": "ChatRowKinds",
+      "symbol": "capabilities",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/model/ChatRowKinds.kt",
+      "line": 124,
+      "object": "ChatRowKinds",
+      "symbol": "recallTargetOf",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/model/ChatRowKinds.kt",
+      "line": 124,
+      "object": "ChatRowKinds",
+      "symbol": "previewTextOf",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/orchestrator/OrchestrationStage.kt",
+      "line": 72,
+      "object": "Merged",
+      "symbol": "derive",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/orchestrator/OrchestrationStage.kt",
+      "line": 72,
+      "object": "<companion>",
+      "symbol": "derive",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/orchestrator/TransientErrorClassifier.kt",
+      "line": 26,
+      "object": "TransientErrorClassifier",
+      "symbol": "isTransient",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/orchestrator/TransientErrorClassifier.kt",
+      "line": 31,
+      "object": "TransientErrorClassifier",
+      "symbol": "isTransient",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/recovery/PlatformRecoveryStore.kt",
+      "line": 41,
+      "object": "NoPlatformRecovery",
+      "symbol": "load",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/recovery/PlatformRecoveryStore.kt",
+      "line": 41,
+      "object": "NoPlatformRecovery",
+      "symbol": "save",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/recovery/RecoveryDataCodec.kt",
+      "line": 110,
+      "object": "RecoveryDataCodec",
+      "symbol": "encode",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/recovery/RecoveryDataCodec.kt",
+      "line": 126,
+      "object": "RecoveryDataCodec",
+      "symbol": "decode",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/recovery/RecoveryPendingPeers.kt",
+      "line": 48,
+      "object": "RecoveryPendingPeers",
+      "symbol": "load",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/recovery/RecoveryPendingPeers.kt",
+      "line": 56,
+      "object": "RecoveryPendingPeers",
+      "symbol": "save",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "peers"
+      ]
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/domain/recovery/RecoveryService.kt",
+      "line": 85,
+      "object": "<companion>",
+      "symbol": "backupFileName",
+      "class": "X",
+      "modifiers": [],
+      "evidence": [
+        "Random"
+      ]
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/platform/AudioPlayback.kt",
+      "line": 48,
+      "object": "RelayAudioPlayback",
+      "symbol": "play",
+      "class": "X",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": [
+        "File("
+      ]
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/platform/AudioPlayback.kt",
+      "line": 48,
+      "object": "RelayAudioPlayback",
+      "symbol": "stop",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/platform/AudioRecording.kt",
+      "line": 43,
+      "object": "RelayAudioRecording",
+      "symbol": "start",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/platform/AudioRecording.kt",
+      "line": 43,
+      "object": "RelayAudioRecording",
+      "symbol": "stop",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/platform/AudioRecording.kt",
+      "line": 43,
+      "object": "RelayAudioRecording",
+      "symbol": "cancel",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/platform/PlatformContracts.kt",
+      "line": 651,
+      "object": "UnavailableFilePicker",
+      "symbol": "pick",
+      "class": "X",
+      "modifiers": [
+        "override",
+        "suspend"
+      ],
+      "evidence": [
+        "suspend"
+      ]
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/platform/PlatformContracts.kt",
+      "line": 651,
+      "object": "UnavailableFilePicker",
+      "symbol": "pickMultiple",
+      "class": "X",
+      "modifiers": [
+        "override",
+        "suspend"
+      ],
+      "evidence": [
+        "suspend"
+      ]
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/platform/PlatformContracts.kt",
+      "line": 651,
+      "object": "UnavailableSaveDirectoryPicker",
+      "symbol": "pickDirectory",
+      "class": "X",
+      "modifiers": [
+        "override",
+        "suspend"
+      ],
+      "evidence": [
+        "suspend"
+      ]
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/platform/PlatformContracts.kt",
+      "line": 651,
+      "object": "UnavailableQrScanner",
+      "symbol": "scan",
+      "class": "X",
+      "modifiers": [
+        "override",
+        "suspend"
+      ],
+      "evidence": [
+        "suspend"
+      ]
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/platform/PlatformContracts.kt",
+      "line": 651,
+      "object": "UnavailableQrScanner",
+      "symbol": "scanImage",
+      "class": "X",
+      "modifiers": [
+        "override",
+        "suspend"
+      ],
+      "evidence": [
+        "suspend"
+      ]
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/platform/PlatformContracts.kt",
+      "line": 651,
+      "object": "UnavailableCameraGate",
+      "symbol": "ensureAccess",
+      "class": "X",
+      "modifiers": [
+        "override",
+        "suspend"
+      ],
+      "evidence": [
+        "suspend"
+      ]
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/platform/PlatformContracts.kt",
+      "line": 651,
+      "object": "UnavailableMdnsAdvertiser",
+      "symbol": "start",
+      "class": "X",
+      "modifiers": [
+        "override",
+        "suspend"
+      ],
+      "evidence": [
+        "suspend"
+      ]
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/platform/PlatformContracts.kt",
+      "line": 651,
+      "object": "UnavailableMdnsAdvertiser",
+      "symbol": "stop",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/platform/PlatformContracts.kt",
+      "line": 651,
+      "object": "UnavailableMdnsBrowser",
+      "symbol": "startBrowsing",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/platform/PlatformContracts.kt",
+      "line": 651,
+      "object": "UnavailableMdnsBrowser",
+      "symbol": "stopBrowsing",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/platform/PlatformContracts.kt",
+      "line": 651,
+      "object": "UnavailablePushNotificationHandler",
+      "symbol": "showNotification",
+      "class": "P",
+      "modifiers": [
+        "override"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/platform/PlatformContracts.kt",
+      "line": 651,
+      "object": "UnavailablePushNotificationHandler",
+      "symbol": "requestPermission",
+      "class": "X",
+      "modifiers": [
+        "override",
+        "suspend"
+      ],
+      "evidence": [
+        "suspend"
+      ]
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/platform/PlatformContracts.kt",
+      "line": 651,
+      "object": "UnavailableSimpleHttpClient",
+      "symbol": "get",
+      "class": "X",
+      "modifiers": [
+        "override",
+        "suspend"
+      ],
+      "evidence": [
+        "suspend"
+      ]
+    },
+    {
+      "file": "app/src/commonMain/kotlin/com/kapp/tenon/platform/PlatformContracts.kt",
+      "line": 651,
+      "object": "UnavailableSimpleHttpClient",
+      "symbol": "postJson",
+      "class": "X",
+      "modifiers": [
+        "override",
+        "suspend"
+      ],
+      "evidence": [
+        "suspend"
+      ]
+    },
+    {
+      "file": "agent-contract/src/main/kotlin/com/kapp/tenon/agent/contract/AgentContractNative.kt",
+      "line": 49,
+      "object": "AgentContractNative",
+      "symbol": "ensureInitialized",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "agent-contract/src/main/kotlin/com/kapp/tenon/agent/contract/AgentContractNative.kt",
+      "line": 67,
+      "object": "AgentContractNative",
+      "symbol": "loadFrom",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "path"
+      ]
+    },
+    {
+      "file": "agent-contract/src/main/kotlin/com/kapp/tenon/agent/contract/AgentContractNative.kt",
+      "line": 82,
+      "object": "AgentContractNative",
+      "symbol": "forceUnavailableForTest",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "agent-contract/src/main/kotlin/com/kapp/tenon/agent/contract/AgentContractNative.kt",
+      "line": 91,
+      "object": "AgentContractNative",
+      "symbol": "call",
+      "class": "P",
+      "modifiers": [
+        "inline"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "agent-contract/src/main/kotlin/com/kapp/tenon/agent/contract/AgentContractNative.kt",
+      "line": 104,
+      "object": "AgentContractNative",
+      "symbol": "stats",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "agent-contract/src/main/kotlin/com/kapp/tenon/agent/contract/AgentContractNative.kt",
+      "line": 113,
+      "object": "AgentContractNative",
+      "symbol": "fallbackRate",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "agent-contract/src/main/kotlin/com/kapp/tenon/agent/contract/AgentContractNative.kt",
+      "line": 118,
+      "object": "AgentContractNative",
+      "symbol": "diagnostics",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "agent-contract/src/main/kotlin/com/kapp/tenon/agent/contract/AgentContractNative.kt",
+      "line": 120,
+      "object": "AgentContractNative",
+      "symbol": "resetStatsForTest",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "agent-contract/src/main/kotlin/com/kapp/tenon/agent/contract/AgentContractNative.kt",
+      "line": 124,
+      "object": "AgentContractNative",
+      "symbol": "canonicalKey",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "agent-contract/src/main/kotlin/com/kapp/tenon/agent/contract/AgentContractNative.kt",
+      "line": 126,
+      "object": "AgentContractNative",
+      "symbol": "stripCliSuffix",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "agent-contract/src/main/kotlin/com/kapp/tenon/agent/contract/AgentContractNative.kt",
+      "line": 128,
+      "object": "AgentContractNative",
+      "symbol": "cliDriverId",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "agent-contract/src/main/kotlin/com/kapp/tenon/agent/contract/AgentContractNative.kt",
+      "line": 130,
+      "object": "AgentContractNative",
+      "symbol": "matchesDriverId",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "agent-contract/src/main/kotlin/com/kapp/tenon/agent/contract/AgentContractNative.kt",
+      "line": 132,
+      "object": "AgentContractNative",
+      "symbol": "requireNotBlank",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "agent-contract/src/main/kotlin/com/kapp/tenon/agent/contract/AgentContractNative.kt",
+      "line": 134,
+      "object": "AgentContractNative",
+      "symbol": "normalizeSummary",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "agent-contract/src/main/kotlin/com/kapp/tenon/agent/contract/AgentContractNative.kt",
+      "line": 134,
+      "object": "AgentContractNative",
+      "symbol": "normalizeDetail",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "agent-contract/src/main/kotlin/com/kapp/tenon/agent/contract/AgentContractNative.kt",
+      "line": 134,
+      "object": "AgentContractNative",
+      "symbol": "normalizeLink",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "agent-contract/src/main/kotlin/com/kapp/tenon/agent/contract/AgentContractNative.kt",
+      "line": 134,
+      "object": "AgentContractNative",
+      "symbol": "isRateLimitMessage",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "agent-contract/src/main/kotlin/com/kapp/tenon/agent/contract/AgentContractNative.kt",
+      "line": 134,
+      "object": "AgentContractNative",
+      "symbol": "cooldownSlot",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "agent-contract/src/main/kotlin/com/kapp/tenon/agent/drivers/CliArgv.kt",
+      "line": 33,
+      "object": "CliArgv",
+      "symbol": "render",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "agent-contract/src/main/kotlin/com/kapp/tenon/agent/drivers/CliDriverSpecs.kt",
+      "line": 277,
+      "object": "CliDriverSpecs",
+      "symbol": "bareKey",
+      "class": "P",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "agent-contract/src/main/kotlin/com/kapp/tenon/agent/drivers/CliDriverSpecs.kt",
+      "line": 280,
+      "object": "CliDriverSpecs",
+      "symbol": "envKeysOf",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "agent-contract/src/main/kotlin/com/kapp/tenon/agent/drivers/CliDriverSpecs.kt",
+      "line": 286,
+      "object": "CliDriverSpecs",
+      "symbol": "networkPolicyOf",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "agent-contract/src/main/kotlin/com/kapp/tenon/agent/drivers/CliDriverSpecs.kt",
+      "line": 300,
+      "object": "CliDriverSpecs",
+      "symbol": "sandboxModeOf",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "agent-contract/src/main/kotlin/com/kapp/tenon/agent/drivers/CliDriverSpecs.kt",
+      "line": 300,
+      "object": "CliDriverSpecs",
+      "symbol": "discoveryOf",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "agent-contract/src/main/kotlin/com/kapp/tenon/agent/drivers/CliDriverSpecs.kt",
+      "line": 300,
+      "object": "CliDriverSpecs",
+      "symbol": "argvOf",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "agent-contract/src/main/kotlin/com/kapp/tenon/agent/drivers/CliDriverSpecs.kt",
+      "line": 300,
+      "object": "CliDriverSpecs",
+      "symbol": "modelProbeOf",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "agent-contract/src/main/kotlin/com/kapp/tenon/agent/drivers/CliDriverSpecs.kt",
+      "line": 300,
+      "object": "CliDriverSpecs",
+      "symbol": "authProbeOf",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "agent-contract/src/main/kotlin/com/kapp/tenon/agent/drivers/DriverKeys.kt",
+      "line": 94,
+      "object": "DriverKeys",
+      "symbol": "canonicalKey",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "agent-contract/src/main/kotlin/com/kapp/tenon/agent/drivers/DriverKeys.kt",
+      "line": 102,
+      "object": "DriverKeys",
+      "symbol": "stripCliSuffix",
+      "class": "S",
+      "modifiers": [],
+      "evidence": [
+        "key"
+      ]
+    },
+    {
+      "file": "agent-contract/src/main/kotlin/com/kapp/tenon/agent/drivers/DriverKeys.kt",
+      "line": 116,
+      "object": "DriverKeys",
+      "symbol": "driverIdAliases",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "agent-contract/src/main/kotlin/com/kapp/tenon/agent/drivers/DriverKeys.kt",
+      "line": 120,
+      "object": "DriverKeys",
+      "symbol": "cliDriverId",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "agent-contract/src/main/kotlin/com/kapp/tenon/agent/drivers/DriverKeys.kt",
+      "line": 120,
+      "object": "DriverKeys",
+      "symbol": "matchesDriverId",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "agent-contract/src/main/kotlin/com/kapp/tenon/agent/drivers/DriverModelFlags.kt",
+      "line": 60,
+      "object": "DriverModelFlags",
+      "symbol": "supports",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "agent-contract/src/main/kotlin/com/kapp/tenon/agent/drivers/DriverModelFlags.kt",
+      "line": 63,
+      "object": "DriverModelFlags",
+      "symbol": "mechanismOf",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "agent-contract/src/main/kotlin/com/kapp/tenon/agent/drivers/DriverModelFlags.kt",
+      "line": 78,
+      "object": "DriverModelFlags",
+      "symbol": "flagsFor",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "agent-contract/src/main/kotlin/com/kapp/tenon/agent/drivers/DriverModelFlags.kt",
+      "line": 85,
+      "object": "DriverModelFlags",
+      "symbol": "unsupportedReason",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    },
+    {
+      "file": "agent-contract/src/main/kotlin/com/kapp/tenon/agent/drivers/DriverModelFlags.kt",
+      "line": 94,
+      "object": "DriverModelFlags",
+      "symbol": "builderOf",
+      "class": "P",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "agent-contract/src/main/kotlin/com/kapp/tenon/agent/drivers/DriverModelFlags.kt",
+      "line": 94,
+      "object": "DriverModelFlags",
+      "symbol": "specOf",
+      "class": "P",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "agent-contract/src/main/kotlin/com/kapp/tenon/agent/drivers/DriverSpecRuntime.kt",
+      "line": 62,
+      "object": "DriverSpecRuntime",
+      "symbol": "strings",
+      "class": "P",
+      "modifiers": [
+        "private"
+      ],
+      "evidence": []
+    },
+    {
+      "file": "agent-contract/src/main/kotlin/com/kapp/tenon/agent/source/StandardSourceEvent.kt",
+      "line": 53,
+      "object": "<companion>",
+      "symbol": "create",
+      "class": "P",
+      "modifiers": [],
+      "evidence": []
+    }
+  ]
+}

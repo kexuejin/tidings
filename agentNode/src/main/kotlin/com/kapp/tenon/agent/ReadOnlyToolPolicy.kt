@@ -9,12 +9,12 @@ package com.kapp.tenon.agent
  *
  * `TriggerExecutor` 只能看 `tool.started` 事件 —— 那是「已经开始执行」的通知，
  * 不是「请求批准」。等它判到越界，那个调用**已经落地**了，能做的只有事后判负。
- * 装了 hook 的 CLI 会在工具执行**之前** POST `/v1/agent/hook/approval`，只有那条
+ * 装了 hook 的 CLI 会在工具执行**之前** POST `/v1/bot/hook/approval`，只有那条
  * 路径上存在「拒绝」这个动作。判据挂在派单上（[ControlPlane.readOnlyToolPolicies]）、
  * 由审批路由读，执行前拦截才成立。
  *
- * 判据本体是 `(String?) -> Boolean` 而不是某个类型：白名单住在 `:app` 的
- * `CognitiveFlow`，`:agentNode` 不依赖它，这里只收一个纯 Kotlin 函数。
+ * 判据本体是 `(String?) -> Boolean` 而不是某个类型：白名单由派单侧以纯函数注入，
+ * `:agentNode` 不依赖提供白名单的模块。
  *
  * ## 为什么要记下拒绝
  *
@@ -38,7 +38,7 @@ internal class ReadOnlyToolPolicy(private val allows: (String?) -> Boolean) {
      * 放行则 true；不放行则记下第一个越界工具并返回 false。
      *
      * `null` / 空白工具名一律不放行（fail-closed）：没有名字的调用无法证明它是读，
-     * 与 `CognitiveFlow.allowsTool` 同一口径 —— 判据来自那边，这里不另立一套。
+     * 与派单侧注入的白名单同一口径 —— 判据来自调用方，这里不另立一套。
      */
     fun admit(tool: String?): Boolean {
         if (allows(tool)) return true

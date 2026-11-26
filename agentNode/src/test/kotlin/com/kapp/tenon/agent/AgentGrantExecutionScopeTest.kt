@@ -25,8 +25,8 @@ import kotlin.test.assertTrue
  */
 class AgentGrantExecutionScopeTest {
 
-    private fun store(): AgentGrantStore =
-        AgentGrantStore(File.createTempFile("grants", ".json").also { it.delete() })
+    private fun store(): BotGrantStore =
+        BotGrantStore(File.createTempFile("grants", ".json").also { it.delete() })
 
     private val peer = "node-peer"
     private val agentKey = "dsh"
@@ -89,8 +89,8 @@ class AgentGrantExecutionScopeTest {
      * **线上身份的大小写不能决定授权结果**。
      *
      * 台账存的是注册时的原样（面板 `@` 到 `DSH` 就存 `DSH`），而卡片动作帧里的
-     * `agentId` 是 `AgentSenderId.parse` 从 `senderId` 反解出来的 —— 写进去时被
-     * `AgentSenderId.of` 小写化成 `agent:<host>:dsh`。按字面比 ⇒ 同一个 agent
+     * `agentId` 是 `BotSenderId.parse` 从 `senderId` 反解出来的 —— 写进去时被
+     * `BotSenderId.of` 小写化成 `agent:<host>:dsh`。按字面比 ⇒ 同一个 agent
      * 每次动作都被判无权限。
      *
      * 真机 A22 现场：手机点「合并此补丁」，帧到了宿主（dedup 有、ACK 已回），

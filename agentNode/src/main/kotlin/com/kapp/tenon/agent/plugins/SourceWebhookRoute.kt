@@ -3,6 +3,7 @@
 package com.kapp.tenon.agent.plugins
 
 import com.kapp.tenon.agent.ControlPlane
+import com.kapp.tenon.agent.readBoundedBody
 import com.kapp.tenon.agent.source.StandardSourceEvent
 import com.kapp.tenon.core.crypto.sha256Hex
 import com.sun.net.httpserver.HttpExchange
@@ -226,7 +227,7 @@ class SourceWebhookRegistry(
      * ACK 之前的持久化出口。**null = 没有持久化消费者，一律 503**：没有落盘出口
      * 还回 200，就是「发送侧一切正常、接收侧什么都没有」——本仓最贵的缺陷形态。
      *
-     * 生产装配在 DesktopExtension（注入 Job Table 时）；schedulerStore 为 null 时
+     * 历史装配在 DesktopExtension（已删除，见 b1-orchestration-removed.md；注入 Job Table 时）；当前宿主不注入 ⇒ schedulerStore 为 null 时
      * 整组不装配，webhook 保持 503 no-consumer，如实不可用，不装假队列。
      * listener 是可选的异步 fan-out，不承担持久化责任。
      */
@@ -520,24 +521,5 @@ internal fun ControlPlane.sourceWebhook(exchange: HttpExchange, sourceId: String
  */
 internal const val MAX_WEBHOOK_BODY_BYTES: Int = 8 * 1024 * 1024
 
-/**
- * 读一个请求体，超过 [limit] 字节返回 null（调用方回 413）。
- *
- * 分块读而不是 `readBytes()`：后者先把整段拉进堆再判断长度，判出来的时候
- * 内存已经付出去了。这里最多持有 limit + 一个缓冲区。
- *
- * 不看 `Content-Length`：它可以缺失、可以撒谎，真正的判据只能是「我读到了多少」。
- */
-internal fun readBoundedBody(input: java.io.InputStream, limit: Int): ByteArray? {
-    val out = java.io.ByteArrayOutputStream(minOf(limit, 64 * 1024))
-    val buf = ByteArray(8 * 1024)
-    var total = 0
-    while (true) {
-        val n = input.read(buf)
-        if (n < 0) break
-        total += n
-        if (total > limit) return null
-        out.write(buf, 0, n)
-    }
-    return out.toByteArray()
-}
+// 有界读实现已提取到 agentNode 公共层（com.kapp.tenon.agent.readBoundedBody），
+// JSON 路由与 port-invoke 与这里共用同一份；超限一律 413。

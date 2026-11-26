@@ -47,6 +47,35 @@ object OsSandboxGuard {
     enum class Kind { SEATBELT, UNSHARE }
 
     /**
+     * 插件写范围在 seatbelt profile 上的**路径参数**（P3-FOUNDATION 第 4 步）。
+     *
+     * 这里只放真实路径，不放插件清单的符号名——符号名 → 真实路径由宿主在派单时注入
+     * （`WriteScopeProtocol.resolveRoot`，不写死个人路径）。**null = 不写任何文件写限制**，
+     * 旧调用方（只做网络隔离）传默认即可，行为与改动前逐字一致。
+     *
+     * 路径先做 fail-closed 校验再落 profile：不许出现引号 / 换行（profile 注入面）、不许相对
+     * 路径或 `..` 穿越（越权把主仓 / 家目录塞进可写白名单）。野路径直接抛，不静默放宽。
+     */
+    data class WriteScopePaths(val worktreeRoot: String, val extraRoots: List<String> = emptyList()) {
+        init {
+            listOf(worktreeRoot).plus(extraRoots).forEach { validatePath(it) }
+        }
+
+        companion object {
+            fun validatePath(path: String) {
+                require(path.isNotBlank()) { "write-scope path must not be blank" }
+                require(path.startsWith("/")) { "write-scope path must be absolute (got '$path')" }
+                require('"' !in path && '\n' !in path && '\r' !in path) {
+                    "write-scope path contains a profile-injection character (quote/newline): '$path'"
+                }
+                require(path.split('/').none { it == ".." }) {
+                    "write-scope path must not contain parent traversal (got '$path')"
+                }
+            }
+        }
+    }
+
+    /**
      * 沙箱任务的**网络策略**三档（实测裁决：本机 seatbelt 无法按
      * IP/端口过滤出网——地址过滤器带端口只认 * 与 localhost、裸 IP 报
      * "port missing"、tcp-port 关键字不存在——逐 IP 白名单不可表达）。
@@ -161,9 +190,18 @@ object OsSandboxGuard {
      *
      * 三档语义见 [NetworkPolicy]（实测裁决与本机 filter 语法限制都记录在枚举
      * KDoc 上）。*/
-    fun seatbeltProfile(policy: NetworkPolicy): String = buildString {
+    fun seatbeltProfile(policy: NetworkPolicy, writeScope: WriteScopePaths? = null): String = buildString {
         appendLine("(version 1)")
         appendLine("(allow default)")
+        if (writeScope != null) {
+            // 路径级写限制：默认拒绝一切文件写，只放行声明的 worktree 子路径（以及显式附加根）。
+            // 主仓路径不在放行列表里 ⇒ 插件进程写不到宿主主仓 .git / SQLDelight 库。
+            // 顺序刻意是 deny 在前、subpath allow 在后：具体子路径规则覆盖通用 deny。
+            appendLine("(deny file-write*)")
+            (listOf(writeScope.worktreeRoot) + writeScope.extraRoots).forEach { root ->
+                appendLine("(allow file-write* (subpath \"$root\"))")
+            }
+        }
         when (policy) {
             NetworkPolicy.OPEN -> appendLine("(allow network*)")
             NetworkPolicy.LOOPBACK -> {
@@ -196,11 +234,12 @@ object OsSandboxGuard {
         kind: Kind,
         policy: NetworkPolicy = NetworkPolicy.AIR_GAPPED,
         profileDir: File = File(System.getProperty("java.io.tmpdir", "/tmp")),
+        writeScope: WriteScopePaths? = null,
     ): List<String> = when (kind) {
         Kind.SEATBELT -> {
             val profile = File(profileDir, PROFILE_FILE_NAME)
             profileDir.mkdirs()
-            profile.writeText(seatbeltProfile(policy))
+            profile.writeText(seatbeltProfile(policy, writeScope))
             listOf("sandbox-exec", "-f", profile.absolutePath) + command
         }
 

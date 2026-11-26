@@ -50,7 +50,7 @@ class ChatSenderAttributionTest {
             group = null,
             agentKindsByHost = mapOf(host to setOf("dsh")),
             agentAliasesByHost = mapOf(host to "DSH"),
-            agentSenderIds = setOf("agent:$host:dsh"),
+            agentSenderIds = setOf("bot:$host:dsh"),
         )
 
     private fun msg(
@@ -83,12 +83,12 @@ class ChatSenderAttributionTest {
 
     @Test
     fun 一个单聊里由agent署名的回复归给agent不归给对端设备() {
-        val identity = assertNotNull(identityOf(msg(senderId = "agent:$host:dsh")))
+        val identity = assertNotNull(identityOf(msg(senderId = "bot:$host:dsh")))
 
         assertEquals("dsh", identity.displayName, "单聊里 agent 说的话必须署名 agent 自己")
         assertTrue(identity.isAgent)
         assertTrue(
-            ChatSenderAttribution.showsName(msg(senderId = "agent:$host:dsh"), isGroup = false, identity = identity),
+            ChatSenderAttribution.showsName(msg(senderId = "bot:$host:dsh"), isGroup = false, identity = identity),
             "单聊里 agent 的消息必须露出名字 —— 否则一屏消息全都'没有归属'",
         )
     }
@@ -127,7 +127,7 @@ class ChatSenderAttributionTest {
 
     @Test
     fun 自己的消息恒无发送者() {
-        val message = msg(senderId = "agent:$host:dsh", mine = true)
+        val message = msg(senderId = "bot:$host:dsh", mine = true)
         assertEquals(null, identityOf(message))
         assertFalse(ChatSenderAttribution.showsName(message, isGroup = true, identity = null))
     }

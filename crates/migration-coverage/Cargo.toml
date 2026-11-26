@@ -1,0 +1,9 @@
+[package]
+name = "migration-coverage"
+description = "S6: read-only migration coverage ledger auditor (no production changes)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde_json = "1"

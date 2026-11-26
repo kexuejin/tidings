@@ -1,0 +1,44 @@
+{
+  "source": "kotlin DesktopPlatformKt (captured via jshell on this machine, 2026-11-20)",
+  "masking": "raw addresses kept locally; only sha256-12 fingerprints committed",
+  "v4_count": 1,
+  "v6_count": 8,
+  "all_count": 9,
+  "v4_fp": [
+    "c6741b8259a0"
+  ],
+  "v6_fp": [
+    "2313c8cd05cc",
+    "279aa86988dd",
+    "3271233c3add",
+    "40b3471e344b",
+    "5f44d259bdec",
+    "d9a834902f1c",
+    "e1ba1caebe36",
+    "e99d5847e759"
+  ],
+  "broadcast_count": 3,
+  "broadcast_fp": [
+    "309c26f58514",
+    "a2e96a012e34",
+    "ef9f23def577"
+  ],
+  "v4_ordered_fp": [
+    "c6741b8259a0"
+  ],
+  "v6_ordered_fp": [
+    "d9a834902f1c",
+    "e99d5847e759",
+    "5f44d259bdec",
+    "40b3471e344b",
+    "e1ba1caebe36",
+    "279aa86988dd",
+    "3271233c3add",
+    "2313c8cd05cc"
+  ],
+  "broadcast_ordered_fp": [
+    "309c26f58514",
+    "a2e96a012e34",
+    "ef9f23def577"
+  ]
+}

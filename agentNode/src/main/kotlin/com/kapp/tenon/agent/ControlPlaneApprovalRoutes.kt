@@ -11,7 +11,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
 /**
- * 审批回执（/v1/agent/approval）。
+ * 审批回执（/v1/bot/approval）。
  *
  * 设备点下「允许 / 拒绝」之后的那一步：校验回执的授权、落「始终允许」的规则、把决定
  * 发回宿主，并把结果记进会话台账。
@@ -25,7 +25,7 @@ import kotlinx.serialization.json.put
  */
 
 /**
- * `POST /v1/agent/approval` —— 请对端确认一个受控动作（§6.5，cap `agq1`）。
+ * `POST /v1/bot/approval` —— 请对端确认一个受控动作（§6.5，cap `agq1`）。
  *
  * §6.5 把它标成「⚠️ 关键控制路径」，并规定审批**不得**降级为「已送达」：所以
  * 这里的回执仍是 `deliverAgentFrame` 的 `sent` / `queued`（那是**传输**状态），

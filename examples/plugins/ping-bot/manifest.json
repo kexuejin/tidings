@@ -1,0 +1,16 @@
+{
+  "pluginId": "ping-bot",
+  "name": "Ping Bot",
+  "version": "0.1.0",
+  "type": "single",
+  "entrypoint": "python3 main.py",
+  "leader": {
+    "agentId": "ping-bot",
+    "name": "Ping Bot",
+    "role": "Contract-driven IM bot (command + callback)"
+  },
+  "members": [],
+  "capabilities": ["bot-contract", "command", "callback"]
+,
+  "writeScope": { "worktreeOnly": true, "allowedRoots": ["quest-worktree"] }
+}

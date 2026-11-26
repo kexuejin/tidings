@@ -2,8 +2,9 @@
 
 package com.kapp.tenon.agent.plugins
 
-import com.kapp.tenon.agent.AgentSessionRegistry
+import com.kapp.tenon.agent.BotSessionRegistry
 import com.kapp.tenon.agent.ControlPlane
+import com.kapp.tenon.agent.drivers.DriverLineLimits
 import com.kapp.tenon.agent.testutil.Await
 import com.kapp.tenon.core.protocol.Profile
 import com.kapp.tenon.core.protocol.newId
@@ -15,10 +16,12 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import java.net.URI
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -34,10 +37,10 @@ import com.kapp.tenon.agent.udpTestTransport
  *
  * 钉四件事：
  * 1. 派单 → 插件收到标准事件（task/execute 带 sessionId + prompt）；
- * 2. 插件回传的事件流**进台账**（卡片以 `card` 事件落 [AgentSessionRegistry]，这是
+ * 2. 插件回传的事件流**进台账**（卡片以 `card` 事件落 [BotSessionRegistry]，这是
  *    「台账正确接收」的判据 —— 台账是本仓对宿主记录的唯一叫法）；
  * 3. 台账里会话的身份来自注册的 manifest（agentId = leader.agentId，agentKind =
- *    pluginId）—— 发送者标签的唯一来源仍是注册时算好的 AgentSenderId，派单路径
+ *    pluginId）—— 发送者标签的唯一来源仍是注册时算好的 BotSenderId，派单路径
  *    不允许出现第二个拼接来源；
  * 4. 热拔后派单：回执如实报错（事件流里有 error 事件）、插件翻离线、控制面照常应答。
  */
@@ -46,7 +49,7 @@ class PluginDispatchTest {
     private lateinit var scope: CoroutineScope
     private lateinit var runtime: NodeRuntime
     private lateinit var plane: ControlPlane
-    private lateinit var sessions: AgentSessionRegistry
+    private lateinit var sessions: BotSessionRegistry
     private val token = "test-plugin-token-0123456789abcdef"
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -60,7 +63,7 @@ class PluginDispatchTest {
             bindHost = ControlPlane.LOOPBACK,
         )
         runBlocking { runtime.start(scope) }
-        sessions = AgentSessionRegistry()
+        sessions = BotSessionRegistry()
         plane = ControlPlane(
             runtime, httpPort = 0, token = "",
             loadProbe = { null },
@@ -109,8 +112,8 @@ class PluginDispatchTest {
             val sessionId = resp["sessionId"]?.jsonPrimitive?.content
             assertNotNull(sessionId, "派单回执必须带 sessionId（台账寻址键）：" + body)
 
-            // 台账接收：会话与事件都在 GET /v1/agent/sessions 的口径里。
-            val ledger = getJson("/v1/agent/sessions?sessionId=" + sessionId).jsonObject
+            // 台账接收：会话与事件都在 GET /v1/bot/sessions 的口径里。
+            val ledger = getJson("/v1/bot/sessions?sessionId=" + sessionId).jsonObject
             assertEquals(1, ledger["total"]?.jsonPrimitive?.int, "会话要进台账：" + ledger)
             val sessionRow = (ledger["sessions"] as kotlinx.serialization.json.JsonArray).first().jsonObject
             assertEquals("echo-lead", sessionRow["agentId"]?.jsonPrimitive?.content, "身份来自注册的 manifest")
@@ -140,13 +143,57 @@ class PluginDispatchTest {
                 "{\"pluginId\":\"echo-team\",\"prompt\":\"second\",\"sessionId\":\"" + sessionId + "\"}",
             )
             assertEquals(200, code2, body2)
-            val ledger = getJson("/v1/agent/sessions?sessionId=" + sessionId).jsonObject
+            val ledger = getJson("/v1/bot/sessions?sessionId=" + sessionId).jsonObject
             val events = ledger["events"]!!.jsonArray.map { it.jsonObject }
             val cursors = events.map { it["cursor"]?.jsonPrimitive?.int ?: 0 }
             // 连续性判据必须能区分「接着走」与「重数后同游标覆盖」：
             // 接着走 ⇒ 两次派单 8 条事件、游标 1..8 各一次；重数 ⇒ 台账只剩 4 条。
             assertEquals(8, events.size, "两次派单的事件都必须在台账里（重数会让第二次覆盖第一次）：" + cursors)
             assertEquals((1..8).toList(), cursors, "游标必须跨派单单调递增：" + cursors)
+        }
+    }
+
+    /**
+     * 桥输入与 HTTP 响应那两份 `mutableListOf` 的条数闸（P1-4 的另一半）。
+     *
+     * 驱动有字符总量预算，但「每行几十字节」仍能拼出十几万条事件 —— `taskEvents`
+     * 与 `collected` 各自必须有与台账同量级的条数闸。这里让插件吐 230 条短事件，
+     * 断言：状态如实变 error、响应事件数钉在 201（200 + 1 条明确 error）、最后一条
+     * 说清原因、台账里也有那条 error。反向验证：去掉两处闸 ⇒ 230 条全进响应、状态
+     * 仍 finished，这条立即红。
+     */
+    @Test
+    fun eventStreamBeyondTheLedgerBudgetEndsWithAnExplicitError() {
+        MockExternalPlugin().withAutoStop { plugin ->
+            plugin.start()
+            plugin.executeScript = { _, _ ->
+                List(230) {
+                    MockExternalPlugin.Default.eventLine(
+                        "token",
+                        buildJsonObject { put("delta", "x") },
+                    )
+                }
+            }
+            assertEquals(200, plugin.registerWith(planeBaseUrl, token).first)
+            val (code, body) = post(
+                "/v1/plugin/task",
+                "{\"pluginId\":\"echo-team\",\"prompt\":\"flood\"}",
+            )
+            assertEquals(200, code, body.take(300))
+            val resp = json.parseToJsonElement(body).jsonObject
+            assertEquals("error", resp["status"]?.jsonPrimitive?.content, "事件超预算必须如实报 error：" + body.take(300))
+            val events = resp["events"]!!.jsonArray
+            assertEquals(
+                DriverLineLimits.MAX_TASK_EVENTS + 1,
+                events.size,
+                "响应事件数必须钉在条数闸（" + DriverLineLimits.MAX_TASK_EVENTS + " + 1 条收口 error）",
+            )
+            val last = events.last().jsonObject
+            assertEquals("error", last["eventType"]?.jsonPrimitive?.content, "最后一条必须是明确错误：" + last)
+            assertTrue(
+                last["summary"]?.jsonPrimitive?.content?.contains("exceeded") == true,
+                "错误要给出被截断的原因：" + last,
+            )
         }
     }
 

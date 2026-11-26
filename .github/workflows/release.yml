@@ -5,9 +5,9 @@
 # 覆盖平台：
 #   - Android:  APK (signed with the shared release keystore injected from repo
 #               secrets; the build fails rather than falling back to a debug key)
-#   - macOS:    DMG (Compose Desktop standalone runtime, URL Schemes, custom ICNS)
-#   - Windows:  MSI (Compose Desktop native Windows installer)
-#   - Linux:    DEB (Compose Desktop Debian/Ubuntu package)
+#   - Desktop:  desktopApp (KMP Compose Desktop) bundles (macOS DMG / Windows MSI /
+#               Linux DEB), sharing the same KMP code as mobile. The Tauri shell
+#               (desktop-native/) is pending retirement; its source is retained.
 
 name: release
 
@@ -48,7 +48,7 @@ jobs:
 
       - uses: android-actions/setup-android@v3
         with:
-          packages: "platforms;android-36 build-tools;36.1.0"
+          packages: "platforms;android-36 build-tools;36.1.0 ndk;26.3.11579264"
 
       - uses: gradle/actions/setup-gradle@v4
 
@@ -93,117 +93,151 @@ jobs:
           path: dist/relay-android.apk
           retention-days: 1
 
-  build-macos:
-    name: Build macOS DMG
+
+  # ── desktopApp 桌面产物（KMP Compose Desktop，与移动端共用 KMP 代码）─────────
+  # :desktopApp 依赖 :composeApp / :core / :agentNode / :bot-im —— 桌面与移动
+  # 共用同一份 KMP 实现，不再维护第二套 UI 与业务代码。DMG/MSI/DEB 由 Compose
+  # Desktop 的 packageDmg / packageMsi / packageDeb 产出。
+  #
+  # luciola 原生库前置：每个 runner 从公共仓取与 luciola-jvm bindings 同版的源码，
+  # 构建宿主机 native 库并设 TENON_LUCIOLA_NATIVE —— 与 ci.yml 的 :gate job 同源做法。
+  # copyLuciolaNative 负责补库，verifyLuciolaNative / verifyPackagedLuciolaNative
+  # 用 UniFFI checksum 对拍；缺库或版本不符即失败，绝不产残包（AGENTS §1）。
+  build-desktop-macos:
+    name: Build macOS app (desktopApp / Compose Desktop)
     runs-on: macos-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
+      - name: Checkout luciola（同版源码，构建 host dylib）
+        uses: actions/checkout@v4
+        with:
+          repository: kexuejin/luciola
+          ref: v0.11.0
+          path: luciola-src
+
+      - uses: dtolnay/rust-toolchain@stable
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
-
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Package macOS DMG
+      - name: Build macOS luciola native
+        run: cargo build --release -p luciola-uniffi
+        working-directory: luciola-src
+
+      - name: Bundle DMG
+        env:
+          TENON_LUCIOLA_NATIVE: ${{ github.workspace }}/luciola-src/target/release
         run: |
           chmod +x ./gradlew
           ./gradlew :desktopApp:packageDmg --no-build-cache
 
-      - name: Stage macOS DMG
+      - name: Stage DMG
         run: |
           mkdir -p dist
-          cp desktopApp/build/compose/binaries/main/dmg/*.dmg dist/relay-macos.dmg
+          cp desktopApp/build/compose/binaries/main/dmg/*.dmg dist/tenon-macos.dmg
 
       - uses: actions/upload-artifact@v4
         with:
-          name: dist-macos
-          path: dist/relay-macos.dmg
+          name: dist-desktop-macos
+          path: dist/tenon-macos.dmg
           retention-days: 1
 
-  build-windows:
-    name: Build Windows MSI
+  build-desktop-windows:
+    name: Build Windows app (desktopApp / Compose Desktop)
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
 
+      - name: Checkout luciola（同版源码，构建 host dll）
+        uses: actions/checkout@v4
+        with:
+          repository: kexuejin/luciola
+          ref: v0.11.0
+          path: luciola-src
+
+      - uses: dtolnay/rust-toolchain@stable
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
-
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Add WiX Toolset to PATH
-        shell: pwsh
-        run: |
-          $wixPath = (Get-ChildItem "C:\Program Files (x86)\WiX Toolset v*" -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
-          if ($wixPath) {
-            Write-Host "Found WiX at $wixPath\bin"
-            echo "$wixPath\bin" >> $env:GITHUB_PATH
-          } else {
-            Write-Host "WiX Toolset directory not found in Program Files (x86)"
-          }
+      - name: Build Windows luciola native
+        run: cargo build --release -p luciola-uniffi
+        working-directory: luciola-src
 
-      - name: Package Windows MSI
-        shell: bash
+      - name: Bundle MSI
+        env:
+          TENON_LUCIOLA_NATIVE: ${{ github.workspace }}/luciola-src/target/release
         run: |
-          ./gradlew :desktopApp:packageMsi --no-build-cache -Pcompose.desktop.verbose=true --stacktrace
+          chmod +x ./gradlew
+          ./gradlew :desktopApp:packageMsi --no-build-cache
 
-      - name: Dump jpackage logs on failure
-        if: failure()
-        shell: bash
-        run: |
-          find desktopApp/build/compose/logs -type f -name "*.txt" -exec cat {} + || true
-
-      - name: Stage Windows MSI
-        shell: bash
+      - name: Stage MSI
         run: |
           mkdir -p dist
-          cp desktopApp/build/compose/binaries/main/msi/*.msi dist/relay-windows.msi
+          cp desktopApp/build/compose/binaries/main/msi/*.msi dist/tenon-windows.msi
 
       - uses: actions/upload-artifact@v4
         with:
-          name: dist-windows
-          path: dist/relay-windows.msi
+          name: dist-desktop-windows
+          path: dist/tenon-windows.msi
           retention-days: 1
 
-  build-linux:
-    name: Build Linux DEB
+  build-desktop-linux:
+    name: Build Linux app (desktopApp / Compose Desktop)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
+      - name: Checkout luciola（同版源码，构建 host so）
+        uses: actions/checkout@v4
+        with:
+          repository: kexuejin/luciola
+          ref: v0.11.0
+          path: luciola-src
+
+      - uses: dtolnay/rust-toolchain@stable
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
-
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Package Linux DEB
+      - name: Build Linux luciola native
+        run: cargo build --release -p luciola-uniffi
+        working-directory: luciola-src
+
+      - name: Bundle DEB
+        env:
+          TENON_LUCIOLA_NATIVE: ${{ github.workspace }}/luciola-src/target/release
         run: |
           chmod +x ./gradlew
           ./gradlew :desktopApp:packageDeb --no-build-cache
 
-      - name: Stage Linux DEB
+      - name: Stage DEB
         run: |
           mkdir -p dist
-          cp desktopApp/build/compose/binaries/main/deb/*.deb dist/relay-linux.deb
+          cp desktopApp/build/compose/binaries/main/deb/*.deb dist/tenon-linux.deb
 
       - uses: actions/upload-artifact@v4
         with:
-          name: dist-linux
-          path: dist/relay-linux.deb
+          name: dist-desktop-linux
+          path: dist/tenon-linux.deb
           retention-days: 1
 
   publish:
     name: Publish GitHub Release
-    needs: [build-android, build-macos, build-windows, build-linux]
+    needs: [build-android, build-desktop-macos, build-desktop-windows, build-desktop-linux]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -218,9 +252,9 @@ jobs:
         run: |
           mkdir -p release-assets
           cp artifacts/dist-android/relay-android.apk release-assets/
-          cp artifacts/dist-macos/relay-macos.dmg release-assets/
-          cp artifacts/dist-windows/relay-windows.msi release-assets/
-          cp artifacts/dist-linux/relay-linux.deb release-assets/
+          cp artifacts/dist-desktop-macos/tenon-macos.dmg release-assets/
+          cp artifacts/dist-desktop-windows/tenon-windows.msi release-assets/
+          cp artifacts/dist-desktop-linux/tenon-linux.deb release-assets/
           ls -lh release-assets/
 
       - name: Create GitHub Release
@@ -229,13 +263,12 @@ jobs:
         run: |
           TAG="${{ github.event.inputs.tag_name || github.ref_name }}"
           IS_DRAFT="${{ github.event.inputs.draft || 'false' }}"
-          
+
           FLAGS="--title \"榫卯 (Tenon) ${TAG}\" --generate-notes"
           if [ "$IS_DRAFT" = "true" ]; then
             FLAGS="$FLAGS --draft"
           fi
-          
-          # If the release/tag already exists, update/upload assets; otherwise create it
+
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG exists, uploading assets..."
             gh release upload "$TAG" release-assets/* --clobber

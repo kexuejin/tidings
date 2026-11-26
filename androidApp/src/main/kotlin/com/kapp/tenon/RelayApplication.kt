@@ -27,6 +27,14 @@ import kotlinx.coroutines.SupervisorJob
  */
 class RelayApplication : Application() {
 
+    /**
+     * 权威裁决已全部回 Kotlin 纯路径，平台 shadow install hook 也已改为 install(null)，
+     * 生产没有 native verdict 可注入，tenon-jni 的交叉编译与打包链已整体移除。
+     */
+    override fun onCreate() {
+        super.onCreate()
+    }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /**

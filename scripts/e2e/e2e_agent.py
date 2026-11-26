@@ -21,7 +21,7 @@
 
 为什么不走 agentNode 的 HTTP 控制面
 -----------------------------------
-`POST /v1/agent/session`、`POST /v1/agent/event`、`GET /v1/inbox` 都属于
+`POST /v1/bot/session`、`POST /v1/bot/event`、`GET /v1/inbox` 都属于
 JVM agentNode（`agentNode/src/main/kotlin/com/kapp/tenon/agent/`，控制面按资源
 分成 `ControlPlane*.kt`：装配与分发器在 `ControlPlane.kt`，各条路由分别在
 `ControlPlaneAgentRoutes` / `ControlPlaneInboxRoutes` 等文件里），

@@ -11,7 +11,7 @@ import com.kapp.tenon.domain.model.AgentSessionUi
 import com.kapp.tenon.domain.model.AgentEventUi
 import com.kapp.tenon.domain.model.MessageUi
 import com.kapp.tenon.core.protocol.GroupMeta
-import com.kapp.tenon.core.protocol.AgentSenderId
+import com.kapp.tenon.core.protocol.BotSenderId
 import com.kapp.tenon.core.protocol.AgentGrantAccess
 import com.kapp.tenon.domain.model.GrantUi
 import kotlin.test.Test
@@ -59,7 +59,7 @@ class RelayStateProjectionsTest {
                 unread = mapOf("peer-human" to 1, "group:g1" to 4),
                 pending = mapOf("peer-agent" to 2, "peer-human" to 9),
             ),
-            // 本机自己声明了工作区 ⇒ 本机算 agent 宿主，它的 pending 也要算进 Agent 徽标
+            // 本机自己声明了工作区 ⇒ 本机算 agent 宿主（徽标分支已删，这里只走投影形状）
             state(
                 pending = mapOf(self to 5),
                 workspaces = mapOf(
@@ -260,7 +260,7 @@ class RelayStateProjectionsTest {
             "self" to self,
             "peer-present" to "peer-human",
             "peer-missing" to "40404040-4444-4444-8444-444444444444",
-            "agent-sender" to AgentSenderId.of(agentPeer.nodeId, "dsh", "DSH"),
+            "agent-sender" to BotSenderId.of(agentPeer.nodeId, "dsh", "DSH"),
             "non-agent-sender" to "50505050-5555-4555-8555-555555555555",
         )
         for ((name, senderId) in branches) {

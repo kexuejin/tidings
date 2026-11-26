@@ -370,7 +370,7 @@ def main(argv=None):
     print("\n=================================================================")
     print("【第三步】经控制面宣告 Agent 会话（agent-session）")
     print("=================================================================")
-    res = http("POST", "/v1/agent/session", session_payload)
+    res = http("POST", "/v1/bot/session", session_payload)
     print("  宣告结果: " + json.dumps(res, ensure_ascii=False))
     checks.expect(res.get("ok") is not False, "控制面接受了会话帧", json.dumps(res, ensure_ascii=False))
     time.sleep(0.5)
@@ -381,7 +381,7 @@ def main(argv=None):
     print("=================================================================")
     delivered = 0
     for payload in event_payloads:
-        res = http("POST", "/v1/agent/event", payload)
+        res = http("POST", "/v1/bot/event", payload)
         if res.get("ok") is not False:
             delivered += 1
         print("  事件 #%d [%s] %s -> %s"
@@ -390,7 +390,7 @@ def main(argv=None):
     checks.expect(delivered == len(event_payloads), "所有事件都被控制面接受",
                   "%d/%d" % (delivered, len(event_payloads)))
 
-    http("POST", "/v1/agent/session", {"to": phone_node_id, "sessionId": session_id, "state": "done"})
+    http("POST", "/v1/bot/session", {"to": phone_node_id, "sessionId": session_id, "state": "done"})
     time.sleep(1.0)
 
     # ---- 第五步：agentNode 台账回读（含 nodeId 维）
@@ -398,7 +398,7 @@ def main(argv=None):
     print("【第五步】agentNode 台账回读")
     print("=================================================================")
     query = urllib.parse.urlencode({"sessionId": session_id, "nodeId": phone_node_id})
-    ledger = http("GET", "/v1/agent/sessions?" + query)
+    ledger = http("GET", "/v1/bot/sessions?" + query)
     rows = ledger.get("sessions", []) or []
     ledger_events = ledger.get("events", []) or []
     print("  点名 (sessionId + nodeId) 查到会话 %d 条、事件 %d 条" % (len(rows), len(ledger_events)))
@@ -541,7 +541,7 @@ def main(argv=None):
         # 工作区帧只报 agentKind 会让同一个工作区在手机上被拆成两行（本轮测试判红过）。
         "agentId": "dsh-cli", "agentKind": "DSH", "online": True, "sessionCount": 0,
     }
-    code, res = http_status("POST", "/v1/agent/workspace", ws_payload)
+    code, res = http_status("POST", "/v1/bot/workspace", ws_payload)
     print("  宣告结果: %d %s" % (code, json.dumps(res, ensure_ascii=False)))
     # status 三档都合法：sent（对端认识这帧并 ACK）/ not-acked（对端是不认识它的旧版本 ——
     # 状态快照**故意**不入队、不标离线，见 ReliableNoQueueTest）/ queued（对端离线）。
@@ -553,10 +553,10 @@ def main(argv=None):
     elif res.get("status") == "sent":
         checks.ok("手机 ACK 了工作区帧（对端已升级到认识 D3 的版本）")
     time.sleep(0.5)
-    listed = http("GET", "/v1/agent/workspaces")
+    listed = http("GET", "/v1/bot/workspaces")
     rows = listed.get("workspaces", []) or []
     hit = next((r for r in rows if r.get("wsId") == empty_ws_id), None)
-    checks.expect(hit is not None, "工作区台账（GET /v1/agent/workspaces）里有这一行",
+    checks.expect(hit is not None, "工作区台账（GET /v1/bot/workspaces）里有这一行",
                   "共 %d 行" % len(rows))
     if hit:
         checks.expect(hit.get("wsTitle") == "空工作区（D3 探针）", "台账行的 wsTitle 逐字往返", str(hit.get("wsTitle")))
@@ -578,26 +578,26 @@ def main(argv=None):
 
     # D7：授权三档策略 + 白名单 + 撤销的**控制面回读**（执行点判据在 agentNode 的
     # ControlPlaneTest 里守，这里只验"策略真的落盘、读回来还是它"——那才是面板与桌面端依赖的事实）。
-    grants_before = http("GET", "/v1/agent/grants")
+    grants_before = http("GET", "/v1/bot/grants")
     checks.expect(grants_before.get("policy") == "auto",
                   "默认策略是 auto（零门控、零迁移的出厂档）", str(grants_before.get("policy")))
     try:
-        code, put = http_status("PUT", "/v1/agent/grants", {"policy": "byDevice"})
+        code, put = http_status("PUT", "/v1/bot/grants", {"policy": "byDevice"})
         checks.expect(code == 200 and put.get("policy") == "byDevice",
-                      "PUT /v1/agent/grants 接受了策略改写",
+                      "PUT /v1/bot/grants 接受了策略改写",
                       "%d %s" % (code, json.dumps(put, ensure_ascii=False)))
-        code, mid = http_status("GET", "/v1/agent/grants")
+        code, mid = http_status("GET", "/v1/bot/grants")
         checks.expect(mid.get("policy") == "byDevice", "策略读回来还是 byDevice（落盘生效）",
                       str(mid.get("policy")))
         # byDevice + 空白名单 ⇒ 会话宣告必须 403（执行点：数据根本不出门）。
-        code, blocked = http_status("POST", "/v1/agent/session",
+        code, blocked = http_status("POST", "/v1/bot/session",
                                     {"to": phone_node_id, "sessionId": "s-d7-probe", "agentKind": "DSH"})
         checks.expect(code == 403 and blocked.get("error") == "not-granted",
                       "未授权设备的 agent 帧被拦（没授权 = 没数据）",
                       "%d %s" % (code, json.dumps(blocked, ensure_ascii=False)))
         # 批准 → 再发必须成功（策略是门，不是墙）。
-        http_status("PUT", "/v1/agent/grants", {"grant": {"nodeId": phone_node_id, "scope": "all"}})
-        code, allowed = http_status("POST", "/v1/agent/session",
+        http_status("PUT", "/v1/bot/grants", {"grant": {"nodeId": phone_node_id, "scope": "all"}})
+        code, allowed = http_status("POST", "/v1/bot/session",
                                     {"to": phone_node_id, "sessionId": "s-d7-probe", "agentKind": "DSH"})
         checks.expect(code == 200 and allowed.get("status") in ("sent", "queued"),
                       "批准后同一条请求成功", "%d %s" % (code, json.dumps(allowed, ensure_ascii=False)))
@@ -605,9 +605,9 @@ def main(argv=None):
         # **必须恢复 auto 并清掉探针授权**：这个脚本跑在用户日常在用的节点上，
         # 把策略留在 byDevice 会让下一次真机验证莫名其妙收不到帧，留一条探针白名单
         # 等于给那台手机开了永久后门 —— 测试不许给环境留副作用。
-        http_status("PUT", "/v1/agent/grants", {"revoke": {"nodeId": phone_node_id, "scope": "all"}})
-        http_status("PUT", "/v1/agent/grants", {"policy": "auto"})
-        code, after = http_status("GET", "/v1/agent/grants")
+        http_status("PUT", "/v1/bot/grants", {"revoke": {"nodeId": phone_node_id, "scope": "all"}})
+        http_status("PUT", "/v1/bot/grants", {"policy": "auto"})
+        code, after = http_status("GET", "/v1/bot/grants")
         checks.expect(after.get("policy") == "auto" and not (after.get("grants") or []),
                       "收尾已恢复 auto 且清空探针授权（不留环境副作用）",
                       json.dumps({k: after.get(k) for k in ("policy", "grants")}, ensure_ascii=False))

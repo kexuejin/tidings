@@ -30,20 +30,20 @@ class AgentTriggerRuleTest {
     @Test
     fun aOneToOneMessageAlwaysTriggers() {
         // 1:1：进这个会话本身就是在指名 agent，没有第三方旁观。
-        assertTrue(RelayController.shouldTriggerAgent("随便聊两句", groupId = null, isWorkspaceGroup = false, repliedToIsAgent = false, agentKinds = KINDS))
-        assertTrue(RelayController.shouldTriggerAgent("@dsh 跑一下测试", groupId = null, isWorkspaceGroup = false, repliedToIsAgent = false, agentKinds = KINDS))
+        assertTrue(RelayController.shouldTriggerAgent("随便聊两句", hasAgentIntent = true, groupId = null, isWorkspaceGroup = false, repliedToIsAgent = false, agentKinds = KINDS))
+        assertTrue(RelayController.shouldTriggerAgent("@dsh 跑一下测试", hasAgentIntent = true, groupId = null, isWorkspaceGroup = false, repliedToIsAgent = false, agentKinds = KINDS))
     }
 
     @Test
     fun anOrdinaryGroupNeedsTheMention() {
-        assertTrue(RelayController.shouldTriggerAgent("@dsh 帮我看看", groupId = "g-1", isWorkspaceGroup = false, repliedToIsAgent = false, agentKinds = KINDS))
+        assertTrue(RelayController.shouldTriggerAgent("@dsh 帮我看看", hasAgentIntent = true, groupId = "g-1", isWorkspaceGroup = false, repliedToIsAgent = false, agentKinds = KINDS))
         assertFalse(
-            RelayController.shouldTriggerAgent("我先去吃饭", groupId = "g-1", isWorkspaceGroup = false, repliedToIsAgent = false, agentKinds = KINDS),
+            RelayController.shouldTriggerAgent("我先去吃饭", hasAgentIntent = true, groupId = "g-1", isWorkspaceGroup = false, repliedToIsAgent = false, agentKinds = KINDS),
             "普通群里闲聊不该拉起宿主的 bash / 文件读写",
         )
         // 「回复 agent 那条」在**普通群**里不算触发 —— 那是工作区群才有的接话语义。
         assertFalse(
-            RelayController.shouldTriggerAgent("好", groupId = "g-1", isWorkspaceGroup = false, repliedToIsAgent = true, agentKinds = KINDS),
+            RelayController.shouldTriggerAgent("好", hasAgentIntent = true, groupId = "g-1", isWorkspaceGroup = false, repliedToIsAgent = true, agentKinds = KINDS),
             "普通群里的接话不该变成一次执行",
         )
     }
@@ -51,15 +51,15 @@ class AgentTriggerRuleTest {
     @Test
     fun aWorkspaceGroupTriggersOnTheMentionOrOnAPickUp() {
         assertTrue(
-            RelayController.shouldTriggerAgent("@dsh 继续", groupId = "ws-1", isWorkspaceGroup = true, repliedToIsAgent = false, agentKinds = KINDS),
+            RelayController.shouldTriggerAgent("@dsh 继续", hasAgentIntent = true, groupId = "ws-1", isWorkspaceGroup = true, repliedToIsAgent = false, agentKinds = KINDS),
             "点名永远算",
         )
         assertTrue(
-            RelayController.shouldTriggerAgent("那就按这个来吧", groupId = "ws-1", isWorkspaceGroup = true, repliedToIsAgent = true, agentKinds = KINDS),
+            RelayController.shouldTriggerAgent("那就按这个来吧", hasAgentIntent = true, groupId = "ws-1", isWorkspaceGroup = true, repliedToIsAgent = true, agentKinds = KINDS),
             "接 agent 的话不必再 @ 一遍 —— 否则收窄群规则就成了纯损失",
         )
         assertFalse(
-            RelayController.shouldTriggerAgent("我先去吃饭", groupId = "ws-1", isWorkspaceGroup = true, repliedToIsAgent = false, agentKinds = KINDS),
+            RelayController.shouldTriggerAgent("我先去吃饭", hasAgentIntent = true, groupId = "ws-1", isWorkspaceGroup = true, repliedToIsAgent = false, agentKinds = KINDS),
             "工作区群里**别人之间的闲聊**不该触发 —— 这条正是这次改掉的东西",
         )
     }
@@ -114,8 +114,9 @@ class AgentTriggerRuleTest {
     @Test
     fun onlyAnAgentAuthoredMessageCountsAsTheReplyTarget() {
         fun msg(senderId: String?) = MessageUi(id = "m", peerId = "group:g-1", mine = false, text = "x", at = 1, senderId = senderId)
-        assertTrue(RelayController.isAgentAuthored(msg("agent:dsh")))
-        assertTrue(RelayController.isAgentAuthored(msg("agent:native")))
+        assertTrue(RelayController.isAgentAuthored(msg("bot:dsh")))
+        assertTrue(RelayController.isAgentAuthored(msg("bot:native")))
+        assertFalse(RelayController.isAgentAuthored(msg("agent:dsh")), "协议硬切：旧端 agent: 前缀按旧端处理")
         assertFalse(RelayController.isAgentAuthored(msg("bd2d73c5-0ee0-4709-9600-02f650312115")), "真人 nodeId 不算")
         assertFalse(RelayController.isAgentAuthored(msg(null)))
         assertFalse(RelayController.isAgentAuthored(null), "找不到那条消息 = 不是接 agent 的话")

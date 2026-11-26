@@ -104,6 +104,8 @@ kotlin {
         iosMain.dependencies {
             implementation(libs.sqldelight.native.driver)
         }
+        // iOS 侧 native cinterop 对拍模块已随判据层整体剥离；platform-io
+        // 的 Kotlin 权威实现（isVirtualInterfaceName in QrPairing.kt）不受影响。
         val androidHostTest by getting {
             dependencies {
                 implementation(kotlin("test-junit"))
@@ -132,3 +134,4 @@ sqldelight {
         }
     }
 }
+

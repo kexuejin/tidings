@@ -3,8 +3,6 @@
 package com.kapp.tenon.ui.components
 
 import com.kapp.tenon.core.protocol.DispatchPreflight
-import com.kapp.tenon.core.protocol.EntityTypes
-import com.kapp.tenon.core.protocol.TeamMemberInfo
 import com.kapp.tenon.core.protocol.VirtualAgentMember
 import com.kapp.tenon.domain.model.WorkspaceUi
 import kotlin.test.Test
@@ -54,13 +52,10 @@ class GroupAgentWorkspacesPanelTest {
         agentId: String,
         name: String,
         defaultWsId: String? = null,
-        teamMembers: List<TeamMemberInfo> = emptyList(),
     ) = VirtualAgentMember(
         agentId = agentId,
         hostNodeId = host,
         name = name,
-        entityType = if (teamMembers.isEmpty()) EntityTypes.SINGLE else EntityTypes.TEAM,
-        teamMembers = teamMembers,
         allowedWorkspaces = emptyList(),
         defaultWsId = defaultWsId,
     )

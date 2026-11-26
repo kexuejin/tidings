@@ -2,10 +2,8 @@
 
 package com.kapp.tenon.domain
 
-import com.kapp.tenon.core.protocol.EntityTypes
 import com.kapp.tenon.core.protocol.GroupMeta
 import com.kapp.tenon.core.protocol.GroupWorkspaceInfo
-import com.kapp.tenon.core.protocol.TeamMemberInfo
 import com.kapp.tenon.core.protocol.declarationFor
 import com.kapp.tenon.core.protocol.withPointerProjection
 import kotlin.test.Test
@@ -19,8 +17,8 @@ import kotlin.test.assertTrue
  * 反向验证：
  * - 把 `rebuildSelfSeatsForPointer` 的变更检测退回「永远重建」⇒ 无变化用例红
  *   （每次广播都会白涨一个 rev）；
- * - 把投影写入退回手写 `copy(defaultWsId = …)` 并顺手重建声明 ⇒ 团队字段用例红
- *   （那是广播抹掉团队字段的老病，declarationFor/withPointerProjection 的存在理由）。
+ * - 把投影写入退回手写 `copy(defaultWsId = …)` 并顺手重建声明 ⇒ 员工档案字段用例红
+ *   （那是广播抹掉档案引用的老病，declarationFor/withPointerProjection 的存在理由）。
  */
 class GroupSeatPointerProjectionTest {
 
@@ -40,19 +38,17 @@ class GroupSeatPointerProjectionTest {
         host: String = "self",
         wsId: String? = null,
         allowed: List<GroupWorkspaceInfo> = emptyList(),
-        team: Boolean = false,
+        employeeId: String? = null,
     ): com.kapp.tenon.core.protocol.VirtualAgentMember = declarationFor(
         agentId = agentId,
         hostNodeId = host,
         name = "$agentId-token",
         defaultWsId = wsId,
         previous = null,
-    ).let {
-        if (!team) it else it.copy(
-            entityType = EntityTypes.TEAM,
-            teamMembers = listOf(TeamMemberInfo("w1", "coder", "worker")),
-        )
-    }.withPointerProjection(wsId, allowed)
+    ).copy(
+        employeeId = employeeId,
+        employeeName = employeeId?.let { "name-$it" },
+    ).withPointerProjection(wsId, allowed)
 
     @Test
     fun `resolved pointer rewrites projection with title`() {
@@ -103,15 +99,18 @@ class GroupSeatPointerProjectionTest {
     }
 
     @Test
-    fun `projection rewrite never touches name or team fields`() {
-        val teamSeat = seatOf("dsh", team = true, wsId = "ws-old", allowed = listOf(GroupWorkspaceInfo("ws-old", "old")))
+    fun `projection rewrite never touches name or employee profile fields`() {
+        val declaredSeat = seatOf(
+            "dsh", employeeId = "emp-1", wsId = "ws-old",
+            allowed = listOf(GroupWorkspaceInfo("ws-old", "old")),
+        )
         val next = rebuildSelfSeatsForPointer(
-            metaOf(teamSeat), "self",
+            metaOf(declaredSeat), "self",
             resolveWsId = { "ws-a" }, titleOfWs = { "teahouse" },
         )!!
         val seat = next.single()
-        assertEquals(EntityTypes.TEAM, seat.entityType)
-        assertEquals(1, seat.teamMembers.size)
+        assertEquals("emp-1", seat.employeeId)
+        assertEquals("name-emp-1", seat.employeeName)
         assertEquals("dsh-token", seat.name)
         assertEquals("ws-a", seat.defaultWsId)
     }

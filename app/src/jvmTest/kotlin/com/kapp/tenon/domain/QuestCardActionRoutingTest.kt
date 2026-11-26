@@ -60,7 +60,7 @@ class QuestCardActionRoutingTest {
                 mine = false,
                 text = "quest card",
                 at = com.kapp.tenon.core.nowMillis(),
-                senderId = com.kapp.tenon.core.protocol.AgentSenderId.of(host.state.value.selfNodeId, "agy"),
+                senderId = com.kapp.tenon.core.protocol.BotSenderId.of(host.state.value.selfNodeId, "agy"),
                 card = buildJsonObject {
                     put("cardId", cardId)
                     put("rev", 1)

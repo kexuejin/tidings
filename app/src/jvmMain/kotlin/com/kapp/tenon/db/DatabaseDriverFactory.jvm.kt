@@ -87,8 +87,8 @@ internal fun openDesktopDatabase(
         else -> {
             // **盖章库与 unversioned 库走同一张判别表**（D-028 / D-029 修正）：
             // SQLDelight 2.0.2 的段条件 oldVersion <= N 让 migrate(N, ...) 重跑 N.sqm
-            // （实证 migrate(17,19) duplicate sha256；AgentStorePersistenceTest 实证
-            // migrate(6,19) 重跑 5/6.sqm 洗掉 D1/D6 列）—— user_version 单独用会踩重跑。
+            // （实证 migrate(17,19) duplicate sha256；老库迁移夹具实证 migrate(6,19) 重跑
+            // 5/6.sqm 洗掉 D1/D6 列）—— user_version 单独用会踩重跑。
             // 判据 = **max(user_version, 列形状下限)**：列形状只能「抬高」起点
             // （card_payload 在 ⇒ 库真实进度 ≥19），绝不降低 —— 降低会让换表重建段
             // 重跑把老列洗掉。两个分支共用 resolveMigrateFrom，不许漂移。

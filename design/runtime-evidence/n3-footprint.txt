@@ -1,0 +1,10 @@
+N1+N2+N3 pure-Rust control plane pid=18984
+Physical footprint:         1808K
+MALLOC_SMALL                      12.0M     432K     432K       0K       0K       0K       0K        3         see MALLOC ZONE table below
+MALLOC_SMALL (empty)              4096K      48K      48K       0K       0K       0K       0K        1         see MALLOC ZONE table below
+VM_ALLOCATE                        224K       0K       0K       0K       0K       0K       0K       14 
+VM_ALLOCATE (reserved)            1664K       0K       0K       0K       0K       0K       0K       13         reserved VM address space (unallocated)
+  3472
+[N1-CONTROL] release bound 8788 (native base routes, no Kotlin)
+[N3-NETWORK] 13s 内无事件（修复前曾因上游枚举顺序不稳定报过一次伪 Changed，
+已改为按地址集合比较并加反向用例：仅顺序变化不算网络变化）

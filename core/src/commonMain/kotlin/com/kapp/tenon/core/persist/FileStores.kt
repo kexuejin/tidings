@@ -110,7 +110,10 @@ internal fun openFresh(path: String): RandomAccessFile? {
  * `\t`、换行、反斜杠。不转义的话，对端发一个带换行的 id 就能伪造出整行假记录。
  * **这不是防呆，是输入校验。**
  */
-internal fun escapeField(raw: String): String {
+internal fun escapeField(raw: String): String = escapeFieldRaw(raw)
+
+/** 纯 Kotlin 转义实现：永不缺席的 fallback，不经裁决层（避免计数回环）。 */
+internal fun escapeFieldRaw(raw: String): String {
     if (raw.none { it == '\\' || it == '\t' || it == '\n' || it == '\r' }) return raw
     val sb = StringBuilder(raw.length + 8)
     for (ch in raw) {
@@ -126,7 +129,10 @@ internal fun escapeField(raw: String): String {
 }
 
 /** [escapeField] 的逆运算。`trailing` 为 true 表示这行被截断过（没有换行符收尾）。 */
-internal fun unescapeField(raw: String): String {
+internal fun unescapeField(raw: String): String = unescapeFieldRaw(raw)
+
+/** 纯 Kotlin 反转义实现：永不缺席的 fallback，不经裁决层。 */
+internal fun unescapeFieldRaw(raw: String): String {
     if (!raw.contains('\\')) return raw
     val sb = StringBuilder(raw.length)
     var i = 0
@@ -823,6 +829,3 @@ class FileMessageStore(
         const val DEFAULT_COMPACT_EVERY = 512
     }
 }
-
-/** [FileDedupStore] 的同款落盘实现搬到这里，与另外两个 store 并排。 */
-internal fun fileDedupStore(path: String): DedupStore = com.kapp.tenon.core.transport.FileDedupStore(path)

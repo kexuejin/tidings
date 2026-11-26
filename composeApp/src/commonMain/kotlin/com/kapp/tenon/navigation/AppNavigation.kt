@@ -8,7 +8,6 @@ import com.kapp.tenon.generated.resources.ic_hdd
 import com.kapp.tenon.generated.resources.ic_lan_search
 import com.kapp.tenon.generated.resources.ic_settings
 import com.kapp.tenon.generated.resources.ic_terminal
-import com.kapp.tenon.generated.resources.screen_agents
 import com.kapp.tenon.generated.resources.screen_cabinet
 import com.kapp.tenon.generated.resources.screen_conversations
 import com.kapp.tenon.generated.resources.screen_discovery
@@ -89,11 +88,6 @@ val AppNavItems = listOf(
         id = AppRoutes.NODES,
         label = Res.string.screen_discovery,
         icon = Res.drawable.ic_lan_search,
-    ),
-    AppNavItem(
-        id = AppRoutes.AGENTS,
-        label = Res.string.screen_agents,
-        icon = Res.drawable.ic_terminal,
     ),
     AppNavItem(
         id = AppRoutes.SETTINGS,

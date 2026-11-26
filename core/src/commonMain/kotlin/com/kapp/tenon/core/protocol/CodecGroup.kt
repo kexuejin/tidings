@@ -94,51 +94,26 @@ object CodecGroup {
         // virtualAgents（可选，PPE-2）：**已知字段的形状/条数/预算校验** —— 不是字段白名单。
         //
         // 以前这里对 `virtualAgents` 完全不校验，坏条目靠解码侧 `mapNotNull` **静默丢弃**：
-        // 一条超长的组员名让整条声明（连同它的宿主归属与团队）消失，发送侧毫无感知
+        // 一条超长的字段让整条声明（连同它的宿主归属）消失，发送侧毫无感知
         // —— AGENTS §3 那类「发送侧一切正常、接收侧什么都没有」。现在越界拒绝整帧
         // （bad-payload），发送侧能从队列的失败里看到。
         //
-        // 三条刻意的**不加严**（与 group 帧的既有裁决同源）：
-        // - 不加字段白名单：未知键照旧忽略（`validateGroup` 的 KDoc）；
-        // - `entityType` 的**未知取值**不拒：展示字段不是动作指令，消费方按
-        //   [EntityTypes.normalized] 归一（前向兼容优先）；
+        // 三条刻意的**不加严**（与 group 帧的既有裁决同源，团队字段退场后依然成立）：
+        // - 不加字段白名单：未知键照旧忽略（`validateGroup` 的 KDoc）。旧端带
+        //   `entityType` / `teamMembers` / `teamId` / `teamName` 的声明帧就是未知键，
+        //   本端按宽容解码忽略，**不整帧拒收** —— 这是两端同版本发布的口径，不是
+        //   "硬切成严格白名单"（那会拒收一切带未知键的帧，是另一件事）；
+        // - 未知键的**取值**同样不校验：连 `entityType` 是不是字符串都不再看；
         // - `allowedWorkspaces` 只校验键与长度，不加条数上限（方案 §4.5 的口径；
-        //   它的体量由宿主自己的工作区表决定，与 v1 的团队声明无关）。
+        //   它的体量由宿主自己的工作区表决定）。
         if (meta.containsKey("virtualAgents")) {
             val agents = meta["virtualAgents"] as? JsonArray ?: return false
             if (agents.size > Limits.GROUP_MAX_VIRTUAL_AGENTS) return false
-            var teamMembersTotal = 0
-            val teamSeatKeys = HashSet<Pair<String, String>>()
             for (item in agents) {
                 val a = item as? JsonObject ?: return false
                 if (!isStr(a["agentId"], Limits.ID)) return false
                 if (!isStr(a["hostNodeId"], Limits.FROM)) return false
                 if (!isStr(a["name"], Limits.NICK)) return false
-                if (a.containsKey("entityType") && !isStr(a["entityType"], Limits.AGENT_KIND)) return false
-                val agentId = (a["agentId"] as JsonPrimitive).content
-                val hostNodeId = (a["hostNodeId"] as JsonPrimitive).content
-                if (a.containsKey("teamMembers")) {
-                    val tms = a["teamMembers"] as? JsonArray ?: return false
-                    if (tms.size > Limits.TEAM_MEMBERS_MAX) return false
-                    teamMembersTotal += tms.size
-                    if (teamMembersTotal > Limits.GROUP_MAX_TEAM_MEMBERS_TOTAL) return false
-                    for (tm in tms) {
-                        val t = tm as? JsonObject ?: return false
-                        if (!isStr(t["agentId"], Limits.ID)) return false
-                        if (!isStr(t["name"], Limits.NICK)) return false
-                        if (!isStr(t["role"], Limits.TEAM_ROLE)) return false
-                    }
-                }
-                // v1 结构约束：同一 (hostNodeId, agentId) 至多一条团队（isTeam 口径 =
-                // entityType=="team" 或组员非空）。防手改帧/旧数据；正常发送侧已保证
-                // （写路径保存某席位时清掉同 agent 其它席位的团队字段）。
-                val entityType = strOrNull(a["entityType"], Limits.AGENT_KIND)
-                val teamMembers = (a["teamMembers"] as? JsonArray).orEmpty()
-                if ((entityType == EntityTypes.TEAM || teamMembers.isNotEmpty()) &&
-                    !teamSeatKeys.add(hostNodeId to agentId)
-                ) {
-                    return false
-                }
                 if (a.containsKey("allowedWorkspaces")) {
                     val aws = a["allowedWorkspaces"] as? JsonArray ?: return false
                     for (aw in aws) {
@@ -159,12 +134,7 @@ object CodecGroup {
                 ) {
                     return false
                 }
-                // 团队档案引用与展示名（v3）：可缺省；给了就按形状收。团队名是人看的
-                // 展示串（不进 `@` token 池，可含中文），长度走 Limits.TEAM 与节点资料
-                // 的「团队」字段同一预算。
-                if (a.containsKey("teamId") && !isStr(a["teamId"], Limits.ID)) return false
-                if (a.containsKey("teamName") && !isStr(a["teamName"], Limits.TEAM)) return false
-                // 员工档案引用与名字快照（v4）：与团队同一条纪律 —— 可缺省，给了就按形状收。
+                // 员工档案引用与名字快照：可缺省，给了就按形状收。
                 // 员工名是**展示串**（可含中文，不进 `@` token 池），长度与昵称同一预算。
                 if (a.containsKey("employeeId") && !isStr(a["employeeId"], Limits.ID)) return false
                 if (a.containsKey("employeeName") && !isStr(a["employeeName"], Limits.NICK)) return false
@@ -189,7 +159,7 @@ object CodecGroup {
      *
      * 为什么必须有一份发送侧的：`group.info` 没有发送侧 clamp（`Limits` 的 KDoc），
      * 超预算的帧在收端是 framing **peer-closed**，队列还会重放同一帧 —— 「发送侧不产出
-     * 注定被拒的帧」只能靠发送前自检。写路径（团队声明 / 工作区授权的提交入口）在
+     * 注定被拒的帧」只能靠发送前自检。写路径（工作区授权的提交入口）在
      * `handlePersist` 之前先跑它；写路径与收端从此读同一个数，不存在「两端各写一份上限」。
      */
     fun validateGroupMeta(meta: GroupMeta): Boolean =
@@ -254,28 +224,16 @@ object CodecGroup {
             //
             // 真机排查了很久：帧确实到了、数据确实完整（`messages.log` 里那个数组清清楚楚），
             // 但落库的结果一直是空。**编码与解码各写一遍，就是会漏在这一边。**
-            // （`GroupInfoVirtualAgentsRoundTripTest` 为此做往返断言；新字段
-            // `entityType` / `teamMembers` / `allowedWorkspaces` / `defaultWsId` 都在解码侧
-            // 逐字段解出 —— 授权面板与 @ 候选全靠它们。）
+            // （`GroupInfoVirtualAgentsRoundTripTest` 为此做往返断言；
+            // `allowedWorkspaces` / `defaultWsId` / `employeeId` / `employeeName` 都在解码侧
+            // 逐字段解出 —— 授权面板与 @ 候选全靠它们。team 专属键已退场，见本文件
+            // `validateGroup` 的「不加严」说明。）
             virtualAgents = (meta["virtualAgents"] as? JsonArray)?.mapNotNull { item ->
                 val a = item as? JsonObject ?: return@mapNotNull null
                 VirtualAgentMember(
                     agentId = strOrNull(a["agentId"], Limits.ID) ?: return@mapNotNull null,
                     hostNodeId = strOrNull(a["hostNodeId"], Limits.FROM) ?: return@mapNotNull null,
                     name = strOrNull(a["name"], Limits.NICK) ?: return@mapNotNull null,
-                    // 实体形态：缺省按单兵；未知值**不拒帧**，消费方归一（前向兼容优先，
-                    // 展示字段不是动作指令 —— 判据与理由见 EntityTypes 的 KDoc）。
-                    entityType = EntityTypes.normalized(strOrNull(a["entityType"], Limits.AGENT_KIND)),
-                    // 组员与工作区白名单：逐项按形状收，形状不对的那一项丢弃 ——
-                    // 一条坏组员不该让整条声明（以及它的宿主归属）消失。
-                    teamMembers = (a["teamMembers"] as? JsonArray)?.mapNotNull { tm ->
-                        val t = tm as? JsonObject ?: return@mapNotNull null
-                        TeamMemberInfo(
-                            agentId = strOrNull(t["agentId"], Limits.ID) ?: return@mapNotNull null,
-                            name = strOrNull(t["name"], Limits.NICK) ?: return@mapNotNull null,
-                            role = strOrNull(t["role"], Limits.TEAM_ROLE) ?: return@mapNotNull null,
-                        )
-                    }.orEmpty(),
                     // 隐私收口（方案 §3）：白名单条目只有 id/标题/描述 —— 路径即使被人塞进来
                     // 也不是这个形状的键，直接被忽略；本仓编码侧从不产出路径。
                     allowedWorkspaces = (a["allowedWorkspaces"] as? JsonArray)?.mapNotNull { aw ->
@@ -287,12 +245,7 @@ object CodecGroup {
                         )
                     }.orEmpty(),
                     defaultWsId = strOrNull(a["defaultWsId"], Limits.ID),
-                    // 团队档案引用 + 名字快照（v3）：**手写解码，必须逐键补**。
-                    // 这一处漏了就是「发送端有、接收端 null」（见本函数开头那段翻车记录）：
-                    // 症状是手机上团队卡永远退回群名、组员清单为空。
-                    teamId = strOrNull(a["teamId"], Limits.ID),
-                    teamName = strOrNull(a["teamName"], Limits.TEAM),
-                    // 员工档案引用 + 名字快照（v4）：**手写解码，逐键补齐**（见本函数开头）。
+                    // 员工档案引用 + 名字快照：**手写解码，逐键补齐**（见本函数开头）。
                     // 漏了就是「发送端有、接收端 null」：手机上员工卡退回派生名、
                     // 别名标注消失、改名在手机侧无效。
                     employeeId = strOrNull(a["employeeId"], Limits.ID),

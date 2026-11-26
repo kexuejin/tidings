@@ -2,7 +2,6 @@
 
 package com.kapp.tenon.domain
 
-import com.kapp.tenon.core.protocol.EntityTypes
 import com.kapp.tenon.core.protocol.GroupMeta
 import com.kapp.tenon.core.protocol.VirtualAgentMember
 import com.kapp.tenon.domain.model.AgentArtifactKey
@@ -88,7 +87,6 @@ class CabinetArtifactsTest {
         agentId = agentId,
         hostNodeId = hostNodeId,
         name = name,
-        entityType = EntityTypes.SINGLE,
         defaultWsId = defaultWsId,
     )
 

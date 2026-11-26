@@ -42,7 +42,7 @@ import com.kapp.tenon.domain.ScanRangeEntry
 import com.kapp.tenon.domain.pairingQrPayloadFor
 import com.kapp.tenon.core.protocol.CidrUtils
 import com.kapp.tenon.core.protocol.Protocol
-import com.kapp.tenon.core.qr.QrEncoder
+import com.kapp.tenon.core.qr.QrEncodeAuthority
 import com.kapp.tenon.generated.resources.Res
 import com.kapp.tenon.generated.resources.banner_scan_range_invalid
 import com.kapp.tenon.generated.resources.common_cancel
@@ -297,7 +297,7 @@ fun SettingsConnectionSubpage(
                 )
                 // 编码器对超长内容抛异常（它拒绝截断）；这里既不能让它把整屏打崩，
                 // 也绝不画一张「能扫、但内容是错的」码 —— 三种情况各自说清。
-                val qrCode = qrPayload?.let { runCatching { QrEncoder.encode(it) }.getOrNull() }
+                val qrCode = qrPayload?.let { runCatching { QrEncodeAuthority.encode(it) }.getOrNull() }
                 when {
                     qrPayload == null -> Text(
                         text = stringResource(Res.string.set_conn_qr_no_address),

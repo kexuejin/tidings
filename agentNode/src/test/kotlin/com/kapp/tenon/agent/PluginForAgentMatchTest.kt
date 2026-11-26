@@ -3,7 +3,7 @@
 package com.kapp.tenon.agent
 
 import com.kapp.tenon.core.protocol.Profile
-import com.kapp.tenon.core.protocol.TeamMemberInfo
+import com.kapp.tenon.agent.plugins.PluginAgentRef
 import com.kapp.tenon.core.protocol.newId
 import com.kapp.tenon.core.session.NodeRuntime
 import com.kapp.tenon.agent.plugins.PluginManifest
@@ -24,7 +24,7 @@ import com.kapp.tenon.agent.udpTestTransport
  *
  * 这条匹配在真机上**栽过**：老席位声明的 agentId 是 `DSH`（工作区 kind 的大小写
  * 原样入驻），而插件清单的 agentId 受发送侧不变量约束只能是小写 slug —— 第一版
- * 用 [com.kapp.tenon.core.protocol.AgentSenderId.slugForSenderId] 当匹配器，
+ * 用 [com.kapp.tenon.core.protocol.BotSenderId.slugForSenderId] 当匹配器，
  * `DSH` 被它整个抹成**空串**，于是「插件明明在线、HTTP 派单回了 invokeId，
  * 执行桥却答 no-plugin」—— 卡片不上群、台账零条会话，三处全静默。
  *
@@ -50,7 +50,7 @@ class PluginForAgentMatchTest {
             bindHost = ControlPlane.LOOPBACK,
         )
         runBlocking { agent.start(scope) }
-        plane = ControlPlane(agent, httpPort = 0, token = "", sessions = AgentSessionRegistry(), loadProbe = { null })
+        plane = ControlPlane(agent, httpPort = 0, token = "", sessions = BotSessionRegistry(), loadProbe = { null })
         plane.start()
     }
 
@@ -66,8 +66,8 @@ class PluginForAgentMatchTest {
             manifest = PluginManifest(
                 pluginId = pluginId,
                 name = pluginId,
-                leader = TeamMemberInfo(agentId = leaderAgentId, name = leaderAgentId, role = "lead"),
-                members = members.map { TeamMemberInfo(agentId = it, name = it, role = "member") },
+                leader = PluginAgentRef(agentId = leaderAgentId, name = leaderAgentId, role = "lead"),
+                members = members.map { PluginAgentRef(agentId = it, name = it, role = "member") },
             ),
             baseUrl = "http://" + ControlPlane.LOOPBACK + ":1",
             httpPort = 1,

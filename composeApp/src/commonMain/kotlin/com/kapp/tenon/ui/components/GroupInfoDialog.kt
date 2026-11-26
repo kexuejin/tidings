@@ -36,13 +36,9 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.kapp.tenon.core.protocol.representativeSeat
 import com.kapp.tenon.core.protocol.seatsOfAgent
-import com.kapp.tenon.core.protocol.isTeam
-import com.kapp.tenon.core.protocol.AgentSenderId
+import com.kapp.tenon.core.protocol.BotSenderId
 import com.kapp.tenon.core.protocol.GroupMeta
-import com.kapp.tenon.core.protocol.TeamMemberDraft
-import com.kapp.tenon.core.protocol.VirtualAgentMember
 import com.kapp.tenon.generated.resources.Res
 import com.kapp.tenon.generated.resources.action_back
 import com.kapp.tenon.generated.resources.ic_arrow_back
@@ -70,8 +66,6 @@ import com.kapp.tenon.generated.resources.common_close
 import com.kapp.tenon.generated.resources.common_profile_unavailable
 import com.kapp.tenon.generated.resources.group_auth_entry
 import com.kapp.tenon.generated.resources.group_member_agent_badge
-import com.kapp.tenon.generated.resources.team_roster_badge
-import com.kapp.tenon.generated.resources.team_view_roster
 import com.kapp.tenon.generated.resources.workspace_member_section_agents
 import com.kapp.tenon.generated.resources.workspace_member_section_humans
 import org.jetbrains.compose.resources.stringResource
@@ -154,23 +148,6 @@ fun GroupInfoDialog(
      */
     onRemoveGroupAgent: ((agentId: String) -> Unit)? = null,
     /**
-     * 团队编制的保存通路（团队创建方案 §2.1/§4.3）：`(agentId, roster)`。
-     *
-     * 定位键是席位身份 `(groupId, hostNodeId, agentId)`（D4）。null = 这个壳没有保存
-     * 通路 ⇒ agent 行**不画**「团队编制」按钮（一个按下去没反应的按钮比没有更糟）。
-     */
-    onSetTeamRoster: ((agentId: String, roster: List<TeamMemberDraft>?) -> Unit)? = null,
-    /**
-     * 团队执行档端口（团队执行方案 §6.3）：null = 该壳没有执行面（手机等非宿主）
-     * ⇒ TeamRosterDialog 的执行配置段整段不画（声明编辑不受影响）。
-     */
-    teamExecutionPort: com.kapp.tenon.domain.TeamExecutionPort? = null,
-    /**
-     * 手机壳传 true：TeamRosterDialog 底部注解「执行驱动由桌面宿主托管」
-     * （§2.2 双端形态契约 —— 参数化的是外壳差异，名册本体两端共用一份）。
-     */
-    showTeamHostManagedNotice: Boolean = false,
-    /**
      * 宿主目录端口（项目目录决策稿 §5.1）：null = 本机不是宿主（手机常态）⇒
      * 「本项目目录」行只画声明投影（不画「更换」入口）。
      */
@@ -182,18 +159,6 @@ fun GroupInfoDialog(
     declaredDirectoryTitle: String? = null,
     /** 设 / 清本群项目目录指针（D5；宿主壳接，手机壳不画入口）。 */
     onSetProjectDirectory: ((dirId: String?) -> Unit)? = null,
-    /**
-     * 本机**团队档案**：授权面板里「添加团队」那一段的候选。
-     *
-     * 空 = 本机没有团队（手机读不到档案）⇒ 整段不画。名册归档案，这里只读名字与人数。
-     */
-    teamProfiles: List<com.kapp.tenon.domain.TeamProfile> = emptyList(),
-    /**
-     * 「把这一整支队伍加进本群」：`(teamId)`。null = 没有档案写通路 ⇒ 段里不画按钮。
-     *
-     * 与 [onStationAgent] 分开：那个加一个人，这个加一支队（领队 + 组员一次到位）。
-     */
-    onAttachTeam: ((teamId: String) -> Unit)? = null,
 ) {
     val isSelfOwner = group.ownerId == selfNodeId || (group.ownerId == null && group.creatorId == selfNodeId)
     /** 本机是否还在这份成员表里。被移出/被解散后为 false —— 见退出按钮的文案分支。 */
@@ -233,14 +198,9 @@ fun GroupInfoDialog(
                     onStationAgent = onStationAgent,
                     onReparseSeats = onReparseSeats,
                     onRemoveGroupAgent = onRemoveGroupAgent,
-                    onSetTeamRoster = onSetTeamRoster,
-                    showTeamHostManagedNotice = showTeamHostManagedNotice,
-                    teamExecutionPort = teamExecutionPort,
                     hostDirectoryPort = hostDirectoryPort,
                     declaredDirectoryTitle = declaredDirectoryTitle,
                     onSetProjectDirectory = onSetProjectDirectory,
-                    teamProfiles = teamProfiles,
-                    onAttachTeam = onAttachTeam,
                     modifier = Modifier.fillMaxWidth().heightIn(max = cap),
                 )
             }
@@ -341,14 +301,9 @@ public fun GroupInfoPage(
     onStationAgent: ((agentId: String, duty: String?) -> Unit)? = null,
     onReparseSeats: (() -> Unit)? = null,
     onRemoveGroupAgent: ((agentId: String) -> Unit)? = null,
-    onSetTeamRoster: ((agentId: String, roster: List<TeamMemberDraft>?) -> Unit)? = null,
-    showTeamHostManagedNotice: Boolean = false,
-    teamExecutionPort: com.kapp.tenon.domain.TeamExecutionPort? = null,
     hostDirectoryPort: com.kapp.tenon.domain.HostDirectoryPort? = null,
     declaredDirectoryTitle: String? = null,
     onSetProjectDirectory: ((dirId: String?) -> Unit)? = null,
-    teamProfiles: List<com.kapp.tenon.domain.TeamProfile> = emptyList(),
-    onAttachTeam: ((teamId: String) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val sp = LocalAppSpacing.current
@@ -397,14 +352,9 @@ public fun GroupInfoPage(
                 onStationAgent = onStationAgent,
                 onReparseSeats = onReparseSeats,
                 onRemoveGroupAgent = onRemoveGroupAgent,
-                onSetTeamRoster = onSetTeamRoster,
-                showTeamHostManagedNotice = showTeamHostManagedNotice,
-                teamExecutionPort = teamExecutionPort,
                 hostDirectoryPort = hostDirectoryPort,
                 declaredDirectoryTitle = declaredDirectoryTitle,
                 onSetProjectDirectory = onSetProjectDirectory,
-                teamProfiles = teamProfiles,
-                onAttachTeam = onAttachTeam,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
@@ -499,14 +449,9 @@ private fun GroupInfoBody(
     onStationAgent: ((agentId: String, duty: String?) -> Unit)?,
     onReparseSeats: (() -> Unit)?,
     onRemoveGroupAgent: ((agentId: String) -> Unit)?,
-    onSetTeamRoster: ((agentId: String, roster: List<TeamMemberDraft>?) -> Unit)?,
-    showTeamHostManagedNotice: Boolean,
-    teamExecutionPort: com.kapp.tenon.domain.TeamExecutionPort?,
     hostDirectoryPort: com.kapp.tenon.domain.HostDirectoryPort?,
     declaredDirectoryTitle: String?,
     onSetProjectDirectory: ((dirId: String?) -> Unit)?,
-    teamProfiles: List<com.kapp.tenon.domain.TeamProfile>,
-    onAttachTeam: ((teamId: String) -> Unit)?,
     modifier: Modifier = Modifier,
     footer: (@Composable () -> Unit)? = null,
 ) {
@@ -548,8 +493,6 @@ private fun GroupInfoBody(
     // 撤回**本机** agent 席位前也要过一道确认：它对全群生效（群里的人立刻 @ 不到它），
     // 与移出人类成员同一档破坏性 —— 过去一按就生效、没有回头路。
     var agentToRevoke by remember { mutableStateOf<String?>(null) }
-    // 团队编制对话框的目标（行身份, 该 agent 的本机席位）；null = 关着。
-    var teamRosterFor by remember { mutableStateOf<Pair<SenderIdentity, List<VirtualAgentMember>>?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
     val isSelfAdmin = group.adminIds?.contains(selfNodeId) == true
     val canManageMembers = group.ownerId == selfNodeId ||
@@ -797,16 +740,15 @@ private fun GroupInfoBody(
                 val peer = peerMap[identity.id]
                 // 该 agent 的**本机席位**（团队编制入口的编辑对象）与团队徽标的聚合口径。
                 // 身份键走 identity 里的 host + kind —— 与 representativeSeat 同一条判据。
-                val identityHost = AgentSenderId.parse(identity.id)?.first
+                val identityHost = BotSenderId.parse(identity.id)?.first
                 val identityAgent = identity.agentKind
-                    ?: AgentSenderId.parse(identity.id)?.second
+                    ?: BotSenderId.parse(identity.id)?.second
                 val rowSeats = remember(group, identity.id) {
                     val host = identityHost
                     val agent = identityAgent
                     if (host == null || agent == null) emptyList()
                     else seatsOfAgent(group.virtualAgents, host, agent)
                 }
-                val teamSeat = remember(rowSeats) { rowSeats.firstOrNull { it.isTeam } }
                 // 这个 agent 的席位声明来自**本机**吗？只有本机才能撤回自己的入驻
                 // （那是机主主权，与「执行名单」同一方向）。
                 //
@@ -840,15 +782,6 @@ private fun GroupInfoBody(
                             MaterialTheme.colorScheme.tertiaryContainer,
                             MaterialTheme.colorScheme.tertiary,
                         )
-                        // 「团队 (N)」徽标按该 agent 的席位聚合（§2.1）：任一席位
-                        // isTeam 即显示，N = 那条团队的组员数。
-                        if (teamSeat != null) {
-                            MemberBadge(
-                                stringResource(Res.string.team_roster_badge, teamSeat.teamMembers.size),
-                                MaterialTheme.colorScheme.primaryContainer,
-                                MaterialTheme.colorScheme.primary,
-                            )
-                        }
                     },
                     // 「移出」分两种，**不能合成一个按钮**：
                     //
@@ -858,22 +791,7 @@ private fun GroupInfoBody(
                     //    agent 永远不满足，于是**旧 agent 没有任何移除入口**。
                     //  · 宿主节点是真正的群成员，移出 = 让群主踢人，走 `onRemoveMember`。
                     //
-                    // 双动作**竖排**：两颗 Small 文字按钮横排时（团队编制 ~68dp + 移出
-                    // ~48dp），360dp 宽的内容区里名字列只剩 ~130dp，4-5 字的 agentKind
-                    // 会被截成 1-2 字 —— 行的语义（这是哪个 agent）被动作挤没了。
                     trailing = {
-                        val rosterEntry: (@Composable () -> Unit)? =
-                            if (onSetTeamRoster != null && rowSeats.isNotEmpty()) {
-                                {
-                                    AppTextButton(
-                                        text = stringResource(Res.string.team_view_roster),
-                                        onClick = { teamRosterFor = identity to rowSeats },
-                                        size = AppButtonSize.Small,
-                                    )
-                                }
-                            } else {
-                                null
-                            }
                         val removeEntry: (@Composable () -> Unit)? = when {
                             ownSeat != null && onRemoveGroupAgent != null -> {
                                 {
@@ -898,19 +816,7 @@ private fun GroupInfoBody(
                             }
                             else -> null
                         }
-                        when {
-                            rosterEntry != null && removeEntry != null -> {
-                                Column(
-                                    verticalArrangement = Arrangement.spacedBy(LocalAppSpacing.current.xxs),
-                                    horizontalAlignment = Alignment.End,
-                                ) {
-                                    rosterEntry()
-                                    removeEntry()
-                                }
-                            }
-                            rosterEntry != null -> rosterEntry()
-                            removeEntry != null -> removeEntry()
-                        }
+                        removeEntry?.invoke()
                     },
                 )
             }
@@ -944,53 +850,7 @@ private fun GroupInfoBody(
             onReparse = onReparseSeats,
             onRemove = onRemoveGroupAgent,
             onSetDirectory = onSetProjectDirectory,
-            teamProfiles = teamProfiles,
-            onAttachTeam = onAttachTeam,
             onDismiss = { showAuthDialog = false },
-        )
-    }
-
-    // 团队编制对话框（§2.2）。目标在 agent 行上选中；默认席位用「代表席位」判据
-    //（与行显示名、撤回按钮同源 —— representativeSeat，§3.5 的单一判据）。
-    // 选中按 **agentId**（D4 的席位身份键；defaultWsId 只是执行投影，可为 null）。
-    // token 池 = 全部声明的名字/agentId + 组员名 + mentionKeys（组员名 v1 不在
-    // mention 池里，但要拦它撞既有 token —— 未来它要成为 token）。
-    val rosterTarget = teamRosterFor
-    val saveTeam = onSetTeamRoster
-    if (rosterTarget != null && saveTeam != null) {
-        val (targetIdentity, targetSeats) = rosterTarget
-        val targetHost = AgentSenderId.parse(targetIdentity.id)?.first
-        val targetAgent = targetIdentity.agentKind ?: AgentSenderId.parse(targetIdentity.id)?.second
-        val repSeatAgentId = if (targetHost != null && targetAgent != null) {
-            representativeSeat(group.virtualAgents, targetHost, targetAgent)?.agentId
-        } else {
-            null
-        }
-        val takenTokens = remember(group, ctx) {
-            buildSet {
-                group.virtualAgents.orEmpty().forEach { va ->
-                    add(va.name)
-                    add(va.agentId)
-                    va.teamMembers.forEach { add(it.name) }
-                }
-                addAll(rows.mentionKeys)
-            }.filter { it.isNotBlank() }.toSet()
-        }
-        TeamRosterDialog(
-            agentName = targetIdentity.displayName,
-            seats = targetSeats,
-            initialSeatAgentId = repSeatAgentId,
-            takenTokens = takenTokens,
-            showHostManagedNotice = showTeamHostManagedNotice,
-            selfNodeId = selfNodeId,
-            groupId = group.groupId,
-            executionPort = teamExecutionPort,
-            readOnly = true,
-            onDismiss = { teamRosterFor = null },
-            onSave = { agentId, roster ->
-                teamRosterFor = null
-                saveTeam(agentId, roster)
-            },
         )
     }
 

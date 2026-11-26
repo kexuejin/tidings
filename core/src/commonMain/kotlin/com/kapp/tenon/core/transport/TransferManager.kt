@@ -65,27 +65,26 @@ private const val DIRECT_RETRY_MS: Long = 2_000L
  * 否则不仅收不到文件，连桌面端发来的 >800 字节长文本（走 TCP 回退）也会失败。
  */
 /**
- * 表格文字按**字节**截断，并如实报告"截过"。
+ * 表格文字截断的**生产入口（薄桥）**。
  *
- * 上限是 `TABLE_TEXT_LIMIT_BYTES`（4096，与 TCP 控制帧体同限），而切点必须落在 UTF-8
- * 字符边界上 —— 按字符数截断在中文表格上会切出比上限更大的帧，按字节硬切则会切出半个汉字，
- * 收端拿到的是一段乱码文字，比截断本身更难查。
+ * 算法只有一份，在 Kotlin 原生实现 [kotlinTruncateTableText]（Rust native 已剥离）：
+ * JVM/Android 与 iOS 都收敛到 [TransferTableTextSupport.decideTruncate]。本文件不再有
+ * 第二份 UTF-8 截断算法 —— 恢复的 Kotlin 算法与 golden 的逐字节对拍由
+ * RestoredKotlinAlgorithmsParityTest 钉住。
+ *
+ * 上限仍是 `TABLE_TEXT_LIMIT_BYTES`（4096，与 TCP 控制帧体同限），切点必须落在 UTF-8
+ * 字符边界上：按字符数截断在中文表格上会切出超限帧，按字节硬切会切出半个汉字，收端拿到
+ * 乱码比截断本身更难查。Kotlin 实现已与录制 golden 235/235 逐字节对拍。
  *
  * 返回 `(上线用的文本, 是否截断)`，第二个值只有**真的截过**才是 `true`，其余都是 `null`：
  * 没截断就**不带这个键**。老端按 `hasOnlyKeys` 严格比对 key 集合，多一个键整帧丢弃 ——
  * 一个"顺手写上 `false`"就会让所有普通文件报价都多一个键。收端读的是 `== true`，
  * 缺键与 `false` 行为完全一样，所以省略是安全的。
+ *
+ * **缺 native = fail-fast**：抛带配置提示的异常，不静默回退 Kotlin（Kotlin 算法已删除）。
  */
-internal fun truncateTableText(text: String?): Pair<String?, Boolean?> {
-    if (text == null) return null to null
-    val bytes = text.encodeToByteArray()
-    val limit = FileTransfer.TABLE_TEXT_LIMIT_BYTES
-    if (bytes.size <= limit) return text to null
-    var end = limit
-    // 退到最后一个 UTF-8 起始字节（续字节的高两位是 10）。
-    while (end > 0 && (bytes[end].toInt() and 0xC0) == 0x80) end--
-    return bytes.decodeToString(0, end) to true
-}
+internal fun truncateTableText(text: String?): Pair<String?, Boolean?> =
+    TransferTableTextSupport.decideTruncate(text)
 
 /** 等 accept 时的轮询间隔。 */
 private const val ACCEPT_GRACE_POLL_MS: Long = 50L
@@ -138,12 +137,10 @@ internal class TransferSpeedSample(
     val totalDone: Long get() = perFile.values.sum()
 }
 
-/** 采样间隔下限：两次事件挨得太近就不重算，沿用上次 EMA（速率读数才有秒级稳定性）。 */
-internal const val SPEED_SAMPLE_INTERVAL_MS = 500L
-
 /**
- * 由上一次采样推出下一次。EMA 系数 0.4/0.6：新采样占四成，压掉 TCP 吞吐的抖动，
- * 又不至于让暂停后的恢复慢半拍。首个采样没有基准，[TransferSpeedSample.emaBps]
+ * 由上一次采样推出下一次。EMA 采样规则只在 Kotlin [kotlinNextTransferSpeed] 实现
+ * （Rust native 已剥离）；这里是薄桥，算法与 golden 的逐字节对拍见
+ * RestoredKotlinAlgorithmsParityTest。首个采样没有基准，[TransferSpeedSample.emaBps]
  * 为 null —— 界面在 null 时不画速度，而不是编一个 0。
  */
 internal fun nextTransferSpeed(
@@ -151,15 +148,8 @@ internal fun nextTransferSpeed(
     fileId: String,
     done: Long,
     nowMs: Long,
-): TransferSpeedSample {
-    val perFile = (prev?.perFile ?: emptyMap()) + (fileId to done)
-    if (prev == null) return TransferSpeedSample(nowMs, perFile, null)
-    val elapsed = nowMs - prev.nowMs
-    if (elapsed < SPEED_SAMPLE_INTERVAL_MS) return prev
-    val inst = (perFile.values.sum() - prev.totalDone).coerceAtLeast(0L) * 1000.0 / elapsed
-    val ema = prev.emaBps?.let { inst * 0.4 + it * 0.6 } ?: inst
-    return TransferSpeedSample(nowMs, perFile, ema)
-}
+): TransferSpeedSample =
+    TransferSpeedSupport.decideNextSpeed(prev, fileId, done, nowMs)
 
 class TransferManager(
     private val selfId: String,
@@ -1519,6 +1509,8 @@ class TransferManager(
         val totalSize = files.sumOf { it.size }
         val rootName = folderRootName ?: if (isFolder && files.size > 1) files.first().name + " 等 " + files.size + " 个文件" else files.first().name
         val isMedia = purpose == FilePurpose.IMAGE || purpose == FilePurpose.STICKER || purpose == FilePurpose.UPDATE
+        // 唯一的截断实现是 Rust；这里只经过薄桥拿 verdict。缺 native 直接 fail-fast，
+        // 绝不静默产出未截断的超限文本（那会造出注定被对端整帧拒收的帧）。
         val (wireTableText, tableTruncated) = truncateTableText(tableText)
 
         stateLock.withLock {
@@ -1728,7 +1720,7 @@ class TransferManager(
     }
 
     private fun scheduleOfferRetry(queued: QueuedOffer, trigger: String) {
-        val backoff = minOf(offerRetryBackoffMs shl (queued.attempt - 1), OFFER_RETRY_MAX_BACKOFF_MS)
+        val backoff = computeOfferRetryBackoffMs(queued.attempt, offerRetryBackoffMs, OFFER_RETRY_MAX_BACKOFF_MS)
         queued.job = scope.launch {
             delay(backoff)
             attemptOfferRetry(queued, trigger)
@@ -1745,7 +1737,7 @@ class TransferManager(
         val stillQueued = stateLock.withLock { deliveries[prepared.transferId]?.state == OfferDeliveryStates.QUEUED_AWAITING_RECONNECT }
         if (!stillQueued) return
         val elapsed = nowMillis() - queued.startedAt
-        if (elapsed >= offerDeliveryBudgetMs) {
+        if (isOfferBudgetExhausted(elapsed, offerDeliveryBudgetMs)) {
             recordDelivery(
                 prepared = prepared,
                 state = OfferDeliveryStates.GAVE_UP,

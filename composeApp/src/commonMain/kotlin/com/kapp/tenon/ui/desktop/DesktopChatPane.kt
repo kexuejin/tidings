@@ -262,8 +262,6 @@ public fun ChatPane(
                 onAddGroupMembers = controller::addGroupMembers,
                 onRemoveGroupMember = controller::removeGroupMember,
                 onUpdateGroupMeta = controller::updateGroupMeta,
-                // 团队档案（住本机设置）：「添加团队」把整支队一次加进本群。
-                onAttachTeam = { groupId, teamId -> controller.attachTeamToGroup(teamId, groupId) },
                 onLeaveGroup = { groupId ->
                     controller.leaveGroup(groupId)
                     onBack?.invoke()
@@ -418,14 +416,6 @@ public fun ChatPane(
                 declaredDirectoryTitle = com.kapp.tenon.domain.workspaceOfGroup(
                     group.groupId, agentSlice, settingsSlice,
                 )?.wsTitle,
-                // 团队编制（§4.3）：对话框收 (agentId, roster)，这里补群 id。桌面不特殊化。
-                onSetTeamRoster = { agentId, roster ->
-                    controller.setGroupTeamDeclaration(group.groupId, agentId, roster)
-                },
-                teamExecutionPort = controller.teamExecutionPort,
-                // 团队档案（住本机设置）：面板里「添加团队」段的候选与写通路。
-                teamProfiles = settingsSlice.settings.teamProfiles,
-                onAttachTeam = { teamId -> controller.attachTeamToGroup(teamId, group.groupId) },
             )
         }
         if (showConversationInfo && group == null) {
@@ -436,7 +426,6 @@ public fun ChatPane(
                 currentDisplayName = peer.displayName,
                 currentRemark = settingsSlice.settings.peerRemarks[peer.nodeId].orEmpty(),
                 currentAssistantRoleKey = settingsSlice.settings.assistantRoleKey,
-                automationTaskCount = settingsSlice.settings.automationTasks.size,
                 onDismiss = { showConversationInfo = false },
                 onSaveRemark = { remark ->
                     controller.setPeerRemark(peer.nodeId, remark)

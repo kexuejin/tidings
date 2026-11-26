@@ -1,0 +1,13 @@
+SLF4J(W): No SLF4J providers were found.
+SLF4J(W): Defaulting to no-operation (NOP) logger implementation
+SLF4J(W): See https://www.slf4j.org/codes.html#noProviders for further details.
+[luciola] host configured port=17878 fp=sha256:a2387
+[luciola] host configured port=17878 fp=sha256:a2387
+relay: headless mode; ui not started. ctrl-c to stop.
+[heartbeat] idle linked=0 skipped=1 manual=0
+[drivers] opencode-cli ← provider env: OPENCODE_CONFIG (values stay in the child process)
+[drivers] dsh-cli ← provider env: DSH_PERMISSION_MODE (values stay in the child process)
+[RELAY-TRIGGER] trigger tasks synced: 0 cron, 0 webhook route(s)
+[heartbeat] idle linked=0 skipped=1 manual=0
+[heartbeat] idle linked=0 skipped=1 manual=0
+[heartbeat] idle linked=0 skipped=1 manual=0

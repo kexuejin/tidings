@@ -15,7 +15,7 @@ import kotlin.test.assertTrue
  * 少一家 = 装了却派不到 / 配了模型不生效；多一家 = 表里没有的野驱动没人管。两类都是
  * 编译通过、测试全绿、只在真机暴露的缺陷，所以在这里一次性钉死。
  *
- * 派生面（[AgentProfiles] / [DriverModelFlags]）直接读身份卡，本守卫钉「没有改回手写」；
+ * 派生面（[BotProfiles] / [DriverModelFlags]）直接读身份卡，本守卫钉「没有改回手写」；
  * 其余四处（凭证白名单、装配、发现、UI 显示名）是行为/敏感值，不搬进身份卡，用源码扫描
  * 比对其键集。判据用合成输入 + 固定源码路径，不读本机环境，过 envDependentTestGate。
  */
@@ -87,13 +87,39 @@ class CliDriverCoverageGuardTest {
 
     @Test
     fun derivedConsumersStillReadTheSpec() {
-        val profiles = live("agentNode/src/main/kotlin/com/kapp/tenon/agent/drivers/AgentProfiles.kt")
-        assertTrue("CliDriverSpecs.builtins" in profiles, "AgentProfiles.known 必须从身份卡派生")
-        assertTrue("CliDriverSpecs.workerKeys" in profiles, "workerPreference 必须从身份卡派生，别再手写列表")
-        assertTrue("CliDriverSpecs.reviewerKeys" in profiles, "reviewerPreference 必须从身份卡派生，别再手写列表")
+        val profiles = live("agentNode/src/main/kotlin/com/kapp/tenon/agent/drivers/BotProfiles.kt")
+        assertTrue("CliDriverSpecs.builtins" in profiles, "BotProfiles.known 必须从身份卡派生")
 
         val flags = live("agent-contract/src/main/kotlin/com/kapp/tenon/agent/drivers/DriverModelFlags.kt")
         assertTrue("CliDriverSpecs.builtins" in flags, "DriverModelFlags 必须从身份卡派生，别再手写模型旗标表")
+    }
+
+    /**
+     * 批5 反向钉：多棒审查选人链已随大脑编排退役（deniedMarkers 明禁「多棒审查」），
+     * 只留身份卡静态字段、不许活代码重新长出「选干活棒/审核棒」的零件。
+     *
+     * 扫活代码（剥注释）与 JSON 真源，不读本机环境：任一被禁符号复活即红。
+     */
+    @Test
+    fun reviewSelectionChainStaysRemoved() {
+        val profiles = live("agentNode/src/main/kotlin/com/kapp/tenon/agent/drivers/BotProfiles.kt")
+        val spec = live("agent-contract/src/main/kotlin/com/kapp/tenon/agent/drivers/CliDriverSpecs.kt")
+        val runtime = live("agent-contract/src/main/kotlin/com/kapp/tenon/agent/drivers/DriverSpecRuntime.kt")
+        val registry = live("agentNode/src/main/kotlin/com/kapp/tenon/agent/plugins/PluginRegistry.kt")
+        val json = java.io.File(GuardSourceScan.scaffoldRoot(), "agent-contract/driver-specs.json").readText()
+
+        for (forbidden in listOf(
+            "defaultWorkerKey", "defaultReviewerKey", "crossVendorReviewerNames",
+            "workerPreference", "reviewerPreference", "enum class Role", "defaultRole",
+        )) {
+            assertFalseRegExp(profiles, Regex.escape(forbidden), "BotProfiles 不许复活选人链零件：$forbidden")
+        }
+        for (forbidden in listOf("workerKeys", "reviewerKeys", "workerPriority", "reviewerPriority")) {
+            assertFalseRegExp(spec, Regex.escape(forbidden), "CliDriverSpecs 不许复活优先序零件：$forbidden")
+            assertFalseRegExp(runtime, Regex.escape(forbidden), "DriverSpecRuntime 不许复活优先序投影：$forbidden")
+            assertFalseRegExp(json, Regex.escape(forbidden), "driver-specs.json 不许复活优先序字段：$forbidden")
+        }
+        assertFalseRegExp(registry, "defaultRole", "插件注册不许再传岗位参数")
     }
 
     @Test
@@ -568,16 +594,24 @@ class CliDriverCoverageGuardTest {
         val missing = CliDriverSpecs.keys - keys
         assertTrue(missing.isEmpty(), "DriverBrand.displayNameOf 缺了内置 CLI 的回落名：$missing")
 
-        // 反向钉子：`formatDriverName` 不许再长出第二份手写表（只许读名册 + 回落这一处）。
-        val roster = live("composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/components/TeamRosterDialog.kt")
-        val format = bodyOf(roster, "internal fun formatDriverName")
+        // 反向钉子： DriverBrand.displayNameOf 是唯一的回落名表。
+        // 原先 TeamRosterDialog.formatDriverName 另抄过一份 when，那份已随 team UI 整文件删除；
+        // 现在扫全部生产 UI，`"codex" ->` 这类手写键分支只允许出现在 DriverBrand 里。
+        val files = GuardSourceScan.kotlinFiles("composeApp/src/commonMain")
+        assertTrue(files.isNotEmpty(), "驱动名表守卫一个 .kt 都没扫到 —— 空清单会让本用例恒真")
+        val offenders = mutableListOf<String>()
+        files.forEach { path ->
+            if (path.endsWith("DriverBrand.kt")) return@forEach
+            val body = live(path)
+            CliDriverSpecs.keys.forEach { key ->
+                if (Regex("\"" + Regex.escape(key) + "\" ->").find(body) != null) {
+                    offenders += "$path -> $key"
+                }
+            }
+        }
         assertTrue(
-            "DriverBrand.displayNameOf" in format,
-            "formatDriverName 必须回落到 DriverBrand.displayNameOf，别再手写第二份表",
-        )
-        assertTrue(
-            Regex("\"([a-z0-9]+)\" ->").findAll(format).none(),
-            "formatDriverName 里不许再出现手写键表（两份表必然漂）",
+            offenders.isEmpty(),
+            "DriverBrand.displayNameOf 之外又长出第二份驱动名表（两份表必然漂）：$offenders",
         )
     }
 }

@@ -79,13 +79,15 @@ class DeadButtonGuardTest {
             "composeApp/src/androidMain",
             "composeApp/src/iosMain",
             "composeApp/src/jvmMain",
-            "composeApp/src/jvmSharedMain",
+            // 原先这里还列了 `composeApp/src/jvmSharedMain`：该目录从来没有过
+            // （jvmSharedMain 只配在 :core 与 :app）。旧 kotlinFiles() 对不存在的根
+            // 静默返回空列表，把这个过期根藏了很久；现在它会直接报错，故删掉。
             "androidApp/src/main",
             "desktopApp/src/main",
             "core/src/commonMain",
         )
-        // 扫描面必须非空：[GuardSourceScan.kotlinFiles] 对**不存在的目录**返回空列表，
-        // 于是「没有 offender」恒真 —— 本仓源码门禁最常见的假绿形态。
+        // 扫描面必须非空：空集合会让「没有 offender」恒真 —— 本仓最常见的假绿形态；
+        // [GuardSourceScan.kotlinFiles] 现在对不存在/空的根直接报错。
         assertTrue(
             scanned.size > 200,
             "只扫到 ${scanned.size} 个生产源文件 —— 扫描根写错了？（空清单会让这条守卫永远绿）",

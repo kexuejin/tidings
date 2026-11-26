@@ -25,7 +25,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import com.kapp.tenon.agent.udpTestTransport
 
 /**
- * `POST /v1/agent/channel` 的**发起门**判据（M7-T2，决策包 §1.6；反向验证钉子：
+ * `POST /v1/bot/channel` 的**发起门**判据（M7-T2，决策包 §1.6；反向验证钉子：
  * 把 caps 门从处理器里摘掉 ⇒ 409 用例红 —— 对端会收到一条它永远拒收的帧）。
  *
  *  - 对端没声明 `agc1` ⇒ **409**，帧不构造（发送侧不产出注定被拒的帧）；
@@ -73,7 +73,7 @@ class AgentChannelGateTest {
         com.kapp.tenon.agent.testutil.Await.condition("agent 没学到 oldPeer 的资料") {
             agent.getPeer(oldPeer.nodeId)?.profile?.nodeId == oldPeer.nodeId
         }
-        plane = ControlPlane(agent, httpPort = 0, token = "", sessions = AgentSessionRegistry(), loadProbe = { null })
+        plane = ControlPlane(agent, httpPort = 0, token = "", sessions = BotSessionRegistry(), loadProbe = { null })
         plane.start()
     }
 
@@ -93,7 +93,7 @@ class AgentChannelGateTest {
             {"to":"OLDPEER","op":"assign","fromAgent":"caller",
              "toAgent":"worker","task":"t","deadlineMs":60000}
         """.trimIndent().replace("OLDPEER", oldPeer.nodeId)
-        val res = post("/v1/agent/channel", body)
+        val res = post("/v1/bot/channel", body)
         assertEquals(409, res.first, "对端不声明 agc1 必须 409 拒发：" + res.second)
         assertEquals("peer-unsupported", obj(res.second)["error"]?.jsonPrimitive?.content)
     }
@@ -106,7 +106,7 @@ class AgentChannelGateTest {
             {"to":"OLDPEER","op":"transfer","fromAgent":"caller",
              "toAgent":"worker","task":"t","deadlineMs":60000}
         """.trimIndent().replace("OLDPEER", oldPeer.nodeId)
-        val res = post("/v1/agent/channel", body)
+        val res = post("/v1/bot/channel", body)
         assertEquals(409, res.first, "老端对端：caps 门先于形状门，帧不出门")
     }
 

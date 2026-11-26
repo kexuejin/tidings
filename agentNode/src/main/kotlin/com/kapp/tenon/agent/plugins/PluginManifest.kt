@@ -2,20 +2,34 @@
 
 package com.kapp.tenon.agent.plugins
 
+import com.kapp.tenon.agent.drivers.CliDriverSpecs
 import com.kapp.tenon.agent.schedule.CronExpression
 import com.kapp.tenon.agent.schedule.MissedFirePolicies
-import com.kapp.tenon.core.protocol.AgentSenderId
+import com.kapp.tenon.core.protocol.BotSenderId
 import com.kapp.tenon.core.protocol.GroupWorkspaceInfo
-import com.kapp.tenon.core.protocol.TeamMemberInfo
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 
 /**
+ * 插件清单里的一个可 @ 身份条目。
+ *
+ * **两个 "team" 不是一回事**：本类型只描述 bot 的 `agentId` / 展示名 / 角色，是
+ * [BotSenderId] 的输入；已退场的 team folder（团队名册 / 团队档案 / 团队席位）与它
+ * 无关。批 1 从 core 删掉 `TeamMemberInfo` 后，这里改由 agentNode 自己持有这份形状 ——
+ * 注册进来的 bot 身份不能因此丢掉（删了它，`@` 与会话台账的 agentId 就没有来源）。
+ */
+@Serializable
+data class PluginAgentRef(
+    val agentId: String,
+    val name: String,
+    val role: String,
+)
+
+/**
  * 插件清单（方案 §2.2）。真插件把它写在插件目录的 `manifest.json` 里；注册时原样
- * POST 给宿主。结构与群协议里的 [com.kapp.tenon.core.protocol.VirtualAgentMember]
- * 共用 [TeamMemberInfo] / [GroupWorkspaceInfo] 两个引用类型 —— 身份与工作区条目
- * 只有一套形状，注册进来的插件与广播出去的群成员不会各说各话。
+ * POST 给宿主。[PluginAgentRef] 是 bot 身份，[GroupWorkspaceInfo] 是工作区条目 ——
+ * 两者各自只有一套形状。
  *
  * `leader` / `members` 的 `agentId` 在注册时按 [PluginRegistration.validateAgentId]
  * 校验（slug 字符集 + 长度预算）—— 这是**发送侧不变量**的一部分：超预算的 agentId
@@ -29,14 +43,14 @@ data class PluginManifest(
     /** 展示名（群内 @ 的名字走 leader/members 的 name，不是这个）。 */
     val name: String,
     val version: String = "0.0.0",
-    /** `"single"` 单兵 | `"team"` 协同团队（对外单一窗口 = leader）。默认值与 [PluginRegistration.TYPE_SINGLE] 同源。 */
+    /** `"single"` 单兵 | `"team"` 旧版协同形态（对外单一窗口 = leader）。见 [PluginRegistration.LEGACY_COLLABORATIVE_TYPE]。 */
     val type: String = PluginRegistration.TYPE_SINGLE,
     /** 托管模式的启动命令（如 `node ./dist/index.js`）；守护进程模式可不填。 */
     val entrypoint: String? = null,
-    /** 团队唯一对外发言人（被 @ 的那个）。必填。 */
-    val leader: TeamMemberInfo? = null,
-    /** 组员清单；对外不可见，组员间交互走插件内部通道。 */
-    val members: List<TeamMemberInfo> = emptyList(),
+    /** 插件唯一对外发言人（被 @ 的那个）。必填。 */
+    val leader: PluginAgentRef? = null,
+    /** 其余可 @ 身份；对外不可见，内部交互走插件内部通道。 */
+    val members: List<PluginAgentRef> = emptyList(),
     /** 机主可授权给本插件的工作区白名单（路径不出宿主，见 [GroupWorkspaceInfo]）。 */
     val allowedWorkspaces: List<GroupWorkspaceInfo> = emptyList(),
     /** 默认工作区 id。 */
@@ -44,12 +58,32 @@ data class PluginManifest(
     /** 能力声明；宿主驱动的 listCapabilities 读这里，不经插件进程。 */
     val capabilities: List<String> = emptyList(),
     /**
+     * P3-FOUNDATION port-invoke：本插件可调用的宿主端口**白名单引用名**（如 `ping`/`echo`/`sum`）。
+     * 名字必须是引用，不得夹带 argv/env/sandbox/probe/credential/token 等运行期驱动字段
+     * （那是第二处定义宿主事实，构建期 `pluginManifestDriverRefGate` 会拒）。这里只是
+     * 可选项（旧清单不写照常解析）；未声明端口由宿主注册表 fail-closed 拒，端口是否真能
+     * 调用仍以宿主 `PluginPortRegistry` 为准——manifest 不是第二份权威。
+     */
+    val ports: List<String> = emptyList(),
+    /**
+     * P3-FOUNDATION 第 4 步：写范围声明（spec declaration.field="writeScope"）。共享 schema 在
+     * `plugin-write-scope-spec.json`，这里是每插件配置。旧清单不写仍能解析（向后兼容），但构建期
+     * `pluginWriteScopeGate` 要求每份 manifest 显式声明——缺声明那道门不让静默无范围通过。
+     */
+    val writeScope: PluginWriteScope? = null,
+    /**
      * 触发器声明（提案 §5，阶段三增量）。空 = 纯会话驱动插件（向后兼容——旧清单
      * 不写这个键，严格解析照常通过）。校验见 [PluginRegistration.validate] 的
      * triggers 分支；宿主级事实（webhook 密钥、回投会话存在性）在注册入口的
      * host-facts 钩子里校验。
      */
     val triggers: List<PluginTriggerDef> = emptyList(),
+    /**
+     * 能力提供方：用哪个 CLI 底座（agent-plugin-form-spec §2 / §5）。可省 —— 旧清单
+     * 不写 provider 仍能注册；写了则 `driver` 必填且必须在 driver-specs.json 的 key 集里。
+     * [PluginProviderDef] 只做引用与可选覆盖，argv/env/probe 归真源，不在这里重复定义。
+     */
+    val provider: PluginProviderDef? = null,
 )
 
 /**
@@ -57,10 +91,12 @@ data class PluginManifest(
  *
  * 判据全部来自既有事实，不新造第二套规则：
  *  - pluginId 字符集 = 数据目录安全子集（它同时是插件目录名）；
- *  - agentId 校验 = [AgentSenderId.slugForSenderId] 的字符集与 [AgentSenderId.MAX_AGENT_ID]
- *    长度预算（`AgentSenderIdShapeTest` 钉住的同一契约）；
- *  - 身份去重按 slug —— `echo lead` 与 `echo-lead` 是同一个 senderId，注册成两个
- *    组员等于把「两台设备合并成一个人」的缺陷在清单层面重演。
+ *  - agentId 校验 = [BotSenderId.slugForSenderId] 的字符集与 [BotSenderId.MAX_AGENT_ID]
+ *    长度预算（`BotSenderIdShapeTest` 钉住的同一契约）；
+ *  - 身份去重按 [BotSenderId.senderSlug] —— 那是发帧侧 [BotSenderId.of] 用的**同一个**
+ *    归一化入口。不能在这里另算一份：`Dsh`/`dsh` 与 24+ 字符混合大小写名的截断
+ *    一旦与发帧侧不同，台账 agentKey 与线上 senderId 就会漂移成两个身份。
+ *    `echo lead` 与 `echo-lead` 同理，注册成两个组员等于在清单层面重演身份合并。
  */
 object PluginRegistration {
 
@@ -70,14 +106,16 @@ object PluginRegistration {
     /** Jitter 幅度上限（§2.3 常规 ±30s；300s 封顶防荒谬清单）。 */
     const val MAX_JITTER_SECONDS: Int = 300
 
+    const val TYPE_SINGLE: String = "single"
+
     /**
-     * 与群协议 `VirtualAgentMember.entityType` **同一个值域**：常量本体在 core 的
-     * [com.kapp.tenon.core.protocol.EntityTypes]。之前两边各写一份字面量，正是
-     * AGENTS §3 第 7 种缺陷（取值域多份定义）的形态 —— 插件清单与群声明从此不会各说各话。
+     * 旧清单里的 `"team"` 形态标签，**不是**已退场的 team folder 能力：它只表示
+     * 插件有多个可 @ 的 bot 身份，`leader` 是其中唯一对外的那个。删掉这个值会让
+     * examples 与门禁夹具里的存量清单注册失败，所以保留为 only-legacy 取值。
+     * 本仓库不再**产出**新清单写这个值。
      */
-    const val TYPE_SINGLE: String = com.kapp.tenon.core.protocol.EntityTypes.SINGLE
-    const val TYPE_TEAM: String = com.kapp.tenon.core.protocol.EntityTypes.TEAM
-    private val TYPES: Set<String> = setOf(TYPE_SINGLE, TYPE_TEAM)
+    private const val LEGACY_COLLABORATIVE_TYPE: String = "team"
+    private val TYPES: Set<String> = setOf(TYPE_SINGLE, LEGACY_COLLABORATIVE_TYPE)
 
     /**
      * 严格模式解析器：未知键一律抛错，绝不静默丢弃。旧配置 ignoreUnknownKeys=true
@@ -89,7 +127,12 @@ object PluginRegistration {
     /** 清单顶层合法键 = [PluginManifest] 的字段集。新增字段时这里与 data class 同步改。 */
     private val KNOWN_TOP_LEVEL_KEYS: Set<String> = setOf(
         "pluginId", "name", "version", "type", "entrypoint", "leader",
-        "members", "allowedWorkspaces", "defaultWsId", "capabilities", "triggers",
+        "members", "allowedWorkspaces", "defaultWsId", "capabilities", "triggers", "provider",
+        // P3-FOUNDATION port-invoke：端口白名单引用名（spec manifestPorts.field="ports"）。
+        // 与 tools/plugin-manifest-gate.py 的 KNOWN_MANIFEST_KEYS 必须逐项一致（同一份清单）。
+        "ports",
+        // P3-FOUNDATION 第 4 步：写范围声明（spec declaration.field="writeScope"）。
+        "writeScope",
     )
 
     sealed interface Verdict {
@@ -125,7 +168,7 @@ object PluginRegistration {
         }
         validate(manifest)?.let { return it }
         val refs = listOfNotNull(manifest.leader) + manifest.members
-        val senderIds = refs.map { AgentSenderId.of(hostNodeId, it.agentId) }
+        val senderIds = refs.map { BotSenderId.of(hostNodeId, it.agentId) }
         return Verdict.Accepted(manifest, senderIds)
     }
 
@@ -147,17 +190,37 @@ object PluginRegistration {
                 "type must be " + TYPES.joinToString(" / ") + "; got \"" + manifest.type + "\"",
             )
         }
+        // provider.driver 是对 driver-specs.json 的引用（agent-plugin-form-spec §5），不是
+        // 第二份驱动定义。取值域走 CliDriverSpecs.keys —— 它在运行期从同一份 JSON 派生，
+        // 构建期 Python pluginManifestDriverRefGate 也读那份 JSON；这里绝不抄一份 key 字面量。
+        // 整个 provider 可省（旧清单向后兼容）；一旦声明，driver 必填且在真源 key 集内。
+        manifest.provider?.let { provider ->
+            val driver = provider.driver
+            if (driver.isNullOrBlank()) {
+                return Verdict.Rejected(
+                    "missing-driver",
+                    "provider.driver is required and must be a non-blank string when provider is declared",
+                )
+            }
+            if (driver !in CliDriverSpecs.keys) {
+                return Verdict.Rejected(
+                    "unknown-driver",
+                    "provider.driver \"" + driver + "\" is not in driver-specs.json keys: " +
+                        CliDriverSpecs.keys.sorted().joinToString(", "),
+                )
+            }
+        }
         val leader = manifest.leader
             ?: return Verdict.Rejected(
                 "missing-leader",
-                "manifest.leader is required: the team's single outward voice is what users @ in the group",
+                "manifest.leader is required: the plugin's single outward voice is what users @ in the group",
             )
         validateAgentId(leader.agentId)?.let { return Verdict.Rejected("bad-agent-id", it) }
         val slugs = HashSet<String>()
-        slugs += AgentSenderId.slugForSenderId(leader.agentId)
+        slugs += BotSenderId.senderSlug(leader.agentId)
         manifest.members.forEach { member ->
             validateAgentId(member.agentId)?.let { return Verdict.Rejected("bad-agent-id", it) }
-            val slug = AgentSenderId.slugForSenderId(member.agentId)
+            val slug = BotSenderId.senderSlug(member.agentId)
             if (!slugs.add(slug)) {
                 return Verdict.Rejected(
                     "duplicate-agent-id",
@@ -169,6 +232,29 @@ object PluginRegistration {
         manifest.capabilities.forEach { cap ->
             if (cap.isBlank()) {
                 return Verdict.Rejected("bad-capability", "capabilities entries must not be blank")
+            }
+        }
+        // 写范围声明：字段形状与取值域从 plugin-write-scope-spec.json 的运行期投影读取，
+        // 这里不抄第二份符号根清单。构建期 pluginWriteScopeGate 已挡缺声明 / 野路径 / 越权根；
+        // 注册入口再挡一次，防止有人绕过构建期门禁直接 POST 一份宽范围清单。
+        manifest.writeScope?.let { scope ->
+            if (!WriteScopeProtocol.worktreeOnlyRequired || !scope.worktreeOnly) {
+                return Verdict.Rejected(
+                    "bad-write-scope",
+                    "writeScope.worktreeOnly must be true (false is not a wider grant, it is an undeclared write scope)",
+                )
+            }
+            if (scope.allowedRoots.isEmpty()) {
+                return Verdict.Rejected("bad-write-scope", "writeScope.allowedRoots must not be empty")
+            }
+            val outOfDomain = scope.allowedRoots.filter { it !in WriteScopeProtocol.allowedRoots }
+            if (outOfDomain.isNotEmpty()) {
+                return Verdict.Rejected(
+                    "write-scope-root-out-of-domain",
+                    "writeScope.allowedRoots must be symbolic roots from the write-scope spec " +
+                        WriteScopeProtocol.allowedRoots.sorted() + "; got out-of-domain roots " + outOfDomain +
+                        " (absolute paths / traversal / wildcards are never a valid declaration)",
+                )
             }
         }
         manifest.allowedWorkspaces.forEach { ws ->
@@ -314,18 +400,18 @@ object PluginRegistration {
     /**
      * agentId 的 slug 校验：空（无法 slug 化）或超预算都拒。返回 null = 通过。
      *
-     * 预算 = [AgentSenderId.MAX_AGENT_ID]（21）：`agent:` + hostNodeId(36) + `:` 之后
+     * 预算 = [BotSenderId.MAX_AGENT_ID]（23）：`bot:` + hostNodeId(36) + `:` 之后
      * 剩下的字段空间。超了会被 `Limits.ID` 的整帧校验拒收 —— 发送侧无感知的「没收到」。
      */
     fun validateAgentId(agentId: String): String? {
-        val slug = AgentSenderId.slugForSenderId(agentId)
+        val slug = BotSenderId.slugForSenderId(agentId)
         if (slug.isEmpty()) {
             return "agentId \"" + agentId + "\" cannot be normalized to a sender id " +
                 "(all-non-ASCII names are rejected; keep at least the ASCII part)"
         }
-        if (slug.length > AgentSenderId.MAX_AGENT_ID) {
+        if (slug.length > BotSenderId.MAX_AGENT_ID) {
             return "agentId \"" + agentId + "\" normalizes to " + slug.length +
-                " chars, over the " + AgentSenderId.MAX_AGENT_ID +
+                " chars, over the " + BotSenderId.MAX_AGENT_ID +
                 " char budget (sender frames over the limit are silently dropped by receivers)"
         }
         return null

@@ -6,7 +6,7 @@ package com.kapp.tenon.agent.drivers
  * 「哪些驱动能指定模型、参数长什么样」的查询面 —— 词表本身住在身份卡
  * [CliDriverSpecs]，这里只按它派生出查询接口。
  *
- * 存在理由：岗位执行配置（`TeamExecutionMemberSpec.models`）里存了模型就必须真的生效。
+ * 存在理由：员工登记与派单配置里存了模型就必须真的生效。
  * 但各 CLI 的传参形态不同，且**不是每个驱动都有通道**——多数走旗标；dsh 没有旗标，
  * 走它自己的 `--patch` 配置覆盖（[CliDriverSpecs.ModelMechanism.CONFIG_PATCH]）；zcode
  * 只有会话内选模型；插件驱动由对方进程决定。若用一个「大概都支持」的默认，症状是
@@ -14,7 +14,7 @@ package com.kapp.tenon.agent.drivers
  *
  * **「支持」与「有旗标」是两件事**：前者看 `supportsPerTaskModel`，后者看 `mechanism`。
  *
- * 因此：**缺席即不支持**。不支持却指定了模型，保存期就该拒（`TeamExecutionValidation`），
+ * 因此：**缺席即不支持**。不支持却指定了模型，保存期就该拒（派单配置校验），
  * 驱动侧再兜一层响亮失败（[AgentDriver.withModel]）。旗标形态由身份卡的
  * [CliDriverSpecs.Spec.modelFlag] 给出，实测依据随身份卡字段留存，不在此重复。
  */
@@ -81,7 +81,7 @@ object DriverModelFlags {
     private fun builderOf(rawKey: String?): ((String) -> List<String>)? {
         val key = DriverKeys.canonicalKey(rawKey) ?: return null
         // `canonicalKey` 只做别名归一（`antigravity → agy`），不解 `-cli` 后缀；
-        // 档案键是不带后缀的那个，所以两层都试一次（与 `AgentProfiles.normalizeKey` 同序）。
+        // 档案键是不带后缀的那个，所以两层都试一次（与 `BotProfiles.normalizeKey` 同序）。
         return flagsByProfileKey[key] ?: flagsByProfileKey[DriverKeys.stripCliSuffix(key)]
     }
 

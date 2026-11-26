@@ -109,10 +109,10 @@ class InboxInjectionTrace internal constructor(private val capacity: Int = DEFAU
      *
      * @param peerId 会话键（群里是 `group:<id>`）；与 [seq] 一起做去重。
      */
-    fun record(peerId: String, seq: Long, hint: AgentInboxHint, at: Long = nowMillis()) {
+    fun record(peerId: String, seq: Long, hint: BotInboxHint, at: Long = nowMillis()) {
         // **「算出了目标会话」不等于「投得出去」。**
         //
-        // `resolveAgentInboxHint` 里 pick 与 authorize 是两条独立的判定：会话照常算出来，
+        // `resolveBotInboxHint` 里 pick 与 authorize 是两条独立的判定：会话照常算出来，
         // 发送者也可能没有执行权。只判 `targetSessionId != null` 的话，这类消息会被算成
         // 「可注入」并顶新 [Snapshot.lastInjectableAt] —— 页面顶部那句「最近一次可注入消息」
         // 就会在「会话正常、无权执行」时**直接说假话**，而桥接侧一条也不会投。
@@ -172,10 +172,10 @@ class InboxInjectionTrace internal constructor(private val capacity: Int = DEFAU
  * 「@ 到了但没有可投的会话」的成因，按**最先挡住它的那一关**取一条 —— 一次只报一条，
  * 因为用户能做的动作只有一个：去解掉那一关。
  *
- * 判据来源：`resolveAgentInboxHint` 已经在 hint 里算好了这几件事，这里只做**归因**，
+ * 判据来源：`resolveBotInboxHint` 已经在 hint 里算好了这几件事，这里只做**归因**，
  * 不重算策略（重算等于把「为什么没投」变成两个答案）。
  */
-internal fun causeOf(hint: AgentInboxHint): String {
+internal fun causeOf(hint: BotInboxHint): String {
     // 授权拒了：后面有没有会话都不重要，先说这条 —— 用户要解的是权限，不是去开会话。
     if (!hint.senderMayExecute) return InboxUnresolved.SENDER_NOT_PERMITTED
     // 判定层已经给出稳定 token（点选被拒的两档）就原样上报，不在这里二次归类。

@@ -28,8 +28,8 @@ import kotlinx.serialization.json.longOrNull
 /**
  * 一次授权决定回给设备（agent-grant 帧）的结局。
  *
- * 存在的理由：**发帧这件事有两个调用方** —— 控制面的 PUT /v1/agent/grants，以及桌面端
- * 「授信设备」面板上人按的按钮。面板此前只能写本机台账（AgentGrantStore），发帧的逻辑
+ * 存在的理由：**发帧这件事有两个调用方** —— 控制面的 PUT /v1/bot/grants，以及桌面端
+ * 「授信设备」面板上人按的按钮。面板此前只能写本机台账（BotGrantStore），发帧的逻辑
  * 埋在 HTTP 处理器里，界面够不到 ⇒ 用户点完手机看不到。把实现抽到
  * [ControlPlane.sendGrantReply] 之后两处共用一份，而这个类型就是那份实现的返回值。
  *
@@ -58,19 +58,6 @@ sealed interface GrantReplyOutcome {
         override val note: String
             get() = "grantReply failed: " + reason + "（台账已写，对方下次申请会拿到当前清单）"
     }
-}
-
-/**
- * 跨端派单的宿主侧委托（M4，规格 §6.2）。
- *
- * `POST /v1/agent/invoke` 只做 HTTP 解包：真正的派发（P2P 网道、租约、看板卡广播）
- * 由**装配了域层的那一侧**实现（desktopApp 把它接到 `RelayController.dispatchCrossHostInvoke`）。
- * agentNode 单进程没有域层（没有群、没有消息库），这个属性就是 null ⇒ 路由如实回 503，
- * 不假装接了单。
- */
-fun interface AgentInvokeDispatcher {
-    /** @return invokeId（派单已受理，租约已登记）；null = 群里没有这个 agent 的声明。 */
-    suspend fun dispatch(groupId: String, agentId: String, prompt: String, wsId: String?, deadlineMs: Long): String?
 }
 
 /**
@@ -104,7 +91,7 @@ internal fun gatedAttachment(parsed: AgentEventAttachment?, peerDeclaresAttachme
     if (peerDeclaresAttachment) parsed else null
 
 /**
- * POST /v1/agent/event 的 attachment 字段 → 类型化对象（只读协议白名单里的六个键）。
+ * POST /v1/bot/event 的 attachment 字段 → 类型化对象（只读协议白名单里的六个键）。
  *
  * 返回 null = 这个字段**不成形状**：不是对象、缺 attachmentId/mediaType、或某个可选键的
  * JSON 类型不对。调用方据此回 400（而不是当没带附件 —— 那会把一个错误洗成合法帧）。
@@ -131,7 +118,7 @@ internal fun parseAgentEventAttachment(value: kotlinx.serialization.json.JsonEle
 }
 
 /**
- * 宿主侧的审批回执授权判据 —— `AgentSessionRegistry.approvalAuthority` 的唯一实现。
+ * 宿主侧的审批回执授权判据 —— `BotSessionRegistry.approvalAuthority` 的唯一实现。
  *
  * 取 `(approval.nodeId, approval.sessionId)` 对应的会话，从中拿 `agentKey`/`wsId`
  * 去查授权台账：授权是按 agent / 工作区授的，只按 nodeId 判会把「只批了这个 agent」
@@ -139,9 +126,9 @@ internal fun parseAgentEventAttachment(value: kotlinx.serialization.json.JsonEle
  * 或 `isMyDevice` 的授权能命中 —— 缺信息就往严里判，不猜。
  */
 internal fun approvalAuthorityFor(
-    grants: AgentGrantStore,
-    sessions: AgentSessionRegistry,
-): (AgentSessionRegistry.ApprovalRecord) -> Boolean = { approval ->
+    grants: BotGrantStore,
+    sessions: BotSessionRegistry,
+): (BotSessionRegistry.ApprovalRecord) -> Boolean = { approval ->
     val session = sessions.sessionOrNull(approval.nodeId, approval.sessionId)
     grants.allowsApproval(
         nodeId = approval.nodeId,

@@ -5,8 +5,10 @@ package com.kapp.tenon.agent.drivers
 import com.kapp.tenon.agent.plugins.MockExternalPlugin
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -107,6 +109,45 @@ class ExternalPluginDriverTest {
             assertEquals("running", snap?.state)
             plugin.queryProgressReply = null
             assertEquals(null, driver.queryProgress("echo-1"), "插件的 null = 没有可报告的进度")
+    }
+
+    /**
+     * NDJSON **总量**熔断：单行有界（BoundedLineReader）只挡一行超长，挡不住持续吐短行。
+     * CLI 驱动早有 MAX_TOTAL_CHARS，插件驱动此前没有 —— 这是那处不对称的回归钉。
+     *
+     * 用注入的小预算真跑到越界：插件脚本吐 20 行，预算 256 字符 ⇒ 第 3 行就超，
+     * 必须以 DriverEvent.Error 收口、后续行不再进事件通道（连接由 finally 断开）。
+     * 反向验证：去掉总量判据后 20 行全变事件、无 Error，这条立即红。
+     */
+    @Test
+    fun streamTotalBudgetEndsWithErrorAndStopsFurtherEvents() = MockExternalPlugin().use { plugin ->
+        plugin.start()
+        plugin.executeScript = { _, _ ->
+            List(20) {
+                MockExternalPlugin.Default.eventLine(
+                    "token",
+                    buildJsonObject { put("delta", "x".repeat(64)) },
+                )
+            }
+        }
+        val events = mutableListOf<DriverEvent>()
+        val driver = ExternalPluginDriver(
+            driverId = "echo-team",
+            displayName = "Echo Team",
+            baseUrl = plugin.baseUrl,
+            manifest = json.decodeFromString(MockExternalPlugin.Default.echoTeamManifest().toString()),
+            maxTotalChars = 256,
+        )
+        driver.executeTask("echo-1", "flood") { events += it }
+
+        val error = events.filterIsInstance<DriverEvent.Error>().single()
+        assertTrue(error.message.contains("stream exceeded"), "超预算必须以明确原因收口：" + error.message)
+        assertTrue(error.message.contains("256"), "错误要给出实际预算：" + error.message)
+        assertEquals(error, events.last(), "Error 必须是最后一条：之后不再有事件进内存")
+        assertTrue(
+            events.size <= 4,
+            "预算收紧后事件数必须钉在常量级（实际 " + events.size + " 条；脚本吐了 20 条）",
+        )
     }
 
     @Test

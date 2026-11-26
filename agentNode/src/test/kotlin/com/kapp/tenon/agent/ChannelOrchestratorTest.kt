@@ -5,7 +5,7 @@ package com.kapp.tenon.agent
 import com.kapp.tenon.agent.plugins.PluginManifest
 import com.kapp.tenon.agent.plugins.PluginRegistry
 import com.kapp.tenon.core.protocol.AgentChannelPayload
-import com.kapp.tenon.core.protocol.TeamMemberInfo
+import com.kapp.tenon.agent.plugins.PluginAgentRef
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -46,7 +46,7 @@ class ChannelOrchestratorTest {
             manifest = PluginManifest(
                 pluginId = "worker",
                 name = "worker",
-                leader = TeamMemberInfo(agentId = "w1", name = "worker", role = "leader"),
+                leader = PluginAgentRef(agentId = "w1", name = "worker", role = "leader"),
             ),
             baseUrl = "http://127.0.0.1:1",
             httpPort = 1,

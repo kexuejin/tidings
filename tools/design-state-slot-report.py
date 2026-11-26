@@ -817,7 +817,11 @@ def main():
         # 档位降级：覆盖数没掉，但"已实现未验证"掉成"未实现"⇒ 报告会把人引去写已存在的代码
         now_t = set(tier_signature(result))
         before_t = set(baseline.get("tiers") or [])
-        if not before_t:
+        # 「缺 tiers 键」= 旧基线（分档不受棘轮管，必须重记）；「tiers 为空」= 当前
+        # 所有缺口都已覆盖，本来就没有任何档位可降。原先把两者混为一谈，于是 A1
+        # 删掉唯一一个 unimplemented 槽之后，重记出的空 tiers 反而把门禁永久钉红。
+        # 判「键是否存在」，不判集合是否非空 —— 不放宽任何降级断言。
+        if not isinstance(baseline.get("tiers"), list):
             print("[design-state-slot-report] FAIL — 基线里没有 tiers 段（旧基线），"
                   "缺口分档不受棘轮管；先 `--baseline` 重记。")
             return 1

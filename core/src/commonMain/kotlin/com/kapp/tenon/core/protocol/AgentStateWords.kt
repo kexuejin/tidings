@@ -37,3 +37,11 @@ object AgentRunStates {
     val TERMINAL: Set<String> = setOf(SUCCEEDED, FAILED, CANCELLED)
     val ALL: Set<String> = setOf(RUNNING, SUCCEEDED, FAILED, CANCELLED)
 }
+
+/**
+ * 运行态转移判定：Kotlin 结论由上面这份单一源派生。
+ *
+ * 完整剥离后这里就是 Kotlin 直调；词表/转移规则与剥离前逐字相同。
+ */
+fun canTransitionAgentRun(from: String, to: String): Boolean =
+    from == AgentRunStates.RUNNING && to in AgentRunStates.TERMINAL

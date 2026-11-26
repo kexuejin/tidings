@@ -1,0 +1,41 @@
+[package]
+name = "tenon-control-plane"
+description = "S4: axum control plane with fail-closed flavor isolation and route-contract parity"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+# rlib keeps the existing Rust/JNI consumers unchanged. staticlib lets
+# Kotlin/Native link the C ABI. Build the staticlib with
+# `--no-default-features --lib` so only the pure-rule subset is compiled:
+# the full feature pulls rquickjs (tenon-plugins), which ships no iOS-sim
+# bindings. The default (full) build is byte-for-byte the authoritative one.
+crate-type = ["rlib", "staticlib"]
+
+[features]
+default = ["full"]
+# All stateful / IO / framework dependencies are behind `full`. The C ABI
+# build turns them off and exports only Flavor + route pure rules.
+full = [
+    "dep:axum",
+    "dep:tokio",
+    "dep:reqwest",
+    "dep:tenon-protocol",
+    "dep:tenon-ui-data",
+    "dep:tenon-plugins",
+    "dep:tenon-transport",
+    "dep:tenon-platform-io",
+]
+
+[dependencies]
+axum = { version = "0.8.9", optional = true }
+tokio = { version = "1", features = ["full"], optional = true }
+reqwest = { version = "0.12", default-features = false, optional = true }
+# serde_json is needed by both the full router and the C ABI verdict encoding.
+serde_json = "1"
+tenon-protocol = { path = "../protocol", optional = true }
+tenon-ui-data = { path = "../ui-data", optional = true }
+tenon-plugins = { path = "../plugins", optional = true }
+tenon-transport = { path = "../transport", optional = true }
+tenon-platform-io = { path = "../platform-io", optional = true }

@@ -55,6 +55,9 @@ object FileChunkFrame {
         i += tidLen
         var offset = 0L
         repeat(8) { offset = (offset shl 8) or (bytes[i++].toLong() and 0xFF) }
+        // 最高位为 1 = 超过有符号 Long 的取值范围：合法帧由 encode 保证非负，
+        // 这种帧只可能是损坏/恶意构造，拒收（与畸形帧同等处理）。
+        if (offset < 0) return null
         var len = 0
         repeat(4) { len = (len shl 8) or (bytes[i++].toInt() and 0xFF) }
         if (len < 0 || len > MAX_PAYLOAD_BYTES) return null

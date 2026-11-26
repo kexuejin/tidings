@@ -18,7 +18,7 @@ import kotlinx.coroutines.cancel
  * `seatAgentIdFor` 是私有函数，判据只能从**公开行为**钉：A4 修复后，同底座两人在同一群
  * 各占一条带自己 `employeeId` 的席位 —— 这里钉的是由此推出的两条必须成立的行为：
  *
- * 1. **注销摘对引用**：`forgetEmployeeProfileEntry` 走 `DetachEmployee`，带 `employeeId`
+ * 1. **注销摘对引用**：`EmployeeProfileCommand.Forget` 走 `DetachEmployee`，带 `employeeId`
  *    精确定位 —— 摘 A 不能动 B 的席位（同键席位 agentId 都是 kind 级键，只按 agentId
  *    定位会摘错人）；
  * 2. **首次挂档案认唯一席位**：无引用 ∧ 恰一条 agentId 精确相等的席位 → 复用它（席位总数
@@ -78,7 +78,12 @@ class SeatEmployeeResolutionTest {
             "同底座两人各占一条席位（A4 前提，EmployeeCreationTest 已钉）",
         )
 
-        c.forgetEmployeeProfileEntry("emp-a")
+        assertTrue(
+            c.applyEmployeeProfile(
+                EmployeeProfileCommand.Forget("emp-a", actor = DeclarationActor.Human(self)),
+            ) is EmployeeProfileResult.Applied,
+            "注销 emp-a 命令该成功",
+        )
 
         val seats = localSeats(c, "g-shared")
         assertEquals(

@@ -17,7 +17,6 @@ import com.kapp.tenon.generated.resources.desktop_view_conversations
 import com.kapp.tenon.generated.resources.desktop_view_files
 import com.kapp.tenon.generated.resources.desktop_view_cabinet
 import com.kapp.tenon.generated.resources.desktop_view_nodes
-import com.kapp.tenon.generated.resources.desktop_view_agents
 import com.kapp.tenon.generated.resources.desktop_menu_refresh_nodes
 import com.kapp.tenon.generated.resources.desktop_menu_view_search
 import com.kapp.tenon.generated.resources.desktop_menu_window
@@ -77,6 +76,7 @@ import androidx.compose.ui.window.FrameWindowScope
 import androidx.compose.ui.window.MenuBar
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.kapp.tenon.agent.GrantReplyOutcome
 import com.kapp.tenon.domain.RelayController
 import com.kapp.tenon.domain.SettingsSlice
 import com.kapp.tenon.domain.ChromeSlice
@@ -90,8 +90,8 @@ import com.kapp.tenon.domain.exportDiagnosticsPackage
 import com.kapp.tenon.core.fs.directoryUsageBytes
 import com.kapp.tenon.core.transport.PartFile
 import com.kapp.tenon.ui.components.AppBanner
-import com.kapp.tenon.feature.automation.AutomationConsoleScreen
 import com.kapp.tenon.feature.settings.SettingsAppearSubpage
+import com.kapp.tenon.feature.automation.AutomationSchedulesScreen
 import com.kapp.tenon.feature.settings.SettingsAccessChannelSubpage
 import com.kapp.tenon.feature.settings.SettingsCapsSubpage
 import com.kapp.tenon.feature.settings.SettingsDataActions
@@ -100,6 +100,7 @@ import com.kapp.tenon.feature.settings.SettingsDataUiState
 import com.kapp.tenon.feature.settings.SettingsDiagSubpage
 import com.kapp.tenon.feature.settings.SettingsUpdateSubpage
 import com.kapp.tenon.feature.settings.SettingsNotifySubpage
+import com.kapp.tenon.feature.settings.SettingsPluginsSubpage
 import com.kapp.tenon.feature.settings.SetAvatarPage
 import com.kapp.tenon.feature.settings.SettingsProfileSubpage
 import com.kapp.tenon.feature.settings.SettingsConnectionSubpage
@@ -650,11 +651,6 @@ internal fun FrameWindowScope.DesktopSystemMenuBar(
                         onClick = { change(DesktopShortcut.ViewNodes) },
                         shortcut = KeyShortcut(Key.Four, ctrl = !primaryModifierIsMeta, meta = primaryModifierIsMeta),
                     )
-                    Item(
-                        stringResource(Res.string.desktop_view_agents),
-                        onClick = { change(DesktopShortcut.ViewAgents) },
-                        shortcut = KeyShortcut(Key.Five, ctrl = !primaryModifierIsMeta, meta = primaryModifierIsMeta),
-                    )
                 }
                 onRefreshNodes?.let { refresh ->
                     Item(
@@ -1133,7 +1129,6 @@ internal fun DesktopSettingsPane(
     // 「输入法自检」从侧栏一级项改为诊断页的二级入口（`SettingsDiagSubpage.onOpenImeSmoke`），
     // 与手机端同一条路径。这里只留一页级的开关。
     var showImeSmoke by remember { mutableStateOf(false) }
-    var showAutomationConsole by remember { mutableStateOf(false) }
 
     // 占用数字与移动端同一条路：只在用户真的进这一屏时数一次，且在后台线程。
     val usage by produceState<Pair<Long, Long>?>(null) {
@@ -1201,16 +1196,6 @@ internal fun DesktopSettingsPane(
                             } else if (showImeSmoke) {
                                 // 「输入法自检」从侧栏一级项改为诊断页的二级入口（与手机同路径）。
                                 ImeSmokePane(onBack = { showImeSmoke = false })
-                            } else if (showAutomationConsole) {
-                                AutomationConsoleScreen(
-                                    tasks = settingsSlice.settings.automationTasks,
-                                    onSaveTask = controller::saveAutomationTask,
-                                    onDeleteTask = controller::deleteAutomationTask,
-                                    onToggleTask = controller::toggleAutomationTask,
-                                    onRunTaskNow = controller::triggerAutomationTaskNow,
-                                    onBack = { showAutomationConsole = false },
-                                    modifier = Modifier.fillMaxSize(),
-                                )
                             } else {
                                 when (selectedNav) {
                                     DesktopSettingsNav.Identity -> {
@@ -1232,16 +1217,26 @@ internal fun DesktopSettingsPane(
                                             nodeSlice = nodeSlice,
  settingsSlice = settingsSlice,
                                             controller = controller,
-                                            grantStore = host.extension.grantStore,
+                                            grantStore = host.hosting.grantStore,
                                             // 免批表取控制面上的同一实例（面板读的就是入口判的那张）。
                                             // 控制面没起时它是 null，面板据此显示「暂时读不到」。
-                                            toolApprovalStore = host.extension.toolApprovalStore,
-                                            // agent 写编制的档位：与控制面同一实例（另开一个
-                                            // 会让「切到直接执行」只改了界面、判定仍按 request）。
-                                            rosterWritePolicy = host.extension.rosterWritePolicy,
+                                            toolApprovalStore = host.hosting.toolApprovalStore,
                                             // 面板的每个决定都经这里回给设备（agent-grant 帧）。此前面板够不到
                                             // 发帧能力，只能写本机台账 ⇒ 用户点完手机看不到。
-                                            grantReplySender = host.extension::sendGrantReply,
+                                            // 适配层只做模型转接；发帧实现只有 ControlPlane 那一份。
+                                            grantReplySender = object : GrantReplySender {
+                                                override suspend fun send(decision: GrantDecision): GrantReplyOutcome =
+                                                    host.hosting.sendGrantReply(
+                                                        nodeId = decision.nodeId,
+                                                        state = decision.state,
+                                                        grantScope = decision.scope,
+                                                        agentKey = decision.agentKey,
+                                                        wsId = decision.wsId,
+                                                        access = decision.access,
+                                                        isMyDevice = decision.isMyDevice,
+                                                        delegatedApproval = decision.delegatedApproval,
+                                                    )
+                                            },
                                         )
                                     }
                                     DesktopSettingsNav.Connection -> {
@@ -1275,8 +1270,17 @@ internal fun DesktopSettingsPane(
                                             onToggleAssistantEnabled = controller::updateAssistantEnabled,
                                             onToggleAllowExternalPrivateChat = controller::updateAllowExternalPrivateChat,
                             onToggleQuestPair = controller::setQuestPairNode,
-                                            onOpenAutomationConsole = { showAutomationConsole = true },
+                                            // 原本悬空的「定时任务」入口：真接到同一窗的定时任务页。
+                                            onOpenAutomationConsole = { selectedNav = DesktopSettingsNav.Automation },
                                             onBack = null,
+                                        )
+                                    }
+                                    DesktopSettingsNav.Automation -> {
+                                        // 与手机共用一份屏（§2.6），真 store+runner 由宿主装配。
+                                        AutomationSchedulesScreen(
+                                            controller = host.hosting.automationController,
+                                            onBack = null,
+                                            modifier = Modifier.fillMaxSize(),
                                         )
                                     }
                                     DesktopSettingsNav.Desktop -> {
@@ -1317,6 +1321,15 @@ internal fun DesktopSettingsPane(
                                             onTextCapabilityEnabledChange = { controller.updateWaitFrameCapability(it) },
                                             recordCapabilityEnabled = settingsSlice.settings.recordMessageCapability,
                                             onRecordCapabilityEnabledChange = { controller.updateRecordMessageCapability(it) },
+                                        )
+                                    }
+                                    DesktopSettingsNav.Plugins -> {
+                                        // 与手机共用同一屏；数据源是控制器里注入的桌面实现
+                                        // （直连本机控制面），控制面没起时屏上给原因与重试。
+                                        SettingsPluginsSubpage(
+                                            catalog = controller.pluginCatalog,
+                                            onBack = null,
+                                            modifier = Modifier.fillMaxSize(),
                                         )
                                     }
                                     DesktopSettingsNav.DataStorage -> {

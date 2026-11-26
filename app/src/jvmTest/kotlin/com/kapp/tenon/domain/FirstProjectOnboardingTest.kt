@@ -2,7 +2,6 @@
 
 package com.kapp.tenon.domain
 
-import com.kapp.tenon.core.protocol.EntityTypes
 import com.kapp.tenon.core.protocol.GroupMeta
 import com.kapp.tenon.core.protocol.VirtualAgentMember
 import com.kapp.tenon.domain.model.PeerUi
@@ -67,7 +66,6 @@ class FirstProjectOnboardingTest {
                         agentId = "ag-1",
                         hostNodeId = "host-1",
                         name = "阿甲",
-                        entityType = EntityTypes.SINGLE,
                         defaultWsId = wsId,
                     ),
                 ),

@@ -61,8 +61,8 @@ val traceRoots = listOf(
     // 驱动契约层（:agent-contract）。它与 tools/construction-trace.py 的默认 roots 必须
     // 一致 —— 这份列表是显式传给门禁的，只改 python 那份不会生效。
     "agent-contract/src/main",
-    // 编排层（:orchestration）。与 tools/construction-trace.py 的默认 roots 必须一致。
-    "orchestration/src/main",
+    // bot→IM 投影桥（:bot-im）。与 tools/construction-trace.py 的默认 roots 必须一致。
+    "bot-im/src/main",
 )
 
 fun traceNote(): String {

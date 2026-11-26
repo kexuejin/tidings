@@ -76,6 +76,9 @@ internal interface AgentDomainHost {
     /** 警告横幅。 */
     fun warn(message: BannerMessage)
 
+    /** 诊断面（只读）：失败要留痕，组件不改状态形状。与会话域同一条出口。 */
+    val diagnosticLogSink: ((tag: String, message: String) -> Unit)? get() = null
+
     /** 系统通知。 */
     fun showNotification(title: String, body: String, focusPeerId: String? = null)
 
@@ -102,12 +105,15 @@ internal interface AgentDomainHost {
  * 行为与拆分前逐字一致 —— 本类只做转发与组件归属，不新增判据、不改状态形状：
  * 会话/事件族在 [agent]，跨端派单族在 [invoke]。
  *
- * 主类 [RelayController] 仍然是唯一的公开门面（`:orchestration` 与 UI 直接连它），
+ * 主类 [RelayController] 仍然是唯一的公开门面（宿主装配与 UI 直接连它），
  * 它把两族的字段与方法继续以同名成员暴露，内部改为委托到这里。
  */
 internal class AgentDomainService(
     private val host: RelayController,
 ) : AgentDomainHost {
+
+    override val diagnosticLogSink: ((tag: String, message: String) -> Unit)?
+        get() = host.diagnosticLogSink
 
     /** agent 协议帧的入站处理：会话、事件、队列、执行、审批、取消、回执、产物。 */
     val agent = RelayControllerAgentComponent(this)

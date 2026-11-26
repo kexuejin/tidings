@@ -27,12 +27,9 @@
 package com.kapp.tenon.domain.screenshot
 
 import com.kapp.tenon.domain.conversations
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.kapp.tenon.domain.GlobalSearchResult
-import com.kapp.tenon.feature.agents.AgentConsoleScreen
 import com.kapp.tenon.ui.desktop.ConversationsPane
 import com.kapp.tenon.ui.desktop.DesktopChromeMode
 import com.kapp.tenon.domain.DesktopPaneActions
@@ -575,68 +572,6 @@ private fun DeskNodesPaneExpandedPreview() {
             controller = DesktopPreviewActions,
             onCopyNodeId = {},
             sizeClass = DesktopWindowSizeClass.Expanded)
-    }
-}
-
-/**
- * 工作区（`d-agents`）——直调 [AgentConsoleScreen]，Expanded。
- *
- * **2026-10-14 改**：这一帧原先直调 `AgentPane`（会话视图里的一个浮层，
- * 2026-10-14 起已删除）。工作区现在是 `DesktopView` 的第五个平级视图，生产路径是
- * 壳的 `DesktopView.Agents` 分支 → `AgentConsoleScreen`；本帧按直调帧的规矩
- * （函数体第一行就是要钉的那个 Composable，见文件头）直接调它，档位 Expanded。
- *
- * 夹具与 `R2DeskAgentsWindowPreview`（整窗）不同：这里用的是通用
- * `desktopPreviewState()`，它的 `agentApprovals` / `agentSessions` 都是空 map，
- * 所以本帧画的是**空态**看板 —— 填充态那条由 `r2-desk-agents-rich` 那个整窗帧守着。
- * 两帧形状互补：这一帧钉「Pane 自己在 Expanded 下怎么收列」，那一帧钉「真数据长什么样」。
- *
- * 结构差：整窗帧还有左侧竖导 + 菜单栏 + 状态栏，本帧只有面板自己那一块。
- */
-@PreviewTest
-@Preview(name = "desk-agents-pane-expanded", widthDp = 1100, heightDp = 720, showBackground = true, locale = "zh-rCN")
-@Composable
-private fun DeskAgentPaneExpandedPreview() {
-    PaneBackdrop {
-        AgentConsoleScreen(
-            // 桌面壳 = 生产接线（DesktopShell 不接免批规则缝：宿主自己在设置面板直读，
-            // 见 RelaySettings.caps 的预算裁决）—— 显式传 null 而不是缺省，把「这一支
-            // 本来就不该进图」写成夹具里的一句话，而不是让它看起来像漏武装。
-            toolApprovalsSourceOf = null,
-            onRequestToolRules = null,
-            // 逐参武装补账：桌面壳生产侧传真数据（DesktopShell: execDevicesOf = controller.execDevicesOf）。
-            execDevicesOf = { _ ->
-                listOf(
-                    com.kapp.tenon.domain.ExecDeviceRow(nodeId = "self-node", label = "本机", trusted = true, checked = true, isSelf = true),
-                    com.kapp.tenon.domain.ExecDeviceRow(nodeId = "peer-node-1", label = "老周的茶桌", trusted = true, checked = false, isSelf = false),
-                )
-            },
-            onToggleExecDevice = { _, _, _ -> },
-            chatSlice = previewSlicesOf(desktopPreviewState()).chat,settingsSlice = previewSlicesOf(desktopPreviewState()).settings,nodeSlice = previewSlicesOf(desktopPreviewState()).node,agentSlice = previewSlicesOf(desktopPreviewState()).agent,
-            selectedAgentId = null,
-            onSelectAgent = {},
-            // 原型 `d06-agents` 画的是**填充态**（待处理审批 3 项 + 任务队列 3 项，各带动作）。
-            // 传 null 会让审批卡把动作画成不可用 ⇒ 那一支**从未进过任何一张图**
-            // （独立验证者 2026-10-12 的 §11.3 就是这个形状）。壳里无条件传
-            // （`DesktopShell` 的 `DesktopView.Agents` 分支），所以不传的帧画的不是产品。
-            onRespondApproval = { _, _ -> },
-            onCancelTask = {},
-            onOpenChat = { _, _ -> },
-            // 桌面壳（DesktopShell 的 Agents 分支）**不接**手机那套子页导航出口 ⇒ 显式 null；
-            // onFindNodes/onRefresh 桌面壳是接的，必须武装，否则那一支不进图。
-            onFindNodes = {},
-            onRefresh = {},
-            onOpenSessionDetail = null,
-            onBackToBoard = null,
-            modifier = Modifier.fillMaxSize(),
-            now = PREVIEW_NOW,
-            // 按生产调用点（App.kt 的 AgentConsoleScreen 调用）逐参武装：这五个可空出口在生产侧都是
-            // 非 null 闭包，夹具不传就等于依赖它的那一支根本不渲染 —— 截图证据里也就没有它。
-            onOpenWorkspaceDetail = null,
-            onLeaveWorkspaceDetail = null,
-            onLeaveSessionDetail = null,
-            onLoadWorkspaceSessions = { _, _ -> },
-            onCreateWorkspaceGroup = {})
     }
 }
 

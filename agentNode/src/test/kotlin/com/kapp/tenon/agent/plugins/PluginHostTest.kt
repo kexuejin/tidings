@@ -217,7 +217,7 @@ class PluginHostTest {
                 PluginManifestJson.parse(manifestJson("echo-team", "python3 main.py")),
                 "http://127.0.0.1:1",
                 1,
-                listOf("agent:x:lead"),
+                listOf("bot:x:lead"),
             )
             val spawner = RecordingSpawner()
             val host = PluginHost(dataDir, { "http://127.0.0.1:8788" }, plugins, spawner::spawn)

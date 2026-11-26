@@ -2,6 +2,7 @@
 
 package com.kapp.tenon.agent.plugins
 
+import com.kapp.tenon.agent.readBoundedBody
 import com.kapp.tenon.agent.source.StandardSourceEvent
 import com.kapp.tenon.agent.testutil.Await
 import com.kapp.tenon.core.crypto.sha256Hex

@@ -297,9 +297,8 @@ val cjkConfig = CjkGateConfig(
         // 驱动契约层（:agent-contract）。它是纯接口模块，中文只该出现在注释里；
         // 纳入扫描根是防止有人把「一句用户可见文案」塞进契约（它会随帧发给对端）。
         "agent-contract/src/main",
-        // 编排层（:orchestration）：从桌面壳下沉的编排面。它的中文是给机主看的卡片/横幅
-        // 文案（随卡下发），不是日志 —— 同样受棘轮约束。
-        "orchestration/src/main",
+        // bot→IM 投影桥（:bot-im）：fail-closed 拒绝原因都是 ASCII 诊断，中文只该在注释里。
+        "bot-im/src/main",
     ),
     baselineFile = cjkBaselineFile,
 )

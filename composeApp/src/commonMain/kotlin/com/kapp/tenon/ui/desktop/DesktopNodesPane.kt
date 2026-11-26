@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -478,6 +479,9 @@ private fun NodeCountLine(count: Int, onlineCount: Int) {
     Text(
         text = stringResource(Res.string.nodes_subtitle_short, count, onlineCount),
         style = MaterialTheme.typography.bodySmall,
+        // 原型 `.grphead .cnt{font-weight:500}`：这是计数行的次档字重，
+        // 显式写出来让逐屏量具在 d-nodes 的 NodeCountLine 切片里读得到 500。
+        fontWeight = FontWeight.Medium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,

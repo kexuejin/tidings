@@ -1,0 +1,97 @@
+{
+  "generator_version": 1,
+  "seed": 20261122,
+  "count": 600,
+  "case_format": {
+    "kind": "persist-pure",
+    "category": "random",
+    "fns": [
+      "escapeField",
+      "unescapeField",
+      "resolveTag",
+      "encodeHeader",
+      "decodeHeader"
+    ],
+    "fields": [
+      "id",
+      "fn",
+      "args",
+      "shape",
+      "category"
+    ],
+    "tag_limit": 32,
+    "model_prefix": "model:",
+    "escape_alphabet": [
+      "\\\\",
+      "\\t",
+      "\\n",
+      "\\r"
+    ],
+    "header_widths": [
+      8,
+      16,
+      32
+    ],
+    "arg_contract": "escapeField: [raw]; unescapeField: [raw]; resolveTag: [tag, candidates[], online[]]; encodeHeader: [a:i64, b:i64, c:i64]; decodeHeader: [bytes:i64[]]; roundtrip pairs share a `pair` id"
+  },
+  "paths": {
+    "inputs": "core/src/jvmTest/resources/rust-strip-golden/persist/persist-random-inputs.jsonl",
+    "golden": "core/src/jvmTest/resources/rust-strip-golden/persist/persist-random-golden.jsonl"
+  },
+  "oracle": "persist-random-oracle",
+  "by_fn": {
+    "decodeHeader": 120,
+    "encodeHeader": 120,
+    "escapeField": 120,
+    "resolveTag": 120,
+    "unescapeField": 120
+  },
+  "by_shape": {
+    "dec-byte-boundary": 15,
+    "dec-long": 15,
+    "dec-roundtrip": 60,
+    "dec-short": 15,
+    "dec-valid": 15,
+    "esc-backslash": 11,
+    "esc-control": 11,
+    "esc-cr": 11,
+    "esc-double": 11,
+    "esc-empty": 11,
+    "esc-long": 11,
+    "esc-newline": 11,
+    "esc-plain": 11,
+    "esc-tab": 11,
+    "esc-trailing": 10,
+    "esc-unicode": 11,
+    "hdr-i32-boundary": 12,
+    "hdr-i64-boundary": 12,
+    "hdr-neg": 12,
+    "hdr-rand": 12,
+    "hdr-roundtrip": 60,
+    "hdr-zero": 12,
+    "tag-badchar": 11,
+    "tag-empty": 11,
+    "tag-model": 11,
+    "tag-nocand": 11,
+    "tag-online-mismatch": 11,
+    "tag-online-mixed": 11,
+    "tag-tie": 11,
+    "tag-toolong": 11,
+    "tag-unicode": 10,
+    "tag-upper": 11,
+    "tag-wellformed": 11,
+    "unesc-backslash": 12,
+    "unesc-empty": 12,
+    "unesc-long": 12,
+    "unesc-n": 12,
+    "unesc-plain": 12,
+    "unesc-r": 12,
+    "unesc-t": 12,
+    "unesc-trailing": 12,
+    "unesc-unicode": 12,
+    "unesc-unknown": 12
+  },
+  "by_kind": {
+    "random": 600
+  }
+}

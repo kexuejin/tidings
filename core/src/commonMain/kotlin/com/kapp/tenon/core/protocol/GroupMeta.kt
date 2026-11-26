@@ -81,11 +81,11 @@ data class GroupMeta(
 ) {
     /** 判断指定 nodeId / agentId 是否属于虚拟 Agent。 */
     fun isVirtualAgent(nodeOrAgentId: String): Boolean =
-        virtualAgents?.any { it.agentId == nodeOrAgentId || "agent:${it.hostNodeId}:${it.agentId}" == nodeOrAgentId } == true
+        virtualAgents?.any { it.agentId == nodeOrAgentId || "bot:${it.hostNodeId}:${it.agentId}" == nodeOrAgentId } == true
 
     /** 获取虚拟 Agent 所属的宿主 nodeId。 */
     fun hostNodeOf(nodeOrAgentId: String): String? =
-        virtualAgents?.firstOrNull { it.agentId == nodeOrAgentId || "agent:${it.hostNodeId}:${it.agentId}" == nodeOrAgentId }?.hostNodeId
+        virtualAgents?.firstOrNull { it.agentId == nodeOrAgentId || "bot:${it.hostNodeId}:${it.agentId}" == nodeOrAgentId }?.hostNodeId
     /** 自己是不是成员。不是成员的群不该留在本机（见 `GroupMerge.canApply`）。 */
     fun hasMember(nodeId: String): Boolean = members.contains(nodeId)
 
@@ -172,18 +172,12 @@ object GroupOps {
 }
 
 /**
- * 群里一个可被 @ 的智能体（PPE-2 / Goal 5；Group-Agent 方案 §3 改版）。
+ * 群里一个可被 @ 的 bot 席位（bot 时代；PPE-2 声明帧的现存部分）。
  *
  * ## 身份是二元组
  *
- * `(hostNodeId, agentId)` —— 一台设备可以装多个 agent，`name` 是 `@` 后面要打的
+ * `(hostNodeId, agentId)` —— 一台设备可以装多个 bot，`name` 是 `@` 后面要打的
  * token（群内唯一，见 [AgentMemberName]）。
- *
- * ## 实体形态：单兵 or 团队
- *
- * [entityType] = `"single"`（单兵，默认）| `"team"`（协同团队）。团队形态下
- * [teamMembers] 列出组员 —— **对外单一窗口**：全群只认 [name]（leader 的 token），
- * 组员间交互走宿主内部通道，禁止向主群平铺中间碎片对话。
  *
  * ## 工作区：白名单 + 默认项（不再单绑定）
  *
@@ -193,43 +187,23 @@ object GroupOps {
  *   [GroupWorkspaceInfo] 只有 id 与标题，`wsId → 路径` 的解析表只在宿主本机。
  * - [defaultWsId]：本群默认绑定的工作区；必须是 [allowedWorkspaces] 里的 id
  *   （宿主注册时校验）。null = 未指定。
+ *
+ * ## 已退场的 team 字段
+ *
+ * `entityType` / `teamMembers` / `teamId` / `teamName` 随团队概念整体删除。
+ * `group` 帧没有字段白名单，旧端带来的这些键按未知键忽略（不整帧拒收）——
+ * 判据与反向验证见证据文档 team-folder-removed-protocol.md。
  */
 @Serializable
 data class VirtualAgentMember(
     val agentId: String,
     val hostNodeId: String,
-    /** `@` 后面要打的 token；群内唯一。团队的 token 挂在 leader 上。 */
+    /** `@` 后面要打的 token；群内唯一。 */
     val name: String,
-    /** `"single"` 单兵（默认）| `"team"` 协同团队。取值域单一定义在 [EntityTypes]。 */
-    val entityType: String = EntityTypes.SINGLE,
-    /** 团队组员清单（[entityType] = "team" 时有效）；对外单一窗口，组员不出现在群成员表。 */
-    val teamMembers: List<TeamMemberInfo> = emptyList(),
     /** 机主授权本群可访问的工作区白名单。见类 KDoc 的隐私收口：路径不出宿主。 */
     val allowedWorkspaces: List<GroupWorkspaceInfo> = emptyList(),
     /** 本群默认绑定的工作区 id；必须是 [allowedWorkspaces] 里的 id，null = 未指定。 */
     val defaultWsId: String? = null,
-    /**
-     * 这条席位引用的**团队档案** id（宿主本机 `RelaySettings.teamProfiles` 的键）。
-     *
-     * ## 为什么需要它（团队名与群名解耦）
-     *
-     * 团队原先没有自己的名字，卡面只能显示群名 —— 于是「团队名 = 群名」成了硬绑定：
-     * 改群名等于改团队名，且一个团队要出现在两个群就得建两个群。
-     * [teamId] 让团队成为**一份档案**：名字与名册住在档案里，席位只持有引用与快照。
-     *
-     * ## 为什么还要 [teamName] / [teamMembers] 快照
-     *
-     * 档案只存在**领队宿主**本机（`:app` 的 `RelaySettings`），不进任何协议帧。
-     * 对端拿不到档案，所以席位必须自带宽播快照，否则「手机上看到团队、但没有名字与组员」。
-     * 快照由宿主的档案写路径统一重建（见 `TeamProfileWritePath`）——**它是一份投影，
-     * 不是第二个可写入口**：任何绕过档案直接改 `teamName`/`teamMembers` 的写法都会在
-     * 下一次重建被覆盖，`GroupDeclarationBypassGuardTest` 在源码层守这条。
-     *
-     * null = 这条席位不是档案化团队（旧数据的单兵/群内直编团队）。
-     */
-    val teamId: String? = null,
-    /** 团队显示名（档案的投影；null = 没有独立名，消费方回落群名）。见 [teamId]。 */
-    val teamName: String? = null,
     /**
      * 这条席位引用的**员工档案** id（宿主本机 `RelaySettings.employeeProfiles` 的键）。
      *
@@ -240,19 +214,14 @@ data class VirtualAgentMember(
      * 同一个 agent 进两个群可能叫 `dsh-coder` 与 `dsh-coder-2`。于是「员工叫什么」
      * 没有一处权威答案，改名只能撤回再入驻（`@` 历史全断）。
      *
-     * [employeeId] 让员工成为**本机的一份档案**（名字、职责、执行档），群席位只持有引用；
-     * 与团队档案同构（[teamId]）：先建员工，再把它加进群。
+     * [employeeId] 让员工成为**本机的一份档案**（名字、职责、执行档），群席位只持有引用：
+     * 先建员工，再把它加进群。
      *
      * ## 席位名与员工名的关系：允许本群别名
      *
      * [name] 是**本群的 `@` token**，[employeeName] 是档案名（跨群一致）。两者可以不同 ——
      * 撞名时本群给一个别名（`dsh-coder-2`）而不是拒绝入驻；消费方按
      * 「[employeeName] 与 [name] 是否相同」判断这是不是别名，UI 才需要标注。
-     *
-     * ## 与 [teamId] 的区别
-     *
-     * 团队是「一个 agent 代理一群人」；员工是「这台机器上的这个 agent 本人」。
-     * 因此一条席位可以同时有 [employeeId]（它是谁）与 [teamId]（它以哪支队伍出面）。
      *
      * null = 未登记的 agent（旧数据与手机端建的席位）；消费方回落现有的派生名。
      */
@@ -262,36 +231,18 @@ data class VirtualAgentMember(
 )
 
 /**
- * 团队组员（仅展示与内部调度用；不参与成员判定与权限，越界键由解码侧丢弃）。
- *
- * [prompt] 是**团队范围**的人设提示词（方案 §2② / §3.4.1）：人设属于名册的一行，
- * 不属于员工档案（同一员工在两支队里可以有两个人设）。派单期按目录建执行档时，
- * 它浇进执行档成员的 `customPrompt` 初值；可空 = 没写人设（执行档回落默认模板）。
- * group 帧无字段白名单，老节点读到多余键按宽容解码忽略。
- */
-@Serializable
-data class TeamMemberInfo(
-    val agentId: String,
-    val name: String,
-    val role: String,
-    val prompt: String? = null,
-)
-
-/**
  * 构造一条席位声明：**所有** `VirtualAgentMember` 重建/新增的统一入口。
  *
  * ## 为什么只许从这里构造
  *
  * 广播前本机会重建自己的声明（`virtualAgentsFor`），重建时新建的 `VirtualAgentMember`
- * 如果只带身份四元组（agentId/hostNodeId/name/defaultWsId），写在席位上的团队字段就在
- * **下一次广播**被抹掉 —— 本机落库有、发出去的帧没有；group 帧不拒收、不报错，症状是
- * 「本机看到团队药丸、对端什么都没有」。这是 AGENTS §3 那类静默丢失的元数据版。
+ * 如果只带身份四元组（agentId/hostNodeId/name/defaultWsId），写在席位上的工作区白名单与
+ * 员工档案引用就在**下一次广播**被抹掉 —— 本机落库有、发出去的帧没有；group 帧不拒收、
+ * 不报错，症状是「本机有授权与档案名、对端什么都没有」。这是 AGENTS §3 那类静默丢失的元数据版。
  *
- * 所以身份字段之外的全部可声明字段（[VirtualAgentMember.entityType] /
- * [VirtualAgentMember.teamMembers] / [VirtualAgentMember.teamId] /
- * [VirtualAgentMember.teamName] / [VirtualAgentMember.employeeId] /
+ * 所以身份字段之外的全部可声明字段（[VirtualAgentMember.employeeId] /
  * [VirtualAgentMember.employeeName] / [VirtualAgentMember.allowedWorkspaces]）一律从
- * [previous] 原样带过来；新席位（[previous] 为 null）按默认值开（单兵、空组员、空白名单）。
+ * [previous] 原样带过来；新席位（[previous] 为 null）按默认值开（空档案、空白名单）。
  * 「保留」是这个函数的形状保证的 —— 调用方想丢都丢不掉。
  *
  * 源码级守卫（`VirtualAgentDeclarationGuardTest`）钉住：生产源码里的
@@ -309,13 +260,9 @@ fun declarationFor(
     agentId = agentId,
     hostNodeId = hostNodeId,
     name = name,
-    entityType = previous?.entityType ?: EntityTypes.SINGLE,
-    teamMembers = previous?.teamMembers ?: emptyList(),
     allowedWorkspaces = previous?.allowedWorkspaces ?: emptyList(),
     defaultWsId = defaultWsId,
-    teamId = previous?.teamId,
-    teamName = previous?.teamName,
-    // 员工档案引用与名字快照：与团队同一条纪律 —— 入驻/重建投影**不许顺手丢掉**，
+    // 员工档案引用与名字快照：入驻/重建投影**不许顺手丢掉**，
     // 否则下一次广播会把「这是谁」抹成「未登记 agent」。
     employeeId = previous?.employeeId,
     employeeName = previous?.employeeName,
@@ -329,24 +276,13 @@ fun declarationFor(
  * 与 [declarationFor] 同一条纪律的另一半：`defaultWsId` / `allowedWorkspaces` 在新模型里
  * 是**派生投影**（群指针 → 本机解析），不是用户逐席位手配的声明。写它们的调用点
  * 只有指针投影重建一处 —— 各写一遍 `copy(defaultWsId = …, allowedWorkspaces = …)`
- * 就是把「谁是权威」打散。其余可声明字段（名字 / 团队 / 实体形态）本函数**一概不碰**：
- * 换目录不改名、不拆团队。
+ * 就是把「谁是权威」打散。其余可声明字段（名字 / 员工档案）本函数**一概不碰**：
+ * 换目录不改名、不换档案。
  */
 fun VirtualAgentMember.withPointerProjection(
     defaultWsId: String?,
     allowedWorkspaces: List<GroupWorkspaceInfo>,
 ): VirtualAgentMember = copy(defaultWsId = defaultWsId, allowedWorkspaces = allowedWorkspaces)
-
-/**
- * 这个入驻 agent 是不是团队。
- *
- * 口径：`entityType == [EntityTypes.TEAM]`，**或者** `teamMembers` 非空。后者是事实、前者只是声明 ——
- * 旧包/手工构造的元数据可能只填了组员清单没填 `entityType`。这条口径原先在
- * `ChatScreen` 与 `SetGroupAgentWorkspacesDialog` 各写一遍，现在收成一处：三处判定若各写各的，
- * 会出现"群设置里是团队、列表里不是"这种只在真机上才发现的偏差。
- */
-val VirtualAgentMember.isTeam: Boolean
-    get() = entityType == EntityTypes.TEAM || teamMembers.isNotEmpty()
 
 /**
  * 机主授予本群的一个工作区（白名单条目）。
@@ -401,6 +337,25 @@ fun GroupMeta.mentionedVirtualAgent(text: String, tokens: List<String>): Virtual
     // 「在错误的项目里跑命令」。席位归属判定走 [seatsMatchingToken]（发送侧
     // `resolvePromptTarget` 同一份判据），两侧从此同一套答案：歧义 = 不执行。
     return seatsMatchingToken(hit).singleOrNull()
+}
+
+/**
+ * 一个 token（已小写）在群元数据里命中的**席位 token 目标**：
+ * 席位名 / 席位 agentId 之一（大小写不敏感）。
+ *
+ * 宿主自报的 kind（`dsh`）不在群元数据里 —— 它走席位的 agentId 档（声明时兜底），
+ * 解析不到就不产生目标（路由层回落既有行为）。返回命中席位列表；>1 = 跨席位重名
+ * （fail-closed，与 [mentionedVirtualAgent] 同一条纪律）。
+ *
+ * 这条判据原先住在 team 专用的 `TeamMention` 文件里；团队概念退场后它仍是 bot @ 解析
+ * 的入口，故随文件删除搬到这里，判据一字未改。
+ */
+fun GroupMeta.seatsMatchingToken(token: String): List<VirtualAgentMember> {
+    val key = token.trim().lowercase()
+    if (key.isEmpty()) return emptyList()
+    return virtualAgents.orEmpty().filter { seat ->
+        seat.name.trim().lowercase() == key || seat.agentId.trim().lowercase() == key
+    }
 }
 
 /**

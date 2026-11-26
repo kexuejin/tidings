@@ -64,7 +64,7 @@ class HostArbitrationConcurrencyTest {
             mine = false,
             text = "",
             at = 1_700_000_000_000L,
-            senderId = "agent:" + hostNodeId + ":gpu-runner",
+            senderId = "bot:" + hostNodeId + ":gpu-runner",
             card = buildJsonObject {
                 put("cardId", cardId)
                 put("rev", rev)

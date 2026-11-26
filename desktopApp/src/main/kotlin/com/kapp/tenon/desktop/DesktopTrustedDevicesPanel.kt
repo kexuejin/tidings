@@ -18,10 +18,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kapp.tenon.agent.AgentGrantStore
-import com.kapp.tenon.agent.AgentToolApprovalStore
+import com.kapp.tenon.agent.BotGrantStore
+import com.kapp.tenon.agent.BotToolApprovalStore
 import com.kapp.tenon.agent.GrantReplyOutcome
 import com.kapp.tenon.domain.RelayController
+import com.kapp.tenon.domain.ControllerDeviceTrust
 import com.kapp.tenon.domain.LuciolaQrInfo
 import com.kapp.tenon.domain.NodeSlice
 import com.kapp.tenon.domain.SettingsSlice
@@ -29,14 +30,14 @@ import com.kapp.tenon.domain.peer
 import com.kapp.tenon.domain.pairingPayloadForAddresses
 import com.kapp.tenon.domain.qrPairingPayloadForAddresses
 import com.kapp.tenon.core.protocol.AgentGrantAccess
-import com.kapp.tenon.core.protocol.DeviceTrustPolicies
 import com.kapp.tenon.core.protocol.AgentGrantPolicies
 import com.kapp.tenon.core.protocol.AgentGrantScopes
 import com.kapp.tenon.core.protocol.AgentGrantStates
+import com.kapp.tenon.core.qr.QrEncodeAuthority
 import com.kapp.tenon.core.qr.QrEncoder
 import com.kapp.tenon.generated.resources.*
 import com.kapp.tenon.ui.components.AppButton
-import com.kapp.tenon.orchestration.GrantDecision
+import com.kapp.tenon.feature.settings.DeviceTrustContent
 import com.kapp.tenon.ui.components.AppButtonSize
 import com.kapp.tenon.ui.components.AppButtonTone
 import com.kapp.tenon.ui.components.AppOutlinedButton
@@ -55,7 +56,7 @@ import org.jetbrains.compose.resources.stringResource
 /**
  * 把决定回给设备的出口。
  *
- * 实现是 `DesktopExtension.sendGrantReply` → `ControlPlane.sendGrantReply`（发帧只有那一份实现）。
+ * 实现是 `DesktopMinimalHosting.sendGrantReply` → `ControlPlane.sendGrantReply`（发帧只有那一份实现）。
  * 面板只拿这一个窄接口，而不是直接握 `ControlPlane`：单测里塞个假实现就能钉住
  * "面板的每个决定都真的发了帧"（见 `TrustedDeviceDecisionsTest`）。
  */
@@ -74,7 +75,7 @@ internal fun interface GrantReplySender {
 /**
  * 「授信设备」面板的四个决定：**先写台账，再回帧**。
  *
- * 修的是这样一条真机缺陷：面板此前只调 `AgentGrantStore.grant / rejectRequest / revokeAll`，
+ * 修的是这样一条真机缺陷：面板此前只调 `BotGrantStore.grant / rejectRequest / revokeAll`，
  * 发 `agent-grant` 帧的逻辑埋在 `ControlPlane.writeGrants` 的 `grantReply` 分支里，界面够不到 ——
  * 于是用户在设置里点完"设为我的设备"，手机侧四档状态纹丝不动。
  *
@@ -83,7 +84,7 @@ internal fun interface GrantReplySender {
  * 调用方"发了没有"，绝不把"没发"报成成功。
  */
 internal class TrustedDeviceDecisions(
-    private val grants: AgentGrantStore,
+    private val grants: BotGrantStore,
     private val reply: GrantReplySender,
 ) {
 
@@ -113,10 +114,10 @@ internal class TrustedDeviceDecisions(
      * 批准一条设备申请。`scope = all`（整台设备）与面板两个按钮的语义一致：
      * "批准为我的设备" / "批准协同" 说的都是这台设备，不是某一个 agent。
      *
-     * 帧里同样不带 agentKey/wsId —— 与 [AgentGrantStore.grant] 对 `scope=all` 的归一化一致
+     * 帧里同样不带 agentKey/wsId —— 与 [BotGrantStore.grant] 对 `scope=all` 的归一化一致
      * （它也会把 agentKey/wsId 丢掉）。两边不一致时，手机看到的授权范围会比桌面记的更窄。
      */
-    suspend fun approve(request: AgentGrantStore.Request, asMyDevice: Boolean): GrantReplyOutcome {
+    suspend fun approve(request: BotGrantStore.Request, asMyDevice: Boolean): GrantReplyOutcome {
         // 「批准协同」**不照抄对端申请里的高权限档**（task-50 审查发现）。
         //
         // access 是**对端自己在帧里写的**（AgentInbound 把 p["access"] 原样收下），而面板
@@ -160,7 +161,7 @@ internal class TrustedDeviceDecisions(
      * 拒绝一条申请：台账里摘掉那条待办，并回一条 `denied` —— "沉默 ≠ 拒绝"，
      * 不告诉对面的话，手机侧的"已申请待批"永远不翻面。
      */
-    suspend fun reject(request: AgentGrantStore.Request): GrantReplyOutcome = decide(
+    suspend fun reject(request: BotGrantStore.Request): GrantReplyOutcome = decide(
         GrantDecision(
             nodeId = request.nodeId,
             state = AgentGrantStates.DENIED,
@@ -170,7 +171,7 @@ internal class TrustedDeviceDecisions(
         grants.rejectRequest(request.nodeId, request.agentKey, request.wsId)
     }
 
-    /** 撤销整台设备的信任：台账清空 + 回一条 `revoked`（只拦未来投递，见 AgentGrantStore 的边界 1）。 */
+    /** 撤销整台设备的信任：台账清空 + 回一条 `revoked`（只拦未来投递，见 BotGrantStore 的边界 1）。 */
     suspend fun revoke(nodeId: String): GrantReplyOutcome = decide(
         GrantDecision(nodeId = nodeId, state = AgentGrantStates.REVOKED, scope = AgentGrantScopes.ALL),
     ) {
@@ -195,7 +196,7 @@ internal class TrustedDeviceDecisions(
  * `access` 是**对端自己在帧里写的**，而两个按钮的文字只有「批准协同 / 批准为我的设备」。
  * 所以卡片必须**如实显示**申请档位，并同时标出本机这个按钮最多给到哪一档。
  *
- * 归一化口径与 [AgentGrantStore] 的 `normalizedAccess` 一致：不认识的档一律按 rw
+ * 归一化口径与 [BotGrantStore] 的 `normalizedAccess` 一致：不认识的档一律按 rw
  * （既不许把脏值原样当事实显示，也不许让它变成"看起来更高"的档）。
  */
 internal fun requestedAccessCode(access: String?): String =
@@ -238,7 +239,7 @@ internal fun requestedAccessLabel(access: String?): String = when (requestedAcce
 @Composable
 internal fun DesktopTrustedDevicesPanel(
     controller: RelayController,
-    grantStore: AgentGrantStore?,
+    grantStore: BotGrantStore?,
     /**
      * 「始终允许」免批表（同一页最下方那块「免批规则」）。
      *
@@ -246,17 +247,9 @@ internal fun DesktopTrustedDevicesPanel(
      * 这张回答「某个工具批准过一次之后还要不要再问」。同一页因为它们同属
      * 「我给出去的权限」，用户收回的地方也应该在同一处。
      */
-    toolApprovalStore: AgentToolApprovalStore? = null,
+    toolApprovalStore: BotToolApprovalStore? = null,
     /**
-     * agent 写编制的授权档（「每次问我 / 直接执行」）。
-     *
-     * 与 [toolApprovalStore] 同属「我给出去的权限」，所以收回的地方也在同一页：
-     * 免批表回答「某个工具批准过一次还要不要再问」，这一块回答「agent 改档案 /
-     * 建队要不要问」。控制面没起时为 null ⇒ 区块如实说读不到。
-     */
-    rosterWritePolicy: com.kapp.tenon.agent.RosterWritePolicy? = null,
-    /**
-     * 把决定回给设备的出口（实现在 DesktopExtension → ControlPlane）。
+     * 把决定回给设备的出口（实现在 DesktopMinimalHosting → ControlPlane）。
      *
      * 默认值是 [GrantReplySender.NotWired]（如实报"没发"），所以预览/截图这类不接线的
      * 调用点不会假装发了帧。生产调用点只有一个：DesktopHosting 的 DesktopSettingsPane。
@@ -323,7 +316,7 @@ internal fun DesktopTrustedDevicesPanel(
         ).orEmpty()
     }
     val qrCode = remember(qrPayload) {
-        qrPayload?.let { runCatching { QrEncoder.encode(it) }.getOrNull() }
+        qrPayload?.let { runCatching { QrEncodeAuthority.encode(it) }.getOrNull() }
     }
 
     var snapshotEpoch by remember { mutableIntStateOf(0) }
@@ -370,7 +363,7 @@ internal fun DesktopTrustedDevicesPanel(
 
         // 「设备接入」排在 agent 授权**之前**：用户来这里的第一件事通常是「让这台设备能聊天」，
         // 而能聊天只看配对/接入档，不看 agent 授权。两段各有自己的标题，不再混成一个概念。
-        DeviceTrustSection(
+        DesktopDeviceTrustSection(
             controller = controller,
             nodeSlice = nodeSlice,
             settingsSlice = settingsSlice,
@@ -719,10 +712,6 @@ internal fun DesktopTrustedDevicesPanel(
                 peer(nId, nodeSlice, settingsSlice)?.displayName ?: nId.take(8)
             },
         )
-
-        // 再下面一块：agent 写编制要不要每次都问。档位默认 request（弹卡），
-        // 此前只能改 `~/.tenon/roster-write.json` —— 等于没有开关。
-        DesktopRosterWriteSection(policy = rosterWritePolicy)
     }
 }
 
@@ -759,7 +748,7 @@ private fun GrantReplyStatusLine(outcome: GrantReplyOutcome, peerLabel: String) 
 }
 
 /**
- * 「设备接入」：三档 + 待处理申请。
+ * 「设备接入」的**桌面外壳**：手写 Surface 卡壳 + 共享内容 + 邀请插槽。
  *
  * ## 为什么与下面的 agent 授权分成两块
  *
@@ -771,15 +760,22 @@ private fun GrantReplyStatusLine(outcome: GrantReplyOutcome, peerLabel: String) 
  *
  * 申请是从网络来的，不在这页上点出来；这一页开着时每 1.5 秒读一次（页面关掉即停，
  * `LaunchedEffect` 随组合销毁）。没有推送通道之前，这比「等用户重启应用才看见」诚实。
+ *
+ * ## 与手机壳的分工（IM-DEEP-REVIEW §2 composeApp P1-1）
+ *
+ * 三档单选 / 说明 / 待处理申请 / 批准拒绝是**内容**，只有一份
+ * [DeviceTrustContent]，手机壳用 SectionCard 包它、这里用手写 Surface 包它。
+ * 桌面独有的邀请二维码是**独占结构**，作为 [DeviceTrustContent] 的可选插槽传入，
+ * 不复制整段内容。模型也统一成 `DeviceTrustHandle` 窄口（`ControllerDeviceTrust` 适配）。
  */
 @Composable
-private fun DeviceTrustSection(
+private fun DesktopDeviceTrustSection(
     controller: RelayController,
     nodeSlice: NodeSlice,
     settingsSlice: SettingsSlice,
 ) {
     val sp = LocalAppSpacing.current
-    val scope = rememberCoroutineScope()
+    val handle = remember(controller) { ControllerDeviceTrust(controller) }
     var epoch by remember { mutableIntStateOf(0) }
     LaunchedEffect(controller) {
         while (true) {
@@ -787,25 +783,27 @@ private fun DeviceTrustSection(
             epoch++
         }
     }
-    val policy = remember(epoch) { controller.deviceTrustPolicy() }
-    val pending = remember(epoch) { controller.pendingPairingRequests() }
-    val rows = listOf(
-        Triple(
-            DeviceTrustPolicies.VERIFY,
-            stringResource(Res.string.device_trust_verify),
-            stringResource(Res.string.device_trust_verify_desc),
-        ),
-        Triple(
-            DeviceTrustPolicies.AUTO,
-            stringResource(Res.string.device_trust_auto),
-            stringResource(Res.string.device_trust_auto_desc),
-        ),
-        Triple(
-            DeviceTrustPolicies.WHITELIST,
-            stringResource(Res.string.device_trust_whitelist),
-            stringResource(Res.string.device_trust_whitelist_desc),
-        ),
-    )
+    // 「邀请设备申请」：只带公钥的码。对方扫完**不会**直接进信任库 ——
+    // 它会先出现在共享内容的待处理列表里（`verify` 档），这正是这条流程的意义。
+    //
+    // 没有配对密钥不是缺陷，是把「谁能连进来」的裁决权从二维码挪回人手上。
+    val luciolaPub = nodeSlice.network.luciolaQr?.publicKey
+    val invitePayload = remember(luciolaPub, settingsSlice.settings.nodeId, settingsSlice.settings.udpPort) {
+        luciolaPub?.let { pub ->
+            pairingPayloadForAddresses(
+                nodeId = settingsSlice.settings.nodeId,
+                nick = settingsSlice.settings.nick,
+                addresses = nodeSlice.network.advertisedAddresses,
+                port = settingsSlice.settings.udpPort,
+                // 不带 pin：这条路上信任根是「人点了一下」，不是码里的密钥。
+                tlsPin = null,
+                luciola = LuciolaQrInfo(publicKey = pub, secret = ""),
+            )
+        }
+    }
+    val inviteCode = remember(invitePayload) {
+        invitePayload?.let { runCatching { QrEncodeAuthority.encode(it) }.getOrNull() }
+    }
     Surface(
         color = MaterialTheme.colorScheme.surface,
         shape = LocalCardShape.current,
@@ -817,173 +815,51 @@ private fun DeviceTrustSection(
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
             )
-            Text(
-                text = stringResource(Res.string.device_trust_desc),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Column(verticalArrangement = Arrangement.spacedBy(sp.xs)) {
-                rows.forEach { (key, label, detail) ->
-                    val selected = key == policy
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(LocalCardShape.current)
-                            .clickable {
-                                controller.setDeviceTrustPolicy(key)
-                                epoch++
-                            }
-                            .padding(vertical = sp.xs, horizontal = sp.sm),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(sp.sm),
-                    ) {
-                        RadioButton(
-                            selected = selected,
-                            onClick = {
-                                controller.setDeviceTrustPolicy(key)
-                                epoch++
-                            },
-                        )
-                        Column(verticalArrangement = Arrangement.spacedBy(sp.xxs)) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            )
-                            Text(
-                                text = detail,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-            }
-            // 「邀请设备申请」：只带公钥的码。对方扫完**不会**直接进信任库 ——
-            // 它会先出现在上面的待处理列表里（`verify` 档），这正是这条流程的意义。
-            //
-            // 没有配对密钥不是缺陷，是把「谁能连进来」的裁决权从二维码挪回人手上。
-            val luciolaPub = nodeSlice.network.luciolaQr?.publicKey
-            val invitePayload = remember(luciolaPub, settingsSlice.settings.nodeId, settingsSlice.settings.udpPort) {
-                luciolaPub?.let { pub ->
-                    pairingPayloadForAddresses(
-                        nodeId = settingsSlice.settings.nodeId,
-                        nick = settingsSlice.settings.nick,
-                        addresses = nodeSlice.network.advertisedAddresses,
-                        port = settingsSlice.settings.udpPort,
-                        // 不带 pin：这条路上信任根是「人点了一下」，不是码里的密钥。
-                        tlsPin = null,
-                        luciola = LuciolaQrInfo(publicKey = pub, secret = ""),
-                    )
-                }
-            }
-            val inviteCode = remember(invitePayload) {
-                invitePayload?.let { runCatching { QrEncoder.encode(it) }.getOrNull() }
-            }
-            Text(
-                text = stringResource(Res.string.device_trust_invite_title),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(sp.lg),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (inviteCode != null) {
-                    // 不投阴影：这里是白底画码，阴影对可扫性没有帮助，而 elevation 字面量
-                    // 会让 token 棘轮记一笔新债（`designTokenUsageGate`）。
-                    Surface(color = Color.White, shape = LocalCardShape.current) {
-                        QrCodeView(
-                            code = inviteCode,
-                            contentDescription = stringResource(Res.string.device_trust_invite_title),
-                            modifier = Modifier.padding(sp.sm).size(120.dp),
-                        )
-                    }
-                }
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(sp.xs)) {
+            DeviceTrustContent(
+                handle = handle,
+                tick = epoch.toLong(),
+                inviteSlot = {
                     Text(
-                        text = stringResource(
-                            if (invitePayload == null) Res.string.device_trust_invite_unavailable
-                            else Res.string.device_trust_invite_hint,
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = stringResource(Res.string.device_trust_invite_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
                     )
-                    if (invitePayload != null) {
-                        AppOutlinedButton(
-                            text = stringResource(Res.string.device_trust_invite_copy),
-                            size = AppButtonSize.Small,
-                            onClick = { putTextOnClipboard(invitePayload) },
-                        )
-                    }
-                }
-            }
-            Text(
-                text = stringResource(Res.string.device_trust_note),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = stringResource(Res.string.device_trust_pending),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-            )
-            if (pending.isEmpty()) {
-                Text(
-                    text = stringResource(Res.string.device_trust_pending_empty),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            } else {
-                pending.forEach { (nodeId, detail) ->
-                    val name = detail.substringBefore('|').ifBlank { nodeId.take(8) }
-                    val host = detail.substringAfter('|', "")
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = LocalCardShape.current,
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(sp.lg),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(
-                            modifier = Modifier.padding(sp.md).fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(sp.md),
-                        ) {
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(sp.xxs),
-                            ) {
-                                Text(text = name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                                Text(
-                                    text = if (host.isBlank()) nodeId else host,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        if (inviteCode != null) {
+                            // 不投阴影：这里是白底画码，阴影对可扫性没有帮助，而 elevation 字面量
+                            // 会让 token 棘轮记一笔新债（`designTokenUsageGate`）。
+                            Surface(color = Color.White, shape = LocalCardShape.current) {
+                                QrCodeView(
+                                    code = inviteCode,
+                                    contentDescription = stringResource(Res.string.device_trust_invite_title),
+                                    modifier = Modifier.padding(sp.sm).size(120.dp),
                                 )
                             }
-                            AppButton(
-                                text = stringResource(Res.string.device_trust_approve),
-                                size = AppButtonSize.Small,
-                                onClick = {
-                                    scope.launch {
-                                        controller.approveSecretlessPairing(nodeId)
-                                        epoch++
-                                    }
-                                },
+                        }
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(sp.xs)) {
+                            Text(
+                                text = stringResource(
+                                    if (invitePayload == null) Res.string.device_trust_invite_unavailable
+                                    else Res.string.device_trust_invite_hint,
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            AppOutlinedButton(
-                                text = stringResource(Res.string.device_trust_reject),
-                                size = AppButtonSize.Small,
-                                onClick = {
-                                    scope.launch {
-                                        controller.rejectSecretlessPairing(nodeId)
-                                        epoch++
-                                    }
-                                },
-                            )
+                            if (invitePayload != null) {
+                                AppOutlinedButton(
+                                    text = stringResource(Res.string.device_trust_invite_copy),
+                                    size = AppButtonSize.Small,
+                                    onClick = { putTextOnClipboard(invitePayload) },
+                                )
+                            }
                         }
                     }
-                }
-            }
+                },
+            )
         }
     }
 }

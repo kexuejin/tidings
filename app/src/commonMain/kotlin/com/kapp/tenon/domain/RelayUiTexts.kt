@@ -121,7 +121,7 @@ interface RelayUiTexts {
      * 不编中文、不伪造内容。
      */
     suspend fun agentEventThinkingOnlyFallback(): String
-    // ---- 编排面文案（task-9）：:orchestration 只声明语义，措辞在 strings.xml ----
+    // ---- agent 面文案：宿主只声明语义，措辞在 strings.xml ----
 
     /** 待定卡横幅：既可能是「调整这个原型」，也可能是「一个新任务」。 */
     suspend fun adjustOrNewTaskPrompt(excerpt: String): String = ""

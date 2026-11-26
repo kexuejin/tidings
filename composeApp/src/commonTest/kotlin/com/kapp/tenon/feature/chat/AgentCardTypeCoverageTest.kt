@@ -603,7 +603,8 @@ class AgentCardTypeCoverageTest {
     }
 
     /**
-     * 翻面卡：`type="diff-review"`（`BoardCardFlip.kt:45/71/99`，合并/判定后 rev+1）。
+     * 翻面卡：`type="diff-review"`（原发射方 `BoardCardFlip` 的合并/判定后 rev+1；该类随编排主体移除，
+     * 这里保留的是注册表对这一类型的解析与推荐构成判据）。
      *
      * 这一类的推荐构成是「diff + 按钮组」，而翻面时按钮组必须**收起来**
      * —— 已经定了的事不该再给出口。

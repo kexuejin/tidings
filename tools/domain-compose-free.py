@@ -41,9 +41,6 @@ DOMAIN_ROOTS = (
     # 驱动契约层（:agent-contract）：纯接口模块，**必须**零 Compose。编排层与「没有 UI
     # 的验收物」只依赖它就能拿到驱动契约，所以它是这条边界最新的一段，也必须被扫。
     "agent-contract/src/main/kotlin",
-    # 编排层（:orchestration）：**零 UI** 是这次下沉的验收条件之一 —— 壳层只留装配，
-    # 编排本身不许碰 Compose（它还要能被 :cli 的测试直接驱动）。
-    "orchestration/src/main/kotlin",
 )
 
 # 扫到的文件数下限。当前 58（app/45 + model/4 + db/3 + platform/5 + navigation/1）。

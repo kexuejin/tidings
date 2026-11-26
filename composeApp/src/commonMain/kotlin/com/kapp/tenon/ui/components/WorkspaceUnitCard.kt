@@ -23,7 +23,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.kapp.tenon.generated.resources.agent_detail_ws_session_count
 import com.kapp.tenon.generated.resources.Res
 import com.kapp.tenon.generated.resources.agent_session_state_archived
 import com.kapp.tenon.generated.resources.agent_session_state_busy
@@ -56,11 +55,8 @@ import com.kapp.tenon.ui.theme.SurfaceTiers
  *
  * ## 为什么文案在这里是**已经格式化好的字符串**
  *
- * 这张卡片被两屏共用，而两屏对同一个位置叫法不同：看板的待审批药丸是
- * `agent_subtitle_pending`（「N 项待处理」），消息页那一段是 `conv_inbox_ws_pending_pill`；
- * 副行更不是同一句话（看板写「在线 · TCP 11800」，消息页写「还没收到会话宣告」）。
- * 把这些字符串在调用点用 `stringResource` 取好再传进来，卡片就完全不需要知道
- * 自己是画在哪一屏上的 —— 换一屏不用改卡片，也不会把某一屏的用词泄漏到另一屏。
+ * 文案在调用点用 `stringResource` 取好再传进来：卡片只负责画，不决定某一格该说什么
+ * （待审批药丸、副行、标题降级阶梯都由消息页的调用点算好）。这样换一处用词不用改卡片。
  *
  * ## 为什么不是把 `WorkspaceUnitUi` 直接传进来
  *
@@ -68,13 +64,12 @@ import com.kapp.tenon.ui.theme.SurfaceTiers
  * 套不同的东西：一个是「(节点, Agent) 的一行」，一个是「一个声明了 ag1 的节点」）。
  * 让这一层依赖上面那一层，等于把一条本来干净的依赖边反过来。
  *
- * 这两份数据的所有差异都在 [session] 与几个计数上，不是形态上的差异 —— 这正是本轮要
- * 消掉的那处重复（此前 `AgentConsoleScreen.WorkspaceCard` 与
- * `InboxWorkspaceSection.InboxUnitRow` 是同一张卡写了两遍）。
+ * 这两份数据的差异都在 [session] 与几个计数上，不是形态上的差异 —— 卡片此前与
+ * `InboxWorkspaceSection.InboxUnitRow` 是同一张卡写了两遍，现在只剩这一份。
  */
 internal data class WorkspaceUnitCardUi(
     val online: Boolean,
-    /** 标题。调用点各自按自己的降级阶梯算好（看板是节点名，消息页是 `wsTitle → agentKind → 未上报类型`）。 */
+    /** 标题。调用点按降级阶梯算好（`wsTitle → agentKind → 未上报类型`）。 */
     val title: String,
     /** 标题右边挂不挂那枚「Agent」徽标。工作区行不挂（原型实测 394px 宽时会截断长工作区名）。 */
     val kindBadge: Boolean,
@@ -118,23 +113,17 @@ internal data class WorkspaceUnitSessionUi(
 )
 
 /**
- * 工作区卡片 —— 消息页「工作区」段与工作区看板**共用**的同一条 item。
+ * 工作区卡片 —— 消息页「工作区」段的一条 item。
  *
  * 形态：头部（头像 + 状态点 + 标题 + 徽标 + 聊天按钮）→ 分隔线 → 队列/执行/产物计数
  * → 活跃会话（名字 + 状态 + 待审批药丸 + 最新活动 + 底栏「共 N 个会话 · 时间」+ 下钻箭头）。
  *
- * [avatar] 是插槽而不是参数：两屏的头像不是同一个东西（看板是节点头像，消息页按行是
- * Agent 机器人或工作区终端图标）。插槽只让头像这一格分叉，卡片其余部分仍然是同一份。
+ * [avatar] 是插槽而不是参数：按行分 Agent 机器人与工作区终端图标，插槽只让头像这一格分叉。
  */
 @Composable
 internal fun WorkspaceUnitCard(
     ui: WorkspaceUnitCardUi,
     now: Long,
-    /**
-     * 收敛模式（收敛型裁决）：false = 不画活跃会话块（title + 原始事件 summary），
-     * 改画「N 个会话」计数行——清单页（智能体看板）用；详情/消息页保持 true。
-     */
-    showActiveSession: Boolean = true,
     onClick: () -> Unit,
     onOpenChat: () -> Unit,
     avatar: @Composable () -> Unit,
@@ -244,35 +233,25 @@ internal fun WorkspaceUnitCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         // 与分隔线之间再垫一档：外层 Column 的 spacedBy 已经给了 md，
-                        // 这一档 xs 是看板原来就有的（计数行紧贴分隔线会显得糊成一团）。
+                        // 这一档 xs 让计数行不紧贴分隔线（否则视觉上糊成一团）。
                         .padding(top = sp.xs),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(sp.md),
                 ) {
                     if (ui.queueCount > 0) {
-                        BoardCount(stringResource(Res.string.workspace_board_queue_format, ui.queueCount))
+                        UnitCount(stringResource(Res.string.workspace_board_queue_format, ui.queueCount))
                     }
                     if (ui.runCount > 0) {
-                        BoardCount(stringResource(Res.string.workspace_board_runs_format, ui.runCount))
+                        UnitCount(stringResource(Res.string.workspace_board_runs_format, ui.runCount))
                     }
                     if (ui.artifactCount > 0) {
-                        BoardCount(stringResource(Res.string.workspace_board_artifacts_format, ui.artifactCount))
+                        UnitCount(stringResource(Res.string.workspace_board_artifacts_format, ui.artifactCount))
                     }
                 }
             }
 
             val session = ui.session
-            if (session != null && !showActiveSession) {
-                // 收敛模式：会话内容收进详情（工作区详情的会话列表），行上只说「多少」。
-                // 会话数为 0 时此行不画（「还没有会话」的空态提示已在上面）。
-                if (ui.sessionCount > 0) {
-                    Text(
-                        text = stringResource(Res.string.agent_detail_ws_session_count, ui.sessionCount),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            } else if (session != null) {
+            if (session != null) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(sp.xs),
@@ -287,7 +266,7 @@ internal fun WorkspaceUnitCard(
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            // `weight(1f)` 是看板原来的写法，必须保留：Compose 的 Row 先量
+                            // `weight(1f)` 必须保留：Compose 的 Row 先量
                             // 无权重子项（状态标签、药丸各取固有宽度），再把剩余宽度给标题。
                             // 少了它标题会按内容宽度排，长会话名会把状态标签与药丸整排推出屏幕外。
                             modifier = Modifier.weight(1f),
@@ -335,7 +314,7 @@ internal fun WorkspaceUnitCard(
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             // 16dp 而不是 IconSizes.Inline(14dp)：这是"可下钻"的引导箭头，
-                            // 看板原来就用 16dp。取大的一档 —— 它同时是触摸目标的一部分。
+                            // 取大的一档 —— 它同时是触摸目标的一部分。
                             modifier = Modifier.size(16.dp),
                         )
                     }
@@ -368,9 +347,9 @@ internal fun WorkspaceUnitCard(
     }
 }
 
-/** 看板计数行里的一格。 */
+/** 工作区计数行里的一格。 */
 @Composable
-private fun BoardCount(text: String) {
+private fun UnitCount(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.labelSmall,
@@ -399,12 +378,10 @@ internal fun SessionStateLabel(state: String) {
 /**
  * 待审批药丸。
  *
- * 以前这是两处平行实现（`InboxWorkspaceSection.PendingPill` 与看板里那颗），
- * `InboxWorkspaceSection.kt` 的 KDoc 自己记着这笔债；现在只剩这一份。
+ * 以前 `InboxWorkspaceSection` 自己画一颗，现在只剩这一份。
  *
- * 内边距取**两屏里更宽的那一档**（`sm` 而非 `sm6`）：看板原本就是 `sm`，而消息页
- * 原来那版是 `sm6`。合成一份时只能保留一个值，取宽的一档 —— 药丸是这一行里唯一
- * 带彩色底的元素，窄 2dp 会让它从"可点的目标"缩成"贴上去的标签"。
+ * 内边距取 `sm` 而非旧版的 `sm6`：药丸是这一行里唯一带彩色底的元素，窄 2dp 会让
+ * 它从"可点的目标"缩成"贴上去的标签"。
  */
 @Composable
 internal fun PendingPill(text: String) {

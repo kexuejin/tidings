@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "note": "插件写范围声明的语言无关唯一真源：宿主与插件只按本文件投影 writeScope 声明形状、allowedRoots 白名单、跨平台强制能力表与受控写代理面，不得在各自代码里另立第二份清单。改字段或语义先改本文件，再同步 agent-contract/plugin-write-scope-types.md 的字段集对拍块，然后跑 :pluginWriteScopeGate / :pluginWriteScopeGateSelfTest。这是共享 schema + 每插件配置的形态：每个插件只在自己的 manifest.json 里声明 writeScope，不改本文件、不改宿主协议代码。高危写端口的唯一真源仍是 agent-contract/plugin-port-invoke-spec.json，本文件用引用而不是复制。",
+  "ownership": {
+    "spec": "agent-contract/plugin-write-scope-spec.json（本文件，机器可读唯一真源）",
+    "typedDoc": "agent-contract/plugin-write-scope-types.md（人类可读 typed 语义；字段集块由 gate 与 spec 对拍，不另立取值域）",
+    "gate": "tools/plugin-write-scope-gate.py + :pluginWriteScopeGate / :pluginWriteScopeGateSelfTest",
+    "designSource": "design/PLUGIN-WRITE-SCOPE-SPEC.md（本步设计：副作用代理边界 + 安全沙箱）"
+  },
+  "declaration": {
+    "field": "writeScope",
+    "fields": ["worktreeOnly", "allowedRoots"],
+    "undeclaredPolicy": "REJECT_FAIL_CLOSED",
+    "note": "每个插件的 manifest 顶层用 writeScope 对象声明写范围；字段集封闭，多一个键就是第二处定义。缺声明在构建期门禁判红（REJECT_FAIL_CLOSED），运行期按未授权处理——声明看起来有意义却没人强制执行，比直接拒绝更危险。"
+  },
+  "worktreeOnly": {
+    "requiredValue": true,
+    "note": "只有 worktreeOnly=true 才表示插件承诺只写 quest worktree。false / 缺省不是「放宽」，而是「未声明受控写权限」：受控写代理面直接拒，宿主不会替它猜一个更宽的范围。"
+  },
+  "allowedRoots": {
+    "allowedValues": ["quest-worktree", "artifacts"],
+    "forbiddenPatternNames": ["ABSOLUTE_PATH", "PARENT_TRAVERSAL", "WILDCARD", "HOME_EXPANSION", "WINDOWS_DRIVE"],
+    "forbiddenPatterns": {
+      "ABSOLUTE_PATH": "^/",
+      "PARENT_TRAVERSAL": "\\.\\.",
+      "WILDCARD": "\\*",
+      "HOME_EXPANSION": "^~",
+      "WINDOWS_DRIVE": "^[A-Za-z]:"
+    },
+    "maxRoots": 8,
+    "note": "allowedRoots 只能是本文件点名的符号根名，不得是绝对路径、父目录穿越、通配符、家目录展开或盘符；越权根在构建期门禁与运行期受控写代理两处都拒。符号名到真实路径的映射由宿主在派单时注入，不写进仓库（不写死个人路径）。"
+  },
+  "enforcement": {
+    "pathEnforcedValue": "path-enforced",
+    "networkOnlyValue": "network-only",
+    "capabilityTable": {
+      "SEATBELT": "path-enforced",
+      "UNSHARE": "network-only",
+      "UNAVAILABLE": "network-only"
+    },
+    "note": "能力可判定才强制：macOS seatbelt 能做路径级写限制 → path-enforced；Linux unshare 只隔离网络（无 userns/CAP_SYS_ADMIN 时路径隔离做不了）→ network-only；探活失败同样 network-only。Linux / unavailable 不是 error 拦死——原 Kotlin 插件本就没有路径隔离——但必须在注册/派单时如实记录 writeEnforcement=network-only 并 warn，绝不把 network-only 记成『已强制路径隔离』的假绿。"
+  },
+  "proxy": {
+    "controlledWritePorts": ["appendLedger"],
+    "forbiddenPortsSource": "agent-contract/plugin-port-invoke-spec.json#/portKinds/highRiskWrite/forbiddenPortNames",
+    "auditRequired": true,
+    "note": "宿主副作用代理面（host-side effect proxy）：插件经 port-invoke 请求受控写，宿主校验调用方的 writeScope + 操作在受控白名单内才执行，并全部记审计。本步只开一个最小受控写端口 appendLedger（写内存台账，不碰真库），用来证明代理机制可行；高危写端口的高危清单是引用不是复制，真 DB 写端口待灰度。controlledWritePorts 与高危清单不得有交集——本步的受控写端口是最小安全子集，不是高危写的别名。"
+  }
+}

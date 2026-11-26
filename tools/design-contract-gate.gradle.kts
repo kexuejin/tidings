@@ -198,7 +198,8 @@ tasks.register("designContractSelfTest") {
         // 收敛/账本/图标工具用 --repo（相对仓库根，cwd 已是仓库根），
         // 配对核对与逐屏差集工具用 --root .。
         val rootTools = listOf("design-spec-project.py", "design-token-usage.py",
-                               "design-state-slot-report.py", "design-locale-parity.py")
+                               "design-state-slot-report.py", "design-locale-parity.py",
+                               "design-web-cjk-gate.py")
         val repoTools = listOf("design-converge.py", "fidelity-ledger.py",
                                "design-icon-map.py", "design-icon-vectorize.py")
         // 第四组：同样叫 --root、同样相对仓库根
@@ -453,6 +454,14 @@ tasks.register("designLocaleParityGate") {
                 "Compose Resources 找不到键**不报错、不崩**，而是静默回落成默认语言——英文用户看到中文，" +
                 "而所有截图帧都写死 locale=\"zh-rCN\"，这条路根本照不到，门禁/截图/单测会全绿。" +
                 "补翻译，不要删键；确属要接受再跑 :designLocaleParityBaseline -PlocaleParityBaselineReason=\"...\"。")
+        }
+        // N4c：新桌面 Web UI（desktop-native/ui/src）过去没有任何中文门禁覆盖——
+        // cjkLiteralGate 只收 .kt，上面这条只收 composeResources/*.xml。同一条门里补上
+        // Web 侧棘轮，不新增第三个门禁清单条目；存量冻结、新增即红，迁 i18n 后自然缩小。
+        val webCjk = runDesignTool("design-web-cjk-gate.py", "--check", "--root", ".")
+        if (webCjk != 0) {
+            throw GradleException("桌面 Web UI 新增硬编码中文（退出码 $webCjk）：" +
+                "文案请先接 t()；确属必须硬编码要说明原因并显式重记基线（--reason）。")
         }
     }
 }

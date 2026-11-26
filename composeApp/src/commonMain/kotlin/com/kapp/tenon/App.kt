@@ -41,6 +41,9 @@ import com.kapp.tenon.domain.ControllerDeviceTrust
 import com.kapp.tenon.domain.DeviceTrustHandle
 import com.kapp.tenon.domain.QuestStreamState
 import com.kapp.tenon.domain.RelayController
+import com.kapp.tenon.feature.automation.AutomationController
+import com.kapp.tenon.feature.automation.AutomationSchedulesScreen
+import com.kapp.tenon.feature.automation.UnavailableAutomationController
 import com.kapp.tenon.feature.settings.RelayToolApprovalsSource
 import com.kapp.tenon.feature.settings.SETTINGS_PAGE_HOST_AUTH
 import com.kapp.tenon.feature.settings.SettingsHostAuthSubpage
@@ -54,7 +57,6 @@ import com.kapp.tenon.domain.recovery.importRecoveryBundle
 import com.kapp.tenon.core.nowMillis
 import com.kapp.tenon.core.transport.PartFile
 import com.kapp.tenon.domain.navBadges
-import com.kapp.tenon.feature.agents.AgentConsoleScreen
 import com.kapp.tenon.feature.cabinet.CabinetScreen
 import com.kapp.tenon.feature.chat.ChatScreen
 import com.kapp.tenon.feature.chat.ChatScreenActions
@@ -65,7 +67,6 @@ import com.kapp.tenon.feature.chat.updateDraft
 import com.kapp.tenon.feature.chat.ChatScreenState
 import com.kapp.tenon.feature.chat.DraftsByConvSaver
 import com.kapp.tenon.feature.conversations.createWorkspaceGroupForNewDirectory
-import com.kapp.tenon.feature.automation.AutomationConsoleScreen
 import com.kapp.tenon.feature.conversations.createWorkspaceGroupWithDirectory
 import com.kapp.tenon.feature.conversations.ConversationsScreen
 import com.kapp.tenon.feature.conversations.systemDirectoryPicker
@@ -73,14 +74,15 @@ import com.kapp.tenon.feature.nodes.NodesScreen
 import com.kapp.tenon.feature.scan.ScanScreen
 import com.kapp.tenon.feature.search.GlobalSearchScreen
 import com.kapp.tenon.feature.settings.SETTINGS_PAGE_ACCESS
-import com.kapp.tenon.feature.settings.SETTINGS_PAGE_AUTOMATION
 import com.kapp.tenon.feature.settings.SETTINGS_PAGE_APPEAR
+import com.kapp.tenon.feature.settings.SETTINGS_PAGE_AUTOMATION
 import com.kapp.tenon.feature.settings.SETTINGS_PAGE_AVATAR
 import com.kapp.tenon.feature.settings.SETTINGS_PAGE_CAPS
 import com.kapp.tenon.feature.settings.SETTINGS_PAGE_DATA
 import com.kapp.tenon.feature.settings.SETTINGS_PAGE_DIAG
 import com.kapp.tenon.feature.settings.SETTINGS_PAGE_NOTIFY
 import com.kapp.tenon.feature.settings.SETTINGS_PAGE_IME
+import com.kapp.tenon.feature.settings.SETTINGS_PAGE_PLUGINS
 import com.kapp.tenon.feature.settings.SETTINGS_PAGE_UPDATE
 import com.kapp.tenon.feature.settings.SettingsAppearSubpage
 import com.kapp.tenon.feature.settings.SettingsAccessChannelSubpage
@@ -91,12 +93,12 @@ import com.kapp.tenon.feature.settings.SettingsDataUiState
 import com.kapp.tenon.feature.settings.SettingsDiagSubpage
 import com.kapp.tenon.ui.desktop.ImeSmokePane
 import com.kapp.tenon.feature.settings.SettingsNotifySubpage
+import com.kapp.tenon.feature.settings.SettingsPluginsSubpage
 import com.kapp.tenon.feature.settings.SetAvatarPage
 import com.kapp.tenon.feature.settings.SettingsUpdateSubpage
 import com.kapp.tenon.feature.settings.SettingsScreen
 import com.kapp.tenon.generated.resources.Res
 import com.kapp.tenon.generated.resources.workspace_group_default_name
-import com.kapp.tenon.generated.resources.tool_approvals_send_failed
 import com.kapp.tenon.navigation.AppLayoutMode
 import com.kapp.tenon.navigation.AppNavItems
 import com.kapp.tenon.navigation.AppNavState
@@ -147,6 +149,11 @@ import org.jetbrains.compose.resources.stringResource
 fun RelayApp(
     controller: RelayController,
     darkTheme: Boolean = isSystemInDarkTheme(),
+    /**
+     * 定时任务的宿主端口。默认 [UnavailableAutomationController]：手机端没有本机控制面
+     * （agentNode 是 JVM-only），屏上给诚实空态而不是假装有实现。桌面壳另走自己的装配。
+     */
+    automationController: AutomationController = UnavailableAutomationController,
 ) {
     // Phase 4（蓝图 §4.4）：壳**自身**只订阅切片。整状态根订阅已删（ARP-10）：
     // 任何一处业务表变化都不再让根树整体重组 —— 屏要什么就订什么面。
@@ -270,13 +277,6 @@ fun RelayApp(
                 // 切回来原样恢复。与 NavHost 保存各目的地状态是同一个机制。
                 val tabStateHolder = rememberSaveableStateHolder()
 
-                // 折叠屏展开 / 平板旋转会让外壳从手机换成两栏，而两栏那条路没有扫码页：
-                // 不在这里收掉的话，页面会无声消失（scanning 还挂着、相机也一直开着），
-                // 折回去又自己冒出来。`selectTab` 与关闭按钮之外的第三条清路。
-                LaunchedEffect(twoPane) {
-                    if (twoPane && nav.scanning) nav = nav.stopScanning()
-                }
-
                 // 「在看哪个 Agent 的日志」和「聊天里开着哪几个会话」是两件事，
                 // 以前它们共用 selectedPeerId，于是打开一个 Agent 日志会顺手改掉聊天的当前会话。
                 var selectedAgentId by remember { mutableStateOf<String?>(null) }
@@ -347,6 +347,18 @@ fun RelayApp(
                 var globalSearchOpen by rememberSaveable { mutableStateOf(false) }
                 BackKeyHandler(enabled = globalSearchOpen) { globalSearchOpen = false }
 
+                // 折叠屏展开 / 平板旋转会让外壳从手机换成两栏。两栏那条路没有扫码页，
+                // 也没有手机搜索页；手机那条路没有平板设置覆盖层。三处不清都会留下
+                // 「看不见但仍吃返回键」的状态：scanning 会占着相机，两个覆盖层则让
+                // BackKeyHandler 在下一按里什么都不做（页面根本没画）。放在两个标志
+                // 声明之后，是为了能对称写回 —— 与 scanning 那条既有修法同形。
+                LaunchedEffect(twoPane) {
+                    if (twoPane && nav.scanning) nav = nav.stopScanning()
+                    val cleared = AppOverlayFlags(globalSearchOpen, tabletSettingsOpen).afterLayoutModeChange()
+                    globalSearchOpen = cleared.globalSearchOpen
+                    tabletSettingsOpen = cleared.tabletSettingsOpen
+                }
+
                 // 平板同样要能复制节点 ID / 配对链接：composeApp 里没有剪贴板实现，
                 // 用 Compose 自带的 LocalClipboardManager（Android/iOS/桌面通用）。
                 val clipboard = LocalClipboardManager.current
@@ -394,22 +406,6 @@ fun RelayApp(
                 // 全屏分支就会劫持别的页签。
                 val settingsSubpageOnTop = nav.selectedTabId == AppRoutes.SETTINGS && settingsPage != null
 
-                // 工作区详情与会话详情也要接管返回键：从会话详情回到工作区详情，从工作区详情回到看板。
-                // Phase B4 加了实体详情层（点卡片的第一落点）：逐层退出 —— 会话详情 ←
-                // 工作区详情 ← 实体详情 ← 看板，判断从最深一层开始。
-                val agentSubpageOnTop = nav.inAgentSubpage && !twoPane
-                BackKeyHandler(enabled = agentSubpageOnTop) {
-                    if (nav.inAgentSessionDetail) {
-                        nav = nav.leaveAgentSessionDetail()
-                    } else if (nav.inAgentWorkspaceDetail) {
-                        nav = nav.leaveAgentWorkspaceDetail()
-                    } else if (nav.inAgentTeamDetail) {
-                        nav = nav.leaveTeamDetail()
-                    } else if (nav.inAgentEntityDetail) {
-                        nav = nav.leaveAgentDetail()
-                    }
-                }
-
                 // 扫码入口只在**真的画得出取景框**的平台上出现（见 `AppPlatform.qrScannerPreview`）：
                 // 传 null 时弹层里那段会自己改成"这台设备扫不了，请走填地址"。以前这里按布局
                 // （twoPane）判，桌面窄窗会画出按钮，点下去只得到一句"桌面版不做摄像头扫码"——
@@ -455,7 +451,6 @@ fun RelayApp(
                             wsId = nav.chatWorkspaceId,
                             // 用户选中的会话（导航状态里一直有它，这一屏此前没读 —— 于是头部、
                             // 切换条、选择器各自拿「第一条」当当前会话，互相不一致）。
-                            activeSessionId = nav.activeAgentSessionId,
                             // task-2：进入这一刻的未读（在 openChat / 下钻入口清未读之前采下）。
                             unreadOnEntry = chatUnreadOnEntry,
                             cacheDir = controller.cacheDirectory,
@@ -506,8 +501,8 @@ fun RelayApp(
                                 // 域层两种会话都查，这里把会话 id 原样传下去即可（群会话仍是纯 groupId）。
                                 controller.handleCardAction(ConvId.groupIdOf(convId) ?: convId, card.cardId, card.rev, actionId)
                             },
-                            // 审批三参（含「本会话免审」）：聊天里复用看板那一行，
-                            // 判据与看板同源（:core AgentApprovalAuthority），这里只转发意图。
+                            // 审批三参（含「本会话免审」）：这里只转发意图，
+                            // 判据同源（:core AgentApprovalAuthority）。
                             onRespondChoice = controller::respondApproval,
                             // 群里那颗「中断」此前是往群里发一条 /cancel 文本（所有人可见、
                             // 对端不认就完全没中断）。现在走 PPE-1 §6.6 的 agent-cancel 帧。
@@ -530,41 +525,6 @@ fun RelayApp(
                             // 会话键与 ChatScreenState.peerId 取同一个值。
                             onLoadOlder = {
                                 nav.activeSessionId?.let { controller.loadOlderMessages(it) }
-                            },
-                            onOpenAgentConsole = { sessionId ->
-                                nav = if (sessionId.isNotBlank()) {
-                                    nav.selectTab(AppRoutes.AGENTS).openAgentSessionDetail(sessionId)
-                                } else {
-                                    nav.selectTab(AppRoutes.AGENTS)
-                                }
-                            },
-                            // 打开与 agent 的会话时，向宿主要该工作区**第一页**历史会话
-                            // （PPE-1 增补 D8）。用户裁决：
-                            //「正常其实用户只有在需要打开这个工作区的时候，同步下会话就好吧」
-                            //
-                            // offset = 0、limit = null（宿主自定）：这是首页，不要一次要全量
-                            //（用户原话「也没必要一次性就加载全部会话」）。
-                            //
-                            // 用 controller.scope 而不是 rememberCoroutineScope：这条请求的寿命
-                            // 该与控制器一致 —— 界面离开时不该把已发出的请求掐掉（宿主那边还在答，
-                            // 答完的帧会正常落库）。
-                            onOpenAgentHistory = { peerId, wsId ->
-                                controller.scope.launch {
-                                    controller.requestAgentSessionPage(peerId, wsId, offset = 0)
-                                }
-                            },
-                            // 「切换会话」浮层点了某一条：写回导航状态里的当前会话（与工作区页
-                            // 板上的同一意图走同一个入口 —— `nav.selectAgentSession`）。
-                            onSelectAgentSession = { nav = nav.selectAgentSession(it) },
-                            onLoadMoreAgentSessions = { peerId, wsId ->
-                                controller.scope.launch {
-                                    // offset = 本地已知条数：唯一的下一页起点的正确算法
-                                    //（自己记计数器会在宿主零散推活动会话时对不上）。
-                                    val known = controller.state.value
-                                        .agentSessionsOf(peerId)
-                                        .count { it.wsId == wsId }
-                                    controller.requestAgentSessionPage(peerId, wsId, offset = known.toLong())
-                                }
                             },
                             onDismissBanner = controller::dismissBanner,
                             onAttachFile = controller::pickAndSendFiles,
@@ -608,10 +568,6 @@ fun RelayApp(
                                 if (customName != null) controller.updateAssistantCustomName(customName)
                                 if (roleKey != null) controller.updateAssistantRoleKey(roleKey)
                             },
-                            onOpenAutomationConsole = {
-                                nav = nav.selectTab(AppRoutes.SETTINGS)
-                                settingsPage = SETTINGS_PAGE_AUTOMATION
-                            },
                             onNavigateQuest = { qId ->
                                 nav = nav.openQuestChat(nav.activeSessionId ?: com.kapp.tenon.core.protocol.ConvId.ASSISTANT, qId)
                             },
@@ -625,6 +581,9 @@ fun RelayApp(
                             onCancelQuest = controller::cancelQuest,
                             onRetryQuest = controller::retryQuest,
                             onDispatchQuest = controller::dispatchAssistantQuest,
+                            // 助理会话详情里那条「定时任务」快捷入口：原本三处宿主都没传，
+                            // 现在真接到设置页的定时任务屏（与设置首页同一路由）。
+                            onOpenAutomationConsole = { settingsPage = SETTINGS_PAGE_AUTOMATION },
                             // 支线日志流的订阅意图（Phase 1）：对账在域层 hub 排程。
                             onQuestStreamDesired = controller::setQuestStreamDesired,
                         ),
@@ -639,14 +598,6 @@ fun RelayApp(
                             onRemoveGroupAgent = controller::removeGroupAgent,
                             onSetProjectDirectory = controller::setGroupProjectDirectory,
                             hostDirectoryPort = controller.hostDirectoryPort,
-                            // 团队编制（方案 §4.3）：手机侧同样直连控制器。
-                            onSetTeamRoster = controller::setGroupTeamDeclaration,
-                            // 「添加团队」：把本机团队档案整体加进本群（一条席位、组员随档案过来）。
-                            onAttachTeam = { groupId, teamId ->
-                                controller.attachTeamToGroup(teamId, groupId)
-                            },
-                            // 手机端无 DesktopExtension ⇒ 端口为 null ⇒ 执行配置只读投影。
-                            teamExecutionPort = controller.teamExecutionPort,
                             onUpdateGroupMeta = controller::updateGroupMeta,
                             onLeaveGroup = { groupId ->
                                 controller.leaveGroup(groupId)
@@ -762,6 +713,23 @@ fun RelayApp(
                             onRecordCapabilityEnabledChange = controller::updateRecordMessageCapability,
                         )
 
+                        // 插件管理：手机没有本地控制面，端口默认是「读不到」，
+                        // 屏上给原因与出路；桌面宿主在启动时注入真实现。
+                        SETTINGS_PAGE_PLUGINS -> SettingsPluginsSubpage(
+                            catalog = controller.pluginCatalog,
+                            onBack = { settingsPage = null },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+
+                        // 定时任务（定时给 bot 派活）：设置首页入口、助理会话信息、
+                        // 接入与通道三处悬空回调都落到这一支。默认 autoFireEnabled=false，
+                        // 真派单口只有屏上的「立即运行一次」。
+                        SETTINGS_PAGE_AUTOMATION -> AutomationSchedulesScreen(
+                            controller = automationController,
+                            onBack = { settingsPage = null },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+
                         // 接入与通道（§4.8）：谁在跟这台机器说话。
                         // 手机上 `accessChannelPort` 为 null（桥在电脑上），页面据此只留一句
                         // 说明 —— 不画空壳、更不画「桥在线」的绿灯。
@@ -775,22 +743,11 @@ fun RelayApp(
                             onToggleQuestPair = controller::setQuestPairNode,
                             // 设备接入那一档：窄口，只暴露这五项（见 DeviceTrustHandle 的 KDoc）。
                             deviceTrust = deviceTrustHandle,
+                            // 原本悬空的「定时任务」入口：真接到设置页，不再是参数在、功能无。
                             onOpenAutomationConsole = { settingsPage = SETTINGS_PAGE_AUTOMATION },
                             modifier = Modifier.fillMaxSize(),
                         )
 
-                        SETTINGS_PAGE_AUTOMATION -> AutomationConsoleScreen(
-                            tasks = settingsSlice.settings.automationTasks,
-                            onSaveTask = controller::saveAutomationTask,
-                            onDeleteTask = controller::deleteAutomationTask,
-                            onToggleTask = controller::toggleAutomationTask,
-                            onRunTaskNow = controller::triggerAutomationTaskNow,
-                            onBack = { settingsPage = SETTINGS_PAGE_ACCESS },
-                            modifier = Modifier.fillMaxSize(),
-                        )
-
-                        // 宿主授权（免批规则读撤，cap atr1）：hosts 与 source 工厂同一谓词
-                        //（cap 门控在工厂里），都从下面那个 hostAuthPeers 出发。
                         SETTINGS_PAGE_HOST_AUTH -> SettingsHostAuthSubpage(
                             hosts = hostAuthPeers,
                             toolApprovalsSourceOf = { hostNodeId ->
@@ -897,6 +854,7 @@ fun RelayApp(
                             settingsSlice = settingsSlice,
                             chromeSlice = chromeSlice,
                             hostAuthPeerCount = hostAuthPeers.size,
+                            pluginCatalog = controller.pluginCatalog,
                             avatarSlice = avatarSlice,
                             dataDirectory = controller.dataDirectory,
                             cacheDirectory = controller.cacheDirectory,
@@ -1059,155 +1017,6 @@ fun RelayApp(
                                         modifier = Modifier.weight(1f),
                                     )
 
-                                    // ## Agent 页签也要有一条 AppBanner
-                                    //
-                                    // 建群失败（群名为空 / 超长 / 没有其他成员）时 controller 发的就是
-                                    // `state.banner` —— 本分支不挂它，用户点「创建」就只是**没反应**：
-                                    // 弹窗关了、群没建出来、屏幕上一个字都没有。ConversationsScreen 的
-                                    // 顶栏下有现成的同款接法，这里照同一模式补上（横幅画在 Agent 屏幕
-                                    // 自己的顶栏之上 —— banner 槽在屏内，本文件够不到，组合根能给的
-                                    // 位置就是这里）。
-                                    // 横幅由组合根的全局宿主统一画（见 RelayApp 顶部）。
-                                    AppRoutes.AGENTS -> Column(Modifier.weight(1f)) {
-                                        AgentConsoleScreen(
-                                            agentSlice = agentSlice,
-                                            nodeSlice = nodeSlice,
-                                            settingsSlice = settingsSlice,
-                                            chatSlice = chatSlice,
-                                            // 撤销本会话免审（撤销是一次显式动作，与逐条审批入口分开）。
-                                            onRevokeSessionApproval = controller::revokeSessionApproval,
-                                            // 免批规则读撤（cap atr1）：对端声明才给 source（读不到
-                                            // ≠ 没有规则 —— 不声明 ⇒ 整块不画）；chatScope 只服务
-                                            // 变更通知的收集（离开组合随 dispose 注销）。
-                                            toolApprovalsSourceOf = { hostNodeId ->
-                                                val rt = controller.activeRuntime()
-                                                if (rt != null &&
-                                                    rt.peerDeclares(
-                                                        hostNodeId,
-                                                        com.kapp.tenon.core.protocol.MsgTypes.CAP_AGENT_TOOL_RULES,
-                                                    )
-                                                ) {
-                                                    RelayToolApprovalsSource(controller, hostNodeId, chatScope)
-                                                } else {
-                                                    null
-                                                }
-                                            },
-                                            onRequestToolRules = controller::requestToolRules,
-                                            toolApprovalsFailedNote = stringResource(Res.string.tool_approvals_send_failed),
-                                            // 执行配置矩阵要读宿主本地执行档 —— 端口只在宿主本机非空，手机端自然是 null。
-                                            teamExecutionPort = controller.teamExecutionPort,
-                                            // **不能用** `nav.detailPeerId`：那是**节点页**的详情（普通节点
-                                            // 也有值）。用户先在节点页点开一台普通设备、再切到 Agents 页签时，
-                                            // 这个 id 会流进来；它不在 `agentPeers` 里时，`AgentConsoleScreen` 的
-                                            // 回落会换成「第一个 agent」⇒ **用户点 A 却看到 B 的工作区**
-                                            // （AGENTS.md §2.4：一个事实只有一个来源，两个页签的「详情」是两件事）。
-                                            selectedAgentId = selectedAgentId,
-                                            onSelectAgent = { selectedAgentId = it },
-                                            selectedAgentSessionId = nav.activeAgentSessionId,
-                                            onSelectAgentSession = { nav = nav.selectAgentSession(it) },
-                                            inDetail = nav.inAgentSubpage,
-                                            detailWsId = nav.detailWorkspaceId,
-                                            detailSessionId = nav.detailAgentSessionId,
-                                            // 智能体实体详情（Phase B4）：点卡片流的第一落点。
-                                            // 宿主与身份键从导航状态来（nav.openAgentDetail 成对写入），
-                                            // 不借 selectedAgentId 反推 —— 那是看板选中的宿主，两个来源
-                                            // 必须分开（同 detailPeerId 的教训）。
-                                            detailEntityHostId = nav.detailAgentEntityHost,
-                                            detailEntityAgentKey = nav.detailAgentEntityKey,
-                                            onOpenAgentDetail = { hostNodeId, agentId ->
-                                                selectedAgentId = hostNodeId
-                                                nav = nav.openAgentDetail(hostNodeId, agentId)
-                                            },
-                                            onLeaveAgentDetail = { nav = nav.leaveAgentDetail() },
-                                            // 团队详情（团队视角的实体页）：键是 `(groupId, leaderAgentId)`，
-                                            // 与实体详情那两格分开 —— 见 AppNavState 的同名注释。
-                                            // 宿主不用在这里补：AgentConsoleScreen 的 onOpenTeam 已经
-                                            // 先 onSelectAgent(领队宿主)，两个来源不重复写。
-                                            detailTeamGroupId = nav.detailTeamGroupId,
-                                            detailTeamLeaderAgentId = nav.detailTeamLeaderAgentId,
-                                            onOpenTeamDetail = { groupId, leaderAgentId ->
-                                                nav = nav.openTeamDetail(groupId, leaderAgentId)
-                                            },
-                                            onLeaveTeamDetail = { nav = nav.leaveTeamDetail() },
-                                            // 团队卡的「打开协同群」：团队就是群里的那条席位，所以
-                                            // 它的会话键只有一种取法 —— `ConvId.group(groupId)`。
-                                            onOpenGroup = { groupId ->
-                                                openChat(com.kapp.tenon.core.protocol.ConvId.group(groupId))
-                                            },
-                                            onOpenWorkspaceDetail = { peerId, wsId ->
-                                                selectedAgentId = peerId
-                                                nav = nav.openAgentWorkspaceDetail(peerId, wsId)
-                                            },
-                                            onLeaveWorkspaceDetail = {
-                                                nav = nav.leaveAgentWorkspaceDetail()
-                                            },
-                                            onOpenSessionDetail = { peerId, sessionId ->
-                                                selectedAgentId = peerId
-                                                nav = nav.openAgentSessionDetail(sessionId)
-                                            },
-                                            onLeaveSessionDetail = {
-                                                nav = nav.leaveAgentSessionDetail()
-                                            },
-                                            onBackToBoard = {
-                                                nav = nav.leaveAgentWorkspaceDetail()
-                                            },
-                                            onOpenChat = { peerId, wsId ->
-                                                selectedAgentId = peerId
-                                                // 反查绑定群只认席位声明（groupBoundToWorkspace，单源）；
-                                                // 子串反猜（简介含路径/群名含标题）已删 —— 简介不是绑定。
-                                                val boundGroup = groupBoundToWorkspace(wsId, settingsSlice.settings.groups)
-                                                if (boundGroup != null) {
-                                                    openChat(com.kapp.tenon.core.protocol.ConvId.group(boundGroup.groupId))
-                                                } else {
-                                                    // **没有绑定群 ⇒ 直接进 1:1，不再前置拦一张建群弹窗。**
-                                                    //
-                                                    // 原样是「先弹 WorkspaceGroupPromptDialog 再进会话」，弹窗里
-                                                    // 才有「不用群，直接聊」的出口 —— 于是每次找 Agent 说句话都要
-                                                    // 先关一个框。即时通讯的直觉是「点了就说话」，建群是另一件事。
-                                                    // 建群入口没有消失：顶栏「+ 创建协同群」（`onCreateWorkspaceGroup`）
-                                                    // 与新手引导卡（`onBindFirstProject`）各自独立触发同一个对话框。
-                                                    //
-                                                    // 没有 wsId 的 Agent 行走 `openSession`：这台设备上不存在
-                                                    // 「某个工作区」，与桌面壳同一条。
-                                                    nav = wsId?.let { w -> nav.openWorkspaceChat(peerId, w) }
-                                                        ?: nav.openSession(peerId)
-                                                    chatUnreadOnEntry = chatSlice.unreadByPeer[peerId] ?: 0
-                                                    controller.selectConversation(peerId)
-                                                }
-                                            },
-                                            onLoadWorkspaceSessions = { peerId, wsId ->
-                                                controller.requestAgentSessionPage(peerId, wsId, offset = 0)
-                                            },
-                                            onFindNodes = { nav = nav.selectTab(AppRoutes.NODES) },
-                                            // 空态四档的 D 档判据（§3.1）：在线节点数 + 本机。
-                                            connectedNodeCount = nodeSlice.peers.count { it.online } + 1,
-                                            onRespondApproval = controller::respondApproval,
-                                            // 三参处置（「本会话免审」）：controller 有现成三参重载，
-                                            // 此前只接了两参 —— 免审按钮与徽标在组件里备好了却永远
-                                            // 不出现（issue「本次免审全链路不可达」）。
-                                            onRespondChoice = controller::respondApproval,
-                                            onCancelTask = controller::cancelAgentTask,
-                                            // §2.2②：手机主页的置顶审批卡原地弹处置面板，
-                                            // 不再把人甩进聊天页去找那张卡。桌面壳不传（默认 false）。
-                                            inPlaceApprovals = true,
-                                            // task-10：手机是「客户端」，申请授权只能由组合根接线 ——
-                                            // 接口留在 feature/agents，能力从哪儿来在这里给。
-                                            onRequestGrant = controller::sendAgentGrantRequest,
-                                            onRefresh = { controller.refreshPeers() },
-                                            // **不再按布局分支**：此前只在两栏布局给回调，于是 compact
-                                            // （手机竖屏）的工作区看板连「关联工作区建群」这颗按钮都不画
-                                            // —— 用户报的「手机上没法建工作区群」就是这个。对话框本体
-                                            // 在两种布局下是同一个，窄屏上它自己会收成整幅宽弹层。
-                                            onCreateWorkspaceGroup = { showCreateWsDialog = true },
-                                            // §2.6 新手引导卡：点 CTA 直接开**这一个目录**的精简建群
-                                            // 弹窗（与 issue 7 那条同一支对话框、同一条建群口径），
-                                            // 一次点选完成「建群 + 绑目录」。
-                                            onBindFirstProject = { ws -> groupPromptFor = ws },
-                                            artifactDigestOf = controller.artifactDigestOf,
-                                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                                        )
-                                    }
-
                                     AppRoutes.SETTINGS -> settingsContent(Modifier.weight(1f))
 
                                     else -> ConversationsScreen(
@@ -1328,6 +1137,7 @@ fun RelayApp(
                                 desktopNavBadges(chatSlice, agentSlice)
                             },
                             controller = controller,
+                            pluginCatalog = controller.pluginCatalog,
                             windowWidthDp = windowWidthDp,
                             windowHeightDp = windowHeightDp,
                             // 传已经解析过的 dark：themeMode 可能把系统深浅反过来，
@@ -1376,7 +1186,6 @@ fun RelayApp(
                 } else if (
                     globalSearchOpen ||
                     chatDetailOnTop ||
-                    agentSubpageOnTop ||
                     settingsSubpageOnTop ||
                     peerDetailOnTop ||
                     peerCabinetOnTop

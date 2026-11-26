@@ -26,7 +26,7 @@ import kotlinx.serialization.json.putJsonArray
  * 插件入驻、台账、派单与两条执行通路（插件 HTTP / CLI 驱动）。
  *
  * **为什么它们在一个文件里**：派单的几个入口（`/v1/plugin/task`、托管方的
- * `executePluginTask`、`/v1/agent/hook/dispatch`）最后都落到同一个执行器；`driverFor` 是
+ * `executePluginTask`、`/v1/bot/hook/dispatch`）最后都落到同一个执行器；`driverFor` 是
  * 插件条目到驱动的唯一换算。把它们分开，改「插件怎么被调用」就要跳三个文件才能确定行为。
  *
  * token 门在自己这一侧：`/v1/plugin/register|unregister` 认的是 **插件 token**，与控制面的
@@ -73,8 +73,10 @@ private fun ControlPlane.pluginTokenGuard(exchange: HttpExchange): Boolean {
     return true
 }
 
-/** 插件 token 的请求头读取：与 [authorized] 同一份头约定（Bearer / X-Tenon-Token）。 */
-private fun ControlPlane.presentedPluginToken(exchange: HttpExchange): String? {
+/** 插件 token 的请求头读取：与 [authorized] 同一份头约定（Bearer / X-Tenon-Token）。
+ *  提为 internal 是为了让同包的 port-invoke 路由复用这**唯一**一份头解析，
+ *  不给新路由另写一套 Bearer 读取（那会变成第二个鉴权事实来源）。 */
+internal fun ControlPlane.presentedPluginToken(exchange: HttpExchange): String? {
     val bearer = exchange.requestHeaders.getFirst("Authorization")
     if (bearer != null) {
         val value = bearer.removePrefix("Bearer ").trim()
@@ -140,6 +142,8 @@ internal fun ControlPlane.pluginRegister(exchange: HttpExchange) {
     }
     val baseUrl = "http://" + ControlPlane.LOOPBACK + ":" + httpPort
     val entry = plugins.register(manifest, baseUrl, httpPort.toInt(), accepted.agentSenderIds)
+    // 注册回执一次性签发 per-plugin port-invoke token（内存映射；细节见 ControlPlanePortInvokeRoutes KDoc）。
+    val portInvokeToken = pluginTokenGate.issuePerPluginToken(manifest.pluginId)
     respond(
         exchange,
         200,
@@ -148,6 +152,7 @@ internal fun ControlPlane.pluginRegister(exchange: HttpExchange) {
             put("pluginId", manifest.pluginId)
             put("status", entry.status)
             put("baseUrl", baseUrl)
+            put("portInvokeToken", portInvokeToken)
             putJsonArray("agentSenderIds") {
                 accepted.agentSenderIds.forEach { add(JsonPrimitive(it)) }
             }
@@ -210,6 +215,7 @@ internal fun ControlPlane.pluginUnregister(exchange: HttpExchange) {
         respond(exchange, 404, errorJson("not-found", "no registered plugin \"" + pluginId + "\""))
         return
     }
+    pluginTokenGate.revokePerPluginToken(pluginId) // 注销即吊销身份凭据（路由另行核对台账）
     respond(
         exchange,
         200,
@@ -220,6 +226,11 @@ internal fun ControlPlane.pluginUnregister(exchange: HttpExchange) {
         },
     )
 }
+
+// port-invoke 处理器在同包 ControlPlanePortInvokeRoutes.kt：控制面文件 800 行硬门禁要求
+// 按资源再切一刀，而不是继续往这个已经 785 行的网关文件里塞下一条路由。
+// 它仍走本文件的 presentedPluginToken / pluginTokenGate（同一把 TENON_PLUGIN_TOKEN 锁），
+// 且排在分发器 authorized() 之后 —— 不学 register/unregister 的绕过特例。
 
 internal fun ControlPlane.pluginsList(exchange: HttpExchange) {
     val rows = plugins.list()
@@ -277,7 +288,7 @@ private fun ControlPlane.pluginEntryOrRespond(exchange: HttpExchange, pluginId: 
 // `POST /v1/plugin/task` 是「宿主把任务交给插件」的唯一入口：Layer 3 的
 // 「模拟群内派发任务」走它，群聊桥（@agent → 派单）接线后也走它。与 /v1/send
 // 同一信任模型（回环调用方 = 机主），因此不再过 grants；而插件侧写台账需要的
-// 身份只有一个来源 —— 注册时算好的 AgentSenderId（本处理器不拼任何前缀）。
+// 身份只有一个来源 —— 注册时算好的 BotSenderId（本处理器不拼任何前缀）。
 
 internal fun ControlPlane.pluginDispatch(exchange: HttpExchange) {
     val obj = readJsonObject(exchange) ?: return
@@ -290,21 +301,17 @@ internal fun ControlPlane.pluginDispatch(exchange: HttpExchange) {
     }
     val wsPath = obj["wsPath"]?.jsonPrimitiveOrNull()?.contentOrNull
     val requestedSessionId = obj["sessionId"]?.jsonPrimitiveOrNull()?.contentOrNull?.takeIf { it.isNotBlank() }
+    val requestedConvId = obj["convId"]?.jsonPrimitiveOrNull()?.contentOrNull?.takeIf { it.isNotBlank() }
     var sessionId: String? = null
     var status = "finished"
     var error: String? = null
-    val collected = mutableListOf<JsonObject>()
+    val collected = BoundedResponseEvents()
     // 按住一条处理器线程等**整段**插件任务跑完 —— 这是全文件最长的一次按。
     // 有虚拟线程时只花一条，JDK < 21 的固定池则真的少一条；所以预算按派单租约同档（10 min），
     // 超了由租约机制收场，不在这里杀（杀了就没有卡、没有落账，只剩一个 502）。
     CarrierHold.hold("pluginDispatch.executePluginTask", CarrierHold.PLUGIN_TASK_MS) {
-        val outcome = executePluginTask(entry, prompt, wsPath, requestedSessionId) { eventType, cursor, summary, body ->
-            collected += buildJsonObject {
-                put("cursor", cursor)
-                put("eventType", eventType)
-                summary?.let { put("summary", it) }
-                body?.let { put("body", it) }
-            }
+        val outcome = executePluginTask(entry, prompt, wsPath, requestedSessionId, convId = requestedConvId) { eventType, cursor, summary, body ->
+            collected.accept(eventType, cursor, summary, body)
         }
         sessionId = outcome.first
         status = outcome.second
@@ -327,18 +334,20 @@ internal fun ControlPlane.pluginDispatch(exchange: HttpExchange) {
             put("pluginId", pluginId)
             put("sessionId", sid)
             put("status", status)
-            putJsonArray("events") { collected.forEach { add(it) } }
-            put("note", "events are recorded in the session ledger (GET /v1/agent/sessions?sessionId=…)")
+            putJsonArray("events") { collected.events.forEach { add(it) } }
+            put("note", "events are recorded in the session ledger (GET /v1/bot/sessions?sessionId=…)")
         },
     )
 }
 
 /**
- * 本机插件派单的**唯一实现**：HTTP 的 `/v1/plugin/task` 与 M4 执行桥
- * （`AgentInvokeExecutor` 的 desktopApp 实现）都走它 —— 两处各写一份，
- * 迟早漂成「面板派单有台账、执行桥派单没台账」那种分叉。
+ * 本机插件派单的**唯一实现**：HTTP 的 `/v1/plugin/task` 与定时派单（`UserScheduleRunner`）
+ * 都走它 —— 两处各写一份，迟早漂成「面板派单有台账、定时派单没台账」那种分叉。
+ * 执行桥接口 `AgentInvokeExecutor` 在 `:app/commonMain`，由 `RelayController.invokeExecutor` 持有。
  *
  * @return (sessionId, status, error)；sessionId = null 表示会话都开不出来（插件不可达）。
+ * status/finished 只描述**插件任务**跑完，不代表 IM 写成了消息 —— 投影结论走 [onProjection]，
+ * 派单口必须拿到它才能报"派发成功"。
  * [onEvent] 收 (eventType, cursor, summary, body)：cursor 是台账里的**真实**游标
  * （按会话续走，不从头重数）—— HTTP 面要靠它拼回事件行，重数会把上次的事件覆盖掉
  * （PluginDispatchTest 钉的就是它）。body 是**原始 JSON 文本**（卡片事件就是卡片
@@ -359,6 +368,11 @@ suspend fun ControlPlane.executePluginTask(
     /** 任务产物（沙箱 patch 等）的结构化回调：路径只走这里，不进台账帧体。
      *  排在 [onEvent] **前面** —— 既有调用点的尾部 lambda 必须继续绑到 onEvent。 */
     onArtifact: ((path: String, name: String, bytes: Long, mime: String, sha256: String) -> Unit)? = null,
+    /**
+     * 本次 IM 投影结论的回传口（P0-1）：派单口据此判定消息是否真写成。不接则结论无人消费，
+     * 但默认 no-op 的 onBotTaskEvents 会回 NotRequested —— 绝不把「没写成」冒充成功。
+     */
+    onProjection: ((BotTaskProjection) -> Unit)? = null,
     onEvent: (eventType: String, cursor: Long, summary: String?, body: String?) -> Unit,
 ): Triple<String?, String, String?> {
     // 自保门（T-G7，§7.12）：CPU 超阈值拒单避让 —— 如实回因，不静默不排队
@@ -408,9 +422,27 @@ suspend fun ControlPlane.executePluginTask(
     // 游标按会话续走：台账按游标排序、同游标就地替换 —— 每次派单从 1 重数会把
     // 上一次的事件覆盖掉（测试 PluginDispatchTest.consecutiveDispatches 钉的就是它）。
     val cursor = pluginEventCursors.computeIfAbsent(sessionId) { java.util.concurrent.atomic.AtomicLong(0) }
+    evictStaleSessionCursor(pluginEventCursors)
     var endedInError = false
-
+    val taskEvents = BoundedTaskEvents() // 桥的输入：DriverEvent 原语（非诊断文本/台账记录）
     driver.executeTask(sessionId, prompt) { event ->
+        if (!taskEvents.accept(event)) {
+            taskEvents.consumeOverflow()?.let { overflow ->
+                val reason = overflow.message
+                val c = cursor.incrementAndGet()
+                sessions.recordEvent(
+                    nodeId = runtime.nodeId,
+                    sessionId = sessionId,
+                    cursor = c,
+                    eventType = "error",
+                    summary = null,
+                    body = reason,
+                )
+                onEvent("error", c, null, reason)
+                endedInError = true
+            }
+            return@executeTask
+        }
         val (eventType, summary, body) = when (event) {
             is DriverEvent.ThoughtDelta -> {
                 liveAgentEvents.tryEmit(LiveAgentEvent(runtime.nodeId, sessionId, "thought.delta", event.delta, System.currentTimeMillis()))
@@ -452,6 +484,20 @@ suspend fun ControlPlane.executePluginTask(
         if (event is DriverEvent.Error) endedInError = true
     }
 
+    // convId + 白名单缺一不可（没会话键不知道写哪，空集=不投）。结论原样回传派单口：
+    // 过去 runCatching 把这个 Unit 回调里桥的 Rejected 吞掉，返回 finished ⇒ UI"已派发"、
+    // IM 零消息、运行态还推进。回调自己抛异常也算没写成，fail-closed 报出来。
+    val projection = if (convId != null && entry.pluginId in botTaskPluginIds && taskEvents.events.isNotEmpty()) {
+        runCatching { onBotTaskEvents(convId, taskEvents.events) }
+            .getOrElse {
+                BotTaskProjection.Rejected(
+                    "bot projection callback threw: " + (it.message ?: it::class.simpleName.orEmpty()),
+                )
+            }
+    } else {
+        BotTaskProjection.NotRequested
+    }
+    onProjection?.invoke(projection)
     sessions.recordSession(
         nodeId = runtime.nodeId,
         sessionId = sessionId,
@@ -466,40 +512,10 @@ suspend fun ControlPlane.executePluginTask(
 }
 
 /**
- * 摘掉本机所有在跑的沙箱任务（入站「停」的确定性落点），返回个数。
- *
- * 为什么要这一条而不是只靠取消协程：取消是"请它自己停"，而 CLI 可能卡在阻塞读上；
- * 真机实测：卡片已经翻成 `Aborted by user request`，同一个沙箱里的
- * `codex exec` 七分钟后仍在跑。这条直接对 `Process` 动手，是「停」的最后一道。
- */
-suspend fun ControlPlane.abortRunningSandboxes(): Int = cliDrivers?.abortRunningSandboxes() ?: 0
-
-/** 本机当前有没有在跑的沙箱任务（决定入站「停」是不是该被消费）。 */
-fun ControlPlane.hasRunningSandboxes(): Boolean = (cliDrivers?.runningSandboxCount() ?: 0) > 0
-
-/** §9 StopAck 的「还剩几个」读数（[hasRunningSandboxes] 的计数版，同一事实源）。 */
-fun ControlPlane.runningSandboxes(): Int = cliDrivers?.runningSandboxCount() ?: 0
-
-/**
- * E1：群内派单的 **CLI 驱动解析** —— 用 agent 键去匹配已注册驱动的 `driverId`。
- *
- * 别名口径**不在这里定义**：`DriverKeys.driverIdAliases` 是唯一来源（键本身 /
- * `键-cli` / 去掉 `-cli` 再拼 / `antigravity → agy-cli`），岗位档案的
- * `AgentProfiles.normalizeKey` 读的是同一个对象。两处各写一份的症状是
- * 「派单跑得到、查档案查不到」，而两边都能编译、都不会报错。
- * 找不到 = null（调用方走插件路径或 no-plugin）。
- */
-fun ControlPlane.resolveCliDriver(agentKey: String): com.kapp.tenon.agent.drivers.AgentDriver? {
-    val aliases = com.kapp.tenon.agent.drivers.DriverKeys.driverIdAliases(agentKey)
-    if (aliases.isEmpty() || cliDrivers == null) return null
-    return cliDrivers!!.listDrivers().firstOrNull { driver -> driver.driverId in aliases }
-}
-
-/**
  * **这条会话属于哪个会话键** —— 转发路由的权威答案（规范 §3 不变量 1）。
  *
  * 写点就在下面的 [executeCliTask]：派单拿到 `sessionId` 时把 `convId` 一起落账
- * （内存映射 `AgentSessionRegistry.bindConversation` + 落盘 `conversationLedger`）。
+ * （内存映射 `BotSessionRegistry.bindConversation` + 落盘 `conversationLedger`）。
  * 读点放这里是为了让**写与读挨着**：两处分居两个文件时，改了一边忘另一边就是静默分叉。
  *
  * 返回 null = **不知道**：调用方必须 fail-closed（不投），不许回落到
@@ -535,9 +551,8 @@ suspend fun ControlPlane.executeCliTask(
     /**
      * 本次任务的**模型**（执行档 `models.first`）：null = 跟随驱动自己的默认。
      *
-     * 这里是全仓**唯一的 CLI 执行出口**，所以模型只在这里接一次：链棒与单棒共用，
-     * 上游（`TeamPlanCompiler` → `ChainStage.model` / `Compiled.Single.model` /
-     * `ActiveTicket.model`）只管携带值。驱动不支持按次指定模型时由
+     * 这里是全仓**唯一的 CLI 执行出口**，所以模型只在这里接一次：各路调用方
+     * （含插件任务携带的 model 值）只管把值传到这里。驱动不支持按次指定模型时由
      * [com.kapp.tenon.agent.drivers.AgentDriver.withModel] 的契约**响亮失败**，
      * 这里不做「静默跑默认」的兜底 —— 那会让「选了模型」变成一句空话。
      */
@@ -595,6 +610,7 @@ suspend fun ControlPlane.executeCliTask(
     val readOnly = toolPolicy?.let { ReadOnlyToolPolicy(it) }
     if (readOnly != null) readOnlyToolPolicies[sessionId] = readOnly
     val cursor = pluginEventCursors.computeIfAbsent(sessionId) { java.util.concurrent.atomic.AtomicLong(0) }
+    evictStaleSessionCursor(pluginEventCursors)
     var endedInError = false
     val onDriverEvent: suspend (com.kapp.tenon.agent.drivers.DriverEvent) -> Unit = { event ->
             val (eventType, summary, body) = when (event) {
@@ -682,7 +698,7 @@ suspend fun ControlPlane.executeCliTask(
  * 按 agentId 找**本机**承接该 agent 的插件：leader 的 agentId 优先，组员兜底。
  *
  * 匹配用 **core 的 [com.kapp.tenon.core.protocol.sameAgent]**（大小写不敏感 +
- * 「截到 `-` 之前」的精度容忍），不能用 [com.kapp.tenon.core.protocol.AgentSenderId.slugForSenderId]
+ * 「截到 `-` 之前」的精度容忍），不能用 [com.kapp.tenon.core.protocol.BotSenderId.slugForSenderId]
  * 当身份匹配器：它的职责是 **senderId 的字段安全**（只留 a-z0-9，其余折 `-`），
  * 大写字母会被它整个抹掉 —— 真机现场：老席位声明的 agentId 是 `DSH`（工作区 kind
  * 的大小写原样入驻），slug 归一后是**空串**，插件明明在线却答 no-plugin。
@@ -740,9 +756,8 @@ internal fun ControlPlane.pluginAction(exchange: HttpExchange) {
 }
 
 /**
- * 卡片动作进插件的**唯一实现**：HTTP 的 `/v1/plugin/action` 与 M4 宿主动作桥
- * （`onHostCardAction` 的 desktopApp 实现）都走它 —— 与 [executePluginTask]
- * 同一条「两处各写一份迟早漂」的对账纪律。动作不可达时抛给调用方如实处理。
+ * 卡片动作进插件的唯一入口：目前由 HTTP 的 `/v1/plugin/action` 调用 —— 与 [executePluginTask]
+ * 同一条纪律：派单与动作不许各写一份插件调用。动作不可达时抛给调用方如实处理。
  */
 suspend fun ControlPlane.pluginAction(entry: PluginRegistry.Entry, sessionId: String, actionId: String, decidedBy: String) {
     driverFor(entry).handleAction(sessionId, actionId, decidedBy)
@@ -754,7 +769,7 @@ suspend fun ControlPlane.pluginAction(entry: PluginRegistry.Entry, sessionId: St
  * 解析出的插件找**它名下**最近更新的会话；找不到 ⇒ null，转发方据此如实放弃 ——
  * 不编一个 id 给插件。
  */
-fun ControlPlane.latestSessionForAgent(agentId: String): AgentSessionRegistry.SessionRecord? {
+fun ControlPlane.latestSessionForAgent(agentId: String): BotSessionRegistry.SessionRecord? {
     val entry = pluginForAgent(agentId) ?: return null
     return sessions.sessions()
         .filter { it.nodeId == runtime.nodeId && it.agentKind == entry.pluginId }

@@ -89,8 +89,6 @@ class DomainContractVisibilityTest {
         "pkEmojiPreview" to (appRoot + "/RelayControllerPkComponent.kt"),
         "pairingPayload" to (appRoot + "/QrPairing.kt"),
         "manualPeerStatuses" to (appRoot + "/ManualPeerStatus.kt"),
-        "agentAttachmentIsImage" to (appRoot + "/model/AgentUi.kt"),
-        "agentAttachmentCaption" to (appRoot + "/model/AgentUi.kt"),
     )
 
     @Test

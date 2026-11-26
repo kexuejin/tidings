@@ -41,7 +41,6 @@ SHOTS = [
     ("m01b-home-more",       "phone",   "m-home-more",      "light",  445, 904, ""),
     ("m01c-home-unread",     "phone",   "m-home-unread",    "light",  445, 904, ""),
     # 团队折叠（展开态）。折叠态不单独出帧 —— 它就是 m01-home 本身（群挂了团队就有标记）。
-    ("m01d-team-folder",     "phone",   "m-home-team-folder-open", 'light', 445, 904, ""),
     # 全局搜索：顶栏放大镜的落点，三段（联系人 / 聊天记录 / 文件）+ 空态。
     # 它是移动端**唯一**的搜索入口 —— 列表上方那条筛选框（原 m01d-home-search，
     # 带值的搜索态）已随提案删掉，见 relay.html 里 screenHomeRecent 的注释。
@@ -82,9 +81,6 @@ SHOTS = [
     # 第二个工作区 `ci-runner` 是**离线**的：队列下面是 `agent_offline_*` 那块
     # （「消息会排队，等它回来自动补发」）。这一档是这轮补的源码分支，得有一张能看。
     ("m11h-agents-offline",  "phone",   "m-agents",         "light",  445, 904, "&ws=1"),
-    # 看板外层现在按**节点（= 设备）**分组（§3.1 + 协议 D6）：只有一个节点时不画分组头 ——
-    # `?solo=<nodeId>` 把看板收成一个，否则那条分支在 8 个节点的默认夹具下永远跑不到。
-    ("m11i-agents-solo",     "phone",   "m-agents",         "light",  445, 904, "&solo=7c3e91b5"),
     ("m11j-agents-empty",    "phone",   "m-agents-empty",   "light",  445, 904, ""),
     # ---- Agent 详情 / 工作区详情（2026-10-13 新增两屏 + 一处空态）----
     # 默认这台（teahouse-mobile）上的第一个 agent：有 agentId（`dsh-main`）所以主名就是它，

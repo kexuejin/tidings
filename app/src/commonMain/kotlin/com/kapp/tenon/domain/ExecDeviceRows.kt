@@ -6,7 +6,7 @@ import com.kapp.tenon.core.protocol.AgentGrantScopes
 // ExecDeviceRow 现在住在同一个包（领域侧）：它由 execDeviceRows() 算出来。
 
 /**
- * 一个授权条目中界面需要的部分（与宿主 `AgentGrantStore.Grant` 同形，但只留要用的字段）。
+ * 一个授权条目中界面需要的部分（与宿主 `BotGrantStore.Grant` 同形，但只留要用的字段）。
  * 抽出来是为了让 [execDeviceRows] 能被单测直接喂数据，不必起一个真台账。
  */
 public data class ExecGrantView(

@@ -1,0 +1,17 @@
+{
+  "pluginId": "port-invoke-e2e",
+  "name": "Port Invoke E2E",
+  "version": "0.1.0",
+  "type": "single",
+  "entrypoint": "python3 main.py",
+  "leader": {
+    "agentId": "port-invoke-e2e",
+    "name": "Port Invoke E2E",
+    "role": "End-to-end port-invoke round-trip probe (test ports only)"
+  },
+  "members": [],
+  "ports": ["ping", "echo", "sum"],
+  "capabilities": ["port-invoke-e2e", "read-only-compute"]
+,
+  "writeScope": { "worktreeOnly": true, "allowedRoots": ["quest-worktree"] }
+}

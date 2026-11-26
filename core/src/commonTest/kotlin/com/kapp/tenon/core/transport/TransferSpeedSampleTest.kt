@@ -2,45 +2,78 @@
 
 package com.kapp.tenon.core.transport
 
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
-import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 /**
- * 速度采样（EMA）的纯函数行为。采样按**整次传输**算：单文件口径在「换下一个
- * 文件」的瞬间会归零一次，界面速度会周期性跳 0 —— 这里钉住换文件不归零。
+ * 速度采样薄桥的共同行为：Kotlin 原生 EMA/Map 算法为准，native verdict 只做可选对账；
+ * 缺 verdict 时照常返回 Kotlin 采样结果，不崩。
+ * 恢复算法与 304 条 golden 的逐字节对拍在 RestoredKotlinAlgorithmsParityTest。
  */
 class TransferSpeedSampleTest {
 
+    @AfterTest
+    fun restore() {
+        installPlatformTransferSpeedVerdict()
+        TransferSpeedSupport.resetForTest()
+    }
+
     @Test
-    fun firstSampleHasNoSpeed() {
+    fun firstSampleUsesKotlinAlgorithmWithNativeReconciliation() {
+        var input: String? = null
+        TransferSpeedSupport.install { wire ->
+            input = wire
+            "1000|0||6631=0"
+        }
+        TransferSpeedSupport.resetForTest()
         val s = nextTransferSpeed(null, "f1", 0L, 1_000L)
-        assertNull(s.emaBps, "首个采样没有基准，不该编一个速率")
+        assertNull(s.emaBps)
         assertEquals(0L, s.totalDone)
+        assertEquals(1_000L, s.nowMs)
+        assertTrue(input!!.startsWith("0|0|0||"), "prev 缺席必须以 0|0|0 进 wire：$input")
+        assertEquals(1L, TransferSpeedSupport.stats()["nativeCalls"])
     }
 
     @Test
-    fun intervalTooShortKeepsPreviousReading() {
-        val s1 = nextTransferSpeed(null, "f1", 0L, 1_000L)
-        val s2 = nextTransferSpeed(s1, "f1", 600_000L, 1_200L)
-        assertSame(s1, s2, "间隔不足 500ms 沿用上次采样（含速率），不重算也不抖动")
+    fun agreeingNativeVerdictRecordsNoMismatch() {
+        // 800000.0 的原始 IEEE-754 位（用位而不是浮点文本，钉住逐字节口径）
+        val bits = "4695119159766286336"
+        TransferSpeedSupport.install { "2000|1|$bits|6632=500000,6631=0" }
+        TransferSpeedSupport.resetForTest()
+        val s = nextTransferSpeed(
+            TransferSpeedSample(1_000L, mapOf("f1" to 0L), 1_000_000.0),
+            "f2",
+            500_000L,
+            2_000L,
+        )
+        assertEquals(800_000.0, s.emaBps!!, 0.0)
+        assertEquals(500_000L, s.perFile.getValue("f2"))
+        assertEquals(2_000L, s.nowMs)
+        assertEquals(1L, TransferSpeedSupport.stats()["nativeCalls"])
+        assertEquals(0L, TransferSpeedSupport.stats()["nativeMismatches"], "native 与 Kotlin 一致时不记账分歧")
     }
 
     @Test
-    fun firstIntervalGivesRawInstantaneousRate() {
-        val s1 = nextTransferSpeed(null, "f1", 0L, 1_000L)
-        val s2 = nextTransferSpeed(s1, "f1", 500_000L, 1_500L)
-        assertEquals(1_000_000.0, s2.emaBps!!, 1.0)
+    fun missingVerdictUsesKotlinAlgorithm() {
+        TransferSpeedSupport.install(null)
+        TransferSpeedSupport.resetForTest()
+        val s = nextTransferSpeed(null, "f1", 0L, 1_000L)
+        assertEquals(1_000L, s.nowMs)
+        assertEquals(null, s.emaBps)
+        assertEquals(0L, s.totalDone)
+        assertTrue((TransferSpeedSupport.stats()["nativeUnavailable"] ?: 0L) > 0L, "缺 native 必须记账，但不崩")
     }
 
     @Test
-    fun fileSwitchDoesNotResetTheWholeTransferRate() {
-        var s = nextTransferSpeed(null, "f1", 0L, 0L)
-        s = nextTransferSpeed(s, "f1", 1_000_000L, 1_000L)
-        // f1 传完 1MB，f2 从 0 起步又传 0.5MB —— 整次口径下速度不该掉成 0
-        s = nextTransferSpeed(s, "f2", 500_000L, 2_000L)
-        // inst = (1.5MB - 1MB)/1s = 500KB/s；ema = 1_000_000*0.6 + 500_000*0.4
-        assertEquals(800_000.0, s.emaBps!!, 1.0)
+    fun totalDoneSumsAllFilesInOneTransfer() {
+        val s = TransferSpeedSample(
+            1_000L,
+            mapOf("f1" to 1_000_000L, "f2" to 500_000L),
+            null,
+        )
+        assertEquals(1_500_000L, s.totalDone)
     }
 }

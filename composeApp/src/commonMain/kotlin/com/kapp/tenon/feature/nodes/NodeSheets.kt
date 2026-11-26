@@ -61,7 +61,7 @@ import com.kapp.tenon.domain.NodeSlice
 import com.kapp.tenon.domain.model.PeerUi
 import com.kapp.tenon.domain.pairingQrPayloadFor
 import com.kapp.tenon.core.protocol.Protocol
-import com.kapp.tenon.core.qr.QrEncoder
+import com.kapp.tenon.core.qr.QrEncodeAuthority
 import com.kapp.tenon.generated.resources.Res
 import com.kapp.tenon.generated.resources.nodes_my_qr_desc
 import com.kapp.tenon.generated.resources.nodes_my_qr_hint
@@ -895,7 +895,7 @@ fun MyQrSheet(
     )
     // 编码器对超长内容会抛异常（它拒绝截断）；这里不能让它把整屏打崩，
     // 但也绝不"画一张能扫、内容却是错的码"。
-    val code = payload?.let { runCatching { QrEncoder.encode(it) }.getOrNull() }
+    val code = payload?.let { runCatching { QrEncodeAuthority.encode(it) }.getOrNull() }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheet,

@@ -39,11 +39,11 @@ sealed interface GroupMergeDecision {
  * > **只有群主与管理员能改群；普通成员唯一能做的是"只增不减地邀请新人"，**
  * > **以及改写自己宿主（`hostNodeId == updatedBy`）的那条声明。**
  *
- * 第二条是 PPE-2 / 团队创建方案 §5.2 的「宿主自声明主权」：声明是自述的展示元数据
- * （agent/团队/工作区白名单），不授予执行权 —— 允许成员声明"自己机器上的 agent"
- * 与既有「机主主权」同向；没有它，成员宿主声明自己的席位/团队会被每个对端整帧拒收。
+ * 第二条是 PPE-2 的「宿主自声明主权」：声明是自述的展示元数据（bot 席位/工作区白名单），
+ * 不授予执行权 —— 允许成员声明"自己机器上的 bot"与既有「机主主权」同向；没有它，
+ * 成员宿主声明自己的席位/工作区会被每个对端整帧拒收（工作区授权正是走这条路）。
  * **语义变更的兼容性代价**：旧版本节点的合并逻辑没有这条分支，仍会拒收成员发起的
- * rev+1 —— 团队声明的可见性依赖组内成员版本一致，见方案 §5.3 的混合版本窗口。
+ * rev+1 —— 席位声明的可见性依赖组内成员版本一致（两端同版本发布）。
  *
  * 外加三条不变量：`sameManagementIdentity`（谁都改不动建群来源与管理密码身份）、
  * `rev` 严格递增、自己不在新成员表里时按"被移出"处理。
@@ -186,17 +186,17 @@ object GroupMerge {
             !nameChanged && !avatarChanged && !textChanged
         if (onlyAdded) return GroupMergeDecision.Apply(next)
 
-        // ② **宿主自声明主权**（PPE-2 / 团队创建方案 §5.2）：只改写 `hostNodeId == 自己`
-        // 的那条声明（含 entityType / teamMembers / 工作区白名单），其余字段一律与本地
-        // 完全一致。
+        // ② **宿主自声明主权**（PPE-2）：只改写 `hostNodeId == 自己` 的那条声明
+        // （身份 / 工作区白名单 / 员工档案快照），其余字段一律与本地完全一致。
         //
-        // 以前这里只有 ①，于是成员宿主声明自己的席位/团队（rev+1）会被**每个对端整帧
+        // 以前这里只有 ①，于是成员宿主声明自己的席位（rev+1）会被**每个对端整帧
         // 拒收**，而发送侧显示已保存 —— 「界面允许、收端拒收」的组合比两者单独存在都糟。
-        // 它也顺带修了存量缺陷：工作区授权（`handleAddGroupAgent / handleRemoveGroupAgent`）由普通成员
-        // 保存时走的就是同一条被拒的路。
+        // 工作区授权（`handleAddGroupAgent / handleRemoveGroupAgent`）由普通成员保存时
+        // 走的也是同一条被拒的路。**这条分支不是 team 专属，删掉会让 bot 工作区授权失效**，
+        // 团队字段退场后原样保留。
         //
         // 安全边界：声明是**自述的展示元数据**，不授予执行权（执行名单是独立台账）；
-        // 允许成员声明「自己机器上的 agent/团队」与既有「机主主权」一致，且比现状更严
+        // 允许成员声明「自己机器上的 bot」与既有「机主主权」一致，且比现状更严
         // —— 现状是管理员可整份改写别人的声明。
         if (memberMayRedeclareSelf(current, next, actor)) {
             return GroupMergeDecision.Apply(next)
@@ -234,8 +234,8 @@ object GroupMerge {
     /**
      * 一条声明的**规范形**：按声明序编码成 JSON 串。
      *
-     * 编码器 `encodeDefaults = false`：缺省与默认值（`entityType="single"`、空组员清单、
-     * 空白名单、null 的 defaultWsId）编码出**同一个串** —— 规则 2 的「null 与空列表归一」
+     * 编码器 `encodeDefaults = false`：缺省与默认值（空白名单、null 的 defaultWsId、
+     * null 的员工档案字段）编码出**同一个串** —— 规则 2 的「null 与空列表归一」
      * 在这里免费拿到，不用再手写归一。顺序不敏感由调用方 sort 保证。
      */
     private fun canonicalDeclaration(member: VirtualAgentMember): String =

@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 1,
+  "ruling": "2026-11-20 用户裁决（FINAL-PLAN §1 能力边界 / §5 明确不做第一条）：只做基础能力；super-agent 大脑（工单编排/责任链/自愈循环/台账治理/规划推理）一律做插件，不进 Rust 核心与基础能力层。不与 ds-bot/grok-bot/lobehub 比智力，比平台稳、插件好接。",
+  "note": "本文件是 platformBoundaryGate 的唯一判据源。判据实为禁止标识黑名单：gate 仅用 deniedMarkers 做匹配并命中即红；baseCapabilities 是能力分类与理由的说明清单，当前实现只将其打印出来，不参与机器判定（它不是可执行白名单）。benignCounterexamples 是 check() 实际读取的良性例外清单：每个词都按活代码过一遍 matcher，命中即证明禁止集过宽（self-test 也只从这里取词，不留第二份字面量）。扫描根覆盖全部生产源集（含 agentNode/bot-im/desktopApp 的 main 与 app 的 jvmMain），测试源码允许引用 orchestration 做装配守卫，不纳入扫描。TaskCard 的 status/actions/push_target/push_on/issue_key/attempt 属插件层工单数据语义，不由基础能力承载；crates/ui-data 只提供通用存储与看板投影，其中的简化状态转移是待收口偏差，不得据此处声明平台具备工单编排能力。",
+  "baseCapabilities": [
+    {
+      "id": "im-protocol",
+      "name": "IM 协议",
+      "where": "core/src/commonMain/.../protocol、crates/tenon-core-api",
+      "why": "编解码 / 白名单 / 帧预算 / golden vectors 是平台底座，协议事实必须只有一份"
+    },
+    {
+      "id": "transport",
+      "name": "传输",
+      "where": "core/src/.../transport、crates/tenon-front-door",
+      "why": "局域网发现 / TCP / UDP / 公网 TLS 双向 pin 是连接能力，不含任何智能体语义"
+    },
+    {
+      "id": "storage",
+      "name": "存储",
+      "where": "core/src/.../persist、app/src/.../db",
+      "why": "SQLDelight / FTS 不变量 / 信封日志是消息可信落库的底座"
+    },
+    {
+      "id": "session-message-flow",
+      "name": "会话消息流",
+      "where": "core/src/.../session、app/src/commonMain/.../domain 的消息路径",
+      "why": "会话状态机与消息输出通道是 bot 能收发消息的必要条件，不是大脑"
+    },
+    {
+      "id": "plugin-runtime",
+      "name": "插件运行时",
+      "where": "agentNode/src/.../plugins、agent-contract manifest 契约",
+      "why": "manifest / sandbox / Seam / slot / 事件总线让插件可接可隔离；平台只提供接缝，不替插件做决策"
+    },
+    {
+      "id": "driver-contract",
+      "name": "驱动契约",
+      "where": "agent-contract/driver-specs.json、agent-contract/src/.../drivers",
+      "why": "driver-specs 是驱动行为唯一真源，只回答『怎么跑 CLI』，不回答『派什么工单』"
+    },
+    {
+      "id": "bot-identity",
+      "name": "bot 身份与消息通道",
+      "where": "core protocol 的 VirtualAgentMember / BotSenderId / bot-rpc / bot-stream",
+      "why": "bot = 群成员、身份单一来源、两条传输帧，是平台能承载智能体的最小面"
+    },
+    {
+      "id": "scheduling",
+      "name": "定时调度",
+      "where": "agentNode/.../schedule（UserSchedule/CronExpression/MissedFirePolicies）",
+      "why": "用户定义的 cron 定时任务是 bot 时代基础能力，到点经 bot 派单通道触发；≠ deniedMarkers 的 QuestAutomationExecutor/QuestRunner 自动编排执行体"
+    }
+  ],
+  "scanRoots": [
+    { "path": "crates", "extensions": [".rs"], "why": "Rust 核心 crate（迁移目标）" },
+    { "path": "agent-contract/src", "extensions": [".kt"], "why": "驱动契约 / 平台契约" },
+    { "path": "core/src", "extensions": [".kt"], "why": "IM 协议 / 传输 / 存储 / 会话" },
+    { "path": "app/src/commonMain", "extensions": [".kt"], "why": "领域层消息流（零 Compose 的核心投影）" },
+    { "path": "app/src/jvmSharedMain", "extensions": [".kt"], "why": "JVM 与 Android 共享接缝" },
+    { "path": "app/src/jvmMain", "extensions": [".kt"], "why": "JVM 领域实现（与共享接缝并列的生产源集）" },
+    { "path": "agentNode/src/main", "extensions": [".kt"], "why": "插件宿主与 bot 派单控制面（大脑只能在插件里）" },
+    { "path": "bot-im/src/main", "extensions": [".kt"], "why": "bot→IM 投影桥：bot 消息通道的一部分" },
+    { "path": "desktopApp/src/main", "extensions": [".kt"], "why": "桌面宿主装配面：只装配、不做大脑决策" }
+  ],
+  "excludeDirs": ["test", "jvmTest", "commonTest", "androidTest", "iosTest", "build", ".gradle"],
+  "excludeFilenameSuffixes": ["Test.kt", "IT.kt", "Test.rs"],
+  "deniedMarkers": {
+    "packageImports": [
+      "com.kapp.tenon.orchestration",
+      "com::kapp::tenon::orchestration"
+    ],
+    "zhConcepts": [
+      "工单编排", "责任链", "自愈循环", "台账治理", "多棒审查", "规划推理",
+      "super-agent", "SuperAgent"
+    ],
+    "symbols": [
+      "TeamExecutionResolver", "TeamPlanCompiler", "TeamPlanRefiner", "PlannerChainGate",
+      "PlanDecisionBanner", "StageChainGate", "DesktopStageChain", "QuestAutomationExecutor",
+      "QuestRunner", "SelfIterationPromoter", "TicketVerification", "TicketPatchLedger",
+      "AutoMergeGate", "AutoMergeReviewer", "LowRiskReviewer", "BlindSpotPatrol",
+      "GroupForwardLedger", "PitfallLedger", "AgentHealthLedger", "WorkflowPluginEngine",
+      "WorkflowStepRunner", "DelegationTeamStore", "TeamDispatchAuthorization", "HealSteering",
+      "TeamPlannerLlm", "TeamBuilderLlm", "OrchestratorCards", "TeamScaffoldGenerator",
+      "SessionExemptLedger", "DesktopWorkerOrchestrator"
+    ]
+  },
+  "benignCounterexamples": [
+    "会话编排", "SchemaSelfHeal", "channelOrchestrator", "driver-specs.json",
+    "VirtualAgentMember", "bot-rpc", "bot-stream", "Seam", "manifest"
+  ]
+}

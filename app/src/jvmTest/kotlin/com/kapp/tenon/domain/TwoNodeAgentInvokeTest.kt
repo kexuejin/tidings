@@ -2,7 +2,7 @@
 
 package com.kapp.tenon.domain
 
-import com.kapp.tenon.core.protocol.AgentSenderId
+import com.kapp.tenon.core.protocol.BotSenderId
 import com.kapp.tenon.core.protocol.ConvId
 import com.kapp.tenon.platform.InMemoryAppPlatform
 import com.kapp.tenon.testutil.TestPorts
@@ -403,7 +403,7 @@ class TwoNodeAgentInvokeTest {
     private fun RelayController.rows(groupId: String) =
         state.value.messages[ConvId.group(groupId)].orEmpty()
 
-    private fun hostOf(senderId: String): String? = AgentSenderId.parse(senderId)?.first
+    private fun hostOf(senderId: String): String? = BotSenderId.parse(senderId)?.first
 
     // ---- MessageUi / JsonObject 的小读取器 ----
 
@@ -487,7 +487,7 @@ class TwoNodeAgentInvokeTest {
                 .first { it.text.contains("Ticket accepted") }
             assertEquals(
                 hostNodeId.lowercase(),
-                AgentSenderId.parse(acceptedRow.senderId)?.first?.lowercase(),
+                BotSenderId.parse(acceptedRow.senderId)?.first?.lowercase(),
                 "受理帧必须署名到托管它的那台设备 —— 老形状是 senderId = null",
             )
             val lease = leader.state.value.agentInvokes[invokeId]!!
@@ -502,7 +502,7 @@ class TwoNodeAgentInvokeTest {
                 .first { it.text.contains("direct ok") }
             assertEquals(
                 hostNodeId.lowercase(),
-                AgentSenderId.parse(doneRow.senderId)?.first?.lowercase(),
+                BotSenderId.parse(doneRow.senderId)?.first?.lowercase(),
                 "终局帧同样要署名 —— 它与受理是同一轮 agent 说话的两句",
             )
         } finally {

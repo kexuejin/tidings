@@ -12,7 +12,7 @@ import kotlin.test.assertTrue
  * 驱动键归一化的取值域（与抽取前的两份实现逐条对表）。
  *
  * 这些用例的存在理由是「搬模块零行为变更」：别名规则从
- * ControlPlane.resolveCliDriver 与 AgentProfiles.normalizeKey 两处收敛到这里，
+ * ControlPlane.resolveCliDriver 与 BotProfiles.normalizeKey 两处收敛到这里，
  * 收敛本身若改了任何一条匹配，都会在这里的某一格上显形。
  */
 class DriverKeysTest {

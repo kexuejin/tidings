@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 import java.io.File
+import java.security.MessageDigest
 
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
@@ -25,9 +26,8 @@ dependencies {
     // 控制面（ControlPlane）来自 agentNode：桌面版同进程复用它，不复制一份 HTTP 路由。
     // 注意只复用控制面，不复用它的 Main —— 节点的运行时由 RelayController 拥有。
     implementation(project(":agentNode"))
-    // 编排面已下沉到 :orchestration（工单/责任链/自愈/台账/卡片补丁）。桌面壳只负责装配：
-    // 把 controller / scope / 端口注入进去，不再持有编排实现本身。
-    implementation(project(":orchestration"))
+    // bot→IM 投影桥（最小装配的 bot 通道）。桌面壳直接看见它。
+    implementation(project(":bot-im"))
     implementation(compose.desktop.currentOs)
     // `@Preview` 注解本身。桌面壳原先一个 Preview 都没有，提取出独立组件后无法在 IDE 里
     // 单独看一个 pane；`composeApp` 把这个依赖声明在自己的 androidMain 里，
@@ -344,9 +344,91 @@ private val luciolaLibNames = listOf(
 )
 
 /**
+ * luciola 版本只有一个真源：gradle/libs.versions.toml 的 `luciola = "X"`。
+ * 原生库、bindings jar、发布资产标签必须同版——不一致启动即崩（AGENTS §1）。
+ */
+val luciolaVersion: String by lazy {
+    val text = project.rootDir.resolve("gradle/libs.versions.toml").readText()
+    Regex("""^luciola\s*=\s*"([^"]+)"""", RegexOption.MULTILINE).find(text)?.groupValues?.get(1)
+        ?: throw GradleException("gradle/libs.versions.toml 缺 luciola 版本（原生库与 bindings 必须同版）")
+}
+
+/** 当前平台在 luciola 发布资产里的目录名（与 publish-desktop-native.sh 一致）。 */
+val luciolaPlatform: String by lazy {
+    val os = System.getProperty("os.name").lowercase()
+    when {
+        os.contains("mac") -> "macos"
+        os.contains("linux") -> "linux"
+        os.contains("win") -> "windows"
+        else -> throw GradleException("unsupported os for luciola native: $os")
+    }
+}
+
+/** 发布构件缓存根：可由 env 覆盖；默认在用户缓存目录，不写死个人绝对路径。 */
+val luciolaNativeCacheRoot: File by lazy {
+    val override = System.getenv("LUCIOLA_NATIVE_CACHE")?.takeIf { it.isNotBlank() }
+    if (override != null) {
+        File(override).takeIf { it.isAbsolute } ?: project.rootDir.resolve(override)
+    } else {
+        File(System.getProperty("user.home"), ".cache/luciola-native")
+    }
+}
+
+private fun sha256Of(file: File): String {
+    val md = MessageDigest.getInstance("SHA-256")
+    file.inputStream().use { input ->
+        val buf = ByteArray(64 * 1024)
+        while (true) {
+            val n = input.read(buf)
+            if (n <= 0) break
+            md.update(buf, 0, n)
+        }
+    }
+    return md.digest().joinToString("") { b -> (b.toInt() and 0xff).toString(16).padStart(2, '0') }
+}
+
+/**
+ * 从 luciola 的**版本化发布资产缓存**取库，逐字段校验 sha256 manifest。
+ * manifest 是发布脚本生成的 v<version>/SHA256SUMS（tag, uniffi 版本, 平台, sha256, 相对路径）。
+ * 校验失败（哈希不符 / 版本或平台不符）= 大声失败，绝不静默退回本地 cargo-target：
+ * 拿错版本的库会在运行时 checksum mismatch 崩，那是本仓真机事故。
+ */
+private fun releasedLuciolaNativeDir(): File? {
+    val versionDir = File(luciolaNativeCacheRoot, "v$luciolaVersion")
+    val manifest = File(versionDir, "SHA256SUMS")
+    if (!manifest.isFile) return null // 没下载过 = 未验到，不是通过
+    val expectedLibName = when (luciolaPlatform) {
+        "macos" -> "libluciola_uniffi.dylib"
+        "linux" -> "libluciola_uniffi.so"
+        else -> "luciola_uniffi.dll"
+    }
+    val expected = manifest.readLines().mapNotNull { line ->
+        val f = line.split('\t')
+        if (f.size == 5) f else null
+    }.firstOrNull { it[0] == "v$luciolaVersion" && it[2] == luciolaPlatform }
+        ?: throw GradleException(
+            "luciola SHA256SUMS 没有 v$luciolaVersion / $luciolaPlatform 条目 —— " +
+                "发布资产与 bindings 版本不一致，不许取库"
+        )
+    val lib = File(versionDir, expected[4])
+    if (!lib.isFile || lib.name != expectedLibName) {
+        throw GradleException("luciola 发布资产缺 ${expected[4]}（缓存根 ${versionDir}）")
+    }
+    val actual = sha256Of(lib)
+    if (actual != expected[3]) {
+        throw GradleException(
+            "luciola 发布资产 sha256 不符：${expected[4]} 期望 ${expected[3]} 实得 $actual —— " +
+                "文件损坏或被替换，拒绝打包"
+        )
+    }
+    println("[luciola-native] RELEASED v$luciolaVersion/$luciolaPlatform ${lib.name} sha256=${actual.take(12)}… (verified)")
+    return lib.parentFile
+}
+
+/**
  * 原生库目录解析（与 :core 同一套规则，**不写死个人绝对路径**）：
- * 显式 env / -P → 仓库兄弟目录 ../RustBuild/cargo-target/{release,debug} → $HOME/RustBuild/cargo-target/{release,debug}
- * 找不到返回 null；打包任务据 null 给出明确的 `Set TENON_LUCIOLA_NATIVE` 指引。
+ * 显式 env / -P → luciola 版本化发布资产（sha256 已校验）→ 本机 cargo-target（离线 fallback）。
+ * 找不到返回 null；打包任务据 null 给出明确的补库指引。
  */
 fun desktopLuciolaNativeDir(): File? {
     fun hasLib(dir: File) = luciolaLibNames.any { File(dir, it).isFile }
@@ -360,13 +442,20 @@ fun desktopLuciolaNativeDir(): File? {
         val dir = File(explicit).takeIf { it.isAbsolute } ?: project.rootDir.resolve(explicit)
         return listOf(dir, File(dir, "release"), File(dir, "debug")).firstOrNull { hasLib(it) } ?: dir
     }
-    return listOfNotNull(
+    releasedLuciolaNativeDir()?.let { return it }
+    // 本地 cargo-target 只是**离线开发 fallback**，不是解决方案；正式发版必须先把
+    // luciola 发布资产下载进 luciolaNativeCacheRoot（README 有命令）。
+    val local = listOfNotNull(
         File(project.rootDir.parentFile, "RustBuild/cargo-target"),
         project.rootDir.parentFile.parentFile?.let { File(it, "RustBuild/cargo-target") },
         File(System.getProperty("user.home"), "RustBuild/cargo-target"),
     ).filter { it.isDirectory }
         .flatMap { listOf(File(it, "release")) }
         .firstOrNull { hasLib(it) }
+    if (local != null) {
+        println("[luciola-native] FALLBACK local cargo-target=$local —— 离线开发可用；正式发版请用 luciola 发布资产")
+    }
+    return local
 }
 
 val luciolaNativeDir: Provider<String> =

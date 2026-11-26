@@ -14,14 +14,21 @@ dylib（3,800,736 B），而 Gradle 依赖是 0.9.0：71 项里有 10 项对不�
 二进制不入库（见 `desktopApp/resources/common/native/README.md`），所以光把本机那份
 换掉不能防止复发。这道工具在**打包前**把「存在」升级成「契约一致」：
 
-  * 用 `javap -c -p` 从 bindings jar 读出 71 个期望 checksum 和 contract version；
+  * 用 `javap -c -p` 从 bindings jar 读出期望 checksum 和 contract version；
   * 用 `ctypes` 加载待打包的 native 库，逐项调用同名导出函数比 short；
   * 缺函数 / 值不同 / contract version 不同 ⇒ 非零退出，Gradle 打包直接失败。
+
+CR 补强（checksum 项数必须钉死）：过去只在「一项都没读到」时报错。若 bindings 换了
+生成方式、正则只匹配到少数几项，而这几项恰好与 dylib 一致 ⇒ 门禁全绿，剩下未比对的
+项可能正是启动即崩的那几个。现在默认要求 **85 项**（公开 0.11.0 bindings 的实测值，
+见 design/runtime-evidence/2026-11-20-n0-luciola-version-unify.md）；升版时显式同步
+`--expect-checksums` 与版本钉，不许靠放宽项数让门禁变绿。contract version 读不到同样
+硬失败——不比对不等于通过。
 
 用法::
 
     python3 tools/verify-luciola-native.py \
-        --jar /path/to/luciola-jvm-0.9.0.jar \
+        --jar /path/to/luciola-jvm-0.11.0.jar \
         --dylib /path/to/libluciola_uniffi.dylib
 
 `desktopApp` 的 `verifyLuciolaNative` 任务会在 `createDistributable` 前自动调用它，
@@ -46,6 +53,9 @@ CHECKSUM_CALL = re.compile(r"Method\s+(uniffi_luciola_uniffi_checksum_\w+):\(\)S
 SIPUSH = re.compile(r"\bsipush\s+(-?\d+)")
 BIPUSH = re.compile(r"\bbipush\s+(-?\d+)")
 CONTRACT_FN = "ffi_luciola_uniffi_uniffi_contract_version"
+# 公开 luciola-jvm 0.11.0 bindings 的实测项数（N0 证据：85 项 / contract 29）。
+# 与 gradle/libs.versions.toml 的版本钉同源；升版必须一起改，并在证据里写新读数。
+EXPECTED_CHECKSUM_COUNT = 85
 
 
 def find_javap(explicit: str | None) -> str:
@@ -108,15 +118,65 @@ def to_i16(v: int) -> int:
     return ctypes.c_int16(v & 0xFFFF).value
 
 
+def parse_gate_issues(contract: int | None, expected_count: int, expect_count: int) -> list[str]:
+    """纯函数：量具读到的判据是否完整。空集/部分解析/读不到 contract 都算没验到。"""
+    issues: list[str] = []
+    if expected_count == 0:
+        issues.append("bindings jar 里一个 checksum 常量都没读到（正则失效或生成方式变了）")
+    elif expected_count != expect_count:
+        issues.append(
+            f"bindings jar 只读到 {expected_count} 项 checksum，期望 {expect_count} 项 —— "
+            "部分解析会让未被比对的项静默放行；升版请显式同步 --expect-checksums 并记证据"
+        )
+    if contract is None:
+        issues.append("bindings jar 里读不到 contract version —— 少比对一项就是假绿")
+    return issues
+
+
+def self_test() -> int:
+    """反向自检：项数少/为 0/contract 缺失必须报红，完整读数必须放行。"""
+    failures = 0
+
+    def show(name: str, want_bad: bool, got: list[str]) -> None:
+        nonlocal failures
+        ok = bool(got) == want_bad
+        print(("  ok   " if ok else "  FAIL ") + name + " — " + (str(got) if got else "无命中"))
+        if not ok:
+            failures += 1
+
+    show("完整 85 项 + contract 放行", False, parse_gate_issues(29, EXPECTED_CHECKSUM_COUNT, EXPECTED_CHECKSUM_COUNT))
+    show("只读到 3 项必须红", True, parse_gate_issues(29, 3, EXPECTED_CHECKSUM_COUNT))
+    show("读到 0 项必须红", True, parse_gate_issues(29, 0, EXPECTED_CHECKSUM_COUNT))
+    show("contract 读不到必须红", True, parse_gate_issues(None, EXPECTED_CHECKSUM_COUNT, EXPECTED_CHECKSUM_COUNT))
+    show("signed/unsigned 换算", False, [] if to_i16(0xFFFE) == -2 else ["to_i16 换算错"])
+    if failures:
+        print(f"量具自检失败 {failures} 项")
+        return 1
+    print("verify-luciola-native 量具自检全过（项数/contract 缺一即红）")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--jar", required=True, help="luciola-jvm-*.jar（bindings，期望值来源）")
-    ap.add_argument("--dylib", required=True, help="待打包的 libluciola_uniffi.{dylib,so,dll}")
+    ap.add_argument("--jar", default=None, help="luciola-jvm-*.jar（bindings，期望值来源）")
+    ap.add_argument("--dylib", default=None, help="待打包的 libluciola_uniffi.{dylib,so,dll}")
     ap.add_argument("--javap", default=None, help="javap 路径；默认 JAVA_HOME/bin/javap 或 PATH")
+    ap.add_argument("--expect-checksums", type=int, default=EXPECTED_CHECKSUM_COUNT,
+                    help=f"bindings 应有的 checksum 项数（默认 {EXPECTED_CHECKSUM_COUNT}，升版才改）")
+    ap.add_argument("--self-test", action="store_true", help="量具自检：项数/contract 缺失必须红")
     args = ap.parse_args()
+    if args.self_test:
+        return self_test()
+    if not args.jar or not args.dylib:
+        ap.error("正常运行必须给 --jar 与 --dylib（或改跑 --self-test）")
 
     javap = find_javap(args.javap)
     contract, expected = expected_from_jar(javap, args.jar)
+    gate_issues = parse_gate_issues(contract, len(expected), args.expect_checksums)
+    if gate_issues:
+        for line in gate_issues:
+            print("FAIL " + line, file=sys.stderr)
+        return 1
 
     if not os.path.isfile(args.dylib):
         raise SystemExit(f"native 库不存在：{args.dylib}")

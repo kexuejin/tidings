@@ -2,6 +2,8 @@
 
 package com.kapp.tenon.domain
 
+import com.kapp.tenon.platform.localHourOfDay
+
 import com.kapp.tenon.domain.RelayController.Companion.MAX_AGENT_EVENTS
 import com.kapp.tenon.domain.model.AgentApprovalDecision
 import com.kapp.tenon.domain.model.AgentApprovalUi
@@ -70,6 +72,9 @@ suspend fun handleSendAgentSession(
     wsId: String? = null,
     wsTitle: String? = null,
     wsPath: String? = null,
+    /** §14.4 工作区感知两键，默认 null ⇒ 既有调用点不变（透传到投递层）。 */
+    gitBranch: String? = null,
+    segmentId: String? = null,
 ): SendOutcome? {
     val rt = host.runtime ?: return null
     if (!rt.peerDeclares(peerId, MsgTypes.CAP_AGENT_SESSION)) {
@@ -80,6 +85,7 @@ suspend fun handleSendAgentSession(
     return rt.sendAgentSession(
         peerId, sessionId, alias, agentKind, state, title, startedAt,
         agentId, wsId, wsTitle, wsPath,
+        gitBranch = gitBranch, segmentId = segmentId,
     )
 }
 
@@ -788,7 +794,36 @@ fun handlePruneAgentSessions(now: Long = nowMillis()) {
 
 fun handleRestoreAgentData() {
     host.scope.launch {
-        val loadedSessions = runCatching { host.agentStore.loadSessions() }.getOrNull().orEmpty()
+        // 批4 P1-2①：八张表逐一 `runCatching{}.getOrNull().orEmpty()` 曾把**读失败**
+        // 伪装成「盘上本来就没有台账」——界面画出空台账，而用户以为数据丢了。
+        // 现在先保留每表的 Result：失败的表仍不参与合并（内存里的真值优先），
+        // 但必须在诊断面点名 + 顶一条可见横幅；「读不到」不再是静默空表。
+        val sessionsResult = runCatching { host.agentStore.loadSessions() }
+        val eventsResult = runCatching { host.agentStore.loadEvents(MAX_AGENT_EVENTS) }
+        val approvalsResult = runCatching { host.agentStore.loadApprovals() }
+        val tasksResult = runCatching { host.agentStore.loadTasks() }
+        val runsResult = runCatching { host.agentStore.loadRuns() }
+        val artifactsResult = runCatching { host.agentStore.loadArtifacts() }
+        val workspacesResult = runCatching { host.agentStore.loadWorkspaces() }
+        val grantsResult = runCatching { host.agentStore.loadGrants() }
+        val failures = LinkedHashMap<String, String>()
+        fun noteFailure(label: String, result: Result<*>) {
+            if (result.isFailure) failures[label] = result.exceptionOrNull()?.message ?: "unknown error"
+        }
+        noteFailure("sessions", sessionsResult)
+        noteFailure("events", eventsResult)
+        noteFailure("approvals", approvalsResult)
+        noteFailure("tasks", tasksResult)
+        noteFailure("runs", runsResult)
+        noteFailure("artifacts", artifactsResult)
+        noteFailure("workspaces", workspacesResult)
+        noteFailure("grants", grantsResult)
+        if (failures.isNotEmpty()) {
+            host.diagnosticLogSink?.invoke("RELAY-RESTORE", "agent ledger read failed: $failures")
+            host.warn(BannerMessage.RestoreReadFailed)
+        }
+
+        val loadedSessions = sessionsResult.getOrNull().orEmpty()
         // 分页读：每个会话只取最近 MAX_AGENT_EVENTS 条，不是全表。
         //
         // 为什么不是只读当前打开的会话：会话列表排序、卡片主位那条活跃会话、
@@ -798,17 +833,15 @@ fun handleRestoreAgentData() {
         // 上限与收帧路径**同一个来源**（RelayController.MAX_AGENT_EVENTS）：收帧侧
         // mergeAgentEvent 的 max 就是它。两侧各留一个常量，改一处漏一处就会变成
         // 「收帧留 200、恢复留别的数」—— 这正是「上限只写在了一侧」的原始缺陷形态。
-        val loadedEvents = runCatching {
-            host.agentStore.loadEvents(MAX_AGENT_EVENTS)
-        }.getOrNull().orEmpty()
-        val loadedApprovals = runCatching { host.agentStore.loadApprovals() }.getOrNull().orEmpty()
-        val loadedTasks = runCatching { host.agentStore.loadTasks() }.getOrNull().orEmpty()
-        val loadedRuns = runCatching { host.agentStore.loadRuns() }.getOrNull().orEmpty()
-        val loadedArtifacts = runCatching { host.agentStore.loadArtifacts() }.getOrNull().orEmpty()
+        val loadedEvents = eventsResult.getOrNull().orEmpty()
+        val loadedApprovals = approvalsResult.getOrNull().orEmpty()
+        val loadedTasks = tasksResult.getOrNull().orEmpty()
+        val loadedRuns = runsResult.getOrNull().orEmpty()
+        val loadedArtifacts = artifactsResult.getOrNull().orEmpty()
         // 工作区与授权落盘后在此一同恢复，避免重启导致本地缓存丢失。
         // 恢复顺序：内存新数据优先于磁盘恢复数据。
-        val loadedWorkspaces = runCatching { host.agentStore.loadWorkspaces() }.getOrNull().orEmpty()
-        val loadedGrants = runCatching { host.agentStore.loadGrants() }.getOrNull().orEmpty()
+        val loadedWorkspaces = workspacesResult.getOrNull().orEmpty()
+        val loadedGrants = grantsResult.getOrNull().orEmpty()
         if (
             loadedSessions.isEmpty() && loadedEvents.isEmpty() && loadedApprovals.isEmpty() &&
             loadedTasks.isEmpty() && loadedRuns.isEmpty() && loadedArtifacts.isEmpty() &&
@@ -875,7 +908,16 @@ fun handleOnAgentApproval(envelope: Envelope) {
     host.scope.launch { runCatching { host.agentStore.saveApproval(approvalUi) } }
 
     // Goal 6: 零中心服务器离线消息与本地通知策略（幂等去重提醒）
-    if (notifiedApprovals.add(approvalId)) {
+    if (notifiedApprovals.add(approvalId) && shouldPushCard(
+            settings = host.state.value.settings,
+            fromAgent = true,
+            convId = null,
+            state = "approval_requested",
+            localHour = localHourOfDay(),
+            // 审批请求本身就是要人处置的动作，不是 progress tick——显式 ALL。
+            pushOn = CardPushMode.ALL,
+        )
+    ) {
         val peerName = host.state.value.peerDomain(envelope.from)?.displayName ?: envelope.from.take(8)
         val notifBody = listOfNotNull(tool, summary).joinToString(": ").ifBlank { approvalId }
         host.showNotification(peerName, notifBody, envelope.from)
@@ -979,7 +1021,14 @@ fun handleOnAgentRun(envelope: Envelope) {
     }
     host.scope.launch { runCatching { host.agentStore.saveRun(run) } }
 
-    if (state == "failed" && notifiedRuns.add(runId)) {
+    if (state == "failed" && notifiedRuns.add(runId) && shouldPushCard(
+            settings = host.state.value.settings,
+            fromAgent = true,
+            convId = null,
+            state = state,
+            localHour = localHourOfDay(),
+        )
+    ) {
         val peerName = host.state.value.peerDomain(envelope.from)?.displayName ?: envelope.from.take(8)
         val notifBody = note ?: state
         host.showNotification(peerName, notifBody, envelope.from)

@@ -38,7 +38,6 @@ class CardVocabularyGuardTest {
     @Test
     fun `发射侧的 tone 字面量必须落在两端词表的并集里`() {
         val roots = listOf(
-            "orchestration/src/main",
             "agentNode/src/main",
             "app/src/commonMain",
             "composeApp/src/commonMain",
@@ -60,7 +59,10 @@ class CardVocabularyGuardTest {
             }
         }
 
-        assertTrue(scanned > 5, "只扫到 $scanned 处 tone 字面量，扫描根或正则已经失效（假绿）")
+        // 编排主体移除前扫到 >5 处；删除该扫描根后现存发射侧实测 5 处。
+        // 下限降到「至少 5 处」仍是有效的反假绿判据（正则或根失效会归零），
+        // 只是反映发射侧真实变少，不是为了让红变绿而放宽词表判据。
+        assertTrue(scanned >= 5, "只扫到 $scanned 处 tone 字面量，扫描根或正则已经失效（假绿）")
         assertTrue(
             offenders.isEmpty(),
             "这些 tone 不在词表里（$canonicalTones）：$offenders。" +

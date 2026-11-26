@@ -82,7 +82,7 @@ fun declaredWorkspaceOfSender(
     declaredAgents: List<VirtualAgentMember>?,
     hostNodeId: String,
 ): String? {
-    val parsed = AgentSenderId.parse(senderId) ?: return null
+    val parsed = BotSenderId.parse(senderId) ?: return null
     val (parsedHost, parsedAgent) = parsed
     val host = hostNodeId.trim()
     if (host.isEmpty()) return null

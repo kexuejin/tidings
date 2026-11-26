@@ -55,7 +55,7 @@ class SelfHostedAgentMentionTest {
             // 桌面端自己就是 agent 宿主（kind 存的是大写 DSH）。
             agentKindsByHost = mapOf(self to setOf("DSH")),
             agentAliasesByHost = mapOf(self to "DSH"),
-            agentSenderIds = setOf("agent:$self:dsh"),
+            agentSenderIds = setOf("bot:$self:dsh"),
         )
     }
 

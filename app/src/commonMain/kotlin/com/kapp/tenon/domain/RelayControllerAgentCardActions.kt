@@ -4,7 +4,7 @@ package com.kapp.tenon.domain
 
 import com.kapp.tenon.core.nowMillis
 import com.kapp.tenon.core.protocol.AgentExecAuthorizer
-import com.kapp.tenon.core.protocol.AgentSenderId
+import com.kapp.tenon.core.protocol.BotSenderId
 import com.kapp.tenon.core.protocol.CodecInvoke
 import com.kapp.tenon.core.protocol.ConvId
 import com.kapp.tenon.domain.AssistantQuestCardPayload
@@ -263,7 +263,7 @@ internal class RelayControllerAgentCardActions(
                         text = title,
                         at = effectiveAt,
                         delivery = null,
-                        senderId = AgentSenderId.of(st.selfNodeId, agentId),
+                        senderId = BotSenderId.of(st.selfNodeId, agentId),
                         card = out,
                         agentSessionId = cardSessionId,
                         agentSessionTitle = cardSessionTitle,
@@ -317,7 +317,7 @@ internal class RelayControllerAgentCardActions(
                     groupId = meta.groupId,
                     groupRev = meta.rev,
                     members = meta.members,
-                    senderId = AgentSenderId.of(st.selfNodeId, agentId),
+                    senderId = BotSenderId.of(st.selfNodeId, agentId),
                     envelopeId = envelopeId,
                     card = finalCard,
                     // **不带 agentSessionId/agentSessionTitle**：群文本的会话归属
@@ -350,7 +350,7 @@ internal class RelayControllerAgentCardActions(
             // 所以这条路不需要新增协议键、也不需要动白名单。
             //
             // 信封 id 与本地槽位同一个（与群路径、`broadcastAgentState` 同一条纪律）。
-            val peer = convKey.takeIf { !it.startsWith("agent:") && !it.startsWith("ws-") }
+            val peer = convKey.takeIf { !ConvId.isExternalAgent(it) && !it.startsWith("ws-") }
             val rt = host.runtime
             if (peer == null || rt == null) {
                 println(
@@ -367,7 +367,7 @@ internal class RelayControllerAgentCardActions(
                         envelopeId = envelopeId,
                         // 卡片动作的回程地址：接收端从 `senderId` 解出宿主 nodeId，
                         // 才知道「合并/打回」该发回哪台机器。不带 = 按钮是死的。
-                        senderId = AgentSenderId.of(st.selfNodeId, agentId),
+                        senderId = BotSenderId.of(st.selfNodeId, agentId),
                         agentSessionId = cardSessionId,
                         agentSessionTitle = cardSessionTitle,
                     )
@@ -393,16 +393,25 @@ internal class RelayControllerAgentCardActions(
         val st = host.state.value
         val self = st.selfNodeId
         val cardRow = cardRowOf(cardId, groupId) ?: return
-        val (hostNode, agentId) = AgentSenderId.parse(cardRow.senderId) ?: return
+        val (hostNode, agentId) = BotSenderId.parse(cardRow.senderId) ?: return
         if (hostNode == null || agentId == null) return
         if (hostNode == self) {
             handleHostCardAction(groupId, agentId, cardId, actionId, decidedBy = self)
         } else {
             val rt = host.runtime ?: return
-            val safeActionId = if (actionId.length > com.kapp.tenon.core.protocol.Limits.AGENT_RUN_ID) {
-                actionId.take(com.kapp.tenon.core.protocol.Limits.AGENT_RUN_ID)
-            } else {
-                actionId
+            // 批4 P1-5：超长 actionId 必须整条拒绝，不许 `take(limit)` 截断。
+            // 截断产出的是**合法但语义被改**的帧：接收端按被截短后的 id 执行，
+            // 用户以为点了「批准」，实际驱动的是另一个动作 id —— 发送侧还拿不到
+            // 任何错误（§3 第 7 种的同型：键对、值被悄悄改写）。与卡片载荷超限
+            // 「拒绝不截断」的既有纪律保持一致，fail-closed 并留痕。
+            if (actionId.length > com.kapp.tenon.core.protocol.Limits.AGENT_RUN_ID) {
+                host.diagnosticLogSink?.invoke(
+                    "RELAY-CARD",
+                    "card action rejected: actionId too long (len=" + actionId.length +
+                        ", max=" + com.kapp.tenon.core.protocol.Limits.AGENT_RUN_ID +
+                        ") card=" + cardId,
+                )
+                return
             }
             host.scope.launch {
                 runCatching {
@@ -413,7 +422,7 @@ internal class RelayControllerAgentCardActions(
                         agentId = agentId,
                         requestedBy = self,
                         deadlineMs = ACTION_INVOKE_DEADLINE_MS,
-                        actionId = safeActionId,
+                        actionId = actionId,
                         cardId = cardId,
                         cardRev = cardRev,
                         decidedBy = self,
@@ -546,6 +555,17 @@ internal class RelayControllerAgentCardActions(
                     return
                 }
             }
+            InvokeBoardActions.TAKEOVER -> {
+                // 转人工是宿主级处置：没有审批权（rw 也不行）或拿不到 decidedBy 就只读，
+                // 绝不改卡状态——否则看板显示已转人工、宿主台账还在 pending。
+                val canApprove = host.state.value.mayTakeOverAgentWork(
+                    peerId = host.state.value.settings.nodeId, agentKey = null, wsId = null,
+                )
+                if (CardActionAuthorization.mayDecide(actionId, canApprove, decidedBy)) {
+                    broadcastDecision(cardId, actionId, groupId, agentId, decidedBy)
+                }
+                return
+            }
             InvokeBoardActions.RETRY -> {
                 val lease = port.leaseTable.snapshot().firstOrNull { boardCardIdOf(it.invokeId) == cardId }
                 if (lease != null) {
@@ -657,7 +677,7 @@ internal class RelayControllerAgentCardActions(
             // （`broadcastAgentState` 需要群）又发不出去 —— 点了彻底没反应。
             return port.grantAllowsNode(agentId, decidedBy)
         }
-        // **编排器代发的卡没有真实席位**：多棒链的卡署名 `tenon-chain`（DesktopStageChain），
+        // **历史编排器代发的卡没有真实席位**（编排已删，见 b1-orchestration-removed.md）：多棒链的卡署名 `tenon-chain`（历史 DesktopStageChain），
         // 它不在 `virtualAgents` 里。按假名查台账/策略必然双双落空 → 掉进最严档 LIST →
         // 连本可以驱动工作区 agent 的人都被拒（现场：点链卡的「合并此补丁」，
         // 群里回「对端设备没有权限驱动 tenon-chain」，合并永远点不动）。

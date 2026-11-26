@@ -37,6 +37,7 @@ import com.kapp.tenon.domain.APP_VERSION
 import com.kapp.tenon.domain.BannerTone
 import com.kapp.tenon.domain.BannerUi
 import com.kapp.tenon.domain.NodeSlice
+import com.kapp.tenon.domain.PluginCatalog
 import com.kapp.tenon.domain.SettingsSlice
 import com.kapp.tenon.domain.ChromeSlice
 import com.kapp.tenon.generated.resources.Res
@@ -44,11 +45,15 @@ import com.kapp.tenon.generated.resources.desk_nav_group_appear
 import com.kapp.tenon.generated.resources.desk_nav_group_conn
 import com.kapp.tenon.generated.resources.desk_nav_group_data
 import com.kapp.tenon.generated.resources.ic_chev
+import com.kapp.tenon.generated.resources.ic_clock_pending
+import com.kapp.tenon.generated.resources.ic_grid
 import com.kapp.tenon.generated.resources.ic_refresh
 import com.kapp.tenon.generated.resources.ic_shield
 import com.kapp.tenon.generated.resources.r2_set_profile_rev_chip
 import com.kapp.tenon.generated.resources.set_access_subtitle
 import com.kapp.tenon.generated.resources.set_access_title
+import com.kapp.tenon.generated.resources.set_automation_entry_desc
+import com.kapp.tenon.generated.resources.set_automation_entry_title
 import com.kapp.tenon.generated.resources.set_appear_subtitle
 import com.kapp.tenon.generated.resources.set_caps_none
 import com.kapp.tenon.generated.resources.set_caps_peer_visible
@@ -73,6 +78,7 @@ import com.kapp.tenon.generated.resources.set_more_data_title
 import com.kapp.tenon.generated.resources.set_more_notif_title
 import com.kapp.tenon.generated.resources.set_notify_subtitle
 import com.kapp.tenon.generated.resources.set_profile_org_empty
+import com.kapp.tenon.generated.resources.set_plugins_title
 import com.kapp.tenon.generated.resources.set_profile_title
 import com.kapp.tenon.generated.resources.set_theme_dark
 import com.kapp.tenon.generated.resources.set_theme_light
@@ -114,8 +120,14 @@ internal fun SettingsHomeScreen(
      * 值列的读数：0 台时点进去也是如实的空态，不藏这一行。
      */
     hostAuthPeerCount: Int = 0,
+    /**
+     * 插件管理入口的读数来源。默认 = 本机没有控制面：值列给「—」、副标题给原因，
+     * 不假装「已装 0 个」。桌面宿主注入直连回环控制面的实现。
+     */
+    pluginCatalog: PluginCatalog = defaultPluginCatalog,
 ) {
     val settings = settingsSlice.settings
+    val pluginHomeTexts = pluginHomeTexts(rememberPluginCatalogResult(pluginCatalog))
     // 「能力声明」这一行读**真实开关**：以前写死 tw1 · mrec1，用户在子页关掉后
     // 首页仍宣称开着 —— 界面在说假话。全关时说「未声明」，不假报。
     val declaredCaps = declaredCapabilityCodes(
@@ -292,6 +304,27 @@ internal fun SettingsHomeScreen(
                         sub = stringResource(Res.string.set_caps_peer_visible),
                         valText = capsText,
                         onClick = { onOpenPage?.invoke(SETTINGS_PAGE_CAPS) },
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = LocalAppSpacing.current.lg))
+                    // 插件管理（原型 m-set-plugins，「外观与能力」组最后一行）。
+                    // 值列来自控制面的真实读数；读不到时是「—」且副标题说明原因。
+                    SettingsNavRow(
+                        icon = Res.drawable.ic_grid,
+                        title = stringResource(Res.string.set_plugins_title),
+                        sub = pluginHomeTexts.first,
+                        valText = pluginHomeTexts.second,
+                        onClick = { onOpenPage?.invoke(SETTINGS_PAGE_PLUGINS) },
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = LocalAppSpacing.current.lg))
+                    // 定时任务（bot 派活）入口：与插件管理同组，icon 走主题色容器，
+                    // 副标题直接说清「定时给 bot 派活」——打开这一页就知道能做什么。
+                    // 这条路由此前只有常量、没有首页入口，是用户最初问的「界面入口」。
+                    SettingsNavRow(
+                        icon = Res.drawable.ic_clock_pending,
+                        title = stringResource(Res.string.set_automation_entry_title),
+                        sub = stringResource(Res.string.set_automation_entry_desc),
+                        valText = null,
+                        onClick = { onOpenPage?.invoke(SETTINGS_PAGE_AUTOMATION) },
                     )
                     HorizontalDivider(modifier = Modifier.padding(horizontal = LocalAppSpacing.current.lg))
                     // 宿主授权（免批规则读撤，cap atr1）：补发现性 —— 原先唯一入口在

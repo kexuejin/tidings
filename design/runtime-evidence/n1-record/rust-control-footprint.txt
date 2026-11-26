@@ -1,0 +1,6 @@
+N1 pure-Rust control plane pid=94997
+Physical footprint:         1648K
+MALLOC_SMALL                      12.0M     272K     272K       0K       0K       0K       0K        3         see MALLOC ZONE table below
+VM_ALLOCATE                        224K       0K       0K       0K       0K       0K       0K       14 
+VM_ALLOCATE (reserved)            1664K       0K       0K       0K       0K       0K       0K       13         reserved VM address space (unallocated)
+  3664

@@ -5,7 +5,7 @@ package com.kapp.tenon.core.persist
 import com.kapp.tenon.core.crypto.AES_GCM_TAG_BYTES
 import com.kapp.tenon.core.crypto.AeadException
 import com.kapp.tenon.core.crypto.aes256GcmOpen
-import com.kapp.tenon.core.crypto.aes256GcmSeal
+import com.kapp.tenon.core.crypto.aes256GcmSealAuthoritative
 import com.kapp.tenon.core.crypto.pbkdf2HmacSha256
 import com.kapp.tenon.core.crypto.secureRandomBytes
 import com.kapp.tenon.core.crypto.TlsPin
@@ -177,7 +177,8 @@ object RecoveryBundle {
 
         val header = buildHeader(salt, nonce, iterations)
         val key = pbkdf2HmacSha256(password.encodeToByteArray(), salt, iterations, KDF_KEY_BYTES)
-        val sealed = aes256GcmSeal(key, nonce, plaintext, header)
+        // 只把加密交给权威入口；下方的 openBundle 解密始终走 Kotlin 原实现，不接裁决。
+        val sealed = aes256GcmSealAuthoritative(key, nonce, plaintext, header)
         return header + sealed
     }
 
@@ -299,15 +300,19 @@ object RecoveryBundle {
         }
     }
 
-    private fun buildHeader(salt: ByteArray, nonce: ByteArray, iterations: Int): ByteArray =
-        BytesOut(HEADER_BYTES)
+    private fun buildHeader(salt: ByteArray, nonce: ByteArray, iterations: Int): ByteArray {
+        val kdfId = KDF_ID_PBKDF2_HMAC_SHA256
+        val version = FORMAT_VERSION
+        // 落盘字节序：u16(version)|u8(kdfId)|u32(iterations)，与剥离前逐字相同。
+        return BytesOut(HEADER_BYTES)
             .bytes(MAGIC.encodeToByteArray())
-            .u16(FORMAT_VERSION)
-            .u8(KDF_ID_PBKDF2_HMAC_SHA256)
+            .u16(version)
+            .u8(kdfId)
             .u32(iterations.toLong())
             .bytes(salt)
             .bytes(nonce)
             .toArray()
+    }
 
     // ---- 载荷二进制编码（确定性；解码端所有字段都有上限与必填校验） ----
 
@@ -434,4 +439,24 @@ private class BytesIn(private val bytes: ByteArray) {
     fun remaining(): Int = bytes.size - pos
 
     fun hasRemaining(): Boolean = pos < bytes.size
+}
+
+private const val HEX_DIGITS = "0123456789abcdef"
+
+/**
+ * 定长头原语的纯 Kotlin 实现（u8+u16+u32，大端）：永不缺席的 fallback，
+ * 不经裁决层。c 先按无符号 32 位归一化，与 Rust `as u64` 的取低 32 位口径一致。
+ */
+internal fun encodeHeaderKotlin(a: Int, b: Int, c: Int): String {
+    val bytes = BytesOut(7)
+        .u8(a)
+        .u16(b)
+        .u32(c.toLong() and 0xFFFF_FFFFL)
+        .toArray()
+    val sb = StringBuilder(bytes.size * 2)
+    for (byte in bytes) {
+        val v = byte.toInt() and 0xff
+        sb.append(HEX_DIGITS[v ushr 4]).append(HEX_DIGITS[v and 0x0f])
+    }
+    return sb.toString()
 }

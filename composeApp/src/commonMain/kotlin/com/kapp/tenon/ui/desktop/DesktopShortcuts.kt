@@ -21,7 +21,6 @@ import androidx.compose.ui.input.key.Key
 public enum class DesktopShortcut {
     NewConversation,
     ImportFiles,
-    OpenAgents,
     CopyNodeId,
     ToggleTheme,
     RefreshNodes,
@@ -32,7 +31,6 @@ public enum class DesktopShortcut {
     ViewFiles,
     ViewCabinet,
     ViewNodes,
-    ViewAgents,
     ScreenCapture,
     FocusSearch,
     /** 窗口组：关窗。主窗 = 收进托盘（与关窗按钮/托盘策略同一条语义），独立窗 = 关自己。 */
@@ -82,7 +80,6 @@ public fun desktopShortcutFor(
     if (isShift && isAlt) return null
     if (isShift) {
         return when (key) {
-            "e" -> DesktopShortcut.OpenAgents
             "c" -> DesktopShortcut.CopyNodeId
             "d" -> DesktopShortcut.ToggleTheme
             "a" -> DesktopShortcut.ScreenCapture
@@ -107,7 +104,6 @@ public fun desktopShortcutFor(
         "2" -> DesktopShortcut.ViewFiles
         "3" -> DesktopShortcut.ViewCabinet
         "4" -> DesktopShortcut.ViewNodes
-        "5" -> DesktopShortcut.ViewAgents
         "f" -> DesktopShortcut.FocusSearch
         "k" -> DesktopShortcut.FocusSearch
         else -> null

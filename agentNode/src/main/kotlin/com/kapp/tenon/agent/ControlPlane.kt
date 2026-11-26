@@ -2,6 +2,7 @@
 
 package com.kapp.tenon.agent
 
+import com.kapp.tenon.agent.drivers.DriverEvent
 import com.kapp.tenon.agent.plugins.PluginHost
 import com.kapp.tenon.agent.plugins.PluginRegistry
 import com.kapp.tenon.agent.plugins.PluginStateManager
@@ -15,7 +16,6 @@ import com.kapp.tenon.core.protocol.CodecInvoke
 import com.kapp.tenon.core.protocol.Codec
 import com.kapp.tenon.core.protocol.Envelope
 import com.kapp.tenon.core.protocol.MsgTypes
-import com.kapp.tenon.core.protocol.Limits
 import com.kapp.tenon.core.session.NodeRuntime
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
@@ -61,8 +61,8 @@ internal fun JsonElement.jsonPrimitiveOrNull(): JsonPrimitive? =
  *    `"groupId":"…","groupRev":7,"tableText":"…"}`（后三个可选；群引用成对出现 = 群聊媒体投递，
  *    `tableText` = 表格图片的文字视图）
  *  - `POST /v1/nudge`         `{"to":"…"}`（戳一碰：只回 ACK 或 unreachable，**不排队**）
- *  - `POST /v1/agent/session` `{"to":"…","sessionId":"…","alias":"…","state":"busy"}`（PPE-1 §6.1）
- *  - `POST /v1/agent/event`   `{"to":"…","sessionId":"…","cursor":42,"eventType":"tool.started"}`（§6.2）
+ *  - `POST /v1/bot/session` `{"to":"…","sessionId":"…","alias":"…","state":"busy"}`（PPE-1 §6.1）
+ *  - `POST /v1/bot/event`   `{"to":"…","sessionId":"…","cursor":42,"eventType":"tool.started"}`（§6.2）
  *  - `GET  /v1/inbox?since=`  跨会话增量拉取（`/v1/messages` 为同义路由）
  *  - `GET  /v1/host/directories`     宿主本地项目目录快照（档案 + 群指针 + 白名单）
  *  - `POST /v1/host/directories`     `{"path":"…","displayName":"…","gitRemote":"…"}` 登记项目目录（幂等）
@@ -95,34 +95,34 @@ class ControlPlane(
      */
     internal val publicUrl: String = "",
     /**
-     * agent 会话台账。控制面在这里记下**发出**的 agent 帧，`GET /v1/agent/sessions`
+     * agent 会话台账。控制面在这里记下**发出**的 agent 帧，`GET /v1/bot/sessions`
      * 从它读 —— 因为 agent 帧既不进 `messageStore`（出站不写）也不该混进 `/v1/inbox`（噪声），
-     * 没有这个台账，面板就问不到「本机有哪些 agent 会话」。见 [AgentSessionRegistry] 的 KDoc。
+     * 没有这个台账，面板就问不到「本机有哪些 agent 会话」。见 [BotSessionRegistry] 的 KDoc。
      *
-     * 由 `Main` 建好传进来（而不是在这里 `= AgentSessionRegistry()`），因为**入站**的
+     * 由 `Main` 建好传进来（而不是在这里 `= BotSessionRegistry()`），因为**入站**的
      * agent 帧是 `Main` 里那条 `runtime.inbound` 订阅写的：两边必须是同一个实例，
      * 否则收发的会话各记一份，面板只能看到一半。
      */
-    internal val sessions: AgentSessionRegistry,
+    internal val sessions: BotSessionRegistry,
     /**
      * 工作区台账（PPE-1 增补 D3）。与 [sessions] 同一条「两边必须同一实例」的纪律：
      * 出站由本控制面写，入站由宿主进程订阅写。
      */
-    internal val workspaces: AgentWorkspaceRegistry = AgentWorkspaceRegistry(),
+    internal val workspaces: BotWorkspaceRegistry = BotWorkspaceRegistry(),
     /**
      * 授权策略（PPE-1 增补 D7）。**执行点在这里**：投递前按策略过滤，
      * 「没授权」才等于「没数据」（父稿 §3.3）。决定在桌面端（面板经
-     * `GET/PUT /v1/agent/grants` 写），这里只拦。
+     * `GET/PUT /v1/bot/grants` 写），这里只拦。
      */
-    internal val grants: AgentGrantStore = AgentGrantStore(defaultGrantFile()),
+    internal val grants: BotGrantStore = BotGrantStore(defaultGrantFile()),
     /**
      * 「这个 tool 以后免审」的表（按 **tool 名**粒度，不是整 agent）。
      *
-     * 它只在 `POST /v1/agent/approval` 的**入口**被查一次：命中就不再打扰对端，
+     * 它只在 `POST /v1/bot/approval` 的**入口**被查一次：命中就不再打扰对端，
      * 直接记一条 `approved` 并回 `status=auto-approved`。规则由对端点「始终允许」
-     * （`agent-ack.kind = always`）产生，见 [AgentSessionRegistry.approvalPolicy]。
+     * （`agent-ack.kind = always`）产生，见 [BotSessionRegistry.approvalPolicy]。
      */
-    internal val toolApprovals: AgentToolApprovalStore = AgentToolApprovalStore(defaultToolApprovalFile()),
+    internal val toolApprovals: BotToolApprovalStore = BotToolApprovalStore(defaultToolApprovalFile()),
     /**
      * 宿主本地的项目目录档案 + 群指针 + 白名单（`host-directories.json`）。装配方传
      * **同一实例**（也接到域层的 `HostDirectoryPort`）：面板与 HTTP 路由必须同锁同落盘
@@ -131,18 +131,18 @@ class ControlPlane(
     internal val hostDirectoryStore: HostDirectoryStore = HostDirectoryStore(HostDirectoryStore.defaultFile()),
     /** F4（C3）：`sessionId → convId` 宿主本地台账（落盘，重启仍在）。 */
     internal val conversationLedger: SessionConversationLedger = SessionConversationLedger(SessionConversationLedger.defaultFile()),
-    /** PPE-1 增补 D8：设备发来的会话分页请求，留给宿主答（见 AgentSessionPageStore 的 KDoc）。 */
-    internal val sessionPages: AgentSessionPageStore = AgentSessionPageStore(),
+    /** PPE-1 增补 D8：设备发来的会话分页请求，留给宿主答（见 BotSessionPageStore 的 KDoc）。 */
+    internal val sessionPages: BotSessionPageStore = BotSessionPageStore(),
     /**
      * `/v1/inbox` 的注入判定附加信息。null = 不提供（纯聊天用途）。判据只有一份、住在
-     * composeApp（要 `settings.groups`），agentNode 拿不到 —— 见 [AgentInboxEnricher]。
+     * composeApp（要 `settings.groups`），agentNode 拿不到 —— 见 [BotInboxEnricher]。
      */
-    internal val inboxEnricher: AgentInboxEnricher? = null,
+    internal val inboxEnricher: BotInboxEnricher? = null,
     /** 注入判定的**最近读数**（「接入与通道」页唯一数据源）。本控制面独占一份，装配方只读转交界面端口；
      * 两份实例的症状是「桥在干活、页面说没判定过」。 */
     val inboxTrace: InboxInjectionTrace = InboxInjectionTrace(),
     /**
-     * **每个 agent 各自的执行范围**（key = agentKey）。落盘保存，见 [AgentExecPolicyStore]。
+     * **每个 agent 各自的执行范围**（key = agentKey）。落盘保存，见 [BotExecPolicyStore]。
      *
      * ## 为什么按 agent 而不是按宿主
      *
@@ -153,7 +153,7 @@ class ControlPlane(
      *
      * 表里没有的 agent 一律 `HOST_ONLY`（由 store 兜底）。新装的 agent 因此自动安全。
      */
-    internal val execPolicies: AgentExecPolicyStore = AgentExecPolicyStore(File(defaultGrantFile().parentFile, "agent-exec-policies.json")),
+    internal val execPolicies: BotExecPolicyStore = BotExecPolicyStore(File(defaultGrantFile().parentFile, "agent-exec-policies.json")),
     /**
      * 已注册插件台账（M2 宿主网关）。注册请求来自插件进程（回环上的另一个进程），
      * 台账在宿主这一侧；GET /v1/plugins 读它，驱动与派单路径也用它。
@@ -166,20 +166,32 @@ class ControlPlane(
      * 两把不同的锁：插件注册只认插件 token，其余路由只认 [token]。
      */
     val pluginTokenGate: PluginTokenGate = PluginTokenGate.fromEnvironment(),
+    /**
+     * P3-FOUNDATION port-invoke 的宿主端口注册表。**默认只装测试端口**（echo / ping / sum），
+     * 生产端口（runTask / runGateChecks / autoMergeDecider / 任何写端口）待灰度授权才注册；
+     * 装配方可注入替身做对拍，但不得借注入把生产端口挂上这条面。
+     */
+    val portRegistry: com.kapp.tenon.agent.plugins.PluginPortRegistry =
+        com.kapp.tenon.agent.plugins.PluginPortRegistry(),
+    /**
+     * port-invoke 端口白名单的**显式覆盖接缝**（测试装配用）；生产默认 null，因为真实调用方
+     * 身份由 [pluginTokenGate] 的 per-plugin token → pluginId 映射解析，路由据此到 [plugins]
+     * 台账取该插件 manifest 的 `ports`（见 `ControlPlanePortInvokeRoutes`）。
+     *
+     * 只持共享 token 的旧插件解析不出身份 → 明确降级为 null（不享受 per-plugin 白名单 /
+     * 受控写身份），保持既有调用路径。这里**绝不**从 args 自报 pluginId 冒充身份；请求信封
+     * 字段集也是封闭的，不得往里加身份字段（三栈 parity 会被破坏）。
+     */
+    val portCallerDeclaredPortsOf: ((exchange: HttpExchange) -> Set<String>?)? = null,
     val sourceWebhooks: SourceWebhookRegistry = SourceWebhookRegistry(),
     /**
      * 触发器回投会话的存在性校验器（提案 §5.2，宿主级事实）。
      *
-     * desktopApp/DesktopExtension 装配域层后接上（本机 conversations 判定）；
+     * 桌面宿主（desktopApp 的 DesktopMinimalHosting）装配域层后接上（本机 conversations 判定）；
      * null = 未接线 ⇒ 含 `triggers` 且带 `targetConvId` 的清单**拒绝注册**
      * （fail-closed：收下无法验证的回投目标等于把结果卡投进一个没人看见的会话）。
      */
     var triggerTargetConvKnown: ((convId: String) -> Boolean)? = null,
-    /**
-     * 跨端派单的宿主侧委托（M4）。见 [AgentInvokeDispatcher] 的 KDoc：
-     * desktopApp 装配域层后接上；agentNode 单进程保持 null ⇒ 503。
-     */
-    var invokeDispatcher: AgentInvokeDispatcher? = null,
     /**
      * M7-T2（D-016 后半步）：Channel 委派的**接收宿主侧编排器**。null = 本机不承接
      * 委派（agentNode 单进程测试 / 未装配的宿主）—— 入站帧如实答 no-executor，
@@ -188,38 +200,24 @@ class ControlPlane(
      * 由装配方在 [start] 之前传入；入站分派与 HTTP 受理判定都读它。
      */
     val channelOrchestrator: ChannelOrchestrator? = null,
-    /**
-     * 单向责任链的执行器（`docs/DYNAMIC-MULTI-AGENT-TEAM-ORCHESTRATION.md` §2）。
-     *
-     * 与 [invokeDispatcher] 同一个接缝纪律：执行体在壳层（要 git、要群、要卡片广播），
-     * agentNode 单进程保持 null ⇒ `/v1/agent/chain` 如实回 503，不假装接了单。
-     * 写成 `var` 是因为壳里要拿 `created.executeCliTask` —— 它得等 ControlPlane 造完才存在。
-     */
-    var chainDispatcher: AgentChainDispatcher? = null,
     /** 群卡片广播委托（壳层注入）：用于 ask_question 等需要向协同群广播结构化卡片的长轮询交互。 */
     var groupCardPublisher: ((groupId: String, agentId: String, cardJson: String) -> Unit)? = null,
+    /**
+     * bot 任务事件口：`executePluginTask` 收齐的 DriverEvent + convId 交给 IM 投影桥。
+     * Card/Finished/Error 的真出口在这里，不是只收 thought/token 的 liveEventSink。
+     *
+     * **必须回传投影结论**：过去这里是 Unit 回调，桥 fail-closed 的 Rejected 被丢弃，
+     * 派单口只看 sessionId 就报 Ran（静默丢失）。默认 no-op 回 NotRequested —— 不接桥
+     * 时派单口按「没写成消息」fail-closed，而不是冒充成功。
+     */
+    var onBotTaskEvents: (convId: String, events: List<DriverEvent>) -> BotTaskProjection =
+        { _, _ -> BotTaskProjection.NotRequested },
+    /** 只让这些 pluginId 触发上面的口；空集 = 不投。分开成白名单是因为桥的 senderId
+     *  绑定单个 bot 键，放别的插件进来会署错身份（静默串身份）。 */
+    var botTaskPluginIds: Set<String> = emptySet(),
     val pluginStateManager: PluginStateManager = PluginStateManager(defaultGrantFile().parentFile),
     val pluginsDir: File = File(defaultGrantFile().parentFile, "plugins"),
     var pluginHostRef: (() -> PluginHost?)? = null,
-    /**
-     * 员工档案写面（P3 工具面）。null = 未装配 ⇒ `/v1/agent/tools` 如实回 503。
-     *
-     * 端口在本层只定义、由 `:orchestration` 装配（它握着 `RelayController`）。写成 `var`
-     * 与 [chainDispatcher] 同一条理由：壳里要等控制面造完才能把实现接上。
-     */
-    var rosterWriter: RosterWritePort? = null,
-    /**
-     * agent 写档位（`request` / `auto`）。**只读文件、没有 HTTP 写入口**：
-     * 拿到控制面 token 的本地进程也包括 agent 自己，给它一条写路由等于让它给自己放行。
-     */
-    val rosterWritePolicy: RosterWritePolicy = RosterWritePolicy(File(defaultGrantFile().parentFile, "roster-write.json")),
-    /**
-     * 工具面审批的等待上限（默认与 hook 同一档 `Limits.APPROVAL_TTL_MS`）。
-     *
-     * 可注入只为一件事：**超时 = 拒绝** 这条判据要能被测到。真等 120 秒的用例没人跑，
-     * 而不测它，「超时会不会放过」就永远只是注释里的一句话。
-     */
-    val rosterApprovalTtlMs: Long = Limits.APPROVAL_TTL_MS,
 ) {
 
     // ------------------------------------------------------------------ 状态
@@ -236,19 +234,18 @@ class ControlPlane(
     /**
      * 插件事件的**每会话游标**（sessionId → 递增计数）。台账按游标排序、同游标就地
      * 替换 —— 每次派单从 1 重数会把上一次的事件覆盖掉。键随插件会话数增长，
-     * 与台账（AgentSessionRegistry）同生命周期、同量级。
+     * 与台账（BotSessionRegistry）同生命周期、同量级。
      */
     internal val pluginEventCursors = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicLong>()
 
     /**
      * 只读通道的**执行前**工具白名单（sessionId → 判据），提案 §7.1 第 3 条约束。
      *
-     * 判据由派单侧（`:orchestration` 的 `TriggerExecutor`）以纯函数传进来 —— 白名单
-     * 本体在 `:app` 的 `CognitiveFlow`，`:agentNode` 不依赖它。见 [ReadOnlyToolPolicy]。
+     * 判据由派单侧以纯函数传进来 —— 白名单本体不在 `:agentNode`，见 [ReadOnlyToolPolicy]。
      *
      * 为什么要执行前的判据：`tool.started` 事件是「已经开始执行」的通知，不是「请求
      * 批准」。只靠事件判定，越界的那个调用**已经落地**了，能做的只有事后判负。装了
-     * hook 的 CLI 会先 POST `/v1/agent/hook/approval`，那条路径才有机会拒绝 ——
+     * hook 的 CLI 会先 POST `/v1/bot/hook/approval`，那条路径才有机会拒绝 ——
      * 判据就挂在这里，由 `ControlPlaneHookRoutes` 的审批路由读。
      *
      * 生命周期严格跟着一次派单：`executeCliTask` 起进程**之前**登记、`finally` 里清掉。
@@ -288,11 +285,11 @@ class ControlPlane(
      * 「始终允许」免批表（给宿主自己的设置面板读/撤销用）。
      *
      * 暴露的是**同一个实例**，不是一份副本：面板上看到的那几行必须就是
-     * [agentApproval] 入口判定时查的那张表。另起一个 `AgentToolApprovalStore`
+     * [agentApproval] 入口判定时查的那张表。另起一个 `BotToolApprovalStore`
      * 指同一个文件也不保险 —— 两个实例各有各的内存与锁，面板撤掉的规则要等
      * 下一次落盘才被入口看见（中间那段时间里"已撤销"是假的）。
      */
-    val toolApprovalStore: AgentToolApprovalStore
+    val toolApprovalStore: BotToolApprovalStore
         get() = toolApprovals
 
     /**
@@ -320,7 +317,7 @@ class ControlPlane(
      * ## 为什么这个默认值归宿主，不归插件
      *
      * `choices` 是「**对端可以怎么答**」，而能不能兑现某一档是**宿主**的事实 ——
-     * `always` 要落进宿主的免批表（`AgentToolApprovalStore`）、`allow_session` 要走
+     * `always` 要落进宿主的免批表（`BotToolApprovalStore`）、`allow_session` 要走
      * `applyAckToApproval`，插件两样都不掌握。插件不声明时留空，等于让对端只看得见
      * 「批准 / 拒绝」，一条它其实能兑现的路永远没有入口（现场：手机端「始终允许」
      * 的按钮画得出来、却因为没人声明而从不出现）。
@@ -339,8 +336,13 @@ class ControlPlane(
      */
     internal val defaultApprovalChoices: String = defaultApprovalChoicesCsv()
 
-    /** conversationId 键 → 待注入消息（FIFO，封顶 50 条防涨潮）。 */
-    internal val hookInjectPool = java.util.concurrent.ConcurrentHashMap<String, MutableList<String>>()
+    /**
+     * conversationId 键 → 待注入消息（FIFO，封顶 50 条防涨潮）。
+     *
+     * 键只在显式 SessionStop 时清，客户端崩溃永不发 stop ⇒ 空闲超时淘汰（见
+     * [evictIdleInjectPoolsLocked]）。桶自带最后触碰时刻，与消息同处一个对象，淘汰依据只有一份。
+     */
+    internal val hookInjectPool = java.util.concurrent.ConcurrentHashMap<String, HookInjectBucket>()
 
     /** E2E 派单的执行 scope（HTTP 线程不能被沙箱任务占住；独立于调用方）。 */
     internal val dispatchScope = kotlinx.coroutines.CoroutineScope(
@@ -367,6 +369,8 @@ class ControlPlane(
 
     fun start() {
         if (server != null) return
+        // 前门接缝：登记 6 入口的稳定 id；不影响 control plane 的监听与路由。
+        ControlPlaneFrontDoor.register()
         val s = HttpServer.create(InetSocketAddress(LOOPBACK, httpPort), 16)
         // **读路由必须永远有空线程**（task-35 真机）。
         //
@@ -418,7 +422,7 @@ class ControlPlane(
      * 订阅本运行时的入站流，把三类 agent 帧记进三张台账（会话 / 工作区 / 授权待办）。
      *
      * 存在的理由与 `recordInbound` 同一条：解析规则只有这一份。`Main`（agentNode 进程）、
-     * 桌面端内嵌控制面（`DesktopExtension`）与本类的测试都调它 —— 谁自己手写一段
+     * 桌面端内嵌控制面（`DesktopMinimalHosting`）与本类的测试都调它 —— 谁自己手写一段
      * `runtime.inbound.collect { ... }`，谁就会在下一帧类型加入时漏接一个分支
      * （症状都是"宣告发了、面板看不到"，且只在真机上暴露）。
      *
@@ -451,7 +455,7 @@ class ControlPlane(
                                 runtime.sendAgentGrantList(
                                     // total 是**给这台设备看的**清单长度（对方据此显示「共 N 条」）。
                                     // 传整份台账的 size 会把别台设备的授权算进来 ——
-                                    // 同胞 /v1/agent/sessions 的 total 用的就是本设备的行数。
+                                    // 同胞 /v1/bot/sessions 的 total 用的就是本设备的行数。
                                     peerId = envelope.from,
                                     scope = g.scope,
                                     agentKey = g.agentKey,
@@ -475,8 +479,7 @@ class ControlPlane(
      * 判据（群元数据 / virtualAgents / 可信设备台账）住在**域层**；agentNode 只有
      * grants 白名单（对设备，不对发起 agent）。桌面壳装配时把 [channelAccepted]
      * 接到域层分流（授权判据复用 invokeCtl 那一套）；agentNode 单进程没有域层 ⇒
-     * [channelOrchestrator] 为 null，一律诚实拒绝 —— 与 /v1/agent/invoke 的 503
-     * 同一条「不假装接了单」的纪律。
+     * [channelOrchestrator] 为 null，一律诚实拒绝（不假装接了单）。
      */
     private suspend fun offerToChannelOrchestrator(envelope: com.kapp.tenon.core.protocol.Envelope) {
         val orchestrator = channelOrchestrator
@@ -518,6 +521,8 @@ class ControlPlane(
 
     private fun handle(exchange: HttpExchange) {
         try {
+            // 前门接缝：分发前问一次裁决（S0 恒 fallback，返回值忽略）。
+            ControlPlaneFrontDoor.beforeDispatch(ControlPlaneFrontDoor.ENTRY_CONTROL_PLANE_HTTP)
             val path = exchange.requestURI.path.trimEnd('/').ifEmpty { "/" }
             val method = exchange.requestMethod.uppercase()
             // `/healthz` 的 CORS 预检必须在**鉴权之前**答：预检请求按规范不带 Authorization，
@@ -566,28 +571,24 @@ class ControlPlane(
                 path == "/v1/dev/pairing" && method == "GET" && devRoutesEnabled -> devPairingState(exchange)
                 path == "/v1/dev/pairing/decision" && method == "POST" && devRoutesEnabled ->
                     devPairingDecision(exchange)
-                path == "/v1/agent/session" && method == "POST" -> agentSession(exchange)
-                path == "/v1/agent/event" && method == "POST" -> agentEvent(exchange)
-                path == "/v1/agent/approval" && method == "POST" -> agentApproval(exchange)
-                path == "/v1/agent/hook/session" && method == "POST" -> agentHookSession(exchange)
-                path == "/v1/agent/hook/approval" && method == "POST" -> agentHookApproval(exchange)
-                path == "/v1/agent/hook/inject" && method == "POST" -> agentHookInject(exchange)
-                path == "/v1/agent/hook/inject-feed" && method == "POST" -> agentHookInjectFeed(exchange)
-                path == "/v1/agent/hook/card" && method == "POST" -> agentHookCard(exchange)
-                path == "/v1/agent/hook/question" && method == "POST" -> agentHookQuestion(exchange)
-                path == "/v1/agent/hook/dispatch" && method == "POST" -> agentHookDispatch(exchange)
-                path == "/v1/agent/sessions" && method == "GET" -> agentSessions(exchange)
-                path == "/v1/agent/workspace" && method == "POST" -> agentWorkspace(exchange)
-                path == "/v1/agent/workspaces" && method == "GET" -> agentWorkspaces(exchange)
-                path == "/v1/agent/session-pages" && method == "GET" -> agentSessionPages(exchange)
-                path == "/v1/agent/session-pages" && method == "POST" -> createAgentSessionPage(exchange)
-                path == "/v1/agent/session-pages/resolve" && method == "POST" -> resolveAgentSessionPage(exchange)
-                path == "/v1/agent/grants" && method == "GET" -> readGrants(exchange)
-                path == "/v1/agent/grants" && method == "PUT" -> writeGrants(exchange)
-                // agent 工具面（P3）：目录读这里，写动作走 POST；写档位只读文件（见 invokeTool 的说明）。
-                path == "/v1/agent/tools" && method == "GET" -> listTools(exchange)
-                path == "/v1/agent/tools" && method == "POST" -> invokeTool(exchange)
-                path == "/v1/agent/tools/employees" && method == "GET" -> listToolEmployees(exchange)
+                path == "/v1/bot/session" && method == "POST" -> agentSession(exchange)
+                path == "/v1/bot/event" && method == "POST" -> agentEvent(exchange)
+                path == "/v1/bot/approval" && method == "POST" -> agentApproval(exchange)
+                path == "/v1/bot/hook/session" && method == "POST" -> agentHookSession(exchange)
+                path == "/v1/bot/hook/approval" && method == "POST" -> agentHookApproval(exchange)
+                path == "/v1/bot/hook/inject" && method == "POST" -> agentHookInject(exchange)
+                path == "/v1/bot/hook/inject-feed" && method == "POST" -> agentHookInjectFeed(exchange)
+                path == "/v1/bot/hook/card" && method == "POST" -> agentHookCard(exchange)
+                path == "/v1/bot/hook/question" && method == "POST" -> agentHookQuestion(exchange)
+                path == "/v1/bot/hook/dispatch" && method == "POST" -> agentHookDispatch(exchange)
+                path == "/v1/bot/sessions" && method == "GET" -> agentSessions(exchange)
+                path == "/v1/bot/workspace" && method == "POST" -> agentWorkspace(exchange)
+                path == "/v1/bot/workspaces" && method == "GET" -> agentWorkspaces(exchange)
+                path == "/v1/bot/session-pages" && method == "GET" -> agentSessionPages(exchange)
+                path == "/v1/bot/session-pages" && method == "POST" -> createAgentSessionPage(exchange)
+                path == "/v1/bot/session-pages/resolve" && method == "POST" -> resolveAgentSessionPage(exchange)
+                path == "/v1/bot/grants" && method == "GET" -> readGrants(exchange)
+                path == "/v1/bot/grants" && method == "PUT" -> writeGrants(exchange)
                 // 已注册插件台账（只读；宿主进程与面板看「装了哪些插件、各在线与否」）。
                 path == "/v1/plugins" && method == "GET" -> pluginsList(exchange)
                 path == "/v1/plugin/toggle" && method == "POST" -> pluginToggle(exchange)
@@ -598,21 +599,17 @@ class ControlPlane(
                 // 宿主侧派单/操作/点查：插件网关的执行入口（Layer 3 与群聊桥都走这里）。
                 path == "/v1/plugin/task" && method == "POST" -> pluginDispatch(exchange)
                 path == "/v1/plugin/action" && method == "POST" -> pluginAction(exchange)
+                // P3-FOUNDATION（默认关的底座）：port-invoke 走 authorized 之后再过插件 token；
+                // 不学 register/unregister 的绕过特例，不接任何生产任务流。
+                path == "/v1/plugin/port-invoke" && method == "POST" -> pluginPortInvoke(exchange)
                 // 宿主本地项目目录（决策稿 §5.1）：目录档案 / 群指针 / 白名单，只服务本机面板。
                 path == "/v1/host/directories" && method == "GET" -> hostDirectories(exchange)
                 path == "/v1/host/directories" && method == "POST" -> hostDirectoryRegister(exchange)
                 path == "/v1/host/group-directory" && method == "POST" -> hostGroupDirectory(exchange)
                 path == "/v1/host/whitelist" && method == "POST" -> hostWhitelist(exchange)
-                // 跨端派单（M4，规格 §6.2）：HTTP 入口只解包，派发委托给域层网道（§6.2 裁决：
-                // 与 /v1/agent/run 的单向宣告帧是两种职责，详见追踪器的路由对账记录）。
-                path == "/v1/agent/invoke" && method == "POST" -> agentInvoke(exchange)
                 // M7-T2（决策包 §1.6）：Channel 委派的 HTTP 入口 —— 发起侧的门在这里：
                 // 对端没声明 agc1 ⇒ 409，帧根本不构造（发送侧不产出注定被拒的帧）。
-                path == "/v1/agent/channel" && method == "POST" -> agentChannel(exchange)
-                // 单向责任链（DYNAMIC-MULTI-AGENT-TEAM-ORCHESTRATION §2）：一次请求跑完
-                // 「原型 → 开发 → 验收」，每棒独立沙箱、棒间以提交交接。与 /v1/agent/invoke
-                // （单棒派单）是两种粒度：那条一次只跑一棒，这条一次跑一条链。
-                path == "/v1/agent/chain" && method == "POST" -> agentChain(exchange)
+                path == "/v1/bot/channel" && method == "POST" -> agentChannel(exchange)
                 (path == "/v1/inbox" || path == "/v1/messages") && method == "GET" -> inbox(exchange)
                 else -> respond(
                     exchange,
@@ -654,8 +651,18 @@ class ControlPlane(
     }
 
     internal fun readJsonObject(exchange: HttpExchange): JsonObject? {
-        val raw = exchange.requestBody.readBytes().decodeToString()
-        val obj = runCatching { json.parseToJsonElement(raw) as? JsonObject }.getOrNull()
+        // P1-3：有界读先于解析 —— `readBytes()` 会把整段请求体先拉进堆，判长度时内存
+        // 已经付掉了。回环 + 生产 token="" 让未鉴权进程也能打这条面，超大 POST 即 OOM。
+        // 与 webhook / port-invoke 共用同一份 readBoundedBody，超限同码 413。
+        val bytes = readBoundedBody(exchange.requestBody, MAX_JSON_BODY_BYTES)
+        if (bytes == null) {
+            respond(
+                exchange, 413,
+                errorJson("payload-too-large", "request body exceeds " + MAX_JSON_BODY_BYTES + " bytes"),
+            )
+            return null
+        }
+        val obj = runCatching { json.parseToJsonElement(bytes.decodeToString()) as? JsonObject }.getOrNull()
         if (obj == null) {
             respond(exchange, 400, errorJson("bad-json", "请求体必须是 JSON 对象"))
             return null
@@ -699,8 +706,6 @@ class ControlPlane(
         runCatching { URLDecoder.decode(value, "UTF-8") }.getOrDefault(value)
 
     companion object {
-        /** 跨端派单的缺省期限（HTTP 入口未指定时）；与域层缺省同一数值。 */
-        const val DEFAULT_INVOKE_DEADLINE_MS: Long = 10L * 60_000
         const val LOOPBACK: String = "127.0.0.1"
         const val DEFAULT_HTTP_PORT: Int = 8788
 
@@ -736,14 +741,14 @@ class ControlPlane(
                 profile.caps.contains(MsgTypes.CAP_FILE_CHANNEL)
 
         /**
-         * 授权台账的默认落点（只在调用方没显式传 [AgentGrantStore] 时用到）。
+         * 授权台账的默认落点（只在调用方没显式传 [BotGrantStore] 时用到）。
          *
          * 曾经落在 `java.io.tmpdir`：那是**重启即失**的目录，而这份文件记的是人点过的
-         * 「哪台设备可以看我的 agent」。丢了它，下次启动 [AgentGrantStore.load] 走
+         * 「哪台设备可以看我的 agent」。丢了它，下次启动 [BotGrantStore.load] 走
          * 「文件不在」分支、策略退回出厂 `auto`（全放行）—— 一个能自己消失的授权台账
          * 比没有台账更坏，因为它看起来像配置过。现在跟桌面端同一套规矩，落到用户数据目录。
          *
-         * 注意：**正常路径不经过这里**。桌面端在 `DesktopExtension` 里显式传
+         * 注意：**正常路径不经过这里**。桌面端在 `DesktopMinimalHosting` 里显式传
          * `dataDirectory/agent-grants.json`；这个默认值只服务于不传 grants 的调用方
          * （测试、以及将来可能有的独立 CLI）。
          */

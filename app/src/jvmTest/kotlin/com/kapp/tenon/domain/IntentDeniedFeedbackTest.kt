@@ -2,7 +2,7 @@
 
 package com.kapp.tenon.domain
 
-import com.kapp.tenon.core.protocol.AgentSenderId
+import com.kapp.tenon.core.protocol.BotSenderId
 import com.kapp.tenon.core.protocol.ConvId
 import com.kapp.tenon.domain.model.MessageUi
 import com.kapp.tenon.platform.InMemoryAppPlatform
@@ -116,7 +116,7 @@ class IntentDeniedFeedbackTest {
         val row = states.single()
         assertEquals("failed", row.agentState, "拒绝是终局事实：执行状态只能是 failed")
         assertEquals(
-            AgentSenderId.of(host.state.value.selfNodeId, "gpu-runner"), row.senderId,
+            BotSenderId.of(host.state.value.selfNodeId, "gpu-runner"), row.senderId,
             "署名必须是 agent —— 这是 broadcastAgentState 的协议形状，不是本地 notice",
         )
         assertTrue(row.text.isNotBlank(), "正文必须来自文案桥；空正文会被 broadcastAgentState 抑制发帧")

@@ -156,7 +156,8 @@ internal object DesktopDiagnostics {
         networkLines: List<String>,
         peerLines: List<String>,
         /**
-         * 编排层最近的日志行（[com.kapp.tenon.orchestration.RelayLog.lines]），旧 → 新。
+         * 过程日志行，旧 → 新。编排层的实时日志环已随编排主体移除，桌面壳按产品口径
+         * 不另起一套日志（A1 已移除日志屏）；这里保留字段形状，调用方如实缴空，不伪造内容。
          *
          * 为什么放在诊断包里：桌面版是双击启动的 `.app`，用户没有控制台，
          * 而「卡上传输失败」「patch merge 失败」这类现场**只在**那里留过痕（ARP-8）。

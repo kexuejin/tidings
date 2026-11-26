@@ -13,7 +13,7 @@ import kotlin.test.assertTrue
  * ## 真身
  *
  * `AgentExecAuthorizer` 用白名单表达「哪些档位可以真的执行」，它的 KDoc 明写：
- * 「集中一处，防止将来顺手再多放行一档」。而消费点（`AgentInboxEnricher`）一度自己写：
+ * 「集中一处，防止将来顺手再多放行一档」。而消费点（`BotInboxEnricher`）一度自己写：
  *
  * ```
  * val allowed = verdict != Verdict.MemberOnly && verdict != Verdict.NotAMember

@@ -1,0 +1,17 @@
+[package]
+name = "tenon-protocol"
+description = "S2: Rust port of core/protocol codec, validated against all 46 golden vectors"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+# The JNI path (JVM/Android) uses the rlib through tenon-jni; the staticlib is
+# for Kotlin/Native cinterop on iOS. Both ABIs coexist; the c_abi module exposes
+# the already-golden-proven pure functions over plain C.
+crate-type = ["rlib", "staticlib"]
+
+[dependencies]
+# preserve_order is mandatory: kotlinx.serialization's JsonElement keeps insertion order,
+# and re-encoding a decoded frame must be byte-identical to the original wire bytes.
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }

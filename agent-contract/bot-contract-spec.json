@@ -1,0 +1,87 @@
+{
+  "schemaVersion": 1,
+  "note": "IM bot 插件↔宿主 typed 契约的语言无关唯一真源：宿主与 bot 插件只按本文件投影交互请求 / 响应 / 取值域 / manifest，不得在各自代码里另立字段清单或第二份枚举。改它即生效——改字段或语义先改本文件，再同步 agent-contract/bot-contract-types.md 的字段集对拍块，然后跑 :botContractGate / :botContractGateSelfTest。字段集由 gate 与 typed 文档逐项对拍；取值域、回调关联与幂等键公式只在这里定义。实现语言无关（Kotlin / Python / Rust 插件都能投影），不含进程内实现机制。这是 IM 内部『插件进程↔宿主』协议（经 /v1/plugin/task 的 NDJSON 通道承载），不是 Telegram / KOOK 等外部平台的 Bot API 协议；只借鉴其 command / callback / inline 的交互形态抽象，不引入平台运行时、不依赖外部平台库。",
+  "ownership": {
+    "spec": "agent-contract/bot-contract-spec.json（本文件，机器可读唯一真源）",
+    "typedDoc": "agent-contract/bot-contract-types.md（人类可读 typed 语义；字段集块由 gate 与 spec 对拍，不另立取值域）",
+    "gate": "tools/bot-contract-gate.py + :botContractGate / :botContractGateSelfTest",
+    "designSource": "Plugin-First IM 愿景 P0 第一刀（通用 bot 契约）；上游调研结论见 design/runtime-evidence/p0-bot-contract.md。"
+  },
+  "hostContractVersion": 1,
+  "versionCompatibility": {
+    "rule": "MISMATCH_REJECT_INSTALL",
+    "note": "BotManifest.hostContractVersion 与本值不等 → fail-closed 拒绝装载，不做降级兼容；老 bot 的行为必须在管理界面说明。"
+  },
+  "interactionTypes": [
+    {
+      "id": "command",
+      "direction": "host-to-plugin",
+      "request": ["interactionId", "type", "command", "args", "conversationId", "messageId", "senderId", "ts"],
+      "response": ["interactionId", "status", "text", "inlineControls"],
+      "note": "宿主→插件：用户发出斜杠命令（如 /ping）。command 已去掉前导斜杠；args 是字符串数组。插件回一段文本，可附内联控件。"
+    },
+    {
+      "id": "message",
+      "direction": "bidirectional",
+      "request": ["interactionId", "type", "conversationId", "messageId", "senderId", "text", "ts"],
+      "response": ["interactionId", "status", "text", "inlineControls"],
+      "note": "普通文本/事件消息的收发：宿主把消息交给插件，插件回一段文本+可选内联控件。与 command 的区别是没有斜杠命令头。"
+    },
+    {
+      "id": "callback",
+      "direction": "host-to-plugin",
+      "request": ["interactionId", "type", "conversationId", "callbackId", "callbackData", "messageId", "senderId", "ts"],
+      "response": ["interactionId", "status", "text", "inlineControls"],
+      "note": "宿主→插件：用户点击内联按钮/交互控件后，宿主把原控件携带的 callbackData 回送插件；callbackId 标识这次点击。宿主不解释 callbackData 内容（不透明字符串）。"
+    },
+    {
+      "id": "proactive",
+      "direction": "plugin-to-host",
+      "request": ["interactionId", "type", "conversationId", "text", "inlineControls", "ts"],
+      "response": ["interactionId", "status", "deliveredTo"],
+      "note": "插件→宿主：主动推送（定时/外部事件触发），无需用户消息触发。宿主只负责投递并回执 deliveredTo，不回业务内容；不产生用户可见的回复链。"
+    }
+  ],
+  "domains": {
+    "interactionType": ["command", "message", "callback", "proactive"],
+    "direction": ["host-to-plugin", "plugin-to-host", "bidirectional"],
+    "responseStatus": ["ok", "error"],
+    "inlineControlKind": ["button"],
+    "note": "取值域唯一来源：interactionType 必须恰好等于 interactionTypes 的 id 集；direction / responseStatus / inlineControlKind 是本契约允许的封闭集合。任何『键对、值不在域里』的帧整条判红，不降级兼容。"
+  },
+  "callbackCorrelation": {
+    "fields": ["callbackId", "callbackData"],
+    "dataField": "callbackData",
+    "note": "内联控件携带 callbackData（插件自定义的不透明字符串）；用户点击后宿主产生一条 callback interaction 回送同一 callbackData，callbackId 标识这次点击。宿主只搬运、不解释内容。字段集由 gate 与 typed 文档对拍。"
+  },
+  "botManifest": {
+    "fields": ["key", "hostContractVersion", "capabilities"],
+    "forbiddenHostFields": ["socket", "token", "sessionStore", "protocolFrame", "credential"],
+    "capabilitiesMin": 1,
+    "note": "bot 装载时握手的声明。fields 是允许的全部字段；多一个字段就是第二处定义宿主事实——socket / token / sessionStore / protocolFrame / credential 是宿主拥有的概念，禁止夹带。capabilities 是交互类型能力集合，取值必须落在 domains.interactionType 内，只钉非空、不预设必须覆盖全部交互类型；一个 bot 可以只声明 command+callback。"
+  },
+  "idempotencyKey": {
+    "formula": "sha256(interactionId + type + conversationId + payload)",
+    "hash": "sha256",
+    "components": ["interactionId", "type", "conversationId", "payload"],
+    "note": "四成分按此顺序拼完后取 sha256。interactionId 是宿主给的交互唯一 id，type 是交互类型 id，conversationId 是会话，payload 是插件附带的规范化 JSON。写盘/去重主体是宿主；插件不自己写库。"
+  },
+  "delivery": {
+    "ackRequired": true,
+    "onTimeout": {
+      "action": "REJECT_AND_ALERT",
+      "allowedActions": ["REJECT_AND_ALERT"],
+      "note": "插件在预算内未给出响应 → 宿主拒绝该交互并告警，不假装成功（fail-closed）。"
+    },
+    "note": "宿主收到插件响应后必须回 ack；超时未响应按 onTimeout 处理。ack 只表示投递闭环，不代表用户已读。"
+  },
+  "lineage": {
+    "method": "klibs.io MCP 查询（上游调研，见 design/runtime-evidence/p0-bot-contract.md）",
+    "findings": [
+      { "coordinate": "eu.vendeli:telegram-bot", "version": "9.8.0", "note": "KMP 库；command / input / callback 交互模型。" },
+      { "coordinate": "love.forte:simbot", "version": "3.3.0", "note": "事件调度框架。" }
+    ],
+    "judgment": "两者是平台连接器（连 Telegram / KOOK 服务器），解决的是『怎么连外部平台』；本契约解决的是『IM 内进程外插件与宿主怎么交互』（经 /v1/plugin/task 的 NDJSON 通道），不是同一问题。只借鉴 command handler / callback query / inline 按钮的交互形态抽象，不引入其运行时、不依赖任何外部平台库。",
+    "note": "调研结论固化在此，运行期判定不依赖外部库或网络。"
+  }
+}

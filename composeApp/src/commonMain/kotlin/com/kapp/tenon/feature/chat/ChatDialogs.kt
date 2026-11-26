@@ -6,7 +6,6 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.kapp.tenon.core.protocol.GroupMeta
-import com.kapp.tenon.core.protocol.TeamMemberDraft
 import com.kapp.tenon.domain.AgentSlice
 import com.kapp.tenon.domain.ChatSlice
 import com.kapp.tenon.domain.NodeSlice
@@ -20,11 +19,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import com.kapp.tenon.domain.MessageSearchResult
 import com.kapp.tenon.domain.SenderIdentity
-import com.kapp.tenon.domain.sessionPageKeyOf
 import com.kapp.tenon.domain.conversations
 import com.kapp.tenon.domain.memberOnlineCount
 import com.kapp.tenon.domain.peer
-import com.kapp.tenon.feature.agents.AgentSessionPickerDialog
 import com.kapp.tenon.ui.components.PkPickerDialog
 import com.kapp.tenon.ui.components.VoiceRecordDialog
 import com.kapp.tenon.ui.components.ForwardTargetDialog
@@ -69,8 +66,6 @@ internal fun ChatDialogsHost(
     identityCtx: SenderIdentityContext,
     actions: ChatScreenActions,
     groupActions: ChatScreenGroupActions,
-    /** 团队执行档端口（手机端为 null ⇒ 只读投影；§6.3）。 */
-    teamExecutionPort: com.kapp.tenon.domain.TeamExecutionPort?,
     receivedFileActions: ReceivedFileActions?,
     scrollToMessage: (String) -> Unit,
     onMentionSender: (SenderIdentity) -> Unit,
@@ -139,11 +134,6 @@ internal fun ChatDialogsHost(
         val declaredDirectoryTitle = com.kapp.tenon.domain.workspaceOfGroup(
             group.groupId, agentSlice, settingsSlice,
         )?.wsTitle
-        // 团队编制的保存通路（§4.3）：对话框收的是 (agentId, roster)，这里补群 id。
-        // 手机壳画宿主注解（§2.2 双端形态契约）：执行驱动在桌面宿主上托管。
-        val setTeamRoster = groupActions.onSetTeamRoster?.let { save ->
-            { agentId: String, roster: List<TeamMemberDraft>? -> save(group.groupId, agentId, roster) }
-        }
         val localWs = agentSlice.agentWorkspaces.values.filter { it.peerId == settingsSlice.settings.nodeId }
         if (groupInfoAsPage) {
             GroupInfoPage(
@@ -167,15 +157,6 @@ internal fun ChatDialogsHost(
                 onSetProjectDirectory = setProjectDirectory,
                 hostDirectoryPort = groupActions.hostDirectoryPort,
                 declaredDirectoryTitle = declaredDirectoryTitle,
-                onSetTeamRoster = setTeamRoster,
-                showTeamHostManagedNotice = true,
-            // 手机壳默认无执行面（DesktopExtension 只在桌面装配端口）⇒ 只读投影。
-            teamExecutionPort = groupActions.teamExecutionPort,
-                // 团队档案住本机设置：手机上有就画（本机自建过团队时），没有则整段不画。
-                teamProfiles = settingsSlice.settings.teamProfiles,
-                onAttachTeam = groupActions.onAttachTeam?.let { attach ->
-                    { teamId -> attach(group.groupId, teamId) }
-                },
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
@@ -200,13 +181,6 @@ internal fun ChatDialogsHost(
                 onSetProjectDirectory = setProjectDirectory,
                 hostDirectoryPort = groupActions.hostDirectoryPort,
                 declaredDirectoryTitle = declaredDirectoryTitle,
-                onSetTeamRoster = setTeamRoster,
-                showTeamHostManagedNotice = true,
-                teamExecutionPort = groupActions.teamExecutionPort,
-                teamProfiles = settingsSlice.settings.teamProfiles,
-                onAttachTeam = groupActions.onAttachTeam?.let { attach ->
-                    { teamId -> attach(group.groupId, teamId) }
-                },
             )
         }
     }
@@ -325,37 +299,4 @@ internal fun ChatDialogsHost(
         )
     }
 
-    if (showSessionPicker && group == null && peer.isAgent && (agentSessions.isNotEmpty() || archivedSessions.isNotEmpty())) {
-        // 「加载更多」的落点：要的是**当前会话所属工作区**的下一页。
-        // 用第一条会话的 wsId 而不是"用户选中的"：选择器列出的是同一个工作区里的会话
-        // （会话就是按工作区归拢的），所以这一组共用一个 wsId。
-        // 优先用「用户点进来的那个工作区」（`data.wsId`）：它是这一屏过滤会话的依据本身，
-        // 拿它当分页的归属不会自相矛盾。会话列表里的 wsId 只是兜底 —— 直接跟节点聊
-        // （`data.wsId == null`）时，列表才可能横跨多个工作区。
-        val pickerWsId = effectiveWsId ?: (agentSessions + archivedSessions).firstOrNull { it.wsId != null }?.wsId
-        AgentSessionPickerDialog(
-            sessions = agentSessions,
-            // 高亮**用户选的那条**，与头部显示的那条一致（原先各自 firstOrNull）。
-            activeSessionId = activeSession?.sessionId.orEmpty(),
-            agentSlice = agentSlice,
-            now = now,
-            archivedSessions = archivedSessions,
-            // 切换目标会话：由 actions.onSelectAgentSession 推进，会话归属由导航状态持有。
-            onPick = { sessionId ->
-                actions.onSelectAgentSession?.invoke(sessionId)
-                showSessionPicker = false
-            },
-            onDismiss = { showSessionPicker = false },
-            // 三个条件一起才画那一行：有加载回调（壳支持）、有 wsId（这组会话确实归属一个
-            // 工作区）、而且宿主自报的会话数确实比本地多（真的还有下一页）。
-            // 缺任何一个都**不画** —— 三种坏按钮：点了没反应、点了重复拉同一页、点了永远空。
-            onLoadMore = actions.onLoadMoreAgentSessions?.takeIf {
-                pickerWsId != null && hasMoreSessionsLocal(agentSlice, historyTargetNodeId, pickerWsId)
-            }?.let { load ->
-                { load(historyTargetNodeId, pickerWsId!!) }
-            },
-            loadingMore = pickerWsId != null &&
-                sessionPageKeyOf(historyTargetNodeId, pickerWsId) in agentSlice.sessionPageLoading,
-        )
-    }
 }

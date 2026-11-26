@@ -69,7 +69,7 @@ class ExternalAgentChatGuardTest {
     @Test
     fun externalAgentChatBlockedAndProducesExternalChatDisabledNoticeWhenSwitchIsOff() = runBlocking {
         val controller = createController(allowExternalPrivateChat = false)
-        val externalAgentConvId = "agent:remote-node-2/coder"
+        val externalAgentConvId = "bot:remote-node-2/coder"
 
         controller.recordLocalWorkspace(
             wsId = "ws-local",
@@ -112,7 +112,7 @@ class ExternalAgentChatGuardTest {
     @Test
     fun externalAgentChatDispatchedWhenSwitchIsOn() = runBlocking {
         val controller = createController(allowExternalPrivateChat = true)
-        val externalAgentConvId = "agent:remote-node-3/coder"
+        val externalAgentConvId = "bot:remote-node-3/coder"
 
         controller.recordLocalWorkspace(
             wsId = "ws-local-2",
@@ -143,6 +143,47 @@ class ExternalAgentChatGuardTest {
         assertFalse(
             messages.any { it.notice == NoticeKind.ExternalChatDisabled },
             "开关开启时外部 Agent 单聊不被拦截",
+        )
+        controller.stop()
+    }
+
+    @Test
+    fun legacyAgentSessionKeyIsHandledAsOldEndNotAsExternalAgent() = runBlocking {
+        // 用户已接受历史会话键失效：老 agent: 键对 AGENT_PREFIX 的 startsWith 不成立，
+        // 外部单聊守卫不再把它识别为外部 Agent 会话（按旧端处理）。后果如实钉住。
+        val controller = createController(allowExternalPrivateChat = false)
+        val legacyConvId = "agent:remote-node-4/coder"
+
+        controller.recordLocalWorkspace(
+            wsId = "ws-local-3",
+            wsTitle = "Local Workspace 3",
+            wsPath = null,
+            agentKey = null,
+            agentKind = "coder",
+            online = true,
+        )
+        // 必须装 onAgentPrompt 才会让 route=Local，守卫路径才真的走到；
+        // 否则断言恒真（假绿）。
+        controller.onAgentPrompt = { _, _, _, _, _ -> }
+
+        val envelope = Envelope(
+            v = 1,
+            type = MsgTypes.MSG,
+            id = "msg-legacy-agent-key",
+            from = legacyConvId,
+            ts = nowMillis(),
+            payload = buildJsonObject {
+                // 必须带 @coder 才会走到 Local 路由的外部会话守卫，否则这条断言恒真（假绿）。
+                put("text", "@coder review legacy key")
+            },
+        )
+
+        controller.messagesCtl.handleOnInbound(envelope)
+
+        val messages = controller.state.value.messages[legacyConvId].orEmpty()
+        assertFalse(
+            messages.any { it.notice == NoticeKind.ExternalChatDisabled },
+            "历史 agent: 会话键按旧端处理：startsWith 不成立，不再产生外部单聊拦截通知",
         )
         controller.stop()
     }

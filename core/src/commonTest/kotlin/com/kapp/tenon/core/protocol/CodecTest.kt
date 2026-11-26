@@ -4,6 +4,7 @@ package com.kapp.tenon.core.protocol
 
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -397,4 +398,65 @@ class CodecTest {
         assertEquals(1, twoFiftyEight[2].toInt())
         assertEquals(2, twoFiftyEight[3].toInt())
     }
+    // ------------------------------------------------------------------ P0-1 topic 线上契约
+
+    /** 带 #主题 的群文本必须过得了对端入站校验（走 decodeTcp，不是只看 JSON 有键）。 */
+    @Test
+    fun groupTextWithTopicSurvivesInboundValidation() {
+        val payload = Codec.groupTextPayload(
+            text = "#设计 这个配色要调", groupId = "grp-1", groupRev = 1, topic = "设计",
+        ).toString()
+        val decoded0 = Codec.decodeTcp(env("msg", payload))
+        val decoded = decoded0 as? DecodeResult.Ok
+            ?: fail("带 topic 的群文本被入站校验拒了（白名单漏加/校验写错）：$payload / reason=$decoded0")
+        val obj = decoded.env.payload as JsonObject
+        assertEquals("设计", (obj["topic"] as JsonPrimitive).content)
+        assertEquals("#设计 这个配色要调", (obj["text"] as JsonPrimitive).content)
+    }
+
+    /** # 是 UI 前缀，不许进线上字节；带 # 的 topic 帧按 bad-payload 整帧拒收。 */
+    @Test
+    fun topicWithHashPrefixIsRejected() {
+        val bad = buildJsonObject {
+            put("kind", JsonPrimitive(MsgKinds.GROUP_TEXT))
+            put("text", JsonPrimitive("hi"))
+            put("groupId", JsonPrimitive("grp-1"))
+            put("groupRev", JsonPrimitive(1))
+            put("topic", JsonPrimitive("#bug"))
+        }.toString()
+        val result = Codec.decodeTcp(env("msg", bad))
+        assertTrue(result is DecodeResult.Rejected, "带 # 前缀的 topic 必须整帧拒收：$result")
+    }
+
+    /** 空 topic 与超长 topic 同样拒收（长度复用 agent-channel 的 tag 上限，不另立枚举）。 */
+    @Test
+    fun blankAndOversizedTopicsAreRejected() {
+        for (topic in listOf("", "   ", "x".repeat(Limits.AGENT_CHANNEL_TAG + 1))) {
+            val payload = buildJsonObject {
+                put("kind", JsonPrimitive(MsgKinds.GROUP_TEXT))
+                put("text", JsonPrimitive("hi"))
+                put("groupId", JsonPrimitive("grp-1"))
+                put("groupRev", JsonPrimitive(1))
+                put("topic", JsonPrimitive(topic))
+            }.toString()
+            assertTrue(Codec.decodeTcp(env("msg", payload)) is DecodeResult.Rejected,
+                "非法 topic 必须拒收：'$topic'")
+        }
+    }
+
+    /** 两端对拍：同一份 encode → decode 走两遍（模拟发送端与接收端同版本），字节与取值一致。 */
+    @Test
+    fun topicFrameRoundTripsOnBothEnds() {
+        val wire = Codec.groupTextPayload(
+            text = "修一下崩溃", groupId = "grp-1", groupRev = 2, topic = "bug",
+        ).toString()
+        val senderView = Codec.decodeTcp(env("msg", wire)) as? DecodeResult.Ok ?: fail("发送端自解码失败")
+        val receiverView = Codec.decodeTcp(env("msg", wire)) as? DecodeResult.Ok ?: fail("接收端解码失败")
+        assertEquals(
+            (senderView.env.payload as JsonObject)["topic"]?.toString(),
+            (receiverView.env.payload as JsonObject)["topic"]?.toString(),
+        )
+        assertEquals("bug", (receiverView.env.payload as JsonObject)["topic"]?.toString()?.trim('"'))
+    }
+
 }

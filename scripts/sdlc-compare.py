@@ -24,24 +24,14 @@ ARTIFACTS = os.environ.get("E2E_ARTIFACTS", "/tmp/tenon-ws/artifacts")
 CONTROL = os.environ.get("E2E_CONTROL", "http://127.0.0.1:8788")
 DOC = os.path.join(ROOT, "docs", "TEST-PLAN-AGENT-CALL-COMPARISON.md")
 
+# B1 删除编排后只剩一条派单入口：chain/team 两档探测的是已删路由，
+# 静态断言恒 false，永远 unavailable —— 两档整档删除，不为对齐新增路由。
 SCHEMES = {
     "single": {
-        "entry": "POST /v1/agent/hook/dispatch",
+        "entry": "POST /v1/bot/hook/dispatch",
         "chain": "cli-direct",
-        "source": "agentNode/src/main/kotlin/com/kapp/tenon/agent/ControlPlaneHookRoutes.kt:385-405",
+        "source": "agentNode/src/main/kotlin/com/kapp/tenon/agent/ControlPlaneHookRoutes.kt",
         "enable_when": "控制面 8788 + CLI 驱动注册；复用 sdlc-lifecycle.py 的 --run 产物",
-    },
-    "chain": {
-        "entry": "POST /v1/agent/chain",
-        "chain": "stage-chain",
-        "source": "agentNode/src/main/kotlin/com/kapp/tenon/agent/ControlPlaneInvokeRoutes.kt:98-150",
-        "enable_when": "桌面宿主装配 chainDispatcher 后真跑 stages，产出 result.json",
-    },
-    "team": {
-        "entry": "POST /v1/agent/invoke",
-        "chain": "orchestrator",
-        "source": "agentNode/src/main/kotlin/com/kapp/tenon/agent/ControlPlaneInvokeRoutes.kt:67-94",
-        "enable_when": "群 + 工作区宿主真入驻席位 + 手机 @ 派单（--tier real）",
     },
 }
 
@@ -231,7 +221,7 @@ def effect_metrics(run_dir, data):
                                   "measured", src, "摘要", note="验三同：任务书没变"),
         "dispatch-rounds": met(len(set(dispatches)), "measured", src, "次"),
         "same-card-id-reused": na("same-card-id-reused", "unavailable",
-                                  "直驱链无卡片出口；chain 档按同 cardId 的 rev 序列判"),
+                                  "直驱链无卡片出口；插件卡片另按 cardId 的 rev 序列判，不属本对比档"),
     }
     base = data.get("base_tests") or {}
     out["tests-pass"] = met(base.get("pass"), "measured" if base else "unmeasurable", src, "条",
@@ -370,10 +360,10 @@ def preview_wired():
 # ---------------------------------------------------------------------------
 
 def probe_host():
-    """空 stages 探测 chain 执行器是否装配；空 stages 不会真起链。"""
+    """空 body 探测唯一派单路由是否在场：400 bad-request = 在场且拒收空请求（不会真派单）。"""
     req = urllib.request.Request(
-        CONTROL + "/v1/agent/chain",
-        data=json.dumps({"stages": []}).encode(),
+        CONTROL + "/v1/bot/hook/dispatch",
+        data=b"{}",
         headers={"Content-Type": "application/json"},
         method="POST",
     )
@@ -382,16 +372,16 @@ def probe_host():
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
         with opener.open(req, timeout=3) as resp:
-            return {"reachable": True, "http": resp.status, "chain-executor": "present"}
+            return {"reachable": True, "http": resp.status, "dispatch-route": "present"}
     except urllib.error.HTTPError as exc:
         body = exc.read().decode("utf-8", "replace")[:160]
-        if exc.code == 503:
-            return {"reachable": True, "http": exc.code, "chain-executor": "absent", "body": body}
         if exc.code == 400:
-            return {"reachable": True, "http": exc.code, "chain-executor": "present", "body": body}
-        return {"reachable": True, "http": exc.code, "chain-executor": "unknown", "body": body}
+            return {"reachable": True, "http": exc.code, "dispatch-route": "present", "body": body}
+        if exc.code == 404:
+            return {"reachable": True, "http": exc.code, "dispatch-route": "absent", "body": body}
+        return {"reachable": True, "http": exc.code, "dispatch-route": "unknown", "body": body}
     except Exception as exc:
-        return {"reachable": False, "chain-executor": "unknown", "error": str(exc)[:120]}
+        return {"reachable": False, "dispatch-route": "unknown", "error": str(exc)[:120]}
 
 
 # ---------------------------------------------------------------------------
@@ -494,13 +484,12 @@ def dry_run():
     with open(DOC, encoding="utf-8") as fh:
         doc = fh.read()
     hook = os.path.join(ROOT, SCHEMES["single"]["source"].split(":")[0])
-    invoke = os.path.join(ROOT, SCHEMES["chain"]["source"].split(":")[0])
     checks = [
         ("five-metric-groups", all(g in doc and g in src for g in METRIC_GROUPS)),
-        ("three-schemes-declared", all(s in src and ("`" + s + "`") in doc for s in SCHEMES)),
-        ("single-entry-real", "/v1/agent/hook/dispatch" in open(hook, encoding="utf-8").read()),
-        ("chain-entry-real", "/v1/agent/chain" in open(invoke, encoding="utf-8").read()),
-        ("invoke-entry-real", "/v1/agent/invoke" in open(invoke, encoding="utf-8").read()),
+        ("single-scheme-only", set(SCHEMES) == {"single"} and "`single`" in doc),
+        ("single-entry-real", "/v1/bot/hook/dispatch" in open(hook, encoding="utf-8").read()),
+        ("no-deleted-route-in-schemes",
+         "/v1/agent/chain" not in json.dumps(SCHEMES) and "/v1/agent/invoke" not in json.dumps(SCHEMES)),
         ("usage-semantic-assert",
          'row["totalTokens"] != row["inputTokens"] + row["outputTokens"] + row["cacheReadTokens"]' in src),
         ("billable-not-total", "billable-tokens\": met(s_in + s_out" in src),
@@ -512,14 +501,14 @@ def dry_run():
         ("cost-is-na", 'na("cost-usd")' in src and "cost-usd` 判 `unmeasurable`" in doc),
         ("evidence-has-source-and-sha", '"source": source' in src and "sha256" in src),
         ("card-window-not-whole-table", "timestamp >= ?" in src),
-        ("probe-uses-empty-stages", '{"stages": []}' in src),
+        ("probe-uses-empty-body-and-current-route", 'data=b"{}"' in src and "/v1/bot/hook/dispatch" in src),
         ("unavailable-not-measured", "status\": \"unavailable\"" in src),
         ("three-same-principles", "同一任务书" in doc and "同一阶段锚点" in doc and "同一判据集合" in doc),
         ("doc-declares-no-fake", "不认截图" in doc and "不估算" in doc),
         ("card-zero-is-honest", "直驱链无卡片出口" in src),
         ("card-zero-has-reverse-probe", "window-message-count" in src and "window_ok = bool(rows)" in src),
         ("same-scheme-multirun-kept", "given.append((scheme, path))" in src),
-        ("availability-is-probed", "available-not-run" in src and "requires-device" in src),
+        ("missing-scheme-is-honestly-unavailable", "unavailable(scheme, reason" in src),
         ("probe-bypasses-proxy", "ProxyHandler({})" in src),
     ]
     print("=== dry-run：对比基准自检 ===")
@@ -566,19 +555,9 @@ def main():
         if scheme in {g[0] for g in given}:
             continue
         reason = "未提供该档真实 result.json"
-        status = "unavailable"
-        if scheme == "chain" and host.get("chain-executor") == "absent":
-            reason = "控制面真探测 503 no-chain-executor：壳层未装配 chainDispatcher"
-        elif scheme == "chain" and host.get("chain-executor") == "present":
-            reason = ("控制面真探测 400（空 stages 校验通过）⇒ chainDispatcher 已装配；"
-                      "本轮未真跑 stages，且尚未与 single 档做等价任务映射，不给差异结论")
-            status = "available-not-run"
-        elif scheme == "team":
-            reason = "需群 + 席位入驻 + 手机 @ 派单；harness 不自动触发，不假跑"
-            status = "requires-device"
-        elif host.get("reachable") is False:
+        if host.get("reachable") is False:
             reason = "控制面不可达：" + str(host.get("error", ""))
-        runs.append(unavailable(scheme, reason, status=status))
+        runs.append(unavailable(scheme, reason))
     jpath, mpath = write_outputs(args.out, runs, host)
     measured = sum(1 for r in runs if r["status"] == "measured")
     others = dict(Counter(r["status"] for r in runs if r["status"] != "measured"))

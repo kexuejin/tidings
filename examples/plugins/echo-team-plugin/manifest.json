@@ -18,4 +18,6 @@
   ],
   "defaultWsId": "demo-workspace",
   "capabilities": ["task-dag", "progress-stream", "card"]
+,
+  "writeScope": { "worktreeOnly": true, "allowedRoots": ["quest-worktree"] }
 }

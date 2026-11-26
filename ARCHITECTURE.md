@@ -2,82 +2,88 @@
 
 # 榫卯（Tenon）系统架构设计
 
-本文档定义 榫卯（Tenon）跨平台局域网通信客户端与 Agent 控制面的完整系统架构、模块依赖边界、平台抽象契约及质量门禁规范。
+本文档定义 榫卯（Tenon）的实际系统架构：桌面以 desktopApp（KMP Compose Desktop）为形态，与移动端共用同一份 KMP 代码；Tauri 壳（desktop-native/）待退役、源码保留；核心 Rust crate 与移动端 KMP 保持现状，Kotlin 编排层已删除（历史见 b1-orchestration-removed.md），大脑归插件层。同时给出模块依赖边界、平台抽象契约与质量门禁规范。本文描述「现在是什么」，历史选型过程见工作材料，不在此复述。
 
 ---
 
 ## 1. 系统定位与设计原则
 
-榫卯（Tenon）是一款基于 Kotlin Multiplatform (KMP) 与 Compose Multiplatform 构建的开源、轻量级、去中心化局域网点对点通信应用与 AI Agent 协作工作台。
+榫卯（Tenon）是一款开源、去中心化的点对点通信应用与 AI Agent 协作工作台：桌面与移动端同由 Kotlin Multiplatform / Compose 承载、共用同一份 KMP 代码；基础通信内核使用成熟库 luciola（Rust/UniFFI）。Tauri 壳（`desktop-native/`）为历史形态，待退役、源码保留。
 
 ### 1.1 核心原则
 
-1. **协议兼容性与对称性**：在局域网内与上游 P2P 协议全互联（UDP 单播/广播 + TCP 字节流）。信封编解码严格遵循零冗余键（`hasOnlyKeys`）及白名单校验。
-2. **多平台共享内核（Write Once, Run Anywhere）**：所有协议解析、传输控制、重传与退避、节点状态机、会话编排及持久化存储全部收敛于 `:core` 模块，Android、iOS 与 Desktop 共享同一套业务内核。
-3. **平台壳极薄化**：平台宿主层（`androidApp`、`iosApp`、`desktopApp`）仅负责初始化、权限申请、生命周期钩子及系统硬件契约的实现，不包含任何业务与协议逻辑。
-4. **Agent 与 IM 协议解耦**：宿主机器上的 Agent 通过本地回环 HTTP 控制面（`127.0.0.1:8788`）接入，无需实现底层 P2P 发现、分片与网络协议。
-5. **分表持久化与数据隔离**：人类日常聊天记录与 Agent 执行事件/任务队列在数据库层面完全分表隔离，保障聊天数据的整洁与 Agent 事件的可追溯性。
+1. **协议兼容性与对称性**：在局域网内与上游 P2P 协议全互联（UDP 单播/广播 + TCP 字节流）。信封编解码严格遵循零冗余键（`hasOnlyKeys`）及白名单校验；Kotlin 与 Rust 两端的白名单、取值域、帧预算必须与单一源逐项对拍。
+2. **桌面与移动共用 KMP 形态**：桌面由 Compose Desktop 壳（`desktopApp/`）承载，与移动端共用 `:core` / `:app` / `:composeApp` 同一份代码；Tauri 壳（`desktop-native/`）为历史形态，待退役、源码保留，不再发版。
+3. **三端技术栈一致**：Android / iOS / Desktop 同用 KMP + Compose + Kotlin 内核与现成 luciola 绑定；超平台判据为少量 Rust oracle 经 JNI/cinterop 投影，不是独立 UI 栈。
+4. **基础能力与大脑分离**：Rust 核心只做基础能力（IM 协议/传输/存储/会话消息流/插件运行时/驱动契约/bot 身份与消息通道）；工单编排、责任链、自愈循环、台账治理、规划推理等 super-agent 大脑归插件层。Kotlin `:orchestration` 已删除（历史见 b1-orchestration-removed.md），基础层不许重新引入其概念。
+5. **Agent 与 IM 协议解耦**：Agent 通过本地回环 HTTP 控制面（`127.0.0.1:8788` / debug `18788`）接入，无需实现底层 P2P 发现、分片与网络协议。
+6. **命令层单一写入口（收口目标）**：桌面所有「用户消息 / 任务卡」的写入必须落到同一个视图库（`ui-data` Store），inbox / messages 从同一库读出；进程内存队列只允许作传输中转，不得成为 UI 可见源。该不变量由命令层守卫保证，不靠调用方记得。
+7. **看板即投影**：看板、会话卡、右栏活动都从同一份任务卡数据投影，视图不自存副本；跨端字段与取值域由 language-neutral 规格单一源约束。
+8. **分表持久化与数据隔离**：人类聊天记录与 Agent 执行事件/任务队列分表隔离，保障聊天数据整洁与事件可追溯。
 
 ---
 
 ## 2. 模块拓扑与分层结构
 
-```
-                    ┌────────────────────────────────────────────────────────┐
-                    │            androidApp / iosApp / desktopApp            │
-                    │   平台宿主壳：生命周期、系统权限、硬件驱动、托盘与常驻  │
-                    └───────────────────────────┬────────────────────────────┘
-                                                │ 注入 PlatformContracts 实现
-                    ┌───────────────────────────▼────────────────────────────┐
-                    │                       composeApp                       │
-                    │    Compose Multiplatform UI、响应式多端布局、设计规范   │
-                    │      （CompactSinglePane / MediumTwoPane / Expanded）   │
-                    └───────────────────────────┬────────────────────────────┘
-                                                │ 依赖领域层（零 Compose）
-                    ┌───────────────────────────▼────────────────────────────┐    ┌─────────────────┐
-                    │                          :app                          │◄───┤      :cli       │
-                    │   领域层：RelayController、UI 状态、SQLDelight 数据库  │    │ 零 UI 验收客户端│
-                    │   （零 Compose 依赖，:domainComposeFreeGate 守卫）     │    └─────────────────┘
-                    └──────────┬────────────────────────────────┬────────────┘
-                               │                                │
-            JVM 编排依赖       │                                │ 跨平台共享依赖
-     ┌─────────────────────────▼────────┐                       │
-     │          :orchestration          │                       │
-     │   工单编排、多棒审查流水线、     │                       │
-     │   自愈循环、卡片补丁、台账治理   │                       │
-     └─────────────┬────────────────────┘                       │
-                   │                                            │
-                   │ 依赖控制面与纯契约                         │
-     ┌─────────────▼──────────┐   ┌───────────────────────────┐ │
-     │       :agentNode       ├──►│      :agent-contract      │ │
-     │  本地 HTTP 控制面 :8788│   │  驱动层纯接口、生命周期、 │ │
-     │  外部 Webhook 网关     │   │  七型事件（零 IO / 零 UI）│ │
-     └─────────────┬──────────┘   └───────────────────────────┘ │
-                   │                                            │
-                   └────────────────────┬───────────────────────┘
-                                        │
-                    ┌───────────────────▼────────────────────┐
-                    │                         :core                          │
-                    │  ├── protocol/   纯 Kotlin 零 IO 编解码与信封定义      │
-                    │  ├── transport/  Luciola P2P/UDP/TCP、mDNS、重发与暂存 │
-                    │  ├── storage/    底座存储抽象与队列持久化              │
-                    │  └── session/    NodeRuntime 节点运行时核心            │
-                    └────────────────────────────────────────────────────────┘
+```text
+桌面 desktopApp/                             移动端 androidApp/ iosApp/
+┌─────────────────────────────────┐    ┌─────────────────────────────────┐
+│ desktopApp（Compose Desktop 壳） │    │ 原生壳（扫码 / 前台服务 / SAF） │
+│   └ composeApp（Compose UI）     │    │   └ composeApp（Compose UI）    │
+│      └ :app（领域层，零 Compose）│    │      └ :app（领域层，零 Compose）│
+│         └ :core（Kotlin 内核）   │    │         └ :core（Kotlin 内核）  │
+└───────────────┬─────────────────┘    └─────────────────────────────────┘
+                │ 与移动端共用同一份 KMP 代码（:core / :app / :composeApp）
+                ▼
+┌──────────────────────────────────────────────────────────────────────────┐
+│ KMP 共享内核（Kotlin）                                                   │
+│  :core  协议/传输/队列/会话/持久化  :app  控制器/UI 状态/存储/平台契约    │
+│  :composeApp UI  :cli 无 UI 验收物  :agent-contract 契约  :agentNode 控制面│
+│  :bot-im bot→IM 投影桥；大脑（原编排层）归插件层                            │
+└───────────────┬──────────────────────────────────────────────────────────┘
+                │ 少量判据经 JNI/cinterop 投影 + 单一源对拍
+┌───────────────▼──────────────────────────────────────────────────────────┐
+│ Rust oracle / 成熟库（少量，非独立栈）                                   │
+│  luciola（Rust/UniFFI，P2P 收发）  crypto/protocol oracle（对拍）         │
+│  4 个函数级判据（transfer-speed / table-text / offer-retry / group-title）│
+└──────────────────────────────────────────────────────────────────────────┘
+
+待退役、源码保留（不再发版）：desktop-native/（Tauri 2 壳 + Web UI）与 crates/*
+（control-plane / transport / plugins / ui-data 等历史 Rust 桌面栈）。
 ```
 
 ### 2.1 模块职责划分
 
-- **`:core`**：核心基础库。包含协议定义、编解码器、网络通道抽象、传输队列、离线暂存、会话编排及数据持久化。
-- **`:app`**：领域层。包含控制器（`RelayController` 及其分片）、UI 状态模型、设置/消息/Agent 存储、SQLDelight 库定义与平台契约。**零 Compose 依赖**：应用事实（「要不要落一条投屏记录」「这台设备有没有相机」「投屏该写成哪句话」）都在这里判定，措辞与像素留在 `:composeApp`。换一套 UI 方案时这一层原样复用。
-  - 三条边界由两条可执行判据守着：`DomainHasNoComposeTest`（源码级：领域包不许 `import androidx.compose.*`）与 `:cli`（运行时：只链接 `:app` 的程序 classpath 上 0 个 Compose jar）。
-- **`:composeApp`**：UI 表现层。包含会话列表、聊天视窗、节点发现、Agent 看板、设置面板及多端自适应布局。它**依赖** `:app`，不再包含领域逻辑。
-- **`:cli`**：无 UI 的 榫卯 (Tenon) 客户端。不是产品功能，而是「领域层真的能脱离 UI 运行」的**可执行验收物**：它起控制器、发消息、读收件箱，且只链接 `:app`。
-- **`:agentNode`**：Agent 控制面组件。提供本地回环 HTTP API（JDK 内置 HttpServer），供 AI 代理或本地脚本调度与交互。在桌面形态下作为库被 `desktopApp` 同进程引用。
-- **`:agent-contract`**：驱动层**纯接口模块**。声明一次 agent 会话的生命周期契约（开启 / 执行 / 回执 / 进度）、驱动向上层报告的事件七型（其中 `Artifact` 是进程内事件、不进协议帧）、能力清单与驱动键归一。它没有任何实现、IO 与 UI，依赖方向单向：`:agentNode` 依赖它；编排层与「没有 UI 的验收物」只依赖契约即可拿到驱动面。
-- **`:orchestration`**：Agent 编排层。包含工单编排（派单 / 跟进 / 中止 / 退单）、责任链执行体（一链一 worktree、棒间交接靠提交）、自愈循环、台账治理（会话免审 / 踩坑 / 盲区 / 健康度 / 高危租约）、支线执行体（持久 worktree 生命周期：派发幂等认领 / 真提交 / 门禁命令 / 串行合流 / 人类插话与恢复 / 执行台账）、卡片补丁以及 agent 事件胶水（控制面挂载、群流回填、卡片翻面）。**零 UI** —— 它从 `:desktopApp` 下沉而来，壳层只负责装配（注入 controller / scope / 诊断端口），编排本身可被 `:cli` 的测试直接驱动；需要一句用户文案时走 `RelayUiTexts` 桥，需要诊断落点时走注入的 `liveEventSink`。
-- **`:androidApp`**：Android 原生壳工程。配置 `MainActivity`、CameraX 扫码、前台服务（后台消息接收）及 SAF 文件契约。
-- **`:iosApp`**：iOS 原生工程（XcodeGen 管理）。配置 `MainViewController`、AVFoundation 扫码及 security-scoped 文件契约。
-- **`:desktopApp`**：桌面端原生入口。提供系统托盘常驻、**按需创建窗口**（主窗关闭即销毁，托盘唤回时重建），并常驻承载 `:agentNode` 控制面。另有 `--headless` 形态：只跑运行时与控制面、不组合任何 Compose，用于量守护形态的内存与证明领域层不依赖 UI。
+**桌面（Compose Desktop，与移动共用 KMP）**
+
+- **`desktopApp/`**：Compose Desktop 壳。托盘常驻、单实例锁、深链；同进程承载 `:agentNode` 本地控制面（`127.0.0.1:8788` / debug `18788`）；通过 `composeApp` 复用与移动端完全相同的 UI 与领域层。
+- **`composeApp/`**：三端共用的 Compose UI（会话/聊天/节点/Agent 看板/设置/自适应布局）。桌面与移动是同一份代码，不是两套。
+- **`:app` / `:core`**：三端共用的领域层与内核（控制器/UI 状态/存储/数据库；协议/传输/队列/会话/持久化）。
+
+**待退役（源码保留，不发版）**：`desktop-native/`（历史 Tauri 壳 + Lit Web UI）与 `crates/*`（历史 Rust 桌面栈：control-plane / transport / plugins / ui-data 等）。新功能不加到这两处。
+
+**Rust 核心（crates/，Cargo workspace）**
+
+- **`crates/protocol`**：协议编解码、信封、白名单、取值域、帧预算；与 Kotlin `:core` 单一源逐项对拍（golden vectors 逐字节）。
+- **`crates/transport`**：直链 luciola Rust crate，TOFU 安全会话真收发，不经 JVM/JNA。
+- **`crates/session` / `crates/persist` / `crates/platform-io`**：会话纯函数端口、FTS 不变量守卫、平台网络枚举与周期监测。
+- **`crates/control-plane`**：axum 基础路由真裁决（`/healthz`、`/v1/send`、`/v1/inbox`、`/v1/peers` 等），状态来自 Rust 侧；`/v1/agent/*` 编排路由已随 B1 删除（历史见 b1-orchestration-removed.md），当前 bot 派单入口是 `/v1/bot/hook/dispatch`。
+- **`crates/plugins`**：插件运行时（manifest、QuickJS worker、Seam、slot、事件总线、`.ffp` 签名）；**`crates/drivers`**：`kind=driver` 插件通用引擎（加一家 CLI 写插件，不改宿主）。
+- **`crates/front-door` / `core-api` / `jni` / `migration-coverage`**：机制验证、shadow 观测与迁移台账，不是产品运行时路径。
+
+**移动端（KMP/Compose，冻结不动）**
+
+- **`:core`**：Kotlin 共享内核（协议、传输、会话、持久化），移动端与契约对拍的参照实现。
+- **`:app`**：领域层（控制器、状态、SQLDelight、平台契约），**零 Compose 依赖**，由 `:domainComposeFreeGate` 与 `:cli` 共同守边界。
+- **`:composeApp` / `:androidApp` / `:iosApp`**：Compose UI 与两个原生壳；移动端技术栈与发版保持现状。
+- **`:cli`**：无 UI 的可执行验收物，只链接 `:app`，证明领域层脱离 UI 仍可运行。
+
+**Kotlin 侧其余（纯契约 / 冻结 / 桌面壳）**
+
+- **`:agent-contract`**：驱动层纯接口与驱动规格单一源（`driver-specs.json`），零 IO / 零 UI。
+- **`:agentNode`**：JVM 侧控制面与插件/驱动装配；桌面由 `desktopApp` 同进程承载，移动端可独立起。IM 底座与 bot 插件双向桥（port-invoke / writeScope）在此落地。
+- **`:orchestration`（已删除）**：工单编排、责任链、自愈循环、台账治理、卡片补丁随 B1 整批移除；历史见 b1-orchestration-removed.md。大脑归插件层，`platformBoundaryGate` 守着不让其概念进入基础层。
+- **`:desktopApp`**：Compose Desktop 壳，**桌面正式形态**：与移动端共用 KMP 代码，产出 DMG/MSI/DEB。
 
 ---
 
@@ -90,8 +96,12 @@
 3. **平台抽象单一出口**：`:app` 与 `:composeApp` 仅能通过 `PlatformContracts` 抽象向平台宿主索取原生能力，禁止在公共代码中穿透平台实现。
    - 反过来也成立：**契约里不许出现 UI 类型**。需要 `@Composable` 的能力（相机取景框、状态栏图标亮度、图片解码后的 `ImageBitmap`）拆成独立窄接口（`QrPreviewProvider`），由平台实现类额外实现；需要 `Context` 开库的能力同理（`AndroidDatabaseHost`）。把这类类型塞进 `PlatformContracts` 会让整个领域层被迫依赖 Compose。
    - 领域层要「一句用户可读的话」时走 `RelayUiTexts` 接口：措辞在 `strings.xml`（`ResourceUiTexts`），判定在领域侧。这是唯一允许领域层产出用户可见文案的通道。
-4. **宿主层纯装配原则**：`androidApp`、`iosApp`、`desktopApp` 仅提供平台配置与契约实现，严禁在宿主壳内编写任何业务流程或协议路由逻辑。
-5. **`:agentNode` 无 UI 污染**：`:agentNode` 严禁应用 Compose Multiplatform 插件，保持轻量高效。
+4. **宿主层纯装配原则**：`androidApp`、`iosApp` 与 `desktopApp` 仅提供平台配置、契约实现与装配，严禁在宿主壳内编写业务流程或协议路由逻辑。历史 Tauri 壳 `desktop-native/` 待退役，不再新增逻辑。
+5. **`:agentNode` 无 UI 污染**：`:agentNode` 严禁应用 Compose Multiplatform 插件；它是 JVM 侧控制面与插件装配面，由 `desktopApp` 同进程承载，移动端可独立起。
+6. **命令层单一写入口（收口目标）**：写消息 / 任务卡必须落同一个视图库（SQLDelight `relay.db`），读侧（inbox / messages / 看板 / 右栏）从同一库投影；进程内存结构只作传输中转，不得作 UI 可见源。该不变量由命令层守卫保证，不靠调用方记得。
+7. **控制面只有基础路由进底座**：`:agentNode` / 插件网关只裁决基础能力路由；`/v1/agent/*` 编排路由已删除，当前派单入口是 `/v1/bot/hook/dispatch`，由 `platformBoundaryGate` 守边界。历史 Rust axum 控制面随 Tauri 栈待退役。
+8. **TaskCard 语义归属（插件数据，非基础能力）**：TaskCard 的 `status` / `actions` / `push_target` / `push_on` / `issue_key` / `attempt` 描述的是工单生命周期与推送策略，属插件层数据语义。基础层只提供通用存储与投影读取；简化的状态转移是历史下沉，属于待收口偏差，不应当作平台能力的既定边界。
+9. **跨栈单一源**：协议白名单 / 取值域 / 帧预算、驱动规格、配色 token 与三栈实体规格各只有一个真源，消费方通过生成或 parity 守卫对拍；新增同类事实必须先登记真源再使用。
 
 ---
 
@@ -127,16 +137,34 @@
 :agent-contract
 └── jvmMain        驱动层纯接口：会话制契约、事件七型、驱动键归一（零 IO / 零 UI）
 
-:orchestration
-└── jvmMain        Agent 编排层：工单 / 责任链 / 自愈 / 台账 / 卡片补丁 / 事件胶水（零 UI，壳层只装配）
+:bot-im
+└── main           bot→IM 投影桥：进程外 bot 插件的 DriverEvent → 一条 IM 文本消息
 
 :androidApp
 ├── main           MainActivity、通知通道配置、前台生命周期托管
 └── screenshotTest Compose 预览图逐像素截图回归测试集
 
-:desktopApp
-└── jvmMain        应用级组合（托盘/通知/深链）、按需窗口、单实例锁、内嵌 AgentNode 服务
-                   --headless 形态不组合 Compose（无窗口、无 Skia）
+:desktopApp（桌面正式形态，产出 DMG/MSI/DEB）
+└── jvmMain        Compose Desktop 壳：托盘/通知/深链、按需窗口、内嵌 AgentNode
+
+crates/（Cargo workspace，历史 Rust 桌面栈，待退役源码保留）
+├── protocol/       纯 Rust 编解码与协议判定，golden vectors 逐字节对拍
+├── transport/      luciola Rust crate 真收发（TOFU）
+├── session/       会话纯函数端口
+├── persist/        FTS 不变量与字段转义端口
+├── platform-io/    网络枚举与周期监测（复用 luciola NetworkDetector）
+├── control-plane/  axum 基础路由真裁决 + 命令层单一写入口（收口目标）
+├── plugins/        manifest / worker / Seam / slot / events / signature
+├── drivers/        kind=driver 插件引擎（driver-specs.json 为声明单一源）
+├── ui-data/        桌面本地四实体存储与看板投影
+├── front-door/core-api/jni  机制验证与 shadow 观测（非产品路径）
+└── migration-coverage/      迁移覆盖率只读台账
+
+desktop-native/（Tauri 独立 workspace）
+├── src/main.rs     Tauri 装配 + command 白名单 + 同进程 axum 控制面
+├── ui/src/         Web UI（Lit/TS）：会话/聊天/看板/Bot/插件/设置 + i18n
+├── ui/dist/        构建产物（构建生成，不手改）
+└── tauri.conf.json CSP / 深链 / 窗口与托盘配置
 ```
 
 ---
@@ -248,17 +276,20 @@ data class Envelope(
 
 ## 7. AI Agent 控制面集成
 
-### 7.1 拓扑关系
+### 7.1 拓扑关系与三个控制面
 
-`:agentNode` 模块以无界面 Headless 模式运行，在桌面端由 `desktopApp` 同进程启动：
+当前存在三个控制面角色，职责必须分清：
 
-- **HTTP 监听**：默认绑定 `127.0.0.1:8788`。
-- **安全认证**：本地随机生成强密钥（Bearer Token），存储于本地受限文件（权限 0600）。
-- **RESTful 端点规范**：
-  - `POST /v1/send`：向指定节点或群组发送消息、附件或任务指示。
-  - `GET  /v1/peers`：查询局域网当前存活的节点快照与 Profile 信息。
-  - `GET  /v1/inbox`：按游标（`since`）拉取入站消息与回执事件。
-  - `GET  /v1/healthz`：控制面与节点运行时健康状态探测。
+| 角色 | 位置 | 职责 | 是否 UI 可见源 |
+|---|---|---|---|
+| 桌面命令层 | `desktop-native/src/main.rs` 的 `cmd_*` 白名单 | Web UI 的唯一数据入口：会话 / 消息 / 看板 / 卡动作 / 插件 / 健康 | **是**，读写都经 `ui-data` Store |
+| Rust axum 控制面（历史，随 Tauri 待退役） | `crates/control-plane`，Tauri 同进程起服 | 基础路由真裁决；`/v1/agent/*` 编排路由已删除，bot 派单入口为 `/v1/bot/hook/dispatch` | 命令层可读其健康/收件状态，但消息事实以视图库为准 |
+| JVM 控制面 | `:agentNode`（Kotlin HttpServer） | 基础路由与插件/驱动装配；bot 派单入口 `/v1/bot/hook/dispatch`，由 `desktopApp` 同进程承载 | 否（不参与 UI 数据投影） |
+
+- **HTTP 监听**：Rust 控制面默认绑定 `127.0.0.1:8788`，debug `18788`；flavor 双轨 fail-closed（端口、mDNS、Scheme、数据目录各自隔离）。
+- **安全认证**：本地随机生成的 Bearer Token 存于 0600 受限文件；插件注册另用 `TENON_PLUGIN_TOKEN`，两把锁不混用。
+- **RESTful 基础端点**：`POST /v1/send`、`GET /v1/peers`、`GET /v1/inbox`（按写入时刻 `at` 游标）、`GET /v1/healthz`、bot 派单 `POST /v1/bot/hook/dispatch`。`/v1/agent/*` 编排端点已删除（历史见 b1-orchestration-removed.md），大脑一律做插件。
+- **命令层单一写入口（收口目标）**：所有用户消息与任务卡的写入必须落 `ui-data` Store，`/v1/inbox` 与 `cmd_messages` 从同一库读；内存 `Vec` 只允许作为传输中转。发送已接通写库与「发送落同一库」的测试，覆盖所有 command 的不变量守卫仍在收口中。
 
 ### 7.2 协议扩展支持 (PPE-1)
 
@@ -297,13 +328,15 @@ SIGTERM → 3s → SIGKILL + worktree/分支**无痕清理**；产物目录在�
 
 ### 7.4 跨端派单网道（M4 起）
 
+> **状态说明（历史）**：本节描述的 `:orchestration` 编排装配已随 B1 **删除**，历史见 `b1-orchestration-removed.md`；下文的 `invokeDispatcher` 与 `POST /v1/agent/*` 入口均已不存在，`desktopApp 装配` 不再是当前桌面形态。`ChannelOrchestrator` 类仍留在 `:agentNode`，但桌面壳不再装配该条编排通路。当前唯一派单入口是 `POST /v1/bot/hook/dispatch`（`:agentNode` 的 `ControlPlaneHookRoutes`），编排/治理由插件承担。协议帧与协议事实仍然有效。
+
 `agentIntent`（§7.3 的插件宿主收到后派单）只覆盖「本群宿主本机执行」；跨端派单让
 A 宿主把子任务派到 B 宿主的插件上执行、结果回传，由发起方 Leader 拼看板卡上群 ——
 **主群聊里一条跨设备交接文本都不产生**（P2P 点对点网道，群流零刷屏）。
 
 - **协议**：`agent-invoke` / `agent-invoke-result` 两帧（cap `agi1`；键表、op 互斥与
-  结果状态机见 `PROTOCOL-EXTENSION.md` §6.13）。`POST /v1/agent/invoke` 是唯一 HTTP
-  入口，**只解包**：派发委托装配了域层的那一侧，未接域层的进程如实回 503。
+  结果状态机见 `PROTOCOL-EXTENSION.md` §6.13）。历史 HTTP 入口 `POST /v1/agent/invoke`
+  **已删除**（见本节状态说明）；当前唯一派单入口是 `POST /v1/bot/hook/dispatch`。
 - **域层网道**（`:app` 的 `RelayControllerAgentInvokeComponent`，控制器字段 `invokeCtl`）：
   - **租约表**（`AgentInvokeLeaseTable`）：每条派单登记 `deadlineMs`；先记账再发帧
     （发送失败也有一条可超时的租约，而不是无声消失）；终态翻转是**原子的** —— 结果帧
@@ -330,8 +363,8 @@ A 宿主把子任务派到 B 宿主的插件上执行、结果回传，由发起
   `executePluginTask`；幂等（channelId）、声明式资源互斥（每资源一把锁、多资源原子
   获取）与租约（deadlineMs 含排队全程）都在编排器内。域层桥（`channelOrchestrator`）
   负责授权与分流：未授权回 `denied` 并记 grant 申请，`targetTag` 寻址（T4）如实答
-  `no-plugin`。发起入口 `POST /v1/agent/channel` 在 caps 门处拒发未声明 `agc1` 的对端
-  （键表与语义见 `PROTOCOL-EXTENSION.md` §6.14）。
+  `no-plugin`。历史发起入口 `POST /v1/agent/channel` 已删除（见本节状态说明；
+  键表与语义见 `PROTOCOL-EXTENSION.md` §6.14）。
 - **支线日志流（Phase 1，`stream-sub` / `stream-chunk` / `stream-cancel`）**：作战室
   的实时终端输出。三段分工：行源头在 `:agentNode`（`executeCliTask` 的 `onLogLine`
   原始行出口，stderr 已并入、事件映射器认不出的行也在内）；枢纽在 `:app`
@@ -375,15 +408,22 @@ A 宿主把子任务派到 B 宿主的插件上执行、结果回传，由发起
 
 ## 8. 持久化存储设计
 
-数据持久化使用 SQLDelight 构建跨平台统一的 SQLite 存储层：
+持久化分两套，按端区分：移动端与冻结的 Kotlin 领域层用 SQLDelight（`relay.db`），桌面 Tauri 栈用 `crates/ui-data` 的 rusqlite 视图库（`ui.db`，按 flavor 隔离）。两者各自是所在端的读源；跨端字段与取值域由实体规格单一源约束。
 
-### 8.1 聊天消息表 (`relay.db`)
+### 8.1 聊天消息表 (`relay.db`，移动端 / Kotlin 领域层)
 
 - **`messages`**：存储人类聊天记录（单聊、群聊），自增 `seq` 作为单调排序键。agent 相关列：`agent_session_id` / `agent_session_title`（会话分段）与 `card_json` / `agent_state` / `card_payload`（声明式卡片与执行状态）；卡片是**单卡槽**：同 `cardId` 的 rev 推进 = 同一行原位替换（`card_json` 首帧原文、`card_payload` 最新载荷），表行数不涨；这些列**不进 FTS**（`MessageFts_docsize ≡ MessageEntity` 行数的不变量因此保持）。
 - **`conversations`**：会话元数据（会话 ID、未读数、最后消息摘要、置顶与静音标记）。
 - **`peers`**：节点 Profile 缓存（NodeId、名称、IP、端口、caps、更新版本）。
 - **`send_queue`**：离线暂存队列，存储尚未完成 ACK 确认的报文。
 - **`dedup`**：基于 `(msg_id, peer_id)` 的滑动窗口去重表。
+
+### 8.1.1 桌面视图库（`relay.db`，KMP 共享）
+
+- **位置**：桌面由 `desktopApp` 打开 SQLDelight `relay.db`，按 flavor 隔离（Release / Debug 数据目录分开）；与移动端是同一份存储与同一套实体。
+- **单一读写源**：消息 / 卡片 / 看板从同一库投影，进程内存只作传输中转（命令层单一写入口）。
+- **历史 `ui.db`（待退役）**：Tauri 栈曾有独立 `crates/ui-data::Store`（rusqlite，`conversations`/`messages`/`task_cards`/`bot_plugins` 四表），随 Tauri 壳退役，不再是桌面读写源；其"看板从 task_cards 单表投影"的思路已由 KMP 侧实体规格对拍继承。
+- **取值域归属**：`status` / `actions` / `source` / `push_target` / `push_on` 在 `ui-data` 中有集中定义，但语义属插件层工单数据（§3.8），基础层只负责存取与投影。
 
 ### 8.3 TLS pin 存储（`stores/peer-pins.json`）
 
@@ -477,16 +517,25 @@ flowchart TD
 1. **协议黄金向量对拍**：`core/commonTest` 包含上游标准实现的全量向量序列化测试用例，确保双向编解码逐字节对称。
 2. **多平台单元测试**：
    ```sh
-   ./gradlew :core:allTests :app:allTests :cli:test :composeApp:allTests :agentNode:test
+   ./gradlew :core:jvmTest :app:jvmTest :cli:test :agent-contract:test \
+             :composeApp:jvmTest :composeApp:testAndroidHostTest :agentNode:test \
+             :desktopApp:test --continue --max-workers=1
    ```
-   覆盖核心协议、节点状态机、离线队列退避、自适应断点与控制面端点。
+   覆盖核心协议、节点状态机、离线队列退避、自适应断点与七个模块的既有判据（八条测试任务）；完整清单以 `AGENTS.md` §1 为准。
 3. **Compose Preview 截图比对**：
    ```sh
    ./gradlew :androidApp:validateDebugScreenshotTest
    ```
    对 6 屏主要交互界面在深浅色、不同字号及四种自适应形态下进行全量回归渲染比对。
-4. **代码整洁与门禁扫描**：
-   运行静态检查工具，确保生产代码中无内部调试痕迹、无未授权的绝对路径依赖，所有公共依赖均来自标准公共 Maven 仓库。
+4. **Rust 核心与桌面栈验证**：
+   ```sh
+   cd crates && cargo test --workspace
+   cd desktop-native/ui && npm ci && npm run build
+   cd desktop-native && cargo build
+   ```
+   Rust 侧 golden vectors 逐字节对拍、取值域/白名单与 Kotlin 单一源对拍；桌面 Web UI 的色值与文案分别对拍配色 token 与 i18n 字典。
+5. **代码整洁与门禁扫描**：
+   运行静态检查工具，确保生产代码中无内部调试痕迹、无未授权的绝对路径依赖，所有公共依赖均来自标准公共仓（Maven / crates.io / npm）。门禁清单三处同源见 `AGENTS.md` §1、`README.md`「质量门禁与验证」与 `.github/workflows/ci.yml`。
 
 
 ---

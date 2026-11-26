@@ -4,6 +4,7 @@ package com.kapp.tenon.core.transport
 
 import com.kapp.tenon.core.createCoreLock
 import com.kapp.tenon.core.crypto.TlsPin
+import com.kapp.tenon.core.crypto.TlsPinAuthority
 import com.kapp.tenon.core.ioDispatcher
 import com.kapp.tenon.core.protocol.Codec
 import com.kapp.tenon.core.protocol.Envelope
@@ -1001,7 +1002,7 @@ class LinkClient(
         val connection = transportUsed.connect(
             host = target.host,
             port = target.port,
-            expectedPin = TlsPin.parse(target.pin),
+            expectedPin = TlsPinAuthority.parse(target.pin),
             timeoutMs = connectTimeoutMs,
         ) ?: return recordDialFailure(peerId, transportUsed.lastError ?: "connect-failed")
         connection.send(LinkFrames.encode(LinkFrame.Hello(selfNodeId())))
@@ -1243,6 +1244,3 @@ internal fun msgAckFrameBytes(ackFor: String): ByteArray =
         ("{\"type\":\"" + TcpFrameTypes.MSG_ACK + "\",\"ackFor\":" +
             Codec.wireJson.encodeToString(String.serializer(), ackFor) + "}").encodeToByteArray(),
     )
-
-/** 由 [Codec] 直接编码一帧，供测试与调试使用。 */
-internal fun encodeEnvelopeFrame(envelope: Envelope): ByteArray = msgFrameBytes(envelope)

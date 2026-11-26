@@ -64,6 +64,7 @@ import com.kapp.tenon.core.transport.LinkTransport
 import com.kapp.tenon.core.transport.PeerPinStore
 import com.kapp.tenon.core.transport.PlaintextLinkTransport
 import com.kapp.tenon.core.crypto.TlsPin
+import com.kapp.tenon.core.crypto.TlsPinAuthority
 import com.kapp.tenon.core.transport.CrossNetworkFileListener
 import com.kapp.tenon.core.transport.CrossNetworkRawDialer
 import com.kapp.tenon.core.transport.CrossNetworkTransferPlanner
@@ -84,7 +85,6 @@ import com.kapp.tenon.core.transport.crossNetworkFilePort
 import com.kapp.tenon.core.transport.LocalFile
 import com.kapp.tenon.core.transport.TransferEvent
 import com.kapp.tenon.core.transport.TransferManager
-import com.kapp.tenon.core.transport.OutgoingTransfer
 import com.kapp.tenon.core.transport.IncomingOffer
 import com.kapp.tenon.core.transport.PartFile
 import com.kapp.tenon.core.transport.QueueStore
@@ -991,9 +991,6 @@ class NodeRuntime(
         runCatching { peerEndpointStore.save(registry.allCandidates()) }
     }
 
-    /** 某个节点存下来的候选端点（诊断/测试用）。 */
-    fun peerEndpointsOf(nodeId: String): List<PeerEndpoint> = registry.candidatesOf(nodeId)
-
     /**
      * 全部对端的候选地址 —— 诊断用（`GET /v1/candidates`）。
      *
@@ -1031,7 +1028,7 @@ class NodeRuntime(
      */
     fun screenWireAttempts(peerId: String): List<ScreenWireOpener> {
         val record = registry.get(peerId) ?: return emptyList()
-        val pin = pinOfPeer(peerId)?.let { TlsPin.parse(it) }
+        val pin = pinOfPeer(peerId)?.let { TlsPinAuthority.parse(it) }
         val plan = CrossNetworkTransferPolicy(
             enabled = linkEnabled,
             canDialTls = crossNetworkRawDialer.canDialTls,
@@ -1466,7 +1463,7 @@ class NodeRuntime(
                 // 关掉时计划里只剩局域网那条（可回滚）。公网必须 TLS + 已存 pin（fail-closed）。
                 crossNetwork = CrossNetworkTransferPlanner { peerId, direct ->
                     val record = registry.get(peerId) ?: return@CrossNetworkTransferPlanner null
-                    val pin = pinOfPeer(peerId)?.let { TlsPin.parse(it) }
+                    val pin = pinOfPeer(peerId)?.let { TlsPinAuthority.parse(it) }
                     CrossNetworkTransferPolicy(
                         enabled = linkEnabled,
                         canDialTls = crossNetworkRawDialer.canDialTls,
@@ -1744,9 +1741,6 @@ class NodeRuntime(
      */
     suspend fun cancelIncoming(transferId: String): Boolean =
         transfer?.cancelIncoming(transferId) ?: false
-
-    suspend fun pendingOutgoingTransfers(): List<OutgoingTransfer> =
-        transfer?.pendingOutgoing().orEmpty()
 
     suspend fun pendingTransferOffers(): List<IncomingOffer> = transfer?.pendingOffers().orEmpty()
 
@@ -2067,9 +2061,13 @@ class NodeRuntime(
         wsPath: String? = null,
         updatedAt: Long? = null,
         origin: String? = null,
-        blank: Boolean? = null,) = outbound.sendAgentSession(
+        blank: Boolean? = null,
+        /** §14.4 工作区感知两键，默认 null ⇒ 既有调用点不变（透传到投递层）。 */
+        gitBranch: String? = null,
+        segmentId: String? = null,) = outbound.sendAgentSession(
         peerId, sessionId, alias, agentKind, state, title, startedAt,
         agentId, wsId, wsTitle, wsPath, updatedAt, origin, blank,
+        gitBranch, segmentId,
     )
 
     suspend fun sendAgentEvent(peerId: String,
@@ -2374,21 +2372,6 @@ class NodeRuntime(
      */
     suspend fun requeueOutgoing(peerId: String, envelopeJson: String, createdAt: Long): Boolean =
         messenger.requeue(peerId, envelopeJson, createdAt)
-
-    /**
-     * 给一个 **IP 地址**发文本：先握手解析出 nodeId，再发。
-     *
-     * @throws IllegalStateException 3 秒内没能与目标建立握手。
-     */
-    suspend fun sendTextToHost(
-        host: String,
-        text: String,
-        port: Int? = null,
-    ): SendOutcome {
-        val record = resolvePeerByHost(host, port)
-            ?: error("无法在 3 秒内与 $host 建立握手（对方设备是否已启动？）")
-        return sendText(record.profile.nodeId, text)
-    }
 
     /** 跨会话增量拉取，供 agentNode 的 `GET /v1/inbox?since=` 使用。 */
     fun inbox(sinceAt: Long, limit: Int = 200): List<StoredMessage> =

@@ -91,7 +91,7 @@ class RepresentativeSeatTest {
             seat(name = "dsh-ws-b", wsId = "ws-b"),
         )
         val viaSender = declaredWorkspaceOfSender(
-            senderId = "agent:$self:dsh",
+            senderId = "bot:$self:dsh",
             declaredAgents = seats,
             hostNodeId = self,
         )

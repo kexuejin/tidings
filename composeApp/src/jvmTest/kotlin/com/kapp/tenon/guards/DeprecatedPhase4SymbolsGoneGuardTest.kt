@@ -40,8 +40,10 @@ class DeprecatedPhase4SymbolsGoneGuardTest {
 
     @Test
     fun legacyAggregateMembersAreGone() {
+        val files = GuardSourceScan.kotlinFiles(*roots.toTypedArray())
+        assertTrue(files.isNotEmpty(), "旧符号守卫一个 .kt 都没扫到 —— 空清单会让本用例恒真")
         val offenders = mutableListOf<String>()
-        for (path in GuardSourceScan.kotlinFiles(*roots.toTypedArray())) {
+        for (path in files) {
             val live = GuardSourceScan.stripComments(GuardSourceScan.read(path))
             for (token in forbidden) {
                 if (live.contains(token)) offenders += path + " -> " + token
@@ -52,7 +54,9 @@ class DeprecatedPhase4SymbolsGoneGuardTest {
 
     @Test
     fun noPhase4CleanupDeprecationRemains() {
-        val offenders = GuardSourceScan.kotlinFiles(*roots.toTypedArray()).filter {
+        val files = GuardSourceScan.kotlinFiles(*roots.toTypedArray())
+        assertTrue(files.isNotEmpty(), "旧符号守卫一个 .kt 都没扫到 —— 空清单会让本用例恒真")
+        val offenders = files.filter {
             GuardSourceScan.read(it).contains("Phase 4 cleanup")
         }
         assertTrue(offenders.isEmpty(), "仍有 Phase 4 cleanup 的 @Deprecated 声明：" + offenders.joinToString(" | "))

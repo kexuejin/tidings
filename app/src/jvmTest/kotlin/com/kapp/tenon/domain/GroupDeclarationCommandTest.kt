@@ -2,17 +2,13 @@
 
 package com.kapp.tenon.domain
 
-import com.kapp.tenon.core.protocol.EntityTypes
 import com.kapp.tenon.core.protocol.GroupMeta
-import com.kapp.tenon.core.protocol.TeamMemberDraft
 import com.kapp.tenon.core.protocol.VirtualAgentMember
 import com.kapp.tenon.core.protocol.declarationFor
 import com.kapp.tenon.platform.InMemoryAppPlatform
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -21,12 +17,11 @@ import kotlinx.coroutines.cancel
 /**
  * 编制唯一写路径（[applyDeclaration]）的判据。
  *
- * 方案 §6 的六条验收里，本类钉前五条里不依赖真机的部分：
- * - **入口等价**：同一次团队编制，走旧入口（`handleSetGroupTeamDeclaration`）与走命令，
- *   落库结果逐字段相同、rev 各 +1 一次、审计各一行；
+ * 团队编制命令（SetTeamRoster / AttachTeam / DetachTeam）随团队概念退场；
+ * 这里保留的是**工作区/bot 席位**那条写路径的判据：
  * - **并发**：`baseRev` 不匹配 ⇒ [DeclarationResult.Conflict]，落盘与审计都不动；
  * - **agent 边界**：agent 发起必须带 `baseRev`；替别的宿主声明一律拒；
- * - **改名不改身份**：`UpdateSeat` 只换 `name`，`agentId` / 团队字段 / 白名单不动；
+ * - **改名不改身份**：`UpdateSeat` 只换 `name`，`agentId` / 白名单 / 执行点不动；
  * - **拒绝不落盘**：任何 [DeclarationResult.Rejected] 之后 rev 与席位数都原样。
  */
 class GroupDeclarationCommandTest {
@@ -65,7 +60,6 @@ class GroupDeclarationCommandTest {
         }
     }
 
-    /** 与 `TeamDeclarationWritePathTest` 同一份种子：本机两条席位 + 两条外来声明，rev = 4。 */
     private fun seed(controller: RelayController): GroupMeta {
         val meta = GroupMeta(
             groupId = "g1",
@@ -90,73 +84,37 @@ class GroupDeclarationCommandTest {
     private fun groupOf(controller: RelayController): GroupMeta =
         controller.state.value.settings.groups.first { it.groupId == "g1" }
 
-    private val roster = listOf(
-        TeamMemberDraft(agentId = "m-coder", name = "coder", role = "编码"),
-        TeamMemberDraft(agentId = "m-reviewer", name = "reviewer", role = "审查"),
-    )
-
-    private fun humanCommand(
-        roster: List<TeamMemberDraft>? = this.roster,
+    private fun humanRename(
+        name: String = "dsh-coder",
         baseRev: Int? = null,
-        agentId: String = "dsh",
-    ) = GroupDeclarationCommand.SetTeamRoster(
+    ) = GroupDeclarationCommand.UpdateSeat(
         groupId = "g1",
-        agentId = agentId,
-        roster = roster,
+        agentId = "dsh",
+        name = name,
         baseRev = baseRev,
         actor = DeclarationActor.Human(self),
     )
 
-    // ------------------------------------------------------------ 入口等价
-
     @Test
-    fun commandAndLegacyEntryProduceTheSameGroup() {
-        val legacy = controller().also { seed(it) }
-        val viaCommand = controller().also { seed(it) }
-
-        legacy.handleSetGroupTeamDeclaration("g1", "dsh", roster)
-        val applied = viaCommand.applyDeclaration(humanCommand())
-        assertTrue(applied is DeclarationResult.Applied, "命令应当被接受，实际 $applied")
-
-        val a = groupOf(legacy)
-        val b = groupOf(viaCommand)
-        assertEquals(a.rev, b.rev, "同一变更必须推进同样的 rev")
-        assertEquals(5, b.rev)
-        assertEquals(a.updatedBy, b.updatedBy)
-        // 逐席位比对（updatedTs 两边各自取 now，不参与等价）。
-        assertEquals(
-            a.virtualAgents.orEmpty().map { it.copy() }.toString(),
-            b.virtualAgents.orEmpty().map { it.copy() }.toString(),
-            "两个入口的落库结果必须一致（席位顺序与字段都算）",
-        )
-        assertEquals(1, legacy.declarationAuditLog.recent().size)
-        assertEquals(1, viaCommand.declarationAuditLog.recent().size)
-        assertEquals("roster.set", viaCommand.declarationAuditLog.recent().single().command)
-    }
-
-    @Test
-    fun closingATeamGoesBackToSingleAndIsAuditedAsClear() {
+    fun aRenameAdvancesRevOnceAndAuditsExactlyOneLine() {
         val controller = controller().also { seed(it) }
-        controller.applyDeclaration(humanCommand())
-        val closed = controller.applyDeclaration(humanCommand(roster = null))
-        assertTrue(closed is DeclarationResult.Applied)
-        val seat = groupOf(controller).virtualAgents.orEmpty().first { it.defaultWsId == "ws-a" }
-        assertEquals(EntityTypes.SINGLE, seat.entityType)
-        assertTrue(seat.teamMembers.isEmpty())
+        val applied = controller.applyDeclaration(humanRename())
+        assertTrue(applied is DeclarationResult.Applied, "命令应当被接受，实际 $applied")
+        assertEquals(5, groupOf(controller).rev)
         assertEquals(
-            listOf("roster.set", "roster.clear"),
-            controller.declarationAuditLog.recent().map { it.command },
+            "dsh-coder",
+            groupOf(controller).virtualAgents.orEmpty().first { it.defaultWsId == "ws-a" }.name,
         )
+        assertEquals(1, controller.declarationAuditLog.recent().size)
+        assertEquals("update", controller.declarationAuditLog.recent().single().command)
     }
-
-    // ------------------------------------------------------------ 并发
 
     @Test
     fun staleBaseRevIsRejectedWithoutTouchingTheGroup() {
         val controller = controller().also { seed(it) }
         val before = groupOf(controller)
 
-        val result = controller.applyDeclaration(humanCommand(baseRev = before.rev - 1))
+        val result = controller.applyDeclaration(humanRename(baseRev = before.rev - 1))
 
         assertTrue(result is DeclarationResult.Conflict, "基线过期必须报冲突，实际 $result")
         assertEquals(before.rev - 1, (result as DeclarationResult.Conflict).baseRev)
@@ -168,11 +126,11 @@ class GroupDeclarationCommandTest {
     @Test
     fun matchingBaseRevIsAcceptedAndAdvancesExactlyOnce() {
         val controller = controller().also { seed(it) }
-        val result = controller.applyDeclaration(humanCommand(baseRev = 4))
+        val result = controller.applyDeclaration(humanRename(baseRev = 4))
         assertTrue(result is DeclarationResult.Applied)
         assertEquals(5, result.rev)
         // 同一基线再提交一次 = 已过期，不得二次推进。
-        val again = controller.applyDeclaration(humanCommand(baseRev = 4))
+        val again = controller.applyDeclaration(humanRename(baseRev = 4))
         assertTrue(again is DeclarationResult.Conflict)
         assertEquals(5, groupOf(controller).rev)
     }
@@ -183,10 +141,10 @@ class GroupDeclarationCommandTest {
         actorAgentId: String = "dsh",
         hostNodeId: String = self,
         baseRev: Int? = null,
-    ) = GroupDeclarationCommand.SetTeamRoster(
+    ) = GroupDeclarationCommand.UpdateSeat(
         groupId = "g1",
         agentId = "dsh",
-        roster = roster,
+        name = "dsh-agent-renamed",
         baseRev = baseRev,
         actor = DeclarationActor.Agent(hostNodeId = hostNodeId, agentId = actorAgentId),
         origin = DeclarationOrigin.AGENT_TOOL,
@@ -234,25 +192,20 @@ class GroupDeclarationCommandTest {
     // ------------------------------------------------------------ 编辑与入驻
 
     @Test
-    fun renamingASeatKeepsItsIdentityAndTeamFields() {
+    fun renamingASeatKeepsItsIdentityAndWorkspaceProjection() {
         val controller = controller().also { seed(it) }
-        controller.applyDeclaration(humanCommand())
-
-        val result = controller.applyDeclaration(
-            GroupDeclarationCommand.UpdateSeat(
-                groupId = "g1",
-                agentId = "dsh",
-                name = "dsh-coder",
-                actor = DeclarationActor.Human(self),
-            ),
-        )
+        val result = controller.applyDeclaration(humanRename())
         assertTrue(result is DeclarationResult.Applied, "改名应当被接受，实际 $result")
         val seat = groupOf(controller).virtualAgents.orEmpty().first { it.defaultWsId == "ws-a" }
         assertEquals("dsh-coder", seat.name)
         assertEquals("dsh", seat.agentId, "改名不许改身份键")
         assertEquals("ws-a", seat.defaultWsId, "改名不许动项目目录投影")
-        assertEquals(EntityTypes.TEAM, seat.entityType, "改名不许拆团队")
-        assertEquals(2, seat.teamMembers.size)
+        assertEquals(
+            controller.state.value.settings.groups.single { it.groupId == "g1" }
+                .virtualAgents.orEmpty().first { it.agentId == "codex" && it.hostNodeId == peer }.name,
+            "codex-peer",
+            "别人的声明不许被顺手改掉",
+        )
     }
 
     @Test
@@ -269,30 +222,6 @@ class GroupDeclarationCommandTest {
         )
         assertEquals(DeclarationRejection.NAME_INVALID, (result as DeclarationResult.Rejected).reason)
         assertEquals(before, groupOf(controller))
-    }
-
-    /**
-     * 改名**不替换名册** ⇒ 组员名仍在用，领队不许抢走它。
-     *
-     * 这条是「陈旧 token」口径的边界：团队编制时旧组员名算陈旧（正被整份替换），
-     * 改名时不算 —— 两个场景共用一把池子就会放行「领队改成 coder」，
-     * 于是同一串字母既是组员又是领队，`@` 落到谁身上没有答案。
-     */
-    @Test
-    fun renamingALeaderToItsOwnTeamMemberTokenIsRejected() {
-        val controller = controller().also { seed(it) }
-        controller.applyDeclaration(humanCommand())
-        val result = controller.applyDeclaration(
-            GroupDeclarationCommand.UpdateSeat(
-                groupId = "g1",
-                agentId = "dsh",
-                name = "coder",
-                actor = DeclarationActor.Human(self),
-            ),
-        )
-        assertEquals(DeclarationRejection.NAME_INVALID, (result as DeclarationResult.Rejected).reason)
-        val seat = groupOf(controller).virtualAgents.orEmpty().first { it.defaultWsId == "ws-a" }
-        assertEquals("dsh-ws-a", seat.name, "被拒之后名字必须原样")
     }
 
     @Test
@@ -334,10 +263,8 @@ class GroupDeclarationCommandTest {
         )
         assertEquals(foreignBefore, after.virtualAgents.orEmpty().filter { it.hostNodeId != self })
         assertEquals(1, controller.declarationAuditLog.recent().size)
-        assertNull(
-            controller.declarationAuditLog.recent().single().actorAgentId,
-            "人类发起的命令在审计里没有 agentId",
-        )
+        assertTrue(controller.declarationAuditLog.recent().single().actorAgentId == null,
+            "人类发起的命令在审计里没有 agentId")
     }
 
     @Test
@@ -363,50 +290,24 @@ class GroupDeclarationCommandTest {
     fun unknownGroupAndNonMemberAreRejected() {
         val controller = controller().also { seed(it) }
         val unknown = controller.applyDeclaration(
-            GroupDeclarationCommand.SetTeamRoster(
+            GroupDeclarationCommand.UpdateSeat(
                 groupId = "g-none",
                 agentId = "dsh",
-                roster = roster,
+                name = "dsh-coder",
                 actor = DeclarationActor.Human(self),
             ),
         )
         assertEquals(DeclarationRejection.GROUP_UNKNOWN, (unknown as DeclarationResult.Rejected).reason)
 
         val outsider = controller.applyDeclaration(
-            GroupDeclarationCommand.SetTeamRoster(
+            GroupDeclarationCommand.UpdateSeat(
                 groupId = "g1",
                 agentId = "dsh",
-                roster = roster,
+                name = "dsh-coder",
                 actor = DeclarationActor.Human("99999999-9999-4999-8999-999999999999"),
             ),
         )
         assertEquals(DeclarationRejection.NOT_MEMBER, (outsider as DeclarationResult.Rejected).reason)
         assertEquals(4, groupOf(controller).rev)
-    }
-
-    /**
-     * **撞别的席位 = 本群别名，不是拒绝**（与改写前相反的判据）：`codex-peer` 是群主
-     * 那台机器上的席位名，团队里的 `codex-peer` 在本群只能叫 `codex-peer-2`。
-     *
-     * 反向探针：把 `planTeamRoster` 里的 `resolveNames` 换回 `rejected(ROSTER_INVALID)`，
-     * 这条会红 —— 那正是「别人先占了名字就把整支团队挡在门外」的老行为。
-     */
-    @Test
-    fun rosterThatCollidesWithAnotherSeatBecomesALocalAlias() {
-        val controller = controller().also { seed(it) }
-        val result = controller.applyDeclaration(
-            humanCommand(roster = listOf(TeamMemberDraft(agentId = "m-x", name = "codex-peer", role = "编码"))),
-        )
-        assertTrue(result is DeclarationResult.Applied, "撞名不再是拒绝理由，实际 $result")
-
-        val seat = assertNotNull(
-            groupOf(controller).virtualAgents.orEmpty().firstOrNull { it.agentId == "dsh" },
-            "席位必须还在",
-        )
-        assertEquals(listOf("codex-peer-2"), seat.teamMembers.map { it.name })
-
-        // 别名只改自己那一行，**别人的席位一个字都不许动**。
-        val other = assertNotNull(groupOf(controller).virtualAgents.orEmpty().firstOrNull { it.name == "codex-peer" })
-        assertEquals("codex-peer", other.name)
     }
 }

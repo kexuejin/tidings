@@ -2,7 +2,7 @@
 
 package com.kapp.tenon.feature.chat
 
-import com.kapp.tenon.core.protocol.AgentSenderId
+import com.kapp.tenon.core.protocol.BotSenderId
 import com.kapp.tenon.core.protocol.AssistantQuestNotice
 import com.kapp.tenon.core.protocol.QuestStatus
 import com.kapp.tenon.domain.AssistantQuestCardPayload
@@ -186,9 +186,9 @@ class AssistantQuestCardPayloadTest {
     @Test
     fun assistantSenderIdIsParseableForCardActionChain() {
         // 卡片动作入口依赖 senderId 解析出 (host, agentId)（RelayControllerAgentCardActions
-        // 的 `AgentSenderId.parse(...) ?: return`）—— 助理卡的身份必须能走通这条链。
-        val senderId = AgentSenderId.of("node-abcd1234", agentId = "assistant")
-        val (host, agentId) = AgentSenderId.parse(senderId)!!
+        // 的 `BotSenderId.parse(...) ?: return`）—— 助理卡的身份必须能走通这条链。
+        val senderId = BotSenderId.of("node-abcd1234", agentId = "assistant")
+        val (host, agentId) = BotSenderId.parse(senderId)!!
         assertEquals("node-abcd1234", host)
         assertEquals("assistant", agentId)
     }

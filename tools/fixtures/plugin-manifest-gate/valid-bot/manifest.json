@@ -1,0 +1,19 @@
+{
+  "pluginId": "gate-sample-bot",
+  "name": "Gate Sample Bot",
+  "version": "1.0.0",
+  "type": "single",
+  "leader": {
+    "agentId": "gate-sample-bot",
+    "name": "gate-sample-bot",
+    "role": "Sample Bot"
+  },
+  "capabilities": ["chat"],
+  "provider": {
+    "driver": "codex",
+    "model": null,
+    "sandbox": null
+  }
+,
+  "writeScope": { "worktreeOnly": true, "allowedRoots": ["quest-worktree"] }
+}

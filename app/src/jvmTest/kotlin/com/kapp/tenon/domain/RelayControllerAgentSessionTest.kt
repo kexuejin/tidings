@@ -373,11 +373,10 @@ class RelayControllerAgentSessionTest {
     }
 
     @Test
-    fun agentSessionsAndEventsArePersistedAcrossRestart() = runBlocking {
-        val driver = app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver(app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver.IN_MEMORY)
-        com.kapp.tenon.db.RelayDatabase.Schema.create(driver)
-        val database = com.kapp.tenon.db.RelayDatabase(driver)
-        val persistentAgentStore = SqlDelightAgentStore(database)
+    fun agentSessionsAndEventsAreRestoredFromTheStore() = runBlocking {
+        // bot 化：agent 状态改内存态，这里预填 store 后另起一个控制器，验证的仍是
+        // handleRestoreAgentData 的端到端恢复路径（只是不再经 SQLite 重启）。
+        val agentStore = InMemoryAgentStore()
         val sessionA = AgentSessionUi(
             peerId = agentNodeId,
             sessionId = "sess-persisted-1",
@@ -399,19 +398,19 @@ class RelayControllerAgentSessionTest {
             ref = null,
             at = 1500L,
         )
-        persistentAgentStore.saveSession(sessionA)
-        persistentAgentStore.saveEvent(event1)
+        agentStore.saveSession(sessionA)
+        agentStore.saveEvent(event1)
 
         val restoredController = RelayController(
             platform = InMemoryAppPlatform(),
             store = AgentTestSettingsStore(clientNodeId, emptyList()),
-            agentStore = persistentAgentStore,
+            agentStore = agentStore,
             scope = scope,
         )
         restoredController.start()
 
         val persistedKey = AgentSessionKey(agentNodeId, "sess-persisted-1")
-        awaitUntil("Agent 会话与事件从 SQLite 恢复到控制器状态") {
+        awaitUntil("Agent 会话与事件从内存态恢复到控制器状态") {
             restoredController.state.value.agentSessions[persistedKey] != null &&
                 restoredController.state.value.agentEvents[persistedKey]?.size == 1
         }
@@ -558,10 +557,8 @@ class RelayControllerAgentSessionTest {
 
     @Test
     fun crossPeerSameSessionIdRestartRecovery() = runBlocking {
-        val driver = app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver(app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver.IN_MEMORY)
-        com.kapp.tenon.db.RelayDatabase.Schema.create(driver)
-        val database = com.kapp.tenon.db.RelayDatabase(driver)
-        val persistentAgentStore = SqlDelightAgentStore(database)
+        // 同上：内存态预填后另起控制器，验的仍是跨 peer 同名会话的恢复隔离。
+        val agentStore = InMemoryAgentStore()
 
         val sharedSessionId = "s-shared-restart"
         val peerA = "peer-AAA"
@@ -605,15 +602,15 @@ class RelayControllerAgentSessionTest {
             at = now,
         )
 
-        persistentAgentStore.saveSession(sessionA)
-        persistentAgentStore.saveSession(sessionB)
-        persistentAgentStore.saveEvent(eventA)
-        persistentAgentStore.saveEvent(eventB)
+        agentStore.saveSession(sessionA)
+        agentStore.saveSession(sessionB)
+        agentStore.saveEvent(eventA)
+        agentStore.saveEvent(eventB)
 
         val restoredController = RelayController(
             platform = InMemoryAppPlatform(),
             store = AgentTestSettingsStore(clientNodeId, emptyList()),
-            agentStore = persistentAgentStore,
+            agentStore = agentStore,
             scope = scope,
         )
         restoredController.start()
@@ -621,7 +618,7 @@ class RelayControllerAgentSessionTest {
         val keyA = AgentSessionKey(peerA, sharedSessionId)
         val keyB = AgentSessionKey(peerB, sharedSessionId)
 
-        awaitUntil("跨 Peer 同名会话与事件从 SQLite 恢复到控制器状态") {
+        awaitUntil("跨 Peer 同名会话与事件从内存态恢复到控制器状态") {
             restoredController.state.value.agentSessions[keyA] != null &&
                 restoredController.state.value.agentSessions[keyB] != null &&
                 restoredController.state.value.agentEvents[keyA]?.size == 1 &&

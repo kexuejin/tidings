@@ -63,4 +63,10 @@ tasks.named<org.gradle.api.tasks.testing.Test>("test") {
         rootProject.file("README.md"),
         rootProject.file(".github/workflows/ci.yml"),
     ).withPropertyName("repositoryGateListDocs")
+    // Real-LLM smoke is opt-in: the command template is passed as an explicit
+    // -Dtenon.llmDriver.realCli=<template> and forwarded to the test JVM. Absent =
+    // the spike test prints "NOT VERIFIED" instead of pretending a fake CLI is real.
+    System.getProperty("tenon.llmDriver.realCli")?.let {
+        systemProperty("tenon.llmDriver.realCli", it)
+    }
 }

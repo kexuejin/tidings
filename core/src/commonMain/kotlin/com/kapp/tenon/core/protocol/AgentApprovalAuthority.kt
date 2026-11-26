@@ -12,7 +12,7 @@ package com.kapp.tenon.core.protocol
  * 两边各写一份的结果不是编译错误，而是「手机上显示只读、看板上却能点」「客户端点了
  * 批准、宿主当场丢掉」这种静默分裂 —— 前者让人以为自己有权，后者让人以为已经批准。
  * 所以它落在 `:core`（客户端与宿主都依赖它），并且**只有这一个实现**：
- * `:app` 的 UI 判据与 `:agentNode` 的 `AgentGrantStore.allows(requireApproval = true)`
+ * `:app` 的 UI 判据与 `:agentNode` 的 `BotGrantStore.allows(requireApproval = true)`
  * 都调它，谁都不许再抄一遍。
  *
  * ## fail-closed：缺一项授权信息就是拒绝
@@ -23,7 +23,7 @@ package com.kapp.tenon.core.protocol
  * | 参数 | 来源（客户端） | 来源（宿主） |
  * |---|---|---|
  * | [isLocalHost] | 这条审批的对端是不是本机节点（`peer.nodeId == selfNodeId`，或回环地址 `127.0.0.1`/`localhost`）—— 本机宿主对自己的 agent 天然有全部权限 | 宿主进程里恒为 `false`：宿主自己不会给自己发审批，走到 ack 的一定是远端 |
- * | [isMyDevice] | 对端下发的授权台账里这一条（`AgentGrantUi.isMyDevice`）：授权把它标成「我的设备」 | 台账 `AgentGrantStore.Grant.isMyDevice`（同一字段，经 `agent-grant` 帧同步） |
+ * | [isMyDevice] | 对端下发的授权台账里这一条（`AgentGrantUi.isMyDevice`）：授权把它标成「我的设备」 | 台账 `BotGrantStore.Grant.isMyDevice`（同一字段，经 `agent-grant` 帧同步） |
  * | [access] | `AgentGrantUi.access`（`ro`/`rw`/`admin`/`owner`）；**没有授权记录时传 `null`** | `Grant.access`；没有命中任何一条授权时不会走到这里 |
  * | [delegatedApproval] | `AgentGrantUi.delegatedApproval`：ADMIN 是否被委托人代为审批 | `Grant.delegatedApproval`（同一字段） |
  *

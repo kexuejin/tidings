@@ -1,0 +1,20 @@
+[workspace]
+resolver = "2"
+members = [
+    "protocol",
+    "control-plane",
+    "plugins",
+    "drivers",
+    "migration-coverage",
+    "transport",
+    "platform-io",
+    "ui-data",
+    "ticket-reducer",
+    "effect-store",
+    "effect-executor",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"

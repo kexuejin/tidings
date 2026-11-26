@@ -387,7 +387,7 @@ Wi-Fi 省电模式下能否收到、TCP 直连、托盘/深链/多窗口、通�
 `stores/known-peers.json`（`PeerRegistry.restoreOffline`）。没有它，冷启动会先造一个合成名。
 
 **群消息的发送者归属**：用户自己在群里打的话，在别人设备上要挂在**用户**名下
-（载荷 `senderId` = 用户 nodeId），不能显示成 agent；agent 答的才是 `agent:<小写 kind>`。
+（载荷 `senderId` = 用户 nodeId），不能显示成 agent；agent 答的才是 `bot:<小写 kind>`。
 真机反例（已修）：红米库里那条用户消息被存成 `senderId=agent:dsh`。
 
 - 背景证据：[`design/runtime-evidence/link-idle-drop-20261019.md`](design/runtime-evidence/link-idle-drop-20261019.md)
@@ -801,22 +801,12 @@ D6 记的是「重启后合不了」，当时归因为「链卡工作区靠内�
 - 客户端出站与回传：客户端 `RelayController.sendAgentSession` 与 `sendAgentEvent` 出站帧在对端声明 `agn1` 时成功投递；客户端回复文本消息，AgentNode 经 UDP 接收并进入 `/v1/inbox`，客户端收到 ACK 标记 `Sent`。
 - 证据（2026-10-07）：完整双向回环与能力拦截证据见 [`design/runtime-evidence/c7-agent-session-roundtrip.txt`](design/runtime-evidence/c7-agent-session-roundtrip.txt)，涵盖 `RelayControllerAgentSessionTest` 真实套接字 8 步验证（公告不污染 IM、乱序重排、幂等去重、客户端聊天回复回执、状态更新、孤儿事件占位、出站发帧及非 agn1 对端能力协商拦截）与 `ControlPlaneTest.agentSessionAndChatBidirectionalWorkflow` 控制面往返。
 - 更正（2026-10-09）：本条原写「事件只在内存里，**重启手机端即清空**（§9 的存储分表属 P1.5）」——
-  **该说法已过期且与代码相反**。§9 的分表已经落地，会话与事件都真落盘、启动时回读：
-  - 表：`AgentSessionEntity` / `AgentEventEntity`，后者主键 `(node_id, session_id, cursor)`，
-    见 `composeApp/src/commonMain/sqldelight/app/relay/db/RelayDatabase.sq:220` 与 `:235`；
-  - 读写实现：`composeApp/src/commonMain/kotlin/app/relay/app/SqlDelightMessageStore.kt:255`
-    `class SqlDelightAgentStore`（`loadSessions`/`loadEvents`/`saveSession`/`saveEvent`）；
-  - 平台注入：`androidApp/src/main/kotlin/RelayApplication.kt:41` 与
-    `desktopApp/src/main/kotlin/app/relay/desktop/Main.kt:65` 都传 `createAgentStore(platform)`，
-    Android 实现是 `composeApp/src/androidMain/kotlin/app/relay/app/MessageStore.android.kt:52-55`
-    `SqlDelightAgentStore(driver)`，driver 是**磁盘库** `AndroidSqliteDriver(RelayDatabase.Schema, context, "relay.db")`
-    （`composeApp/src/androidMain/kotlin/app/relay/db/DatabaseDriverFactory.android.kt:13-15`）；
-  - 启动回读：`composeApp/src/commonMain/kotlin/app/relay/app/RelayController.kt:269` 调用
-    `restoreAgentData()`，后者把 `loadSessions()` + `loadEvents()` 合并回 state
-    （`composeApp/src/commonMain/kotlin/app/relay/app/RelayControllerAgent.kt:108-121`）。
-  - 写入在接收路径上：`RelayControllerAgent.kt:102-103` 的 `saveSession` / `saveEvent`。
-  ⇒ 结论：**重启不清空**。此结论目前只由代码链路证明，**尚无真机「杀掉进程再进 Agent 页」的验收**；
-  `scripts/e2e/e2e_agent.py` 的 R82 也只覆盖了进程内那一半（见 e2e 覆盖矩阵 §8.1 C3）。
+  **该说法在 bot 化后重新成立，但成因不同**：原先"落盘回读"的那 8 张 `Agent*` 表已删除，
+  agent 会话/事件/审批等状态改由 `InMemoryAgentStore` 在进程内保存；bot 身份与群/工作区绑定
+  是 `GroupMeta.virtualAgents` 的协议事实，从协议重建，不依赖本地大脑表。
+  ⇒ 结论：**agent 状态进程内可见、重启后清空**（bot 化预期）。IM 消息与 A2UI 卡片仍落
+  `MessageEntity`，重启后在；删表与换 store 的真读数见
+  `design/runtime-evidence/agent-tables-removed-memory-store.md`。
 - 已知边界：`age1` 不声明，所以只验单帧事件，不验批量投递与 `GET /v1/inbox?cursor=` 续读。
 
 ### C8 戳一碰收到时通知并定位到该会话（✅ 已跑 2026-10-07，Pixel 6 真机）
@@ -1258,7 +1248,7 @@ Python 检查全绿（`cjkLiteralGate` 与 `envDependentTestGate` 本轮**先红
 | `26fc0a62` | hook 审批的 `sessionId` 先**对账** | 判据是「它存在」，而 `ensureSession` 会给乱序帧造占位行 —— 存在 ≠ 本节点派过 |
 | 本轮 | 只读通道改成**执行前**否决 | 判据挂在 `tool.started` 上，而那是个「已经开始」的通知，没有拒绝这个动作 |
 
-第三条的做法：`TriggerExecutor` 把 `CognitiveFlow.allowsTool` 作为纯函数交给
+第三条的做法：`TriggerExecutor` 把派单侧注入的「只读工具白名单」纯函数交给
 `CliRunRequest.toolPolicy` → `executeCliTask` 在起执行体**之前**登记到
 `ControlPlane.readOnlyToolPolicies`（键 = 派单会话，`finally` 必清）→ hook 审批路由在
 **免批表之前**查它，不放行就 `deny`（不弹卡）→ 收场判负（越界即失败卡，拦住了也算越界）。

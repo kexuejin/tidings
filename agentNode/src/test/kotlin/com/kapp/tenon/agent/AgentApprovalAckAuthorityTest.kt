@@ -23,13 +23,13 @@ import kotlin.test.assertNull
  *  3. OWNER / 本机设备 ⇒ 应用；
  *  4. 过期 ⇒ 拒绝（即使有权），且审计里能读出拒绝原因。
  *
- * 另外钉一条设计决定：`auto` 策略档**不**自动授予审批权（见 [AgentGrantStore.allowsApproval]
+ * 另外钉一条设计决定：`auto` 策略档**不**自动授予审批权（见 [BotGrantStore.allowsApproval]
  * 的 KDoc）—— 用 scope=all 或显式 OWNER/ADMIN+委托来表达"可以代为批准"。
  *
- * 反向验证：把 [AgentGrantStore.allowsApproval] 里的 `canApproveAgentRequest` 换回修复前
+ * 反向验证：把 [BotGrantStore.allowsApproval] 里的 `canApproveAgentRequest` 换回修复前
  * 客户端那条「只挡 RO」判据（`access != RO` 即放行），
  * [adminWithoutDelegatedApprovalIsRejected] 与 [autoPolicyDoesNotOpenApproval] 变红；
- * 把 [AgentSessionRegistry.applyAckToApproval] 的过期分支删掉，[expiredRequestIsRejected] 变红。
+ * 把 [BotSessionRegistry.applyAckToApproval] 的过期分支删掉，[expiredRequestIsRejected] 变红。
  */
 class AgentApprovalAckAuthorityTest {
 
@@ -45,15 +45,15 @@ class AgentApprovalAckAuthorityTest {
         runCatching { grantsFile.delete() }
     }
 
-    private fun store(policy: String = "byDevice"): AgentGrantStore =
-        AgentGrantStore(grantsFile).also { it.setPolicy(policy) }
+    private fun store(policy: String = "byDevice"): BotGrantStore =
+        BotGrantStore(grantsFile).also { it.setPolicy(policy) }
 
     private fun registry(
-        grants: AgentGrantStore,
+        grants: BotGrantStore,
         // 不取墙钟：`Long.MAX_VALUE` = 永不过期，`1L` = 必然过期。
         // 用 `now()` 造夹具会让测试随机器/时区漂（envDependentTestGate 要抓的正是这种）。
         expiresAt: Long = Long.MAX_VALUE,
-    ): AgentSessionRegistry = AgentSessionRegistry().also { registry ->
+    ): BotSessionRegistry = BotSessionRegistry().also { registry ->
         registry.recordSession(
             nodeId = peer,
             sessionId = sessionId,
@@ -75,7 +75,7 @@ class AgentApprovalAckAuthorityTest {
         registry.approvalAuthority = approvalAuthorityFor(grants, registry)
     }
 
-    private fun ack(registry: AgentSessionRegistry, kind: String = "approved") {
+    private fun ack(registry: BotSessionRegistry, kind: String = "approved") {
         registry.recordInbound(
             makeEnvelope(
                 from = peer,
@@ -85,11 +85,11 @@ class AgentApprovalAckAuthorityTest {
         )
     }
 
-    private fun status(registry: AgentSessionRegistry): String? =
+    private fun status(registry: BotSessionRegistry): String? =
         registry.approvals(peer, sessionId).first { it.approvalId == approvalId }.status
 
     private fun grant(
-        grants: AgentGrantStore,
+        grants: BotGrantStore,
         access: String,
         delegatedApproval: Boolean = false,
         isMyDevice: Boolean = false,
@@ -112,7 +112,7 @@ class AgentApprovalAckAuthorityTest {
      * 回执推进了状态，**必须**唤醒在等这条审批的长轮询。
      *
      * 真机现场（Tier A 幕 3）：手机 23:40:32 点了批准、`AgentApprovalEntity` 落成 approved，
-     * 宿主的 `POST /v1/agent/hook/approval` 却在 120.1 s 后返回
+     * 宿主的 `POST /v1/bot/hook/approval` 却在 120.1 s 后返回
      * `decision=deny reason=approval timeout`。原因不在授权也不在过期（都通过），而在
      * 通知口只挂在 `recordApproval` 上：回执走的是 `recordAck → applyAckToApproval`，
      * 状态改了但 `approvalListeners` 一次都没响，`CompletableDeferred` 只能等满超时。
@@ -143,7 +143,7 @@ class AgentApprovalAckAuthorityTest {
 
         assertNull(status(registry), "ADMIN 没开委托审批：宿主必须拒绝应用这条回执")
         assertEquals(
-            AgentSessionRegistry.AckOutcome.REJECTED_UNAUTHORIZED.wire,
+            BotSessionRegistry.AckOutcome.REJECTED_UNAUTHORIZED.wire,
             registry.ack(peer, approvalId)?.outcome,
             "审计里要留下拒绝原因，不能只是一句「收到过」",
         )
@@ -158,7 +158,7 @@ class AgentApprovalAckAuthorityTest {
 
         assertEquals("approved", status(registry), "ADMIN + 委托审批是显式授予的代为处置权")
         assertEquals(
-            AgentSessionRegistry.AckOutcome.APPLIED.wire,
+            BotSessionRegistry.AckOutcome.APPLIED.wire,
             registry.ack(peer, approvalId)?.outcome,
         )
     }
@@ -192,7 +192,7 @@ class AgentApprovalAckAuthorityTest {
 
         assertNull(status(registry), "过期后连 OWNER 也不许再放行 —— 否则过期只是客户端的说法")
         assertEquals(
-            AgentSessionRegistry.AckOutcome.REJECTED_EXPIRED.wire,
+            BotSessionRegistry.AckOutcome.REJECTED_EXPIRED.wire,
             registry.ack(peer, approvalId)?.outcome,
             "过期拒绝必须能被审计读出来（用户视角：点了没反应，至少日志里说得出为什么）",
         )
@@ -226,7 +226,7 @@ class AgentApprovalAckAuthorityTest {
 
         assertEquals("revoked", status(registry), "撤销必须能被宿主执行，否则界面上的按钮是空的")
         assertEquals(
-            AgentSessionRegistry.AckOutcome.APPLIED.wire,
+            BotSessionRegistry.AckOutcome.APPLIED.wire,
             registry.ack(peer, approvalId)?.outcome,
         )
     }
@@ -237,7 +237,7 @@ class AgentApprovalAckAuthorityTest {
         ack(registry, kind = "bogus")
         assertNull(status(registry))
         assertEquals(
-            AgentSessionRegistry.AckOutcome.UNKNOWN_KIND.wire,
+            BotSessionRegistry.AckOutcome.UNKNOWN_KIND.wire,
             registry.ack(peer, approvalId)?.outcome,
         )
     }
@@ -252,7 +252,7 @@ class AgentApprovalAckAuthorityTest {
     fun alwaysAckApprovesThisOneAndRemembersTheTool() {
         val grants = store().also { grant(it, AgentGrantAccess.OWNER) }
         val registry = registry(grants)
-        val rules = AgentToolApprovalStore(File.createTempFile("relay-always-", ".json").apply { delete() })
+        val rules = BotToolApprovalStore(File.createTempFile("relay-always-", ".json").apply { delete() })
         registry.approvalPolicy = { record, agentKey ->
             record.tool?.let { rules.remember(record.nodeId, agentKey, it, at = record.updatedAt) }
         }
@@ -261,7 +261,7 @@ class AgentApprovalAckAuthorityTest {
 
         assertEquals("approved", status(registry), "「始终允许」先要批准当前这一条")
         assertEquals(
-            AgentSessionRegistry.AckOutcome.APPLIED.wire,
+            BotSessionRegistry.AckOutcome.APPLIED.wire,
             registry.ack(peer, approvalId)?.outcome,
         )
         assertEquals(true, rules.isAlwaysApproved(peer, agentKey, "bash"), "规则要落在宿主侧的表里")
@@ -282,7 +282,7 @@ class AgentApprovalAckAuthorityTest {
     fun aRejectedAlwaysAckLeavesNoRuleBehind() {
         val grants = store().also { grant(it, AgentGrantAccess.RW) } // RW 不足以代为批准
         val registry = registry(grants)
-        val rules = AgentToolApprovalStore(File.createTempFile("relay-always-", ".json").apply { delete() })
+        val rules = BotToolApprovalStore(File.createTempFile("relay-always-", ".json").apply { delete() })
         registry.approvalPolicy = { record, agentKey ->
             record.tool?.let { rules.remember(record.nodeId, agentKey, it, at = record.updatedAt) }
         }

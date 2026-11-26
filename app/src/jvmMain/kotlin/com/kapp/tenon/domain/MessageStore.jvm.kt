@@ -52,8 +52,9 @@ actual fun createMessageStore(platform: AppPlatform): MessageStore {
 }
 
 actual fun createAgentStore(platform: AppPlatform): AgentStore {
-    val driver = createDatabaseDriver(platform)
-    return SqlDelightAgentStore(driver)
+    // bot 化：agent 状态从 SQLDelight 改为内存态。bot 身份/会话绑定是 GroupMeta.virtualAgents
+    // 的协议事实，会话从协议重建，不需要跨重启持久化（见 design/runtime-evidence/agent-tables-removed-memory-store.md）。
+    return InMemoryAgentStore()
 }
 
 actual fun createSchedulerStore(platform: AppPlatform): SchedulerStore {

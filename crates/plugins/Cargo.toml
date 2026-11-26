@@ -1,0 +1,21 @@
+[package]
+name = "tenon-plugins"
+description = "S5: port of luciola-relay's proven Rust plugin runtime (manifest/QuickJS/Seam/slot/events/signature)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rquickjs = { version = "0.9", default-features = false }
+ed25519-dalek = { version = "2.2", features = ["rand_core"] }
+sha2 = "0.10"
+base64 = "0.22"
+
+# rquickjs-sys 0.9 只随包提供桌面平台的预生成 C 绑定，没有 Android 三元组。
+# Android 交叉编译时改用 bindgen 从 vendored quickjs.h 现生成；这只影响 Android
+# 构建（其它目标不启用该 feature），不改任何插件运行时行为。构建脚本需把 NDK
+# sysroot 通过 BINDGEN_EXTRA_CLANG_ARGS 传给 bindgen（见 scripts/build-android-jni.sh）。
+[target.'cfg(target_os = "android")'.dependencies]
+rquickjs = { version = "0.9", default-features = false, features = ["bindgen"] }

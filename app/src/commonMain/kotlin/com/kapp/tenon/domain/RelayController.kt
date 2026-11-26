@@ -18,9 +18,8 @@ import com.kapp.tenon.core.protocol.CodecQuestSync
 import com.kapp.tenon.core.protocol.Limits
 import com.kapp.tenon.core.protocol.QuestRevPair
 import com.kapp.tenon.core.protocol.QuestSnapshotPayload
-import com.kapp.tenon.core.protocol.AgentSenderId
+import com.kapp.tenon.core.protocol.BotSenderId
 import com.kapp.tenon.core.protocol.ConvId
-import com.kapp.tenon.core.protocol.TeamMemberDraft
 import com.kapp.tenon.domain.recovery.NoPlatformRecovery
 import com.kapp.tenon.domain.recovery.PlatformRecoveryStore
 import com.kapp.tenon.domain.recovery.RecoveryService
@@ -40,7 +39,7 @@ import com.kapp.tenon.core.transport.LocalFile
 import com.kapp.tenon.core.transport.ManualPeer
 import com.kapp.tenon.core.transport.MessageStatusKinds
 import com.kapp.tenon.core.transport.PartFile
-import com.kapp.tenon.core.crypto.TlsPin
+import com.kapp.tenon.core.crypto.TlsPinAuthority
 import com.kapp.tenon.core.transport.PeerEndpoint
 import com.kapp.tenon.core.transport.SYNTHETIC_NICK_PREFIX
 import com.kapp.tenon.core.transport.PeerEvent
@@ -396,7 +395,7 @@ class RelayController(
      * quest 日志流枢纽。发送 lambda 背后是 `NodeOutbound.sendStreamFrame`（加密长连接
      * 直达、不入队）：ACK 不到如实落「不可用」，绝不重试 —— 语义见 [QuestStreamHub]。
      *
-     * 宿主归属解析走 [MessageStore.questCardRow] 的 senderId（`AgentSenderId.parse`）：
+     * 宿主归属解析走 [MessageStore.questCardRow] 的 senderId（`BotSenderId.parse`）：
      * 这单 quest 跑在哪台机器上，卡片行自己记得。解析结果在 hub 内缓存（一次解析
      * 终身有效），不会每帧都打 SQLite。
      */
@@ -419,7 +418,7 @@ class RelayController(
             val self = state.value.selfNodeId
             // 1) 卡行的 senderId（agent:<宿主>:<agent>）—— 宿主本地卡的权威来源。
             val fromCard = messageStore.questCardRow(questId)?.senderId
-                ?.let { AgentSenderId.parse(it)?.first }
+                ?.let { BotSenderId.parse(it)?.first }
             when {
                 fromCard != null && fromCard == self -> QuestStreamHub.LOCAL_HOST
                 fromCard != null -> fromCard
@@ -454,8 +453,9 @@ class RelayController(
         }
 
     /**
-     * 宿主侧原始行入口（quest 日志泵的数据源）。编排层（`DesktopExtension` 的
-     * quest `runTask` lambda）经它把 CLI 子进程的每一行喂进日志流枢纽。
+     * 宿主侧原始行入口（quest 日志泵的数据源）。历史编排层（`DesktopExtension`，已删除，
+     * 见 b1-orchestration-removed.md）的 quest `runTask` lambda 曾经它把 CLI 子进程的每一行
+     * 喂进日志流枢纽。
      */
     suspend fun acceptQuestStreamLine(questId: String, line: String) =
         questStreamHub.acceptLine(questId, line)
@@ -527,7 +527,7 @@ class RelayController(
             val pairedFallback = state.value.settings.questPairNodes.singleOrNull()
             val byHost = LinkedHashMap<String, MutableList<QuestRevPair>>()
             for (row in messageStore.questRows()) {
-                val host = AgentSenderId.parse(row.senderId)?.first
+                val host = BotSenderId.parse(row.senderId)?.first
                     ?: pairedFallback
                     ?: continue
                 if (host == self) continue // 本机任务没有「远端更权威」的档位
@@ -715,10 +715,9 @@ class RelayController(
      * 群模板配置拦截桥（编排规范 §16.6 入口 A；§15 第 12 条裁决）：
      * 「以后本群默认组队：X 开发，Y 审核」是**固定句式的显式命令**，与 `onAgentAbort`
      * 同链 —— 挂在入站文本上、唤醒判据之前（句式命中即消费）。实现落在宿主
-     * （`DesktopExtension`：句式解析 → 归一 / 异厂商校验 → `DelegationTeamStore.save`
+     * （历史 `DesktopExtension`，已删除：句式解析 → 归一 / 异厂商校验 → 台账保存
      * → 可见回执）。返回 `true` = 已消费；`false` = 句式不匹配，照常走路由（零行为变更）。
      */
-    var onDelegationTeamConfig: ((convId: String, text: String) -> Boolean)? = null
 
     /**
      * 快捷指令拦截桥（编排规范 §9.2；§15 第 13 条裁决）：
@@ -761,7 +760,7 @@ class RelayController(
     /**
      * **执行名单的宿主侧桥**：读写「谁能用这个 agent 干活」。
      *
-     * 为什么需要桥：台账（`AgentGrantStore`）在 desktopApp，控制器在 composeApp ——
+     * 为什么需要桥：台账（`BotGrantStore`）在 desktopApp，控制器在 composeApp ——
      * 后者拿不到前者。手机壳不接这个桥（`null`），因为它连的是别人的机器，
      * 那里的台账是对方的主权，我配不了。
      *
@@ -774,7 +773,7 @@ class RelayController(
     // ------------------------------------------------ M4 跨端派单的壳层桥（规格 §6.2/§6.3）
     //
     // 五个桥都是 `invokeCtl` 里对应字段的公开转发：执行器与授权台账住在壳层
-    // （desktopApp 的 ControlPlane / AgentGrantStore），领域层拿不到 —— 与
+    // （desktopApp 的 ControlPlane / BotGrantStore），领域层拿不到 —— 与
     // `onAgentPrompt` / `onExecDevices` 同一条接缝纪律。没装桥时行为是**诚实的
     // 降级**：入站派单答一帧 no-executor 拒绝、授权走 fail-closed，绝不沉默。
     // 手机壳不装执行桥（它不是插件宿主），但可装授权台账桥（它有自己的台账）。
@@ -883,7 +882,7 @@ class RelayController(
     /**
      * 智能体域服务：会话/事件/审批族与跨端派单族都收口在这里。
      *
-     * 主类仍是唯一公开门面（`:orchestration` 与 UI 直接连它），但两族只拿到
+     * 主类仍是唯一公开门面（宿主装配与 UI 直接连它），但两族只拿到
      * [AgentDomainHost] 那一条窄缝 —— 它们碰不到消息表、传输表或其它分片。
      */
     internal val agentDomain = AgentDomainService(this)
@@ -974,10 +973,29 @@ class RelayController(
     internal var messagesRestored: Boolean = false
     internal val persistMutex = Mutex()
 
+    /**
+     * P1-3：串行化"读设置 → 算新值 → 落盘 → 推 UI"整笔事务。
+     *
+     * 独立于 state.lock：store.save 是阻塞文件 IO，不能占着保护全部 core 表的锁；
+     * 专用的可重入锁（jvm=ReentrantLock / ios=NSRecursiveLock）零新依赖、无锁序环。
+     */
+    internal val settingsLock: StateLock = createStateLock()
+
     internal var remoteRelayClient: RemoteRelayClient? = null
     internal var remotePollingJob: Job? = null
     internal var lastRemoteSeq: Long = 0L
     internal var localSeq: Int = 0
+
+    /**
+     * P1-4：专用于 [localMessageId] 的可重入阻塞锁（jvm=ReentrantLock / ios=NSRecursiveLock）。
+     *
+     * 为什么不用 AtomicInteger：本类在 commonMain，`java.util.concurrent.atomic` 是 JVM 专有
+     * （`commonJvmApiGate` 会红）；`createStateLock()` 是既有的跨平台锁，零新依赖。
+     * 为什么不用 stateLock：这里只护一个计数器，独立锁不与 core 表锁互相牵连；
+     * 调用链上也没有任何地方持 stateLock 时调 localMessageId()（grep 已核实），不过
+     * StateLock 可重入，即使将来有也不会死锁。
+     */
+    private val localSeqLock: StateLock = createStateLock()
 
     /**
      * 中继是不是**真的活着**（[RemoteRelayClient.checkHealth] 的结果）。
@@ -1016,6 +1034,10 @@ class RelayController(
     override fun setQuestPairNode(nodeId: String, enabled: Boolean) = settingsCtl.handleToggleQuestPair(nodeId, enabled)
     override fun deleteAutomationTask(id: String) = settingsCtl.handleDeleteAutomationTask(id)
     override fun toggleAutomationTask(id: String, enabled: Boolean) = settingsCtl.handleToggleAutomationTask(id, enabled)
+    override fun replaceDiscoverySuggestions(suggestions: List<DiscoverySuggestion>) =
+        settingsCtl.handleReplaceDiscoverySuggestions(suggestions)
+    override fun updateDiscoverySuggestionState(id: String, state: DiscoverySuggestionState) =
+        settingsCtl.handleUpdateDiscoverySuggestionState(id, state)
     override fun triggerAutomationTaskNow(id: String) {
         val task = state.value.settings.automationTasks.firstOrNull { it.id == id } ?: return
         val now = com.kapp.tenon.core.nowMillis()
@@ -1374,7 +1396,7 @@ class RelayController(
         writer.publishExternalChange()
     }
 
-    /** 「谁能调用这个员工」：与执行名单同一座桥，读宿主侧 `AgentExecPolicyStore`。 */
+    /** 「谁能调用这个员工」：与执行名单同一座桥，读宿主侧 `BotExecPolicyStore`。 */
     override fun agentExecPolicyOf(agentKey: String): String? = invokeCtl.execPolicyOf?.invoke(agentKey)
 
     override fun setAgentExecPolicy(agentKey: String, policy: String): Boolean {
@@ -1406,47 +1428,6 @@ class RelayController(
     override fun removeGroupAgent(groupId: String, agentId: String): Boolean =
         handleRemoveGroupAgent(groupId, agentId)
 
-    /** 团队编制：保存 / 关闭某席位的团队（见 [handleSetGroupTeamDeclaration]）。 */
-    override fun setGroupTeamDeclaration(groupId: String, agentId: String, roster: List<TeamMemberDraft>?) =
-        groupsCtl.run { handleSetGroupTeamDeclaration(groupId, agentId, roster) }
-
-    /** 团队执行档端口：invokeCtl 同字段（DesktopExtension 装配 DesktopTeamExecutionPort）。 */
-    override var teamExecutionPort: TeamExecutionPort?
-        get() = invokeCtl.teamExecutionPort
-        set(value) { invokeCtl.teamExecutionPort = value }
-
-    /**
-     * 员工工位端口：invokeCtl 同字段（DesktopExtension 装配 DesktopAgentWorkstationPort）。
-     *
-     * 覆写成 `var` 是为了让装配方（DesktopExtension）能赋值；对外接口仍是只读的
-     * [DesktopPaneActions.agentWorkstationPort] —— 工位没有「保存一份工位」这条通路
-     * （写入口是群编制的执行配置）。
-     */
-    override var agentWorkstationPort: AgentWorkstationPort?
-        get() = invokeCtl.agentWorkstationPort
-        set(value) { invokeCtl.agentWorkstationPort = value }
-
-    /**
-     * 「AI 建队」生成桥：DesktopExtension 装配（编排层 TeamBuilderLlm → 解析过门 →
-     * 回落模板一条龙）。null = 该壳没有建队助手（手机/预览）⇒ 界面不画入口。
-     * 实现不进 `:app` 是硬约束：LLM HTTP 通路住在 `:orchestration`，依赖方向不许倒置。
-     */
-    var teamScaffoldBridge: TeamScaffoldBridge? = null
-
-    override suspend fun generateTeamScaffold(
-        need: String,
-        defaults: TeamScaffoldDefaults,
-    ): TeamScaffoldSpec? {
-        val bridge = teamScaffoldBridge ?: return null
-        // 池在**域层**构建（方案 §3.4.1）：员工档案 ∪ 本机卡片，同一份 settings 与投影，
-        // 领队候选/复用判断不再由 UI 传第二份 —— 之前 UI 自己从卡片拼 leaderKeys，就是
-        // 「同一个池两个来源」的分叉起点。
-        return bridge.generate(need, teamScaffoldRoster(), defaults)
-    }
-
-    override val teamScaffoldAvailable: Boolean
-        get() = teamScaffoldBridge != null
-
     /**
      * MINT 建档（方案 §3.3「新建员工」表单落点）：拒绝枚举**回表单字段**（token 被占 /
      * 底座不在位），不横幅 —— 横幅说不出「哪个字段」。真身在 [EmployeeProfileWritePath]
@@ -1456,81 +1437,21 @@ class RelayController(
         (String, String?, String, String, String) -> DeclarationRejection? =
         { driverKey, model, name, token, duty -> mintEmployeeEntry(driverKey, model, name, token, duty) }
 
-    /** 项目目录端口：invokeCtl 同字段（DesktopExtension 装配 DesktopHostDirectoryPort）。 */
+    /** 项目目录端口：invokeCtl 同字段（历史 DesktopExtension 装配；当前最小宿主不接）。 */
     override var hostDirectoryPort: HostDirectoryPort?
         get() = invokeCtl.hostDirectoryPort
         set(value) { invokeCtl.hostDirectoryPort = value }
 
-    /** 接入面端口：invokeCtl 同字段（DesktopExtension 装配 DesktopAccessChannelPort）。 */
+    /** 接入面端口：invokeCtl 同字段（历史 DesktopExtension 装配；当前最小宿主不接）。 */
     override var accessChannelPort: AccessChannelPort?
         get() = invokeCtl.accessChannelPort
         set(value) { invokeCtl.accessChannelPort = value }
 
     /**
-     * 登记 / 编辑员工（界面入口）：转调档案写路径，结果走横幅。
-     *
-     * 为什么多这一层而不是让界面直接调 `applyEmployeeProfile`：命令面有四种形态
-     * （Create / Update / AddToGroups / Forget），界面只表达"存这一个名字 + 职责"；
-     * 选择形态、补齐「它已在的群」这些判断必须住域层，界面不该自己拼命令。
+     * 插件管理屏的数据端口。默认 = 本机没有控制面（手机 / iOS），如实报失败，
+     * 而不是给一张假列表。桌面壳在启动时换成直连回环控制面的实现。
      */
-    override fun saveEmployeeProfile(
-        agentId: String,
-        employeeId: String?,
-        name: String,
-        duty: String,
-        source: EmployeeCreationSource,
-        driverKey: String?,
-        model: String?,
-    ) {
-        // 位置实参：`employeeId = employeeId` 这种命名实参会命中源码守卫的
-        // 「档案引用写入点」探针（守卫认的是赋值形状），造成一次假红。
-        saveEmployeeProfileEntry(
-            agentId,
-            employeeId,
-            name,
-            duty,
-            source = source,
-            driverKey = driverKey,
-            model = model,
-        )
-    }
-
-    /**
-     * 注销员工档案（档案管理页的落点）：逐群摘引用 + 删档案，见 [forgetEmployeeProfileEntry]。
-     *
-     * 位置实参同理（命名实参会命中档案写路径守卫的赋值形状探针）。
-     */
-    override fun forgetEmployeeProfile(employeeId: String) {
-        forgetEmployeeProfileEntry(employeeId)
-    }
-
-    /**
-     * 新建 / 编辑团队档案（界面入口）：转调档案写路径，结果走横幅。
-     *
-     * 与员工那一条同构：界面只表达「存这个团队名 + 这份名册 + 去这几个群」，
-     * 选择 Create / Update / AddToGroups 与顺序（先档案后席位）住域层。
-     */
-    override fun saveTeamProfile(
-        teamId: String?,
-        name: String,
-        leaderAgentId: String,
-        members: List<com.kapp.tenon.core.protocol.TeamMemberDraft>,
-        groupIds: List<String>,
-        description: String,
-    ) {
-        saveTeamProfileEntry(teamId, name, leaderAgentId, members, groupIds, description)
-    }
-
-    /** 「添加团队」：把整支队加进一个群（群信息授权面板的落点）。 */
-    override fun attachTeamToGroup(teamId: String, groupId: String) {
-        // 位置实参：命名实参会命中档案写路径守卫的赋值形状探针（见 saveEmployeeProfile）。
-        attachTeamToGroupEntry(teamId, groupId)
-    }
-
-    /** 解散团队（团队详情页的落点）：逐群摘席位 + 删档案，见 [dissolveTeamProfileEntry]。 */
-    override fun dissolveTeamProfile(teamId: String) {
-        dissolveTeamProfileEntry(teamId)
-    }
+    var pluginCatalog: PluginCatalog = NoLocalControlPlaneCatalog
 
     /**
      * 打开某条会话时把它标为已读。
@@ -1700,9 +1621,13 @@ class RelayController(
         wsId: String? = null,
         wsTitle: String? = null,
         wsPath: String? = null,
+        /** §14.4 工作区感知两键，默认 null ⇒ 既有调用点不变（透传到 domain 扩展）。 */
+        gitBranch: String? = null,
+        segmentId: String? = null,
     ): SendOutcome? = agentCtl.handleSendAgentSession(
         peerId, sessionId, alias, agentKind, state, title, startedAt,
         agentId, wsId, wsTitle, wsPath,
+        gitBranch = gitBranch, segmentId = segmentId,
     )
 
     /**
@@ -1808,13 +1733,6 @@ class RelayController(
         }
     }
 
-    suspend fun fetchAgentSessionPage(
-        peerId: String,
-        wsId: String,
-        offset: Long,
-        limit: Long? = null,
-    ): Boolean = agentCtl.handleRequestSessionPage(peerId, wsId, offset, limit)
-
 
     override fun respondApproval(approvalId: String, allow: Boolean) = agentCtl.handleRespondApproval(approvalId, allow)
     override fun respondApproval(approvalId: String, allow: Boolean, allowSession: Boolean) =
@@ -1853,7 +1771,7 @@ class RelayController(
      * 「编排层以为通知过了、用户什么都没看到」（§3 形态）。
      *
      * 卡片载荷由 [AssistantQuestCardPayload] 在**同层**构建（不接外部 cardJson）：
-     * 消息带可解析的 agent 发送者身份（`agent:<self>:assistant`，见 [AgentSenderId]），
+     * 消息带宿主可解析的 bot 发送者身份（三段形态，见 [BotSenderId]），
      * 卡片动作（merge-patch / resume-quest…）因此能走 [handleCardAction] 的
      * 身份解析链 —— 首轮评审里「senderId 为 null ⇒ 动作入口必死」的成因。
      *
@@ -1883,24 +1801,26 @@ class RelayController(
 
         // 便签优先：通知带着派发时的 clientToken 回来 = 机主那条离线便签原地翻面
         // （mine 保持 true，quest 字段盖上去），绝不追加第二条卡（§8.1 / 场景 8）。
+        // 批4 P1-4：rev 判定与翻面必须在**同一临界区**。旧写法在锁内取快照、出锁后
+        // 才判 `questRev >= notice.rev` 并替换：两条不同 rev 的通知并发时，低 rev
+        // 的协程拿旧快照被高 rev 抢先翻面后，仍用自己的旧判据再翻一次，把卡打回旧
+        // rev（并经 persistThreads 写回库）。handleReplaceMessage → replaceMessage
+        // 自己也取 stateLock，锁可重入，直接搬进来是安全的；持久化仍留在锁外
+        // （persistMutex + IO，持锁不得挂起/做 IO）。
+        data class FlipOutcome(val flipped: MessageUi?, val stale: Boolean, val currentRev: Long)
+
         val noteToken = validNotice.clientToken
         if (noteToken != null) {
-            val note = stateLock.withLock {
-                core.threads[conv]?.firstOrNull { it.clientToken == noteToken }
-            }
-            if (note != null) {
+            val outcome = stateLock.withLock {
+                val note = core.threads[conv]?.firstOrNull { it.clientToken == noteToken }
+                    ?: return@withLock FlipOutcome(null, false, -1L)
                 // rev 门与 questId 路径同款：已绑定**同 quest** 且 rev 不更新 → 迟到
                 // 重发丢弃。deliverWithRetry 的重发每次都是新信封 id（传输去重拦不
                 // 住），无门的翻面会让 FAILED 后迟到的 RUNNING 重发把卡打回进行中，
                 // 并经 persistThreads 把 DB 的新 rev 覆盖回去（code review #3）。
                 // 首翻（questId 未绑定）放行。
                 if (note.questId == validNotice.questId && note.questRev >= validNotice.rev) {
-                    diagnosticLogSink?.invoke(
-                        "RELAY-QUEST",
-                        "stale quest notice for token dropped: quest=" + validNotice.questId +
-                            " rev=" + validNotice.rev + " current=" + note.questRev,
-                    )
-                    return
+                    return@withLock FlipOutcome(null, true, note.questRev)
                 }
                 // 盖上通知来源宿主：wire 派单的卡是便签翻面来的，便签的 senderId
                 // 是机主自己 —— 不盖宿主，questSyncPull 的归宿主解析就认不出这条卡
@@ -1911,10 +1831,21 @@ class RelayController(
                     agentState = validNotice.status.toProtocolAgentState(),
                     questId = validNotice.questId,
                     questRev = validNotice.rev,
-                    senderId = originHost?.let { AgentSenderId.of(it, agentId = "assistant") }
+                    senderId = originHost?.let { BotSenderId.of(it, agentId = "assistant") }
                         ?: note.senderId,
                 )
                 handleReplaceMessage(conv, flipped)
+                FlipOutcome(flipped, false, note.questRev)
+            }
+            if (outcome.stale) {
+                diagnosticLogSink?.invoke(
+                    "RELAY-QUEST",
+                    "stale quest notice for token dropped: quest=" + validNotice.questId +
+                        " rev=" + validNotice.rev + " current=" + outcome.currentRev,
+                )
+                return
+            }
+            if (outcome.flipped != null) {
                 messageStore.bindPendingNoteToQuest(
                     clientToken = noteToken,
                     questId = validNotice.questId,
@@ -1928,18 +1859,12 @@ class RelayController(
             // 便签不在（跨设备通知 / 行已清）：落回 questId 路径，不丢通知。
         }
 
-        val existing = stateLock.withLock {
-            core.threads[conv]?.filter { it.questId == validNotice.questId }?.maxByOrNull { it.questRev }
-        }
-        if (existing != null) {
+        val outcome = stateLock.withLock {
+            val existing = core.threads[conv]?.filter { it.questId == validNotice.questId }
+                ?.maxByOrNull { it.questRev }
+                ?: return@withLock FlipOutcome(null, false, -1L)
             if (existing.questRev >= validNotice.rev) {
-                // 旧 rev 的迟到通知：如实丢弃并留痕（乐观锁的本体就是会拒绝）。
-                diagnosticLogSink?.invoke(
-                    "RELAY-QUEST",
-                    "stale quest notice dropped: quest=" + validNotice.questId +
-                        " rev=" + validNotice.rev + " current=" + existing.questRev,
-                )
-                return
+                return@withLock FlipOutcome(null, true, existing.questRev)
             }
             val flipped = existing.copy(
                 card = payload,
@@ -1947,6 +1872,18 @@ class RelayController(
                 questRev = validNotice.rev,
             )
             handleReplaceMessage(conv, flipped)
+            FlipOutcome(flipped, false, existing.questRev)
+        }
+        if (outcome.stale) {
+            // 旧 rev 的迟到通知：如实丢弃并留痕（乐观锁的本体就是会拒绝）。
+            diagnosticLogSink?.invoke(
+                "RELAY-QUEST",
+                "stale quest notice dropped: quest=" + validNotice.questId +
+                    " rev=" + validNotice.rev + " current=" + outcome.currentRev,
+            )
+            return
+        }
+        if (outcome.flipped != null) {
             // 持久化走全行快照（handlePersistThreads 经 persistMutex 串行）：append 的
             // 异步全行保存与直呼 updateCardContent 会互相覆写（后者是列级更新，前者
             // 是整行 REPLACE）——程序序上翻转在后，FIFO 串行保证翻面后的行最终落库。
@@ -1959,9 +1896,9 @@ class RelayController(
             id = localMessageId(),
             peerId = conv,
             mine = false,
-            senderId = originHost?.let { AgentSenderId.of(it, agentId = "assistant") }
+            senderId = originHost?.let { BotSenderId.of(it, agentId = "assistant") }
                 ?: state.value.selfNodeId.takeIf { it.isNotBlank() }
-                    ?.let { AgentSenderId.of(it, agentId = "assistant") },
+                    ?.let { BotSenderId.of(it, agentId = "assistant") },
             text = validNotice.summary,
             at = nowMillis(),
             card = payload,
@@ -1974,7 +1911,7 @@ class RelayController(
 
     /**
      * 跨端派单的公开入口（M4）：Leader 把子任务派给 [agentId] 的宿主。
-     * ControlPlane 的 `/v1/agent/invoke` 路由与超时卡的「重试」都走它。
+     * 超时卡的「重试」也走它。
      */
     fun dispatchCrossHostInvoke(
         groupId: String,
@@ -2044,7 +1981,7 @@ class RelayController(
 
     /**
      * 以指定 agent 身份向群广播一条发言文本（P0b 拟人化交棒发言等）。
-     * 本地先落库再发帧，senderId 严格为 AgentSenderId.of(selfNodeId, agentId)。
+     * 本地先落库再发帧，senderId 严格为 BotSenderId.of(selfNodeId, agentId)。
      */
     suspend fun broadcastAgentSpeech(groupId: String, agentId: String, text: String, replyTo: String? = null) {
         invokeCtl.broadcastAgentSpeech(groupId, agentId, text, replyTo)
@@ -2228,7 +2165,17 @@ class RelayController(
         )
         if (capsAligned != settings) {
             settings = capsAligned
-            handlePersist(settings)
+            // P1-3：caps 指纹与 profileRev 基于锁内最新 settings 重算（本地快照仅用于早退）。
+            handlePersist { current ->
+                if (current.capsFingerprint == settings.capsFingerprint) {
+                    current
+                } else {
+                    current.copy(
+                        capsFingerprint = settings.capsFingerprint,
+                        profileRev = current.profileRev + 1,
+                    )
+                }
+            }
         }
 
         profile = settings.toProfile(
@@ -2637,7 +2584,7 @@ class RelayController(
         // 这一趟必须**不依赖用户再扫一次码** —— 改名原来只发生在「重新配对且地址变了」
         // 那条路上，于是配对当天写下的 `node-a1b2c3d4` 会一直留着（真机红米就是）。
         val renamed = manualPeersWithRealNames(peers, rt.peerList())
-        if (renamed != peers) handlePersist(_state.value.settings.copy(manualPeers = renamed))
+        if (renamed != peers) handlePersist { it.copy(manualPeers = renamed) }
         scope.launch {
             if (peers.isEmpty()) return@launch
             for (peer in peers) {
@@ -2651,7 +2598,8 @@ class RelayController(
         val settings = _state.value.settings
         runCatching { platform.localNetworkGate.ensureAccess() }
         val label = mdnsServiceLabel(settings.nick, settings.nodeId)
-        core.selfMdnsLabel = label
+        // P1-1：selfMdnsLabel 也是 state.lock 保护的表，写也得进临界区（回调侧在锁内读它）。
+        stateLock.withLock { core.selfMdnsLabel = label }
         val advertised = runCatching { platform.mdnsAdvertiser.start(label, udpPort) }.getOrDefault(false)
         _state.update { it.copy(network = it.network.copy(mdnsAdvertised = advertised)) }
         startMdnsBrowsing()
@@ -2666,13 +2614,21 @@ class RelayController(
         val browser = platform.mdnsBrowser
         browser.startBrowsing(
             onServiceFound = { serviceName, host, port ->
-                if (serviceName == core.selfMdnsLabel) return@startBrowsing
-                core.mdnsServices[serviceName] = MdnsServiceUi(serviceName, host, port)
-                _state.update { it.copy(mdnsServices = core.mdnsServices.values.toList()) }
+                // P1-1：回调来自平台的非受控线程（NsdManager / Bonjour 等），
+                // 与 refreshPeers / publish 一样必须持 stateLock 读写受保护表。
+                // 改表 + 生成快照 + 落地放在同一个临界区：state.lock 可重入、
+                // MutableStateFlow.update 非 suspend，包住不会死锁也不会挂起。
+                stateLock.withLock {
+                    if (serviceName == core.selfMdnsLabel) return@withLock
+                    core.mdnsServices[serviceName] = MdnsServiceUi(serviceName, host, port)
+                    _state.update { it.copy(mdnsServices = core.mdnsServices.values.toList()) }
+                }
             },
             onServiceLost = { serviceName ->
-                core.mdnsServices.remove(serviceName)
-                _state.update { it.copy(mdnsServices = core.mdnsServices.values.toList()) }
+                stateLock.withLock {
+                    core.mdnsServices.remove(serviceName)
+                    _state.update { it.copy(mdnsServices = core.mdnsServices.values.toList()) }
+                }
             },
         )
     }
@@ -2680,10 +2636,13 @@ class RelayController(
     private fun stopMdns() {
         runCatching { platform.mdnsAdvertiser.stop() }
         platform.mdnsBrowser.stopBrowsing()
-        core.mdnsServices.clear()
-        core.selfMdnsLabel = null
-        _state.update {
-            it.copy(mdnsServices = emptyList(), network = it.network.copy(mdnsAdvertised = null))
+        // P1-1：clear 与「本机 label 清空」是同一笔状态事务，必须在锁内一次做完。
+        stateLock.withLock {
+            core.mdnsServices.clear()
+            core.selfMdnsLabel = null
+            _state.update {
+                it.copy(mdnsServices = emptyList(), network = it.network.copy(mdnsAdvertised = null))
+            }
         }
     }
 
@@ -2695,8 +2654,11 @@ class RelayController(
         appForegrounded = false
         platform.mdnsBrowser.stopBrowsing()
         // stopBrowsing 之后 lost 回调不会再来；不清表会留下永远「在线」的幽灵设备行。
-        core.mdnsServices.clear()
-        _state.update { it.copy(mdnsServices = emptyList()) }
+        // P1-1：清表与推 UI 必须原子，否则可能与刚进来的 found/lost 回调交错出幽灵设备。
+        stateLock.withLock {
+            core.mdnsServices.clear()
+            _state.update { it.copy(mdnsServices = emptyList()) }
+        }
         // 支线日志流（Phase 1）：后台不发 cancel 等于让宿主对着一台睡着的手机空转泵日志
         // —— 意图清空 + 全量退订（方案 v3：切后台立即 CANCEL 掐断订阅）。
         questStreamHub.cancelAllDesired()
@@ -2881,14 +2843,14 @@ class RelayController(
                 if (rewritten == null) {
                     addNamedManualPeer(parsed.host, parsed.port.toString(), peerName)
                 } else if (rewritten != _state.value.settings.manualPeers) {
-                    handlePersist(_state.value.settings.copy(manualPeers = rewritten))
+                    handlePersist { it.copy(manualPeers = rewritten) }
                 }
                 // 候选池 + TLS pin 存进 core（都按 nodeId）：换网之后发送/心跳按序兜底，
                 // 公网长连接则靠这枚 pin 做证书固定（K2）。
                 parsed.nodeId?.let { nodeId ->
                     runtime?.setPeerEndpoints(nodeId, parsed.candidates.map { PeerEndpoint(it.host, it.port) })
                     // 只存**能解析**的 pin：乱格式直接丢弃（少一枚安全声明，不让配对失败）。
-                    val parsedPin = TlsPin.parse(parsed.tlsPin)?.wire
+                    val parsedPin = TlsPinAuthority.parse(parsed.tlsPin)?.wire
                     parsedPin?.let { pin -> runtime?.setPeerPin(nodeId, pin) }
                     // task-86（真机）：给这个 nodeId 一条**可拨的最小档案**。
                     // 二维码是主机→手机单向的 ⇒ 手机只知道地址与 pin；而长连接的拨号目标
@@ -2993,22 +2955,6 @@ class RelayController(
         platform.pushNotificationHandler.showNotification(title, body, focusPeerId)
     }
 
-    /**
-     * K1 长连接开关（设置页「数据与存储」）。
-     *
-     * 关掉 = 立即断开现有连接、回到今天的 UDP+TCP+队列 —— 这就是回滚开关，不需要重启。
-     */
-    /**
-     * **已废弃**：长连接不再是用户设置（见 [com.kapp.tenon.domain.RelaySettings.linkDownlink] 的 KDoc）。
-     *
-     * 保留空实现只为二进制兼容（旧界面/测试若还调它，也不该让应用崩）。新代码不要调它 ——
-     * `NodeRuntime.linkEnabled` 恒为 true。
-     */
-    @Deprecated("Link is always enabled; this toggle is not user-facing")
-    fun updateLinkDownlink(enabled: Boolean) {
-        runtime?.linkEnabled = true
-    }
-
     override fun addManualPeer(rawHost: String, rawPort: String) =
         addNamedManualPeer(rawHost, rawPort, null)
 
@@ -3048,8 +2994,7 @@ class RelayController(
             return
         }
         val name = rawName?.trim()?.takeIf { it.isNotEmpty() }
-        val next = settings.copy(manualPeers = settings.manualPeers + ManualPeerEntry(host, port, name))
-        handlePersist(next)
+        handlePersist { it.copy(manualPeers = it.manualPeers + ManualPeerEntry(host, port, name)) }
         runtime?.let { rt -> scope.launch { runCatching { rt.announceTo(host, port) } } }
         _state.update { it.copy(banner = BannerUi(BannerMessage.Handshaking("$host:$port"), BannerTone.Info)) }
         expireHandshakingBanner("$host:$port")
@@ -3111,7 +3056,7 @@ class RelayController(
         // 「已移除 X」、按钮写「移除「X」」，两处指的不是同一个名字时用户没法确认删对了。
         // 删完立刻置横幅：这一行确实从列表上消失了，但「消失」本身不解释任何事。
         val name = manualPeerDisplayName(entry, _state.value.peers)
-        handlePersist(settings.copy(manualPeers = manualPeersWithout(settings.manualPeers, entry)))
+        handlePersist { it.copy(manualPeers = manualPeersWithout(it.manualPeers, entry)) }
         info(BannerMessage.PeerRemoved(name))
     }
 
@@ -3174,7 +3119,7 @@ class RelayController(
             warn(BannerMessage.NoUnreachablePeers)
             return
         }
-        handlePersist(settings.copy(manualPeers = settings.manualPeers.filterNot { it in dead }))
+        handlePersist { it.copy(manualPeers = it.manualPeers.filterNot { peer -> peer in dead }) }
         _state.update { it.copy(banner = BannerUi(BannerMessage.UnreachablePeersRemoved(dead.size), BannerTone.Info)) }
     }
 
@@ -3213,22 +3158,32 @@ class RelayController(
                 if (r.isNotEmpty()) peers[i] = peers[i].copy(remark = r)
             }
         }
-        // 快照必须在锁内取：轮询协程在这里遍历 core.threads，而 messagesCtl.handleAppendMessage/messagesCtl.handleRestoreMessages
-        // 可能在别的 worker 上改它的结构（这就是 refreshPeers 崩溃的现场）。
-        val snapshot = stateLock.withLock {
-            Triple(
+        // 批4 P1-1：快照的生成**与写回**必须在同一个临界区里（与 RelayStateWriter.commit
+        // 同款修复，只是这条写路径先前漏掉了）。
+        //
+        // 旧写法在锁内取快照、出锁后 _state.update：轮询协程取到旧快照后，另一 worker
+        // 上的 appendMessage → publish 可能先推一版新快照并落地；轮询恢复时旧快照把新值
+        // 盖掉，界面闪回（有下一轮 2 秒刷新兜底，故非永久，但用户能看见）。
+        //
+        // 为什么可以直接把 flow.update 搬进来：state.lock 是可重入的阻塞锁（jvm=ReentrantLock /
+        // ios=NSRecursiveLock），refreshPeers 本就被 appendMessage 在持锁时调用；而
+        // MutableStateFlow.update 是非 suspend 的 CAS 循环，持锁期间不会挂起。其它不经过
+        // 本表的 _state.update（banner / 焦点）不碰这四张快照字段，只会让 CAS 重试纯函数 copy。
+        // 全仓没有别的锁与 state.lock 构成锁序环（写盘走 persistMutex 且永远在锁外挂起）。
+        stateLock.withLock {
+            val snapshot = Triple(
                 core.threads.mapValues { (_, list) -> list.toList() },
                 core.unread.toMap(),
                 core.pending.toMap(),
             )
-        }
-        _state.update {
-            it.copy(
-                peers = peers,
-                messages = snapshot.first,
-                unreadByPeer = snapshot.second,
-                pendingByPeer = snapshot.third,
-            )
+            _state.update {
+                it.copy(
+                    peers = peers,
+                    messages = snapshot.first,
+                    unreadByPeer = snapshot.second,
+                    pendingByPeer = snapshot.third,
+                )
+            }
         }
     }
 
@@ -3238,9 +3193,12 @@ class RelayController(
     internal fun warn(message: BannerMessage) = _state.update { it.copy(banner = BannerUi(message, BannerTone.Warn)) }
     internal fun info(message: BannerMessage) = _state.update { it.copy(banner = BannerUi(message, BannerTone.Info)) }
 
-    fun localMessageId(): String {
+    fun localMessageId(): String = localSeqLock.withLock {
         localSeq++
-        return "local-$localSeq-${nowMillis()}"
+        // 序号与时间戳在同一临界区里取，保证"同毫秒同序号"不可能出现。
+        // 旧写法多协程 Dispatchers.Default 下 ++ 不是原子读改写，两个协程可拿到同一个 seq，
+        // 生成相同的 `local-N-<ms>` id → 落库 INSERT OR REPLACE 按 id 覆盖 → 一条本地消息静默消失。
+        "local-$localSeq-${nowMillis()}"
     }
 
     internal fun completedJob(): Job = Job().apply { complete() }
@@ -3355,7 +3313,7 @@ class RelayController(
          *
          * 与 [isMentioningAgent] 共用同一个正则构造器 —— 两处各写一份的症状是
          * 「判真却找不出是谁」，那会让讨论流要么不唤醒（丢回合）要么唤醒错人（抢答）。
-         * 返回的是**归一后的小写键**，与 `AgentProfiles.normalizeKey` 的口径一致。
+         * 返回的是**归一后的小写键**，与 `BotProfiles.normalizeKey` 的口径一致。
          */
         fun mentionedAgentKeys(
             text: String,
@@ -3395,12 +3353,20 @@ class RelayController(
          */
         fun shouldTriggerAgent(
             text: String,
+            /**
+             * 这条消息是否显式携带 agentIntent（派活意图）。P0：群聊里"识别到 @"**不是**派活判据，
+             * 一条"早上好别干活"的闲聊 @ 不该让本机 agent 跑 bash/文件读写。
+             * 只有带 intent 的群消息才叫醒执行器；1:1 的直达派单走另一条显式通路，不受此限。
+             */
+            hasAgentIntent: Boolean,
             groupId: String?,
             isWorkspaceGroup: Boolean,
             repliedToIsAgent: Boolean,
             agentKinds: Set<String>,
         ): Boolean {
             if (groupId == null) return true
+            // 群聊：无显式派活意图 ⇒ 只是聊天，不叫醒执行器（群成员=可达性非授权）。
+            if (!hasAgentIntent) return false
             if (isMentioningAgent(text, agentKinds)) return true
             return isWorkspaceGroup && repliedToIsAgent
         }
@@ -3426,6 +3392,7 @@ class RelayController(
          */
         fun agentPromptRoute(
             text: String,
+            hasAgentIntent: Boolean,
             groupId: String?,
             isWorkspaceGroup: Boolean,
             repliedToIsAgent: Boolean,
@@ -3445,7 +3412,7 @@ class RelayController(
              */
             targetHostIsSelf: Boolean? = null,
         ): AgentPromptRoute {
-            if (!shouldTriggerAgent(text, groupId, isWorkspaceGroup, repliedToIsAgent, agentKinds)) {
+            if (!shouldTriggerAgent(text, hasAgentIntent, groupId, isWorkspaceGroup, repliedToIsAgent, agentKinds)) {
                 return AgentPromptRoute.None(NoWakeReason.NotAddressed)
             }
             return when {

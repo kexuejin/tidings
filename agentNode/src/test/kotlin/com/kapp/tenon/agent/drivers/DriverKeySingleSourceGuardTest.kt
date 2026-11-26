@@ -15,7 +15,7 @@ import kotlin.test.assertTrue
  * 同一个 agent 键在两条路上被解读：
  *
  * - 群内派单 → ControlPlane.resolveCliDriver：拿键去匹配已注册驱动的 driverId；
- * - 岗位档案 → AgentProfiles.normalizeKey：把任意写法归一成档案键。
+ * - 岗位档案 → BotProfiles.normalizeKey：把任意写法归一成档案键。
  *
  * 两处曾经各写一份规则（小写、去 -cli、antigravity → agy）。分叉的症状是
  * 「同一个 agent 派单跑得到、查档案查不到」—— 两条路都编译通过、都不会报错，
@@ -32,7 +32,7 @@ class DriverKeySingleSourceGuardTest {
      * 判据问的是「这个模块有没有」，不是「那个文件的第几行有没有」。
      */
     private val controlPlanePackage = "agentNode/src/main/kotlin/com/kapp/tenon/agent"
-    private val profiles = "agentNode/src/main/kotlin/com/kapp/tenon/agent/drivers/AgentProfiles.kt"
+    private val profiles = "agentNode/src/main/kotlin/com/kapp/tenon/agent/drivers/BotProfiles.kt"
     private val driverKeys = "agent-contract/src/main/kotlin/com/kapp/tenon/agent/drivers/DriverKeys.kt"
 
     private fun live(path: String): String = GuardSourceScan.stripComments(GuardSourceScan.read(path))

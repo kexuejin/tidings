@@ -48,7 +48,7 @@ import java.nio.charset.StandardCharsets
  *   [onConnectionLost]。null 的 [queryProgress] 返回值只属于活着的插件
  *   （「没有可报告的进度」），不可达时绝不冒充它。
  *
- * agent 的发送者标签唯一来源仍是 `AgentSenderId.of`（宿主在注册时算好并随台账保存，
+ * agent 的发送者标签唯一来源仍是 `BotSenderId.of`（宿主在注册时算好并随台账保存，
  * 本类不拼任何 `agent:` 前缀 —— 拼接是 SenderIdentity 纪律明令禁止的第二来源）。
  */
 class ExternalPluginDriver(
@@ -62,7 +62,18 @@ class ExternalPluginDriver(
     private val manifest: PluginManifest,
     /** 断连回调（宿主传 `plugins::markOffline`）：任何 IPC 失败都会触发一次。 */
     private val onConnectionLost: ((String) -> Unit)? = null,
+    /**
+     * 单次任务 NDJSON 流的**总字符预算**（默认 [DriverLineLimits.MAX_TOTAL_CHARS]）。
+     *
+     * [BoundedLineReader] 只卡单行；几百万行短输出照样能堆爆宿主。可注入只为让
+     * 「超预算以 Error 收口」在测试里用小额预算真跑到，不必真吐 4 MiB。
+     */
+    private val maxTotalChars: Int = DriverLineLimits.MAX_TOTAL_CHARS,
 ) : AgentDriver {
+
+    init {
+        require(maxTotalChars > 0) { "maxTotalChars must be positive, was $maxTotalChars" }
+    }
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -117,6 +128,12 @@ class ExternalPluginDriver(
                         throw IOException("plugin task/execute failed (" + conn.responseCode + "): " + detail)
                     }
                     val reader = BoundedLineReader(conn.inputStream.bufferedReader(StandardCharsets.UTF_8))
+                    // 总量熔断：单行有界挡不住「几百万行短输出」。CLI 驱动侧早有
+                    // DriverLineLimits.MAX_TOTAL_CHARS，插件驱动此前只用单行有界、不对称 ——
+                    // 一个失控插件持续吐行会经 taskEvents/collected 把宿主堆撑爆。
+                    // 这里把预算钉在读取循环上，超限以 DriverEvent.Error 如实收口并 break
+                    // （连接由 finally 的 disconnect 关掉，与单行 TooLong 同一收场）。
+                    var totalChars = 0
                     while (true) {
                         when (val read = reader.readLine()) {
                             BoundedLine.Eof -> break
@@ -133,6 +150,16 @@ class ExternalPluginDriver(
                                 break
                             }
                             is BoundedLine.Text -> {
+                                totalChars += read.value.length + 1 // +1 记行终止符
+                                if (totalChars > maxTotalChars) {
+                                    onEvent(
+                                        DriverEvent.Error(
+                                            "plugin \"" + driverId + "\" stream exceeded " +
+                                                maxTotalChars + " chars; stream aborted",
+                                        ),
+                                    )
+                                    break
+                                }
                                 if (read.value.isBlank()) continue
                                 onEvent(parseEventLine(read.value))
                             }

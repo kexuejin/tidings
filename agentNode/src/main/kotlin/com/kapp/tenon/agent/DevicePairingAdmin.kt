@@ -13,7 +13,7 @@ package com.kapp.tenon.agent
  *
  * ## 边界
  *
- * - 只读/只批**接入**，碰不到 agent 授权（那是 `AgentGrantStore`，另一套）。
+ * - 只读/只批**接入**，碰不到 agent 授权（那是 `BotGrantStore`，另一套）。
  * - 路由只在 `TENON_DEV_ROUTES=1` 时注册；生产构建里这两条路径不存在。
  * - 批准只落 nodeId：公钥仍必须来自对端自己那次握手（见 `LuciolaTransportFactory`）。
  */

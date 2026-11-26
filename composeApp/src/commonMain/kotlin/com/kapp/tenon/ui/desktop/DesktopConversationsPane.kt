@@ -60,7 +60,6 @@ import com.kapp.tenon.domain.qrCandidatesFor
 import com.kapp.tenon.domain.qrPairingPayloadForAddresses
 import com.kapp.tenon.domain.NodeSlice
 import com.kapp.tenon.domain.SettingsSlice
-import com.kapp.tenon.domain.teamFoldersByConv
 import com.kapp.tenon.domain.AgentSlice
 import com.kapp.tenon.domain.peer
 import com.kapp.tenon.domain.ChatSlice
@@ -74,6 +73,7 @@ import com.kapp.tenon.generated.resources.chat_no_selection_message
 import com.kapp.tenon.generated.resources.chat_no_selection_title
 import com.kapp.tenon.generated.resources.ic_chat_bubble
 import com.kapp.tenon.generated.resources.workspace_group_default_name
+import com.kapp.tenon.core.qr.QrEncodeAuthority
 import com.kapp.tenon.core.qr.QrEncoder
 import com.kapp.tenon.feature.chat.ChatScreen
 import com.kapp.tenon.ui.ContentWidths
@@ -202,30 +202,6 @@ public fun ConversationsPane(
     chromeSlice: ChromeSlice,
 ) {
 
-    // Team Folder：清单由域层算（teamFoldersByConv），折叠态由这一屏持有 ——
-    // 容器（ConversationListPanel）不持有 UI 状态，它被手机与桌面共用。
-    val teamFolders = remember(settingsSlice.settings.groups, agentSlice.agentSessions) {
-        teamFoldersByConv(
-            groups = settingsSlice.settings.groups,
-            sessions = agentSlice.agentSessions.values.toList(),
-        )
-    }
-    // 展开状态是会话级的（一行一个折叠符号）：一个群挂多个团队时整块一起展开。
-    var expandedTeamConvs by remember { mutableStateOf(emptySet<String>()) }
-    val onToggleTeam: (String) -> Unit = { convId ->
-        expandedTeamConvs = if (convId in expandedTeamConvs) {
-            expandedTeamConvs - convId
-        } else {
-            expandedTeamConvs + convId
-        }
-    }
-    // 点团队成员：写草稿 + 切进该群会话。壳没有草稿能力时整行不可点（而不是点了没反应）。
-    val onMentionMember: ((String, String) -> Unit)? = onDraftChange?.let { write ->
-        { convId, token ->
-            write(convId, "@" + token + " ")
-            onSelect(convId)
-        }
-    }
     var creatingGroup by remember { mutableStateOf(false) }
     var creatingWorkspaceGroup by remember { mutableStateOf(false) }
     var showWsQrFor by remember { mutableStateOf<WorkspaceUi?>(null) }
@@ -411,10 +387,6 @@ public fun ConversationsPane(
             Row(Modifier.fillMaxSize()) {
                 ConversationSidebar(
                     sessions = sessions,
-                    teamFoldersByConv = teamFolders,
-                    expandedTeamConvs = expandedTeamConvs,
-                    onToggleTeam = onToggleTeam,
-                    onMentionMember = onMentionMember,
                     phase = nodeSlice.network.phase,
                     failure = nodeSlice.network.failure,
                     selectedPeerId = selectedPeerId,
@@ -470,12 +442,7 @@ public fun ConversationsPane(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
-                                if (liveSessionId != null) {
-                                    com.kapp.tenon.feature.agents.AgentLiveLogPanel(
-                                        sessionId = liveSessionId,
-                                        modifier = Modifier.padding(top = LocalAppSpacing.current.xs),
-                                    )
-                                }
+
                             }
                         }
                     }
@@ -486,10 +453,6 @@ public fun ConversationsPane(
         DesktopWindowSizeClass.Expanded -> Row(Modifier.fillMaxSize()) {
             ConversationSidebar(
                 sessions = sessions,
-                teamFoldersByConv = teamFolders,
-                expandedTeamConvs = expandedTeamConvs,
-                onToggleTeam = onToggleTeam,
-                onMentionMember = onMentionMember,
                 phase = nodeSlice.network.phase,
                 failure = nodeSlice.network.failure,
                 selectedPeerId = selectedPeerId,
@@ -524,10 +487,6 @@ public fun ConversationsPane(
         DesktopWindowSizeClass.Medium -> Row(Modifier.fillMaxSize()) {
             ConversationSidebar(
                 sessions = sessions,
-                teamFoldersByConv = teamFolders,
-                expandedTeamConvs = expandedTeamConvs,
-                onToggleTeam = onToggleTeam,
-                onMentionMember = onMentionMember,
                 phase = nodeSlice.network.phase,
                 failure = nodeSlice.network.failure,
                 selectedPeerId = selectedPeerId,
@@ -567,10 +526,6 @@ public fun ConversationsPane(
                 } else {
                     ConversationSidebar(
                         sessions = sessions,
-                        teamFoldersByConv = teamFolders,
-                        expandedTeamConvs = expandedTeamConvs,
-                        onToggleTeam = onToggleTeam,
-                        onMentionMember = onMentionMember,
                         phase = nodeSlice.network.phase,
                         failure = nodeSlice.network.failure,
                         selectedPeerId = selectedPeerId,
@@ -669,7 +624,7 @@ private fun DesktopEmptyOnboarding(
     )
         .any { it.type == PeerCandidateTypes.PUBLIC_V6 }
     // 编码器对超长内容抛异常（它拒绝截断），地址为空时 payload 也是 null：两种情况都不画码。
-    val code = payload?.let { runCatching { QrEncoder.encode(it) }.getOrNull() }
+    val code = payload?.let { runCatching { QrEncodeAuthority.encode(it) }.getOrNull() }
     val lede = stringResource(Res.string.r2_shell_empty_lede) + "\n" +
         stringResource(Res.string.r2_shell_empty_lede2)
     val footline = stringResource(Res.string.r2_shell_empty_footline)

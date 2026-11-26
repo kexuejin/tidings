@@ -1,0 +1,250 @@
+{
+  "schema": "tenon/migration-coverage@1",
+  "purpose": "S11 更新：全后端迁移覆盖率台账。A=可迁主攻 / B=async 巨物需重构评估 / C=不属核心后端退场分母。",
+  "honesty": {
+    "full_backend_lift_claimed": false,
+    "full_backend_fallback_zero_claimed": false,
+    "unit_level_fallback_after": 0.0,
+    "full_backend_fallback_rate": "unmeasured",
+    "kotlin_fallback_removed": false,
+    "kill_switch_removed": false,
+    "uncovered_inputs_forced_to_native": false,
+    "native_replay_cases_total": 4781
+  },
+  "references": {
+    "rust_daemon_4mb": "FINAL-PLAN §0/§7：纯 Rust daemon 后端常驻 4MB",
+    "tuned_kmp_373mb": "design/runtime-evidence/2026-10-23-desktop-footprint-after.txt §2：调优 KMP 373.4M",
+    "stage_evidence": [
+      "design/runtime-evidence/2026-11-20-s1-agent-contract-rust-units.md",
+      "design/runtime-evidence/2026-11-20-s2-protocol-codec-rust.md",
+      "design/runtime-evidence/2026-11-20-s3-session-persist-rust.md",
+      "design/runtime-evidence/2026-11-20-s4-control-plane-axum.md",
+      "design/runtime-evidence/2026-11-20-s5-plugin-runtime-port.md"
+    ]
+  },
+  "modules": [
+    {
+      "module": "agent-contract",
+      "native_units": [
+        {
+          "id": "source-create",
+          "cases": 871,
+          "fixture": "core/src/jvmTest/resources/rust-strip-golden/tenon-contract-rs/source.jsonl",
+          "stage": "S1"
+        },
+        {
+          "id": "driver-keys",
+          "cases": 883,
+          "fixture": "core/src/jvmTest/resources/rust-strip-golden/tenon-contract-rs/keys.jsonl",
+          "stage": "S1"
+        },
+        {
+          "id": "driver-cooldown",
+          "cases": 885,
+          "fixture": "core/src/jvmTest/resources/rust-strip-golden/tenon-contract-rs/cooldown.jsonl",
+          "stage": "S1"
+        }
+      ],
+      "kotlin_paths": [
+        {
+          "path": "CliArgv.render",
+          "reason": "rust-anything record 在嵌套 List<List<String>> 泛型擦除处 ClassCastException，没验到 diff",
+          "class": "A",
+          "backend_blocker": true,
+          "classification_reason": "嵌套 List 泛型擦除可通过自定义 wire 类型（扁平 token 串）绕过；待 S11 后续单元"
+        },
+        {
+          "path": "DriverModelFlags / AgentDriver / 其余 object 方法",
+          "reason": "object 方法不可直接过桥；S-P 统计全仓 287 个，按 --keep 暂留 Kotlin",
+          "class": "B",
+          "backend_blocker": true,
+          "classification_reason": "object 方法 287 个，需逐个抽 top-level 纯函数"
+        }
+      ]
+    },
+    {
+      "module": "protocol",
+      "native_units": [
+        {
+          "id": "agent-ack-domain",
+          "cases": 459,
+          "fixture": "crates/protocol/cases/ack.jsonl",
+          "stage": "S2"
+        },
+        {
+          "id": "golden-vectors",
+          "cases": 46,
+          "fixture": "crates/protocol/cases/golden.jsonl",
+          "stage": "S2"
+        }
+      ],
+      "kotlin_paths": [
+        {
+          "path": "JsonElement 签名函数（makeEnvelope 等）",
+          "reason": "S-P 发现过不了桥，按 --keep 暂留 Kotlin 或换自定义 wire 类型",
+          "class": "A",
+          "backend_blocker": true,
+          "classification_reason": "换自定义 wire 类型（String/byte-list）可迁，S11 已在 persist wire 单元验证同类手法"
+        },
+        {
+          "path": "golden 未覆盖的消息族（group/share/screen/file-ctl…）",
+          "reason": "只验了 46 条线上向量与 1 个取值域单元，其它族没有 record 对拍",
+          "class": "A",
+          "backend_blocker": true,
+          "classification_reason": "其它消息族可补 record 对拍"
+        },
+        {
+          "path": "object 方法（Codec/CodecMsg/CodecAgent…）",
+          "reason": "287 个 object 方法不可直接迁",
+          "class": "B",
+          "backend_blocker": true,
+          "classification_reason": "287 个 object 方法需逐个重构"
+        }
+      ]
+    },
+    {
+      "module": "session",
+      "native_units": [
+        {
+          "id": "clamp-family",
+          "cases": 627,
+          "fixture": "core/src/jvmTest/resources/rust-strip-golden/session/clamp.jsonl",
+          "stage": "S3"
+        }
+      ],
+      "kotlin_paths": [
+        {
+          "path": "NodeRuntime（2467 行, async）",
+          "reason": "协程/suspend/generics 过不了桥，按 --keep 暂留 Kotlin",
+          "class": "B",
+          "backend_blocker": true,
+          "classification_reason": "2467 行 async 巨物，需拆纯函数；成本评估报告见 S11 证据"
+        },
+        {
+          "path": "NodeOutbound（1513 行）除 clamp 纯函数外的路径",
+          "reason": "async 巨物，只迁 top-level 纯函数",
+          "class": "B",
+          "backend_blocker": true,
+          "classification_reason": "1513 行 async 巨物，clamp 族已迁，其余需拆"
+        }
+      ]
+    },
+    {
+      "module": "persist",
+      "native_units": [
+        {
+          "id": "field-escaping",
+          "cases": 428,
+          "fixture": "core/src/jvmTest/resources/rust-strip-golden/persist/fields.jsonl",
+          "stage": "S3"
+        },
+        {
+          "id": "tag-router",
+          "cases": 225,
+          "fixture": "core/src/jvmTest/resources/rust-strip-golden/persist/tag.jsonl",
+          "stage": "S11",
+          "class": "A"
+        },
+        {
+          "id": "recovery-wire",
+          "cases": 357,
+          "fixture": "core/src/jvmTest/resources/rust-strip-golden/persist/wire.jsonl",
+          "stage": "S11",
+          "class": "A"
+        }
+      ],
+      "kotlin_paths": [
+        {
+          "path": "SQLDelight MessageStore / FTS 真实库",
+          "reason": "Rust 只在内存库复现 docsize≡entity 与触发器形状；真实库迁移/真机 21GB 场景没验到",
+          "class": "B",
+          "backend_blocker": true,
+          "classification_reason": "真实库/FTS 需 rusqlite 完整替换并真机验证"
+        },
+        {
+          "path": "其它 FileStore（KnownPeer/PeerTag/PeerPin…）",
+          "reason": "有 IO/状态，未迁",
+          "class": "A",
+          "backend_blocker": true,
+          "classification_reason": "有 IO 小块，可逐块 record→port"
+        }
+      ]
+    },
+    {
+      "module": "control-plane",
+      "native_units": [
+        {
+          "id": "route-table-and-flavor-guard",
+          "cases": 0,
+          "fixture": null,
+          "stage": "S4/S5",
+          "note": "源码守卫对拍 Kotlin ControlPlane.kt 路由表与 AppFlavor 常量，无 record cases"
+        }
+      ],
+      "kotlin_paths": [
+        {
+          "path": "控制面业务逻辑（会话/台账/对端通信）",
+          "reason": "Rust axum 是 100% fallback 反代 + shadow 观测，不裁决",
+          "class": "B",
+          "backend_blocker": true,
+          "classification_reason": "会话/台账/对端通信仍是 Kotlin 权威"
+        },
+        {
+          "path": "webhook 前缀路由 /v1/webhook/*",
+          "reason": "startsWith 前缀路由，S5 未接管，仍留 Kotlin",
+          "class": "C",
+          "backend_blocker": false,
+          "classification_reason": "S5 明确留 Kotlin 的前缀路由；不属后端退场分母"
+        },
+        {
+          "path": "/healthz 动态值（nodeId/peers/pending/uptime）",
+          "reason": "e2e 用 Kotlin 后端替身，未经真实 NodeRuntime",
+          "class": "B",
+          "backend_blocker": true,
+          "classification_reason": "动态值依赖 NodeRuntime，B 类"
+        }
+      ]
+    },
+    {
+      "module": "plugins",
+      "native_units": [
+        {
+          "id": "plugin-runtime",
+          "cases": 0,
+          "fixture": null,
+          "stage": "S5",
+          "note": "20 项 cargo 测试（17 单测 + 3 e2e），非 rust-anything record cases"
+        }
+      ],
+      "kotlin_paths": [
+        {
+          "path": "Tauri iframe UI / CSP / withGlobalTauri 宿主配置",
+          "reason": "没有 Tauri 宿主，装配没验到",
+          "class": "C",
+          "backend_blocker": false,
+          "classification_reason": "桌面壳/S7 装配，非 Kotlin 后端常驻理由"
+        },
+        {
+          "path": "net.fetch / ai.complete / storage 等 stub seam",
+          "reason": "只保留声明面与权限门（stub:true），没有真实 IO",
+          "class": "C",
+          "backend_blocker": false,
+          "classification_reason": "S10 插件能力线，非后端"
+        },
+        {
+          "path": "AgentProvider 进程启动",
+          "reason": "仅保留词表，未实现；需单独威胁模型复核",
+          "class": "C",
+          "backend_blocker": false,
+          "classification_reason": "归插件 S10，非后端"
+        }
+      ]
+    }
+  ],
+  "classification_summary": {
+    "A": 4,
+    "B": 7,
+    "C": 4,
+    "C_excluded_from_backend_denominator": true
+  }
+}

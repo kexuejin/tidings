@@ -9,7 +9,7 @@
 
 | 项 | 值 |
 | --- | --- |
-| 被验代码 | `main` @ `e047f4b3`（会话事件流全新方案），工作树 clean |
+| 被验代码 | `main` @ `8f993a6f`（会话事件流全新方案），工作树 clean |
 | 部署包 | `/Applications/Tenon.app`（22:48 构建 = HEAD 内容；class 按字节核验含「没能合并这次改动」「sessionTitleFor」） |
 | 宿主 | 23:02 从终端重启，`TENON_CODEX_CLI=/tmp/fake-codex-slow`（确定性桩：24 s 后写 hello.txt + 追加 seed.txt），控制面 :8788 |
 | 工作区 | `/tmp/e2e-final/ws-clean`（全新 git 仓，基线提交 `dbace62`）；`POST /v1/agent/workspace` 宣告 `ws-e2e-final`，手机 ACK（23:03） |

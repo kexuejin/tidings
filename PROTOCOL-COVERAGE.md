@@ -44,7 +44,7 @@
 | `exit` | `Discovery.kt` `onDatagram` → `PeerRegistry.markOffline` | 立即判离线，不等 90 秒 presence 超时 |
 | `presence` | `Discovery.kt` `handlePresence` | 续期；`profileRev` 与本地不一致时单播一条 `entry` 换回全量资料（节流：同一节点 10 秒） |
 | `profile` | `Discovery.kt` `handleProfile` | 采纳更新的资料（不传 `confirmed`：采纳与否交给 `PeerRegistry` 的新旧判据） |
-| `msg` | `composeApp/.../app/RelayController.kt` `onInbound` | 四种 kind 见下节；`pk` 不做 |
+| `msg` | `composeApp/.../app/RelayController.kt` `onInbound` | 五种 kind 见下节（`text` / `group-text` / `recall` / `nudge` / `pk`）|
 | `ack` | `core/.../transport/Messenger.kt` `handleReliable` | 结清投递状态、推进离线补发队列 |
 | `file-ctl` | `core/.../transport/NodeRuntime.kt` → `TransferManager` | 文件与文件夹传输状态机 → 文件卡片（`RelayController.onTransfer`）与断点续传 |
 | `group` | `RelayControllerMessagesComponent.kt:291`（`RelayController` 的逐类型内联分派） | 群元数据 `op:"info"`/`op:"need"`：进本地群列表、回快照、群会话管理 |
@@ -80,7 +80,7 @@
 | `group-text` | 收发都有 | 群文本是 `msg` 的一个 kind，**不是** `group` 报文。收端按 `groupId` 归到 `group:<groupId>` 会话、并把**发言人**存下来 —— 优先用载荷里的 `senderId`（设备可能在代别人说话：DSH 事件由桌面端转发进群，`envelope.from` 只是那台发送设备），没带才退回 `envelope.from`（`PROTOCOL-EXTENSION.md` §6.10），发端一个信封扇出 N 份逐成员单播（采用群聊 v0.3 简化策略：不做按成员回执）。`mentions` 里的本机 nodeId 与保留值 `"@all"` 都算"点到我了"，只影响提醒、不影响投递（协议 §3、`:176`、`:584`）；本端没有 @ 入口，从不产生 `mentions` |
 | `recall` | 收发都有 | 自己 5 分钟内的文本**和媒体**都能撤回；媒体要求发出的 `offer` 带过 `msgId`，撤回时先取消进行中的传输再发 `recall`，本地隐藏原消息（不删用户已落盘的文件）。收到对端撤回 → 隐藏原消息、留一行提示；乱序到达会挂起等原消息入库 |
 | `nudge` | 收发都有 | 仅单聊、可靠 ACK、**不入离线队列**；限流同一对端 60 秒 2 次、相邻 ≥15 秒。**收端**：限流通过后除了写本地提示行，还会发系统通知并把界面定位到该会话（`focusRequest`），静音时段内不打扰（`shouldNotifyNudge`）。通知本身**可点**（Android 挂 `PendingIntent` + `launchMode="singleTop"` + `onNewIntent`，点开直接落在那个会话；iOS/桌面收下参数但不生效）。已知未解决：应用在后台被系统冻结时戳不到（协议不允许排队，所以没有 ACK 就没有通知） |
-| `pk` | 不做 | `Codec.validateMsg` 直接 `return false`（失败关闭），不放坏形状通过 |
+| `pk` | 收发都有 | 猜拳/骰子消息：发端 `Codec.pkPayload(game, value[, groupId, groupRev])`，收端 `RelayControllerPkComponent` 处理并产出结果卡（`game`∈{rps,dice}；rps `value`∈{rock,paper,scissors}；dice `value`∈1..6）。`Codec.validatePk` 按 `PK_KEYS` 六键白名单严格校验（**无 `text` 键**），坏形状整帧拒收，见 `PROTOCOL-RATIONALE.md` 的 `pk-strict` |
 
 ## 二·附、`agent-ack` 的 kind（8 种）
 
@@ -220,7 +220,7 @@
 | 群文件（群图 / 群文件发送） | **已全面打通**：群文本、群图片与群文件收发均已实现，发送侧支持逐成员扇出广播、首个传输卡片归集至群会话、收端按 `groupId` 归集，UI 层附件入口与撤回完全可用 | 底层 `NodeRuntime.offerFiles` 支持透传 `groupId`/`groupRev`，`RelayControllerTransfers` 负责扇出与状态同步 |
 | 群管理的其余部分 | 已做：建群、群列表/成员、群会话、按群归位、发言人署名、`op:info`/`op:need` 同步、角色矩阵（只有群主与管理员能改群，普通成员只能只增不减地邀请） | 未做：管理密码路径（`adminSecretHash`/`adminHint` 只透传）、群头像、群简介/公告编辑、owner/admin 的完整 RBAC 界面、离组重邀的按步重放。手机端没有群管理界面，把 `canApplyRemoteInfo` 那 130 行全搬过来，大半分支永远走不到 |
 | 投屏接线（`rv1`/`rvs1`） | **已全面落地并双向验收通过**：`screen` 四个 op 逐字校验（`sessionId` 必须 UUIDv4、`accept` 的 `token` 必须 32 位小写 hex），TCP 四个帧与裸 JPEG 数据面全通；手机既能当 Sharer（MediaProjection 采集）也能当 Viewer（全屏渲染器 + 画质下拉）。实测广播 `rv1` 与 `rvs1` | 验收步骤见 `ACCEPTANCE.md` 的 A17。**已知未做**：桌面端 GUI 没有「发起投屏」入口（只能应答入站邀请），`permission-denied` 这条 reason 至今没有生产代码路径（失败一律发 `capture-failed`） |
-| Agent 事件与会话持久化 | **已全面落地**：基于 SQLDelight 创建独立的 `AgentSessionEntity` 与 `AgentEventEntity` 分表，严格不污染聊天消息表（遵循 PPE-1 §9），重启后自动按 cursor 恢复并与内存去重合并 | `SqlDelightAgentStore` 提供跨平台多端持久化支持，`RelayControllerAgentSessionTest` 覆盖跨重启数据恢复验证 |
+| Agent 事件与会话状态 | **bot 化后为内存态**：agent 会话/事件/审批等状态由 `InMemoryAgentStore` 在进程内保存，不再落 SQLDelight 的 8 张 `Agent*` 表；IM 身份与群/工作区绑定走 `GroupMeta.virtualAgents` 协议事实，从协议重建，不依赖本地大脑表。**状态不跨重启持久化**（bot 化预期） | 删表与换 store 的读数见 `design/runtime-evidence/agent-tables-removed-memory-store.md`；消息/FTS/Quest 表与字段保持不动 |
 | `age1` 批量投递/游标续读 | 不支持；`GET /v1/inbox` 只按 `since` | PPE-1 §12 的 P1.5；现在靠 ACK + 去重兜底 |
 | **跨网屏幕协助** | **未实现**：投屏/协助仍要求两端在同一局域网 | 跨网只做**文件**传输；屏幕的采集/渲染链路假定低延迟同网，跨网要先解决抖动与授权（见 `docs/cross-network-file-screen-design.md`） |
 | **云推送** | **设计已交付、未实现** | `docs/cloud-push-design.md`；当前后台唤醒靠 Android 前台服务（`remoteMessaging`）+ 离线增量游标同步 |

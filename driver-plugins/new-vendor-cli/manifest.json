@@ -1,0 +1,18 @@
+{
+  "kind": "driver",
+  "id": "new-vendor-cli",
+  "name": "New Vendor CLI Adapter",
+  "version": "1.0.0",
+  "permissions": ["drivers:run"],
+  "declare": {
+    "command": { "bin": "/bin/echo", "env_var": null, "probe_args": [] },
+    "run_args": ["-n", "${prompt}"],
+    "env_keys": []
+  },
+  "field_map": {
+    "exit_to_state": [{ "exit_code": 0, "state": "OK" }],
+    "line_to_event": [{ "contains": "vendor", "event": "VENDOR_OUTPUT" }]
+  }
+,
+  "writeScope": { "worktreeOnly": true, "allowedRoots": ["quest-worktree"] }
+}

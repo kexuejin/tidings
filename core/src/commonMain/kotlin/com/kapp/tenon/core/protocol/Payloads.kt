@@ -155,17 +155,26 @@ data class GroupTextMsgPayload(
      * 旧接收端不认识这个键 ⇒ 整帧丢弃；两端需同版本（与 [senderId] 同一取舍）。
      */
     val card: JsonObject? = null,
+    /**
+     * 群内 #主题（可选）：值是标签本体，**不带 #**（# 是 UI 前缀，不进线上字节）。
+     * 取值域复用 agent-channel 的 tag 上限。旧接收端不认识这个键 ⇒ 整帧丢弃，
+     * **两端必须同版本发布**（与 senderId/agentSessionId 同一纪律）。
+     */
+    val topic: String? = null
 )
 
 /**
- * agent 作为群消息发送者时的**前缀**（完整形态 `agent:<小写 kind>`）。
+ * bot 作为群消息发送者时的**前缀**（完整形态 `bot:<小写 kind>`）。
  *
- * 为什么提到 core：这个字符串有**三个生产点**（宿主侧的 `agentSenderIdFor`、
- * 应用侧两条群内播报）与**两个消费点**（判断「这条是不是 agent 说的」、
- * `shouldTriggerAgent` 的接话判据）。各写一份已经漂过一次 —— 真机库里
- * `agent:DSH` 与 `agent:dsh` 各 801 / 113 条，同一个 agent 显示成两个人。
+ * 协议身份硬切：写侧只产 `bot:`，读侧也只认 `bot:`。旧端写下的 `agent:` 消息按旧端
+ * 处理（`isBotSenderId` 为 false），**没有兼容层**；两端必须同版本发布。
+ *
+ * 为什么提到 core：写侧统一走 [BotSenderId.of]，读侧统一认这个前缀
+ * （[BotSenderId.parse] 与应用侧的 bot 发送者判定）。历史上两端各拼过一份 ——
+ * 真机库里 `agent:DSH` 与 `agent:dsh` 各 801 / 113 条，同一个 bot 显示成两个人；
+ * 协议硬切 `bot:` 后不再留兼容层。
  */
-const val AGENT_SENDER_PREFIX: String = "agent:"
+const val AGENT_SENDER_PREFIX: String = "bot:"
 
 /**
  * msg kind=recall。

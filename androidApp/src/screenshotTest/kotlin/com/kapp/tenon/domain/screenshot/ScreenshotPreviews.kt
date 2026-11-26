@@ -33,7 +33,6 @@ import com.kapp.tenon.domain.RelayUiState
 import com.kapp.tenon.domain.ShareGrantEntry
 import com.kapp.tenon.domain.model.TransferState
 import com.kapp.tenon.domain.navBadges
-import com.kapp.tenon.feature.agents.AgentConsoleScreen
 import com.kapp.tenon.feature.cabinet.CabinetScreen
 import com.kapp.tenon.feature.chat.ChatScreen
 import com.kapp.tenon.feature.chat.ChatScreenChrome
@@ -769,46 +768,6 @@ private fun ChatMediaPhonePreview() {
                     modifier = inner,
                 )
             )
-        }
-    }
-}
-
-/** Agent 控制台是本产品区别于普通 IM 的主界面，必须单独盯住。 */
-@PreviewTest
-@Preview(name = "agents-phone", widthDp = 393, heightDp = 852, showBackground = true, locale = "zh-rCN")
-@Composable
-private fun AgentsPhonePreview() {
-    AppTheme(darkTheme = false) {
-        Screen("agents") { inner ->
-            AgentConsoleScreen(
-            // 逐参武装补账（029e174a 引入 execDevicesOf 时漏了这一批）：手机壳 = 生产接线
-            // （App.kt 不传 execDevicesOf —— 逐设备勾选是宿主本机的配置，手机连别人的机器
-            // 没得配），显式 null 把「这一支本来就不该进图」写成一句话，而不是让它看起来
-            // 像漏武装（designPreviewPairingGate 的欠武装判据）。
-            execDevicesOf = null,
-            // 逐参武装（手机壳 = 生产接线：App.kt 传非 null 工厂 + 拉快照出口）——
-            // 夹具不传 = 免批规则那一支不进图，截图证据里就没有它。
-            toolApprovalsSourceOf = { fakeToolApprovalsSource() },
-            onRequestToolRules = {},
-            chatSlice = previewSlicesOf(agentOnlyState).chat,settingsSlice = previewSlicesOf(agentOnlyState).settings,nodeSlice = previewSlicesOf(agentOnlyState).node,agentSlice = previewSlicesOf(agentOnlyState).agent,
-                selectedAgentId = codexAgent.nodeId,
-                onSelectAgent = {},
-                onOpenChat = { _, _ -> },
-                onFindNodes = {},
-                onRefresh = {},
-                onRespondApproval = { _, _ -> },
-                onCancelTask = {},
-                onOpenSessionDetail = null,
-                onBackToBoard = null,
-                // 按生产调用点（App.kt 的 AgentConsoleScreen 调用）逐参武装：这五个可空出口在生产侧都是
-                // 非 null 闭包，夹具不传就等于依赖它的那一支根本不渲染 —— 截图证据里也就没有它。
-                onOpenWorkspaceDetail = { _, _ -> },
-                onLeaveWorkspaceDetail = {},
-                onLeaveSessionDetail = {},
-                onLoadWorkspaceSessions = { _, _ -> },
-                onCreateWorkspaceGroup = {},
-                modifier = inner,
-                now = PREVIEW_NOW)
         }
     }
 }

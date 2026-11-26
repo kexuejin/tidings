@@ -94,7 +94,7 @@ class SenderIdentityTest {
         // 一台设备可以装多个 agent ⇒ 宿主 → kind **集合**。
         agentKindsByHost: Map<String, Set<String>> = mapOf(host to setOf("dsh")),
         agentAliasesByHost: Map<String, String> = mapOf(host to "DSH"),
-        agentSenderIds: Set<String> = setOf("agent:$host:dsh"),
+        agentSenderIds: Set<String> = setOf("bot:$host:dsh"),
     ): SenderIdentityContext = SenderIdentityContext(
         selfNodeId = self,
         // 自己不在 peers 里 —— 昵称必须单独给，否则群主显示成 nodeId 前 8 位。
@@ -114,7 +114,7 @@ class SenderIdentityTest {
      */
     @Test
     fun anAgentSenderIsNamedByItsDeclarationNotByTheHostNickname() {
-        val identity = assertNotNull(resolveSenderIdentity("agent:$host:dsh", ctx()))
+        val identity = assertNotNull(resolveSenderIdentity("bot:$host:dsh", ctx()))
         assertEquals("dsh", identity.displayName)
         assertTrue(identity.isAgent)
         assertEquals("@dsh", identity.mentionToken)
@@ -123,17 +123,25 @@ class SenderIdentityTest {
     }
 
     /**
-     * **债#4：读侧老形态 `agent:<kind>` 分支已删** —— 两段式 agent id 不再被解析。
+     * **债#4：读侧两段形态 `bot:<kind>` 分支已删** —— 两段式 agent id 不再被解析。
      *
-     * 写侧经 `AgentSenderId.of` 早已只产完整形态 `agent:<hostNodeId>:<agentId>`；
-     * 老形态只存在于旧构建写下的历史行，按裁决解除兼容。谁把两段式分支加回来，这条红。
+     * 写侧经 `BotSenderId.of` 只产完整形态 `bot:<hostNodeId>:<agentId>`；
+     * 两段式不是写侧会产出的形态，按缺失身份处理。谁把两段式分支加回来，这条红。
      */
     @Test
     fun anOldShapedAgentIdIsNoLongerResolved() {
         assertNull(
-            resolveSenderIdentity("agent:dsh", ctx()),
+            resolveSenderIdentity("bot:dsh", ctx()),
             "两段式 agent id 不是本仓写侧会产出的形态：按缺失身份处理，不编一个人出来",
         )
+    }
+
+    /** 协议硬切、无兼容层：旧端 `agent:` 前缀消息按旧端处理，不认成 agent。 */
+    @Test
+    fun anOldAgentPrefixSenderIsNotAnAgent() {
+        assertFalse(isBotSenderId("agent:$host:dsh"))
+        val identity = resolveSenderIdentity("agent:$host:dsh", ctx())
+        assertTrue(identity == null || !identity.isAgent, "旧前缀不能解析成 agent")
     }
 
     /** 宿主昵称 / 群昵称都**不**参与 agent 那一档：用户要的是 DSH，不是 mac mini。 */
@@ -157,7 +165,7 @@ class SenderIdentityTest {
     fun anAliasNeverOverridesTheAgentId() {
         val identity = assertNotNull(
             resolveSenderIdentity(
-                "agent:$host:opencode",
+                "bot:$host:opencode",
                 ctx(agentKindsByHost = mapOf(host to setOf("opencode")), agentAliasesByHost = mapOf(host to "#协同优化测试")),
             ),
         )
@@ -171,7 +179,7 @@ class SenderIdentityTest {
     fun anAgentIdIsShownVerbatimWhenNothingElseIsDeclared() {
         val identity = assertNotNull(
             resolveSenderIdentity(
-                "agent:$host:dsh",
+                "bot:$host:dsh",
                 ctx(agentAliasesByHost = mapOf(host to "DSH")),
             ),
         )
@@ -186,7 +194,7 @@ class SenderIdentityTest {
                 com.kapp.tenon.core.protocol.VirtualAgentMember(agentId = "coder-01", hostNodeId = host, name = ""),
             ),
         )
-        val identity = assertNotNull(resolveSenderIdentity("agent:$host:coder-01", ctx(group = g)))
+        val identity = assertNotNull(resolveSenderIdentity("bot:$host:coder-01", ctx(group = g)))
         // 三段式里的 agentId 是**宿主给这个 agent 起的名字**，原样显示、不改大小写
         // （老形态 agent:<kind> 仍然全大写，那是驱动类型当产品名）。
         assertEquals("coder-01", identity.displayName)
@@ -211,7 +219,7 @@ class SenderIdentityTest {
                 ),
             ),
         )
-        val identity = assertNotNull(resolveSenderIdentity("agent:$host:coder-01", ctx(group = g)))
+        val identity = assertNotNull(resolveSenderIdentity("bot:$host:coder-01", ctx(group = g)))
         assertEquals("代码助手", identity.displayName, "声明名必须优先于 agentId")
     }
 
@@ -329,7 +337,7 @@ class SenderIdentityTest {
      *
      * 真身：这里原来用 `agentKindOfSenderId(senderId) == null` 当过滤判据，而它对三段式
      * 返回 null（三段式的 kind 不在那一层）⇒ 新形态的 agent 被直接跳过、面板里看不到它。
-     * 用 `AgentSenderId.parse` 判之后两种形态都算。
+     * 用 `BotSenderId.parse` 判之后两种形态都算。
      */
     @Test
     fun aHostQualifiedAgentAlsoShowsUpInThePanel() {
@@ -338,7 +346,7 @@ class SenderIdentityTest {
                 peers = listOf(peer(redmi, nick = "REDMI K80")),
                 agentKindsByHost = emptyMap(),
                 agentAliasesByHost = emptyMap(),
-                agentSenderIds = setOf("agent:redmi-k80-node:coder-01"),
+                agentSenderIds = setOf("bot:redmi-k80-node:coder-01"),
             ),
         )
         // **模型变了：群里的 agent 只有一个来源 —— `virtualAgents` 声明（入驻）。**
@@ -364,7 +372,7 @@ class SenderIdentityTest {
                 group = group(virtualAgents = null),
                 agentKindsByHost = emptyMap(),
                 agentAliasesByHost = emptyMap(),
-                agentSenderIds = setOf("agent:$host:dsh"),
+                agentSenderIds = setOf("bot:$host:dsh"),
             ),
         )
         assertTrue(
@@ -394,7 +402,7 @@ class SenderIdentityTest {
 
         assertTrue(
             RelayController.shouldTriggerAgent(
-                text = "${agent.mentionToken} 跑一下测试",
+                hasAgentIntent = true, text = "${agent.mentionToken} 跑一下测试",
                 groupId = "g-1",
                 isWorkspaceGroup = false,
                 repliedToIsAgent = false,
@@ -404,7 +412,7 @@ class SenderIdentityTest {
         )
         assertFalse(
             RelayController.shouldTriggerAgent(
-                text = "@demo-mac-97 跑一下测试",
+                hasAgentIntent = true, text = "@demo-mac-97 跑一下测试",
                 groupId = "g-1",
                 isWorkspaceGroup = false,
                 repliedToIsAgent = false,
@@ -619,7 +627,7 @@ class SenderIdentityTest {
             agentKindsByHost = mapOf(host to setOf("dsh")),
         )
         for (c in listOf(base, base.copy(bareNodeIdIsHuman = true))) {
-            val id = resolveSenderIdentity("agent:$host:dsh", c)
+            val id = resolveSenderIdentity("bot:$host:dsh", c)
             assertEquals("dsh-teahouse-mobile", id?.displayName, "agent 说的就显示 agent 名（两种 ctx 一致）")
             assertTrue(id?.isAgent == true)
         }

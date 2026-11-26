@@ -211,13 +211,13 @@ enum class NoticeKind {
     AgentDispatchFailed,
 
     /**
-     * **一条消息 @ 了多个执行目标**（席位+组员 / 两个组员，团队执行方案 §4.2）。
+     * **一条消息 @ 了多个执行目标**（多个 bot 席位 / 跨席位重名）。
      *
      * 与 [AgentNotAuthorized] 同类：系统的解释，走 notice 行。fail-closed 的可见面
      * —— 没有它的症状是「消息发出去了，然后什么都没发生」（没有任何宿主执行，
-     * 而每个宿主都以为自己让路是对的）。
+     * 而每个宿主都以为自己让路是对的）。团队退场后仅剩席位维，故改名为 [AgentMentionAmbiguous]。
      */
-    TeamMentionAmbiguous,
+    AgentMentionAmbiguous,
 
     /** 群名改了。 */
     GroupRenamed,
@@ -426,7 +426,7 @@ fun parseThinkingContent(rawText: String): Pair<String?, String> {
  *
  * ## 为什么住在模型层
  *
- * 写它的是**产消息**的一侧（桌面 DSH 桥 DesktopExtension），消费的却是**画消息**的一侧
+ * 写它的是**产消息**的一侧（当前桌面宿主 DesktopMinimalHosting 的 bot 消息桥；历史桥 DesktopExtension 已删除），消费的却是**画消息**的一侧
  * （MessageBubble 的空气泡防线）。同一条判据在两处各写一遍迟早分叉 —— 本仓反复抓的
  * 就是这类"两把尺子"，所以只留这一份。
  */

@@ -6,15 +6,10 @@ import com.kapp.tenon.core.nowMillis
 import com.kapp.tenon.core.protocol.AgentDuties
 import com.kapp.tenon.core.protocol.AgentMemberName
 import com.kapp.tenon.core.protocol.ConvId
-import com.kapp.tenon.core.protocol.EntityTypes
 import com.kapp.tenon.core.protocol.GroupMeta
 import com.kapp.tenon.core.protocol.GroupWorkspaceInfo
-import com.kapp.tenon.core.protocol.TeamMemberDraft
-import com.kapp.tenon.core.protocol.TeamMemberInfo
-import com.kapp.tenon.core.protocol.TeamRosterValidation
 import com.kapp.tenon.core.protocol.VirtualAgentMember
 import com.kapp.tenon.core.protocol.declarationFor
-import com.kapp.tenon.core.protocol.isTeam
 import com.kapp.tenon.core.protocol.withPointerProjection
 
 /**
@@ -22,18 +17,17 @@ import com.kapp.tenon.core.protocol.withPointerProjection
  *
  * ## 为什么收
  *
- * 入驻（`handleAddGroupAgent`）、撤回（`handleRemoveGroupAgent`）、团队编制
- * （`handleSetGroupTeamDeclaration`）原先各写一遍 patch 与局部校验，于是校验规则
- * 已经分叉：团队编制查 token 池，入驻只查名字唯一 —— 同一个名字在两条路上一个能过、
- * 一个过不了。第二个入口（智能体页）与第三个入口（agent 工具面）再加上来，分叉会
- * 变成三份互不相同的真相。
+ * 入驻（`handleAddGroupAgent`）、撤回（`handleRemoveGroupAgent`）、席位改名
+ * 原先各写一遍 patch 与局部校验，于是校验规则已经分叉：一条路查 token 池，
+ * 另一条只查名字唯一 —— 同一个名字在两条路上一个能过、一个过不了。第二个入口
+ * （智能体页）与第三个入口（agent 工具面）再加上来，分叉会变成三份互不相同的真相。
  *
  * 所以命令只描述**意图**（谁、要改哪条席位的什么），校验与落盘顺序只在这里实现一次：
  *
  * 1. 群存在、`actor` 在群里（agent 还要**本机主权** + 必带 `baseRev`）；
  * 2. `baseRev` 与当前 rev 不符 ⇒ [DeclarationResult.Conflict]，不静默覆盖；
  * 3. 定位席位（本机 + `agentId`，大小写不敏感）；
- * 4. 校验（名字唯一 / token 池 / 每群一个团队）；
+ * 4. 校验（名字唯一 / token 池）；
  * 5. 只改目标席位，其余席位逐字段原样保留；
  * 6. `rev + 1`、`updatedBy`、`updatedTs`；
  * 7. [RelayController.commitGroupMetaUpdate]（预算自检 → 落库 → need 游标 → 逐成员广播）；
@@ -140,56 +134,6 @@ sealed interface GroupDeclarationCommand {
     ) : GroupDeclarationCommand
 
     /**
-     * 团队编制：设 / 清某席位的组员名册。
-     *
-     * `roster` 为 null 或空 = **关闭团队**（`entityType` 回 single、组员清空），
-     * 与入驻/撤回同一节奏：一次保存 = 一次 rev+1、一次广播。
-     */
-    data class SetTeamRoster(
-        override val groupId: String,
-        val agentId: String,
-        val roster: List<TeamMemberDraft>?,
-        override val baseRev: Int? = null,
-        override val actor: DeclarationActor,
-        override val origin: DeclarationOrigin = DeclarationOrigin.GROUP_INFO,
-    ) : GroupDeclarationCommand
-
-    /**
-     * **挂上团队档案**：让这条席位属于团队 [teamId]，并把名册快照写给拿不到档案的对端。
-     *
-     * 只由 `TeamProfileWritePath` 发（档案是唯一真相，这里有快照是为了跨端可见）。
-     * 席位不存在时就地入驻 —— 「群里添加一个团队」是一次动作，不该要求先逐个加人。
-     *
-     * [teamName] 是档案名字的快照；消费方按「档案 → 快照 → 群名」三段兜底显示。
-     */
-    data class AttachTeam(
-        override val groupId: String,
-        val agentId: String,
-        val teamId: String,
-        val teamName: String,
-        val roster: List<TeamMemberDraft>,
-        /** 新席位派生默认名用（`kind-职责`），与 [JoinSeat] 同一口径。 */
-        val agentKind: String? = null,
-        val duty: String? = null,
-        override val baseRev: Int? = null,
-        override val actor: DeclarationActor,
-        override val origin: DeclarationOrigin = DeclarationOrigin.AGENT_HUB,
-    ) : GroupDeclarationCommand
-
-    /**
-     * **摘掉档案引用**（解散团队 / 把团队移出某个群）：席位回单兵，`teamId`/`teamName` 清空。
-     *
-     * 席位本身保留 —— 撤席位是 [LeaveSeat] 的事，两件事不该混在一个命令里。
-     */
-    data class DetachTeam(
-        override val groupId: String,
-        val agentId: String,
-        override val baseRev: Int? = null,
-        override val actor: DeclarationActor,
-        override val origin: DeclarationOrigin = DeclarationOrigin.AGENT_HUB,
-    ) : GroupDeclarationCommand
-
-    /**
      * **挂上员工档案**：让这条席位属于员工 [employeeId]，并写名字快照。
      *
      * 只由 `EmployeeProfileWritePath` 发（档案是唯一真相，快照是给拿不到档案的对端看的）。
@@ -252,17 +196,11 @@ enum class DeclarationRejection {
     /** 名字为空 / 形状不合法 / 撞群内既有 token。 */
     NAME_INVALID,
 
-    /** 组员草稿过了不 [TeamRosterValidation]（撞 token、超上限、重名…）。 */
-    ROSTER_INVALID,
-
     /** 参数自身不自洽（例如 `UpdateSeat` 一个字段都没给）。 */
     ARGUMENT_INVALID,
 
     /** 元数据没通过 `validateGroupMeta`，落盘被拒（什么都没改）。 */
     PERSIST_REJECTED,
-
-    /** 团队档案不存在（`teamId` 指向的那份已解散 / 从没建过）。 */
-    TEAM_UNKNOWN,
 
     /** 员工档案不存在（`employeeId` 指向的那份已删除 / 从没建过）。 */
     EMPLOYEE_UNKNOWN,
@@ -281,13 +219,6 @@ enum class DeclarationRejection {
      */
     DRIVER_UNAVAILABLE,
 
-    /**
-     * 这条席位是**档案化团队**（`teamId != null`）：名册归档案，群内整表替换一律拒绝。
-     *
-     * 放行它就是两个写入口写同一份名册 —— A 群改完 B 群不知道，同一个团队在两个群里
-     * 显示两份组员。改这样的团队请走 `TeamProfileCommand`。
-     */
-    TEAM_PROFILE_BACKED,
 }
 
 sealed interface DeclarationResult {
@@ -383,9 +314,6 @@ internal fun RelayController.applyDeclaration(command: GroupDeclarationCommand):
         is GroupDeclarationCommand.JoinSeat -> planJoinSeat(meta, self, command)
         is GroupDeclarationCommand.LeaveSeat -> planLeaveSeat(meta, self, command)
         is GroupDeclarationCommand.UpdateSeat -> planUpdateSeat(meta, self, command)
-        is GroupDeclarationCommand.SetTeamRoster -> planTeamRoster(meta, self, command)
-        is GroupDeclarationCommand.AttachTeam -> planAttachTeam(meta, self, command)
-        is GroupDeclarationCommand.DetachTeam -> planDetachTeam(meta, self, command)
         is GroupDeclarationCommand.AttachEmployee -> planAttachEmployee(meta, self, command)
         is GroupDeclarationCommand.DetachEmployee -> planDetachEmployee(meta, self, command)
     }
@@ -458,71 +386,28 @@ private fun GroupMeta.localSeat(selfNodeId: String, agentId: String): VirtualAge
         it.hostNodeId == selfNodeId && it.agentId.equals(agentId.trim(), ignoreCase = true)
     }
 
-/**
- * **只校验、不落盘**：这份名册放进 [groupId] 有没有**必须改的错**
- * （空 / 超长 / 非 slug / 名册内重名 / 超员）。
- *
- * 跨群命令（[applyTeamProfile]）必须在**写档案之前**把每个目标群都过一遍 —— 否则
- * 第一群成功、第二群失败时档案已经落盘，用户看到的是「有的群改了、有的没改」，
- * 而档案的名字/名册又是全局的：两个群从此显示两份组员。
- *
- * **撞群里既有 token 不在这里拒**：那是 [TeamRosterValidation.resolveNames] 的事
- * （就地取本群别名 `coder-2`），与员工档案同一条纪律。所以本函数不需要 token 池 ——
- * 留着池参数只会让下一个调用方以为「传了池就会拦撞名」。
- *
- * @return null = 通过；非 null = 该群会拒这份名册的原因。
- */
-internal fun RelayController.declarationRosterIssue(
-    groupId: String,
-    roster: List<TeamMemberDraft>,
-): DeclarationRejection? {
-    val state = _state.value
-    val self = state.selfNodeId
-    val meta = state.settings.groups.firstOrNull { it.groupId == groupId }
-        ?: return DeclarationRejection.GROUP_UNKNOWN
-    if (!meta.members.contains(self)) return DeclarationRejection.NOT_MEMBER
-    return if (TeamRosterValidation.validate(roster).isEmpty()) null
-    else DeclarationRejection.ROSTER_INVALID
-}
-
-/** 席位在审计里的一行摘要（名字 + 形态 + 团队名 + 员工名 + 组员），够定位「改了什么」。 */
+/** 席位在审计里的一行摘要（名字 + 员工名），够定位「改了什么」。 */
 private fun VirtualAgentMember.auditShape(): String = buildString {
-    append(name).append('[').append(if (isTeam) EntityTypes.TEAM else EntityTypes.SINGLE).append(']')
-    teamName?.takeIf { it.isNotBlank() }?.let { append('#').append(it) }
+    append(name)
     employeeName?.takeIf { it.isNotBlank() }?.let { append('@').append(it) }
-    if (teamMembers.isNotEmpty()) {
-        append('{').append(teamMembers.joinToString(",") { "${it.name}:${it.role}" }).append('}')
-    }
 }
 
 /**
- * token 池：群内**现在就能被 `@`** 的东西（席位名 + agentId + 其它团队的组员名 + 参与者键）。
+ * token 池：群内**现在就能被 `@`** 的东西（席位名 + agentId + 参与者键）。
  *
- * [excludeSeat] 的旧组员名要剔出去 —— 它们正被这份草稿整体替换，留着会让「沿用旧名」
- * 误报冲突；领队自己的名字留在池里（组员撞领队 = 影子领队，必须拦）。
+ * 团队组员的 token 随团队概念退场 —— 群内 `@` 候选只剩席位名 / 席位 agentId /
+ * 参与者键三路（员工档案的 `@` token 由席位名承载，见 `AttachEmployee`）。
  */
 private fun RelayController.declarationTokenPool(
     meta: GroupMeta,
-    selfNodeId: String,
-    excludeSeat: VirtualAgentMember? = null,
-): Set<String> {
-    val staleMemberNames = excludeSeat?.teamMembers
-        ?.flatMap { listOf(it.name, it.name.lowercase()) }
-        ?.toSet()
-        .orEmpty()
-    val pool = buildSet {
-        for (va in meta.virtualAgents.orEmpty()) {
-            add(va.name)
-            add(va.agentId)
-            val replaced = excludeSeat != null && va.hostNodeId == selfNodeId &&
-                va.agentId.equals(excludeSeat.agentId, ignoreCase = true)
-            if (!replaced) va.teamMembers.forEach { add(it.name) }
-        }
-        addAll(
-            groupParticipantRows(_state.value.senderContext(ConvId.group(meta.groupId))).mentionKeys,
-        )
+): Set<String> = buildSet {
+    for (va in meta.virtualAgents.orEmpty()) {
+        add(va.name)
+        add(va.agentId)
     }
-    return pool - staleMemberNames
+    addAll(
+        groupParticipantRows(_state.value.senderContext(ConvId.group(meta.groupId))).mentionKeys,
+    )
 }
 
 /**
@@ -587,7 +472,7 @@ private fun RelayController.planJoinSeat(
             }
             // 改名/带名入驻**不替换名册** ⇒ 全池都算数（组员名仍在用，不许被领队抢走）；
             // 只有「自己的旧名」可以复用。
-            val pool = declarationTokenPool(meta, self).map { it.trim().lowercase() }.toSet()
+            val pool = declarationTokenPool(meta).map { it.trim().lowercase() }.toSet()
             val own = previous?.name
             if (nameOverride.lowercase() in pool && !nameOverride.equals(own, ignoreCase = true)) {
                 return DeclarationPlan.Rejected(DeclarationRejection.NAME_INVALID)
@@ -718,7 +603,7 @@ private fun RelayController.planUpdateSeat(
         return DeclarationPlan.Rejected(DeclarationRejection.NAME_INVALID)
     }
     // 改名不替换名册 ⇒ 全池参与（含自己团队的组员名），只放行自己的旧名。
-    val pool = declarationTokenPool(meta, self).map { it.trim().lowercase() }.toSet()
+    val pool = declarationTokenPool(meta).map { it.trim().lowercase() }.toSet()
     if (newName.lowercase() in pool && !newName.equals(seat.name, ignoreCase = true)) {
         return DeclarationPlan.Rejected(DeclarationRejection.NAME_INVALID)
     }
@@ -732,199 +617,6 @@ private fun RelayController.planUpdateSeat(
         commandName = "update",
         before = seat.auditShape(),
         after = renamed.auditShape(),
-        seats = seats,
-    )
-}
-
-/**
- * 团队编制：整份替换组员清单。
- *
- * 与既有行为逐条对齐（`TeamDeclarationWriteTest` 是这批判据的钉子）：
- * - 名册过 [TeamRosterValidation.validate]（空 / 超长 / 非 slug / 名册内重名 / 超员）；
- * - 撞群里既有 token 就地取**本群别名**（`coder-2`），不减人不拒绝；
- * - 目标席位 `entityType`/`teamMembers` 改，`name`/白名单/`defaultWsId` 原样保留；
- * - 同一 agent 的其它席位收敛成单兵（旧数据的「一个 agent 多个团队」在这里收口）；
- * - null 或空清单 = 关闭。
- */
-private fun RelayController.planTeamRoster(
-    meta: GroupMeta,
-    self: String,
-    cmd: GroupDeclarationCommand.SetTeamRoster,
-): DeclarationPlan {
-    val seat = meta.localSeat(self, cmd.agentId)
-        ?: return DeclarationPlan.Rejected(DeclarationRejection.SEAT_MISSING)
-    // 档案化团队的席位：名册归档案，群内整表替换一律拒绝（否则两个入口写同一份名册，
-    // A 群改完 B 群不知道 —— 同一个团队在两个群里显示两份组员）。
-    if (seat.teamId != null) {
-        return DeclarationPlan.Rejected(DeclarationRejection.TEAM_PROFILE_BACKED)
-    }
-    val roster = cmd.roster.orEmpty()
-    if (TeamRosterValidation.validate(roster).isNotEmpty()) {
-        return DeclarationPlan.Rejected(DeclarationRejection.ROSTER_INVALID)
-    }
-    // 名字的最终形态只由这里决定：UI 只预览，写路径说了算（预览与落盘同一份纯函数）。
-    val names = TeamRosterValidation.resolveNames(
-        roster,
-        declarationTokenPool(meta, self, excludeSeat = seat),
-    )
-    val enabling = roster.isNotEmpty()
-    val seats = meta.virtualAgents.orEmpty().map { va ->
-        val sameAgent = va.hostNodeId == self && va.agentId.equals(seat.agentId, ignoreCase = true)
-        when {
-            // 目标席位 = 定位到的那一条（旧数据里同 agentId 的第二席位靠 defaultWsId 区分）。
-            sameAgent && va.defaultWsId == seat.defaultWsId -> va.copy(
-                entityType = if (enabling) EntityTypes.TEAM else EntityTypes.SINGLE,
-                teamMembers = if (enabling) {
-                    roster.mapIndexed { i, m -> TeamMemberInfo(m.agentId, names[i].name, m.role) }
-                } else {
-                    emptyList()
-                },
-            )
-            sameAgent -> va.copy(entityType = EntityTypes.SINGLE, teamMembers = emptyList())
-            else -> va
-        }
-    }
-    val after = seats.firstOrNull {
-        it.hostNodeId == self && it.agentId.equals(seat.agentId, ignoreCase = true) &&
-            it.defaultWsId == seat.defaultWsId
-    }?.auditShape() ?: "-"
-    return DeclarationPlan.Ready(
-        commandName = if (enabling) "roster.set" else "roster.clear",
-        before = seat.auditShape(),
-        after = after,
-        seats = seats,
-    )
-}
-
-/**
- * 挂上团队档案：席位转团队形态、写快照（`teamId` / `teamName` / 组员），
- * 同 agent 的其它席位收敛成单兵（每群一支团队的既有不变量）。
- *
- * ## 为什么席位不存在时**就地入驻**
- *
- * 「群里添加一个团队」是**一次动作**：用户选的是「开发团队」这个人格化的整体，不是
- * 「先加一个 agent、再加四个组员」。要求先逐个加人，等于把档案的意义抹掉。
- * 入驻的名字派生沿用 [planJoinSeat]（`kind-职责` + 群内唯一），团队**名字**不占用 `@` token。
- */
-private fun RelayController.planAttachTeam(
-    meta: GroupMeta,
-    self: String,
-    cmd: GroupDeclarationCommand.AttachTeam,
-): DeclarationPlan {
-    val teamId = cmd.teamId.trim()
-    val teamName = cmd.teamName.trim()
-    if (teamId.isEmpty() || teamName.isEmpty() || cmd.roster.isEmpty()) {
-        return DeclarationPlan.Rejected(DeclarationRejection.ARGUMENT_INVALID)
-    }
-    val existing = meta.localSeat(self, cmd.agentId)
-    // 名册的「必须改的错」先拦；撞群里既有 token 不算错，就地取别名（见下）。
-    if (TeamRosterValidation.validate(cmd.roster).isNotEmpty()) {
-        return DeclarationPlan.Rejected(DeclarationRejection.ROSTER_INVALID)
-    }
-    // **同一份档案在不同群可以叫不同名字**：`name` 只是本群 `@` token，身份是 `agentId`。
-    // 池里剔掉本席位的旧组员名（它们正被这份名册整体替换，留着会让「沿用旧名」误判成撞名）。
-    val names = TeamRosterValidation.resolveNames(
-        cmd.roster,
-        declarationTokenPool(meta, self, excludeSeat = existing),
-    )
-
-    var resolvedWsId: String? = null
-    val seatsBefore = if (existing == null) {
-        val joined = planJoinSeat(
-            meta = meta,
-            self = self,
-            GroupDeclarationCommand.JoinSeat(
-                groupId = meta.groupId,
-                agentId = cmd.agentId,
-                agentKind = cmd.agentKind,
-                duty = cmd.duty,
-                baseRev = cmd.baseRev,
-                actor = cmd.actor,
-                origin = cmd.origin,
-            ),
-        )
-        when (joined) {
-            is DeclarationPlan.Rejected -> return joined
-            is DeclarationPlan.Ready -> {
-                resolvedWsId = joined.resolvedWsId
-                joined.seats
-            }
-        }
-    } else {
-        meta.virtualAgents.orEmpty()
-    }
-
-    // 目标席位：既有席位按 `defaultWsId` 定位（旧数据里同 agent 可能有多条），
-    // 新入驻的取刚追加的那一条。
-    val target = if (existing != null) {
-        seatsBefore.firstOrNull {
-            it.hostNodeId == self && it.agentId.equals(existing.agentId, ignoreCase = true) &&
-                it.defaultWsId == existing.defaultWsId
-        }
-    } else {
-        seatsBefore.lastOrNull {
-            it.hostNodeId == self && it.agentId.equals(cmd.agentId.trim(), ignoreCase = true)
-        }
-    } ?: return DeclarationPlan.Rejected(DeclarationRejection.SEAT_MISSING)
-
-    val attached = target.copy(
-        entityType = EntityTypes.TEAM,
-        teamMembers = cmd.roster.mapIndexed { i, m -> TeamMemberInfo(m.agentId, names[i].name, m.role) },
-        teamId = teamId,
-        teamName = teamName,
-    )
-    val seats = seatsBefore.map { va ->
-        when {
-            va.hostNodeId != self -> va
-            !va.agentId.equals(target.agentId, ignoreCase = true) -> va
-            va.defaultWsId == target.defaultWsId -> attached
-            // 同一 agent 的其它席位：收敛成单兵（每群最多一支团队，与 planTeamRoster 同一条）。
-            else -> va.copy(
-                entityType = EntityTypes.SINGLE,
-                teamMembers = emptyList(),
-                teamId = null,
-                teamName = null,
-            )
-        }
-    }
-    return DeclarationPlan.Ready(
-        commandName = "team.attach",
-        before = existing?.auditShape() ?: "-",
-        after = attached.auditShape(),
-        seats = seats,
-        resolvedWsId = resolvedWsId,
-    )
-}
-
-/**
- * 摘掉档案引用（解散团队 / 把团队移出某个群）：席位回单兵，`teamId` / `teamName` 清空。
- *
- * 席位本身保留 —— 撤席位是 `LeaveSeat` 的事。这里不删席位，是因为「团队解散」之后
- * 那个人还在群里、还能被 `@`，把席位一起摘掉会顺手删掉一个成员关系。
- */
-private fun RelayController.planDetachTeam(
-    meta: GroupMeta,
-    self: String,
-    cmd: GroupDeclarationCommand.DetachTeam,
-): DeclarationPlan {
-    val seat = meta.localSeat(self, cmd.agentId)
-        ?: return DeclarationPlan.Rejected(DeclarationRejection.SEAT_MISSING)
-    val detached = seat.copy(
-        entityType = EntityTypes.SINGLE,
-        teamMembers = emptyList(),
-        teamId = null,
-        teamName = null,
-    )
-    val seats = meta.virtualAgents.orEmpty().map { va ->
-        val sameSeat = va.hostNodeId == self &&
-            va.agentId.equals(seat.agentId, ignoreCase = true) &&
-            va.defaultWsId == seat.defaultWsId
-        if (sameSeat) detached else va
-    }
-    return DeclarationPlan.Ready(
-        commandName = "team.detach",
-        before = seat.auditShape(),
-        after = detached.auditShape(),
         seats = seats,
     )
 }

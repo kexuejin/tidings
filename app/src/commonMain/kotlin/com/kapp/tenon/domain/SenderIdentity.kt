@@ -6,7 +6,7 @@ import com.kapp.tenon.domain.model.PeerUi
 import com.kapp.tenon.core.protocol.AGENT_SENDER_PREFIX
 import com.kapp.tenon.core.protocol.GroupMeta
 import com.kapp.tenon.core.protocol.sameAgent
-import com.kapp.tenon.core.protocol.AgentSenderId
+import com.kapp.tenon.core.protocol.BotSenderId
 import com.kapp.tenon.core.protocol.AgentMemberName
 
 /**
@@ -17,9 +17,9 @@ import com.kapp.tenon.core.protocol.AgentMemberName
  *
  * 同一个 senderId 在不同界面里被各判一次，已经判出过三种答案：气泡署名能显示
  * 「DSH Agent」（[RelayUiState.senderName] 的兜底）、头像却当成未知人（`peer()` 查不到
- * `agent:<kind>`）、Markdown 又按「peer 是不是 agent」判成否 —— 同一条消息在三个地方
+ * `bot:<kind>`）、Markdown 又按「peer 是不是 agent」判成否 —— 同一条消息在三个地方
  * 三个身份。而群里 agent 的「成员身份」与「nodeId」本来就不是一回事：
- * agent 的**宿主**是群成员，agent 自己是宿主上的一个身份（`agent:<kind>`）。
+ * agent 的**宿主**是群成员，agent 自己是宿主上的一个身份（`bot:<kind>`）。
  *
  * ## 名字优先级（一个事实一个来源）
  *
@@ -56,7 +56,7 @@ enum class DisplayNameSource {
 /**
  * 一个身份在界面上的完整投影。
  *
- * [id] 是**身份键**：真人 = nodeId，agent = `agent:<kind>`（AGENTS §2.4 的唯一来源
+ * [id] 是**身份键**：真人 = nodeId，agent = `bot:<kind>`（AGENTS §2.4 的唯一来源
  * [com.kapp.tenon.core.protocol.AGENT_SENDER_PREFIX]，拼写只由发送侧决定）。
  */
 data class SenderIdentity(
@@ -104,7 +104,7 @@ data class SenderIdentity(
     val mentionToken: String
         get() {
             val name = displayName.trim()
-            if (name.isNotEmpty() && name != "Agent") return "@" + name
+            if (name.isNotEmpty() && name != "Bot") return "@" + name
             // 没有任何可用名字：按 kind 拼一个，保证不是空 token。
             return "@" + AgentMemberName.token(agentKind, workspaceName)
         }
@@ -125,7 +125,7 @@ data class SenderIdentity(
  *   agent-session 帧）。一个宿主够了：D6 的 `agentId` 属于"同一宿主的同类多实例"，
  *   群里展示仍以 kind 为准。
  * @param agentAliasesByHost 宿主 nodeId → 宿主自报的 alias（优先于 kind 做显示名）。
- * @param agentSenderIds 这个会话里以 `agent:<host>:<id>` 署过名的发送者（消息里出现过就算成员）。
+ * @param agentSenderIds 这个会话里以 `bot:<host>:<id>` 署过名的发送者（消息里出现过就算成员）。
  */
 data class SenderIdentityContext(
     val selfNodeId: String,
@@ -162,7 +162,7 @@ data class SenderIdentityContext(
      * **用户看到自己说的话署名成了 agent**。
      *
      * 判据错了方向：「这台机器**装了** agent」不等于「**这条消息是** agent 说的」。
-     * 后者由 `senderId` 形态决定 —— `agent:<host>:<id>` 是 agent，裸 `<nodeId>` 是人。
+     * 后者由 `senderId` 形态决定 —— `bot:<host>:<id>` 是 agent，裸 `<nodeId>` 是人。
      *
      * 默认 false：成员列表那条既有行为一个字节不变（它渲染成 agent 名是对的）。
      */
@@ -215,22 +215,22 @@ data class GroupParticipantRows(
         get() = agents.mapNotNull { it.agentKind?.trim()?.lowercase() }.filter { it.isNotEmpty() }.toSet()
 }
 
-/** 这条 senderId 是不是 agent 署的名（`agent:<kind>`）。 */
-fun isAgentSenderId(senderId: String?): Boolean =
+/** 这条 senderId 是不是 agent 署的名（`bot:` 前缀；旧端 `agent:` 不算）。 */
+fun isBotSenderId(senderId: String?): Boolean =
     senderId?.startsWith(AGENT_SENDER_PREFIX) == true
 
-/** `agent:<kind>` → `kind`；不是 agent 署名的返回 null。 */
+/** `bot:<kind>` → `kind`；不是 agent 署名的返回 null。 */
 fun agentKindOfSenderId(senderId: String?): String? {
-    if (!isAgentSenderId(senderId)) return null
+    if (!isBotSenderId(senderId)) return null
     val rest = senderId!!.removePrefix(AGENT_SENDER_PREFIX).trim()
-    // D6 的「虚拟 agent」形态 `agent:<hostNodeId>:<agentId>`：kind 不在这一层，
+    // D6 的「虚拟 agent」形态 `bot:<hostNodeId>:<agentId>`：kind 不在这一层，
     // 交给 virtualAgents 台账按 agentId 解析，这里不猜它是哪一种 kind。
     if (rest.isEmpty() || rest.contains(':')) return null
     return rest
 }
 
 /**
- * agent 的显示名：**kind 优先，alias 只作兜底**，都没有才退回通用的 "Agent"。
+ * agent 的显示名：**kind 优先，alias 只作兜底**，都没有才退回通用的 "Bot"。
  *
  * 为什么不是 alias 优先（真机教训）：alias 是宿主给**会话**起的别名，随会话变
  * （实测群里出现过 `#协同优化测试` 这种把会话标题当人名的形态）—— 用户要的是
@@ -248,7 +248,7 @@ fun agentKindOfSenderId(senderId: String?): String? {
 fun agentDisplayName(agentKind: String?, alias: String? = null): String {
     agentKind?.trim()?.takeIf { it.isNotBlank() }?.let { return it }
     alias?.trim()?.takeIf { it.isNotBlank() }?.let { return it }
-    return "Agent"
+    return "Bot"
 }
 
 /**
@@ -259,24 +259,24 @@ fun agentDisplayName(agentKind: String?, alias: String? = null): String {
  */
 fun resolveSenderIdentity(senderId: String?, ctx: SenderIdentityContext): SenderIdentity? {
     val id = senderId?.trim()?.takeIf { it.isNotBlank() } ?: return null
-    val agentPart = if (isAgentSenderId(id)) id.removePrefix(AGENT_SENDER_PREFIX).trim() else null
+    val agentPart = if (isBotSenderId(id)) id.removePrefix(AGENT_SENDER_PREFIX).trim() else null
     if (agentPart != null) {
         if (!agentPart.contains(':')) {
-            // **债#4：老形态 `agent:<kind>` 的读侧兼容分支已删。**
+            // **债#4：两段形态 `bot:<kind>` 的读侧兼容分支已删。**
             //
-            // 写侧经 `AgentSenderId.of` 早已只产完整形态 `agent:<hostNodeId>:<agentId>`；
-            // 两段式只存在于旧构建写下的历史行。按「缺失身份」处理（与 senderId 缺失
+            // 写侧经 `BotSenderId.of` 只产完整形态 `bot:<hostNodeId>:<agentId>`；
+            // 两段式不来自任何当前写侧。按「缺失身份」处理（与 senderId 缺失
             // 同一条路）—— 界面画「未知成员」，不编一个人出来。谁把两段式解析加回来，
             // `SenderIdentityTest.anOldShapedAgentIdIsNoLongerResolved` 会红。
             return null
         }
-        // `agent:<hostNodeId>:<agentId>`：显示 agentId（宿主给 agent 起的身份名），
+        // `bot:<hostNodeId>:<agentId>`：显示 agentId（宿主给 agent 起的身份名），
         // 绝不拿宿主节点昵称顶替（用户要的是 agent 名，不是那台机器的名字）。
             val hostNodeId = agentPart.substringBefore(':').trim().ifBlank { null }
             val agentId = agentPart.substringAfterLast(':').trim().ifBlank { null }
             // **大小写必须忽略**：真机里声明写的是 `DSH`（入驻时按 agentKind 兜底），
             // 而会话帧/发送者 id 报的是小写 `dsh`。原先这里是 `==`，于是
-            //   `"DSH" == "dsh"` → false，拼出的 `agent:<host>:DSH` ≠ `agent:<host>:dsh` → false
+            //   `"DSH" == "dsh"` → false，拼出的 `bot:<host>:DSH` ≠ `bot:<host>:dsh` → false
             // ⇒ 找不到声明 ⇒ 气泡署名退回 `agentId` 原样（`dsh`），
             // 而群详情那条路径用了 ignoreCase（`resolveAgentOfHost`）显示的是长名。
             // 同一件事两处口径不同 ⇒ 用户看到「同一个 agent 两个名字」。
@@ -293,10 +293,10 @@ fun resolveSenderIdentity(senderId: String?, ctx: SenderIdentityContext): Sender
                 ?.takeIf { it.isNotBlank() }
             // 名字优先级：声明名（virtualAgents.name）> agentId **原样**。
             //
-            // 这里不做 uppercase，与老形态 `agent:<kind>` 的 DSH 大写**不冲突**：
+            // 这里不做 uppercase，与两段形态 `bot:<kind>` 的 DSH 大写**不冲突**：
             // 老形态里 kind 是驱动类型（当产品名显示，全大写），而三段式里的 agentId
             // 是**宿主给这个 agent 起的名字**，用户起的名字不该被改大小写。
-        val name = virtualName ?: agentId ?: "Agent"
+        val name = virtualName ?: agentId ?: "Bot"
         val hostPeer = hostNodeId?.let { ctx.peerOf(it) }
         return SenderIdentity(
             id = id,
@@ -438,7 +438,7 @@ fun groupParticipantRows(ctx: SenderIdentityContext): GroupParticipantRows {
             .firstOrNull { it.equals(declared.agentId, ignoreCase = true) }
             ?: declared.agentId.takeIf { it.isNotBlank() }
             ?: ctx.agentKindsByHost[host].orEmpty().firstOrNull()
-            ?: "agent"
+            ?: "bot"
         val identity = resolveAgentOfHost(host, kind, ctx)
         // 用 `getOrPut` 而不是 `putIfAbsent`：后者是 `java.util.Map` 的方法，
         // Kotlin 的 MutableMap 没有它 —— 在 commonMain 里会让 iOS 编译不过。
@@ -460,18 +460,8 @@ fun groupParticipantRows(ctx: SenderIdentityContext): GroupParticipantRows {
         ctx.agentKindsByHost[declared.hostNodeId].orEmpty().forEach { kind ->
             kind.trim().lowercase().takeIf { it.isNotEmpty() }?.let { mentionKeys.add(it) }
         }
-        // **组员名进 token 池**（团队执行方案 §4.2，P0-0.1）：`@coder` 要能触发团队
-        // 执行，匹配器就必须认组员名 —— 候选与匹配同源（GroupMentionKeySourceTest
-        // 钉住）。组员名按声明层纪律已是 ASCII slug 且群内唯一；池内归一小写与
-        // 其它 token 同一条纪律。
-        declared.teamMembers.forEach { member ->
-            member.name.trim().lowercase().takeIf { it.isNotEmpty() }?.let { mentionKeys.add(it) }
-        }
-        // **团队名也是可 @ 的 token（整队目标）**：它是展示串（可中文），跟组员 slug
-        // 不是一回事，所以判定仍走 `resolveTeamNameMention`；这里只让它算「被点名」
-        // 且能从 prompt 里被剥掉。带空白的不进池 —— `@` 打不出来（输入法在空格断开）。
-        declared.teamName?.trim()?.takeIf { it.isNotEmpty() && it.none { c -> c.isWhitespace() } }
-            ?.lowercase()?.let { mentionKeys.add(it) }
+        // 团队组员名 / 团队名随团队概念退场，不再进 `@` 池；bot 席位名与 agentId
+        // 仍是候选与触发的唯一同源池（GroupMentionKeySourceTest 钉着剩余两路）。
     }
     agents.forEach { identity ->
         identity.agentKind?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }?.let { mentionKeys.add(it) }
@@ -483,7 +473,7 @@ fun groupParticipantRows(ctx: SenderIdentityContext): GroupParticipantRows {
 
 /**
  * `@` 候选里的 **agent 行过滤**（F1 UI 配套，一致性修订清单裁决 4）：候选菜单只显示
- * **席位全名** + 组员名 + 人类成员，不再显示裸 `agentId` / kind token。
+ * **席位全名** + 人类成员，不再显示裸 `agentId` / kind token。
  *
  * ## 判据（与发送侧 fail-closed 判据同向，不是另一套）
  *
@@ -532,20 +522,24 @@ private fun agentIdentityKey(identity: SenderIdentity): String {
     //
     // | 来源 | id |
     // |---|---|
-    // | `resolveAgentOfHost`（宿主枚举） | `agent:<host>:<kind>` |
-    // | 三段式消息 | `agent:<host>:<agentId>`（原样） |
-    // | 老形态消息 | `agent:<kind>`（**没有 host**） |
+    // | `resolveAgentOfHost`（宿主枚举） | `bot:<host>:<kind>` |
+    // | 三段式消息 | `bot:<host>:<agentId>`（原样） |
+    // | 旧端消息 | `agent:<kind>`（硬切后不再解析为 agent） |
     //
     // 指向同一个 agent 时必须落到同一行，否则 LazyColumn 两个 item 的 `key` 相同
     // ⇒ 直接崩（`Key "agent:...:dsh" was already used`，真机反馈）。
     //
-    // 键以 **kind 为主**：老形态没有 host，但 kind 相同就足以说明是同一个 agent
-    // （同一个群里同一个 kind 出现两次，一定是同一台宿主的两条来源，不是两个 agent ——
-    // 真正的第二个 agent 是不同 kind，如 codex / opencode）。
+    // 批4 P1-3：**键必须带 host**。旧键只有 `bot:<kind>`，而权威身份是三段式
+    // `bot:<host>:<agentId>` —— 两台宿主各自托管一个同名 agent（都叫 dsh）时，
+    // `getOrPut` 命中同一行，第二个 agent 从成员面板 / @ 候选里静默消失。
+    // 带 host 后，同一宿主的两条来源仍落到同一行（host 相同、kind 相同），
+    // 两台宿主的同名 agent 则各占一行。两段式（没有 host）继续退回旧键形状。
+    val parsed = BotSenderId.parse(identity.id)
+    val host = parsed?.first?.trim()?.takeIf { it.isNotBlank() }?.lowercase()
     val name = identity.agentKind?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
-        ?: AgentSenderId.parse(identity.id)?.second?.lowercase()
+        ?: parsed?.second?.lowercase()
         ?: identity.id
-    return "agent:$name"
+    return "bot:" + (host?.let { "$it:" } ?: "") + name
 }
 
 private fun resolveAgentOfHost(host: String, kind: String, ctx: SenderIdentityContext): SenderIdentity {
@@ -585,7 +579,7 @@ private fun resolveAgentOfHost(host: String, kind: String, ctx: SenderIdentityCo
     val generatedName = AgentMemberName.base(k, null, null)
     return base.copy(
         // 身份键必须带 kind：同一个宿主上的两个 agent 不能撞成一行。
-        id = "agent:$host:$k",
+        id = "bot:$host:$k",
         displayName = declaredName
             ?: generatedName
             ?: agentDisplayName(k, ctx.agentAliasesByHost[host]),

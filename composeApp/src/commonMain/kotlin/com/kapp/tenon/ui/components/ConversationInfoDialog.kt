@@ -65,7 +65,6 @@ internal fun ConversationInfoDialog(
     currentDisplayName: String,
     currentRemark: String = "",
     currentAssistantRoleKey: String? = null,
-    automationTaskCount: Int = 0,
     onDismiss: () -> Unit,
     onSaveRemark: ((String) -> Unit)? = null,
     onSaveAssistantConfig: ((customName: String?, roleKey: String?) -> Unit)? = null,
@@ -134,7 +133,7 @@ internal fun ConversationInfoDialog(
 
                     if (onOpenAutomationConsole != null) {
                         AppTextButton(
-                            text = stringResource(Res.string.assistant_tasks_shortcut, automationTaskCount),
+                            text = stringResource(Res.string.assistant_tasks_shortcut),
                             onClick = {
                                 onDismiss()
                                 onOpenAutomationConsole()

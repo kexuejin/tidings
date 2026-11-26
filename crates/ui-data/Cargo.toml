@@ -1,0 +1,16 @@
+[package]
+name = "tenon-ui-data"
+description = "U1: clean desktop-local data model (single source for TaskCard), rusqlite persistence"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+rusqlite = "0.32.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# Android 交叉编译：NDK sysroot 不带 libsqlite3，-lsqlite3 会在链接期失败。
+# 只给 Android 打开 bundled（把 vendored SQLite 编进 .so）；桌面端行为不变。
+[target.'cfg(target_os = "android")'.dependencies]
+libsqlite3-sys = { version = "0.30", features = ["bundled"] }

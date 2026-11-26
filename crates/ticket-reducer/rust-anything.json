@@ -1,0 +1,75 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "/private/tmp/ra-ticket-reducer",
+  "unit": "src/main/kotlin/com/kapp/tenon/orchestration/",
+  "language": "kotlin",
+  "kind": "ffi",
+  "crate_name": "ticket-reducer",
+  "exports": [
+    {
+      "name": "decideJson",
+      "file": "src/main/kotlin/com/kapp/tenon/orchestration/TicketReducer.kt",
+      "line": 128,
+      "params": [
+        {
+          "name": "stateJson",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        },
+        {
+          "name": "eventJson",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "com.kapp.tenon.orchestration.TicketReducerKt.decideJson(String stateJson, String eventJson)"
+    },
+    {
+      "name": "decideStateJson",
+      "file": "src/main/kotlin/com/kapp/tenon/orchestration/OrchestratorStateContract.kt",
+      "line": 226,
+      "params": [
+        {
+          "name": "stateJson",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        },
+        {
+          "name": "eventJson",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "String"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "String",
+      "prototype": "com.kapp.tenon.orchestration.OrchestratorStateContractKt.decideStateJson(String stateJson, String eventJson)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "decideTicket",
+      "file": "src/main/kotlin/com/kapp/tenon/orchestration/TicketReducer.kt",
+      "line": 61,
+      "reason": "uses the class `TicketReducerState`"
+    }
+  ]
+}

@@ -38,9 +38,9 @@ import org.jetbrains.compose.resources.stringResource
  * 后两者的键是 **agent × 宿主**（勾选的是"谁能用这个 agent 干活"、授权是"谁被
  * 授权看这个 agent"），放进设置页还得先挑一个 agent 才有的说 —— 它们的家在
  * 智能体页（agent 语境）。免批规则是**纯宿主事实**（这张表不按 agent 分页），
- * 是唯一不需要 agent 上下文的授权面。写编制的授权档位（request/auto）**有意
- * 不进这一页**：它是机主策略，机主席位在桌面（该裁决的理由见 RosterWriteSection
- * 的 KDoc）；且 caps 预算 16/16 满额，再开一族帧必须再让一项出去
+ * 是唯一不需要 agent 上下文的授权面。写编制的授权档位开关已退场：写路径删除后
+ * 它只剩界面读回显示，是个「按下去没反应」的空转入口，机主侧不再有这一页；
+ * 且 caps 预算 16/16 满额，再开一族帧必须再让一项出去
  * （见 RelaySettings.caps 的 att1 注）。
  *
  * @param hosts 声明了 `atr1` 的已配对宿主（调用方过滤 —— 与免批规则 source 工厂

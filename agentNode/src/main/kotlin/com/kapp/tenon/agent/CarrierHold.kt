@@ -70,7 +70,7 @@ internal object CarrierHold {
      * 按住当前（虚拟）线程等 [block] 跑完，并在超过 [budgetMs] 时打一行读数。
      *
      * [what] 是给人看的标签，出现在 `[RELAY-HOLD]` 日志里 —— 写"路由 + 动作"，
-     * 不要写变量名（`"sendText"` 好过 `"send"`，`"agentChannel.invoke"` 更好）。
+     * 不要写变量名（`"sendText"` 好过 `"send"`，`"send.agentWorkspace"` 更好）。
      *
      * 返回值与异常**原样透传**：这是个透明的看门狗，不是策略点。
      */

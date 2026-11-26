@@ -78,7 +78,7 @@ class ControlPlanePluginAdminTest {
             agent,
             httpPort = 0,
             token = "",
-            sessions = AgentSessionRegistry(),
+            sessions = BotSessionRegistry(),
             pluginsDir = pluginsDir,
             pluginStateManager = stateManager,
         )

@@ -3,6 +3,9 @@
 package com.kapp.tenon.ui.desktop
 
 import com.kapp.tenon.domain.DesktopPaneActions
+import com.kapp.tenon.domain.NoLocalControlPlaneCatalog
+import com.kapp.tenon.domain.PluginCatalog
+import com.kapp.tenon.feature.settings.rememberPluginCatalogResult
 
 import org.jetbrains.compose.resources.painterResource
 import androidx.compose.foundation.background
@@ -14,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -57,23 +59,13 @@ import com.kapp.tenon.domain.RelayUiState
 import com.kapp.tenon.domain.model.WorkspaceUi
 import com.kapp.tenon.core.nowMillis
 import com.kapp.tenon.core.transport.LocalFile
-import com.kapp.tenon.feature.agents.AgentApprovalsSection
-import com.kapp.tenon.feature.agents.AgentExecDeviceChecklist
-import com.kapp.tenon.feature.agents.AgentConsoleScreen
-import com.kapp.tenon.feature.agents.AgentHubLayout
 import com.kapp.tenon.feature.chat.draftOf
 import com.kapp.tenon.feature.chat.updateDraft
 import com.kapp.tenon.feature.chat.DraftsByConvSaver
 import com.kapp.tenon.feature.chat.ChatScreen
-import com.kapp.tenon.feature.automation.AutomationConsoleScreen
 import com.kapp.tenon.feature.conversations.createWorkspaceGroupForNewDirectory
 import com.kapp.tenon.feature.conversations.createWorkspaceGroupWithDirectory
-import com.kapp.tenon.feature.conversations.systemDirectoryPicker
-import com.kapp.tenon.ui.components.AppBanner
-import com.kapp.tenon.ui.components.LocalDriverRoster
-import com.kapp.tenon.ui.components.rememberDriverModelCatalog
 import com.kapp.tenon.generated.resources.workspace_group_default_name
-import com.kapp.tenon.ui.components.WorkspaceGroupCreateDialog
 import com.kapp.tenon.ui.components.WorkspaceGroupPromptDialog
 import com.kapp.tenon.ui.components.WorkspaceQrDialog
 import com.kapp.tenon.ui.components.relativeTime
@@ -81,15 +73,12 @@ import com.kapp.tenon.ui.theme.LocalCardShape
 import com.kapp.tenon.ui.theme.RelayShapes
 import com.kapp.tenon.generated.resources.Res
 import com.kapp.tenon.generated.resources.desktop_action_quit
-import com.kapp.tenon.generated.resources.desktop_menu_agents
 import com.kapp.tenon.generated.resources.desktop_menu_copy_node_id
 import com.kapp.tenon.generated.resources.desktop_menu_diagnostics
 import com.kapp.tenon.generated.resources.desktop_menu_refresh_nodes
 import com.kapp.tenon.generated.resources.desktop_overflow_open_downloads
 import com.kapp.tenon.generated.resources.desktop_overflow_theme_dark
 import com.kapp.tenon.generated.resources.desktop_overflow_theme_light
-import com.kapp.tenon.generated.resources.desktop_view_agents
-import com.kapp.tenon.generated.resources.desktop_view_automation
 import com.kapp.tenon.generated.resources.desktop_view_cabinet
 import com.kapp.tenon.generated.resources.desktop_view_conversations
 import com.kapp.tenon.generated.resources.desktop_view_files
@@ -102,27 +91,22 @@ import com.kapp.tenon.generated.resources.ic_info
 import com.kapp.tenon.generated.resources.ic_moon
 import com.kapp.tenon.generated.resources.ic_refresh
 import com.kapp.tenon.generated.resources.ic_settings
-import com.kapp.tenon.generated.resources.ic_terminal
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * 桌面五视图。会话 / 文件 / 文件柜 / 节点 / 工作区平权 —— 不是"主视图 + 设置页"的关系，
- * 因为桌面上它们使用频率接近（收发消息、看落盘文件、翻共享文件柜、盯节点表、盯工作区），
- * 把任何一个塞进二级菜单都会让另外几个变得难找。
+ * 桌面四视图。会话 / 文件 / 文件柜 / 节点平权 —— 不是"主视图 + 设置页"的关系，
+ * 因为桌面上它们使用频率接近（收发消息、看落盘文件、翻共享文件柜、盯节点表），
+ * 把任何一个塞进二级菜单都会让另外几个变得难找。原第五档「工作区」随 agent 残留屏撤销。
  *
  * **顺序即导航顺序**（[NavigationRail] / [CompactNavigationBar] 都遍历 [entries]），
- * 与原型 DVIEWS 的 chat / files / cabinet / nodes / agents 对齐。
- * 工作区与原型 DVIEWS 的 chat / files / cabinet / nodes / agents 五项对齐。
+ * 与原型 DVIEWS 的 chat / files / cabinet / nodes 对齐。
  */
 public enum class DesktopView(val label: StringResource) {
     Conversations(Res.string.desktop_view_conversations),
     Files(Res.string.desktop_view_files),
     Cabinet(Res.string.desktop_view_cabinet),
     Nodes(Res.string.desktop_view_nodes),
-    Agents(Res.string.desktop_view_agents),
-    /** 自动化控制台：桌面端一级入口（产品裁决：任务调度不再藏在设置二级页）。 */
-    Automation(Res.string.desktop_view_automation),
 }
 
 /**
@@ -183,27 +167,6 @@ public class DesktopShellActions(
      * 那会立刻变成两个真相来源。
      */
     val onSelectionChange: (String?) -> Unit = {},
-)
-
-/**
- * 员工档案对话框的输入（**两个入口共用一份**）。
- *
- * 两条路都能打开「编辑员工」：详情页头（实体视角，带 `AgentHubDetailUi`）与档案行
- * （登记簿视角，带 `AgentEmployeeProfileUi`）。两处各写一遍 `EmployeeEditDialog(…)`
- * 就是两份初始值规则 —— 迟早出现「详情页改名用的是显示名、档案页用的是档案名」。
- * 收敛成这一份，对话框只认「名字 / 职责 / 两个键」。
- *
- * @property agentId 本机 agent 身份键（决定「谁能调用」读哪一档策略；null = 没有身份键，
- *   详情页里「未上报类型」那一档就是它，此时也读不出策略）。
- * @property employeeId 档案键；null = 登记（这个 agent 还没有档案）。
- */
-private data class EmployeeEditInput(
-    val agentId: String?,
-    val employeeId: String?,
-    val name: String,
-    val duty: String,
-    val driverKey: String = "",
-    val model: String? = null,
 )
 
 /**
@@ -273,8 +236,6 @@ public fun DesktopShell(
     externalFilesRequest: Int = 0,
     /** 系统菜单「会话」/「工作区」档的意图计数（view 归 shell 独占的同一约定）。 */
     externalConversationsRequest: Int = 0,
-    /** 系统菜单「工作区」档的意图计数（打开 Agents 视图 = ⌘5 同一条 when 的路）。 */
-    externalAgentsRequest: Int = 0,
     /** 系统菜单「搜索」的意图计数（⌘F 同一条 searching + pendingFocusSearch 路）。 */
     externalSearchRequest: Int = 0,
     /**
@@ -364,6 +325,13 @@ public fun DesktopShell(
     overflowPanelPreview: Boolean = false,
     stagedFilesByConv: Map<String, List<LocalFile>> = emptyMap(),
     onStagedFilesChange: (convId: String, files: List<LocalFile>) -> Unit = { _, _ -> },
+    /**
+     * 底导插件页的数据端口。生产宿主传 `controller.pluginCatalog`（桌面 = 直连回环控制面）；
+     * 手机 / 预览用默认 [NoLocalControlPlaneCatalog]，如实报「本机没有控制面」而不是画空表。
+     *
+     * 与设置页插件管理共用**同一个端口和同一个投影**，不另造目录、不另写解析。
+     */
+    pluginCatalog: PluginCatalog = NoLocalControlPlaneCatalog,
     actions: DesktopShellActions,
     modifier: Modifier = Modifier,
 
@@ -383,9 +351,17 @@ public fun DesktopShell(
     // 这条壳此前只有草稿表是 Saveable。改动它们之前先看 AppShellSaveableStateGuardTest。
     var view by rememberSaveable(stateSaver = DesktopViewSaver) { mutableStateOf(initialView) }
 
-    // 审批面是否已经由右侧 inspector 常驻。主屏看板据此只画一次：这一条派生同时
-    // 喂给「要不要挂 inspector」和「看板要不要画审批队列」，不许两处各猜一次。
-    val inspectorShowsApprovals = sizeClass.hasInspector && view == DesktopView.Agents
+    // U4：窄屏底导四项（会话/Bot/插件/设置）与宽窗 rail 的 view 解耦。
+    // 旧的 Agents/Automation 不再出现在底导；Files/Cabinet/Nodes 由设置页二级入口
+    // 写回 view，仍复用既定窗格代码（不重写、不删）。
+    var mobileTab by rememberSaveable(stateSaver = MobileTabSaver) { mutableStateOf(MobileTab.Conversations) }
+
+    // 底导 Bot/插件页的真数据：插件名走设置页同一个 catalog 端口（三态），
+    // Bot 名走已上报会话的 alias / agentKind。静态预览里 LaunchedEffect 不执行，
+    // 结果停在 null → 加载态，绝不当成「已加载且为 0」。
+    val pluginCatalogResult = rememberPluginCatalogResult(pluginCatalog)
+    val mobilePluginUi = mobileCatalogUi(pluginCatalogResult)
+    val bottomNavBotNames = mobileBotNames(agentSlice)
 
     // 深链进来时把用户送到「节点」视图：新加的节点就在那里，留在会话列表会让人
     // 以为链接没生效。
@@ -502,17 +478,8 @@ public fun DesktopShell(
     // 与 showCreateWsDialog（「所有工作区」列表，独立入口「协同群」）分开两格 ——
     // 那是"挑一个工作区建群"，这是"就这一行工作区建群"，两个动作不能共用一个开关。
     var groupCreatePromptFor by remember { mutableStateOf<WorkspaceUi?>(null) }
-    // 工作区是**第五个平级视图**，统一通过切换到 [DesktopView.Agents] 呈现。
-    //
-    // 顺带删掉了 `DesktopAgentPane`：它存在的唯一理由就是给那个浮层做外壳
-    // （自带标题行 + 关闭按钮）。视图切换器已经表达了"离开这一屏"，浮层那套
-    // 开关/关闭按钮在第五视图里没有对应物。
-    val openAgents: () -> Unit = { view = DesktopView.Agents }
     LaunchedEffect(externalConversationsRequest) {
         if (externalConversationsRequest > 0) view = DesktopView.Conversations
-    }
-    LaunchedEffect(externalAgentsRequest) {
-        if (externalAgentsRequest > 0) openAgents()
     }
     LaunchedEffect(externalSearchRequest) {
         if (externalSearchRequest > 0) {
@@ -564,9 +531,6 @@ public fun DesktopShell(
     // 现在三条入口（工具栏 / ⌘N / 系统菜单）表达的是同一件事：面板真的打开。
     // 面板的开合归 `NodesPane` 自己，这里只递增一个意图计数。
     var addNodeRequest by remember { mutableStateOf(0) }
-    // 「登记为员工 / 编辑员工」对话框：null = 关着。存**输入**而不是整个实体 ——
-    // 详情页与档案行都从这里开，表单状态由对话框自己持有，关了就该忘掉。
-    var employeeEditing by remember { mutableStateOf<EmployeeEditInput?>(null) }
     val newConversation: () -> Unit = {
         view = DesktopView.Nodes
         addNodeRequest++
@@ -583,13 +547,6 @@ public fun DesktopShell(
         DesktopShortcut.ImportFiles -> {
             val peer = selectedPeerId
             if (peer == null) false else { actions.onImportFiles(peer); true }
-        }
-
-        // ⌘⇧E：工作区的**第二入口**（第一入口是 View 菜单的 ⌘5）。
-        // 原型工具栏/编辑菜单里一直都写作「工作区」，所以这里也切视图而不是开浮层。
-        DesktopShortcut.OpenAgents -> {
-            openAgents()
-            true
         }
 
         // 复制的是节点 ID，不是加密指纹：`:core` 里没有公钥概念，
@@ -610,7 +567,6 @@ public fun DesktopShell(
         DesktopShortcut.ViewFiles -> { view = DesktopView.Files; true }
         DesktopShortcut.ViewCabinet -> { view = DesktopView.Cabinet; true }
         DesktopShortcut.ViewNodes -> { view = DesktopView.Nodes; true }
-        DesktopShortcut.ViewAgents -> { view = DesktopView.Agents; true }
         DesktopShortcut.ScreenCapture -> {
             controller.triggerScreenCapture(selectedPeerId)
             true
@@ -669,6 +625,7 @@ public fun DesktopShell(
                 } != null
             }
         }
+            else -> false // 已移除的工作区/自动化快捷键：不再有对应动作
     }
 
     // 卡片圆角随**外壳**切换，不随调用点：原型 `--r-card` 在 `.app`（手机/平板）是 16px
@@ -677,9 +634,6 @@ public fun DesktopShell(
     CompositionLocalProvider(
         LocalCardShape provides
             if (chromeMode.showsDesktopChrome) RelayShapes.medium else RelayShapes.large,
-        // 底座名册（方案 §3.9）：友好名/盘面全集的**唯一真相**（端口投影 CliDriverSpecs）
-        // 在这里注入一次，全应用（盘面/下拉/名录/团队行）同源 —— UI 不 import CliDriverSpecs。
-        LocalDriverRoster provides controller.teamExecutionPort?.driverRoster(),
     ) {
     // 截图接缝用的覆盖层：生产恒不画（`overflowPanelPreview` 默认 false），
     // 所以这里只是给内容区加一层「可以叠东西」的父级，不改布局。
@@ -706,11 +660,6 @@ public fun DesktopShell(
                 ),
                 // 菜单栏上这两条在桌面有第二条入口：⌘ 快捷键。平板没有
                 // 物理键盘，快捷键那条路等于不存在，所以必须在这里补回来。
-                DesktopToolbarOverflowItem(
-                    label = stringResource(Res.string.desktop_menu_agents),
-                    onClick = { openAgents() },
-                    icon = painterResource(Res.drawable.ic_terminal),
-                ),
                 DesktopToolbarOverflowItem(
                     label = stringResource(Res.string.desktop_menu_copy_node_id),
                     onClick = { actions.onCopyNodeId(settingsSlice.settings.nodeId); copyReceiptAt = now },
@@ -957,19 +906,8 @@ public fun DesktopShell(
                                     path, groupName, members, path,
                                 )
                             },
-                            // 首启空态第三张卡（"看看工作区"）：切到工作区视图，见 [openAgents]。
-                            onOpenAgentConsole = openAgents,
                         )
 
-                        DesktopView.Automation -> AutomationConsoleScreen(
-                            tasks = settingsSlice.settings.automationTasks,
-                            onSaveTask = controller::saveAutomationTask,
-                            onDeleteTask = controller::deleteAutomationTask,
-                            onToggleTask = controller::toggleAutomationTask,
-                            onRunTaskNow = controller::triggerAutomationTaskNow,
-                            onBack = null,
-                            modifier = Modifier.fillMaxSize(),
-                        )
                         DesktopView.Files -> FilesPane(
                             chatSlice = chatSlice,
                             nodeSlice = nodeSlice,
@@ -995,284 +933,6 @@ public fun DesktopShell(
                             // 壳已扣过 chrome（下面那条 Row 里的竖导），这里不能再扣一次。
                             sizeClass = sizeClass,
                         )
-
-                        // 工作区视图：整块就是这个屏幕（内容宽度由 AgentConsoleScreen 自己收列，
-                        // 所以旁边还有竖导时也不会顶到边）。页头（"工作区" + 汇总行 + 刷新）
-                        // 由屏自己的 WorkspaceBoardTitleBar 画，壳不再叠一行标题 —— 浮层时代
-                        // 那行标题外加一颗关闭按钮，在视图切换器面前已经没有意义了。
-                        //
-                        // 桌面两栏（决策稿 §2）：Expanded/Wide 传 TwoColumn —— 左列卡片流 +
-                        // 右列治理段，点卡走既有回调链驱动右列。Medium/Compact 不传（回落单列
-                        // 横段）：左列 300dp（ContentWidths.Sidebar，本屏没有更窄的既有档位）
-                        // 会把看板正文挤到比手机正文还窄（Medium 最窄窗 664 − 竖导 64 − 300
-                        // ≈ 300）；与 CabinetPane 的三档表同一原则 —— 放不下就退回单列。
-                        // 左列无实体时屏内也会自动退化回单列（见 AgentHubLayout）。
-                        DesktopView.Agents -> Column(
-                            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
-                        ) {
-                            // 横幅是**窗口级**提示（断线、传输失败…），它跟随当前视图。
-                            // 浮层时代由 AgentPane 画，现在这一屏自己画 —— 少了这一行，
-                            // 用户在工作区屏就看不到任何横幅了（其它 pane 都各自画了）。
-                            // 员工档案对话框（登记 / 改名 / 改职责）：桌面壳独占 —— 档案只住宿主机，
-                            // 手机端连写入口都没有，那里的详情页也不画这颗按钮。
-                            employeeEditing?.let { editing ->
-                                // 模型目录：只在对话框打开时探一次（端口侧按驱动缓存 TTL），
-                                // 与团队编制读同一份事实 —— 员工档案与执行档是两个存储，
-                                // 「这家有什么模型」却只有一个答案。
-                                val employeeModelCatalog = rememberDriverModelCatalog(
-                                    controller.teamExecutionPort,
-                                    controller.teamExecutionPort?.driverCatalog().orEmpty(),
-                                )
-                                com.kapp.tenon.feature.agents.EmployeeEditDialog(
-                                    employeeId = editing.employeeId,
-                                    initialName = editing.name,
-                                    initialDuty = editing.duty,
-                                    initialDriverKey = editing.driverKey,
-                                    initialModel = editing.model,
-                                    roster = controller.teamExecutionPort?.driverRoster(),
-                                    authStates = null,
-                                    modelCatalog = employeeModelCatalog,
-                                    // 「谁能调用」读宿主策略：读不到（没装桥）就整段不画。
-                                    initialPolicy = editing.agentId?.let(controller::agentExecPolicyOf),
-                                    onSave = { name, duty, policy, driverKey, model ->
-                                        // 位置实参（见 RelayController.saveEmployeeProfile 的注释）。
-                                        controller.saveEmployeeProfile(
-                                            editing.agentId.orEmpty(),
-                                            editing.employeeId,
-                                            name,
-                                            duty,
-                                            driverKey = driverKey,
-                                            model = model,
-                                        )
-                                        // 档位是**另一个存储**（宿主侧 AgentExecPolicyStore），
-                                        // 与档案分开写：写失败由域层出横幅，界面不猜成败。
-                                        editing.agentId?.let { key ->
-                                            controller.setAgentExecPolicy(key, policy)
-                                        }
-                                        employeeEditing = null
-                                    },
-                                    onDismiss = { employeeEditing = null },
-                                )
-                            }
-                            if (showCreateWsDialog) {                                val groupNameFormat = org.jetbrains.compose.resources.stringResource(
-                                    com.kapp.tenon.generated.resources.Res.string.workspace_group_default_name,
-                                    "%s",
-                                )
-                                WorkspaceGroupCreateDialog(
-                                    workspaces = agentSlice.agentWorkspaces.values.toList(),
-                                    groups = settingsSlice.settings.groups,
-                                    onDismiss = { showCreateWsDialog = false },
-                                    onOpenChat = { groupId ->
-                                        showCreateWsDialog = false
-                                        val convId = com.kapp.tenon.core.protocol.ConvId.group(groupId)
-                                        val ws = workspaceOfGroup(groupId, agentSlice, settingsSlice)
-                                        selectedPeerId = convId
-                                        selectedWsId = ws?.wsId
-                                        selectedAgentSessionId = null
-                                        view = DesktopView.Conversations
-                                        openConversation(convId)
-                                    },
-                                    onShowQr = { ws ->
-                                        showWsQrFor = ws
-                                    },
-                                    onQuickCreate = { ws, _ ->
-                                        showCreateWsDialog = false
-                                        // 群名走共享资源（原来这里是硬编码的"… 协同群"）：
-                                        // 手机壳一直用 workspace_group_default_name，两条壳的默认名
-                                        // 必须同源 —— 否则同一次建群在两端叫两个名字。
-                                        val name = groupNameFormat.replace("%s", ws.wsTitle ?: ws.wsId)
-                                        val members = nodeSlice.peers.filter { it.online }.map { it.nodeId }
-                                        // 走工作区建群 + 建群即选项目目录（D14）：群建成 → 登记
-                                        // 目录 + 设指针 → 入驻；agent 声明与群一起落库 —— 绑定是
-                                        // 声明，不靠简介子串反猜（债#2）。简介留给展示名。
-                                        val gid = controller.createWorkspaceGroupWithDirectory(name, ws, members)
-                                        if (gid != null) {
-                                            val convId = com.kapp.tenon.core.protocol.ConvId.group(gid)
-                                            selectedPeerId = convId
-                                            selectedWsId = ws.wsId
-                                            selectedAgentSessionId = null
-                                            view = DesktopView.Conversations
-                                            openConversation(convId)
-                                        }
-                                    },
-                                    onCreateNew = { path, groupName, _ ->
-                                        showCreateWsDialog = false
-                                        val members = nodeSlice.peers.filter { it.online }.map { it.nodeId }
-                                        // 全新目录还没有工作区行（wsId=null）：登记目录 → 群先建
-                                        // 出来当协同通道 → 设指针；agent 宣告这条路径之后由
-                                        // 「去暴露 / 重新解析」接上执行点。
-                                        val gid = controller.createWorkspaceGroupForNewDirectory(
-                                            path = path,
-                                            groupName = groupName,
-                                            members = members,
-                                            description = path,
-                                        )
-                                        if (gid != null) {
-                                            val convId = com.kapp.tenon.core.protocol.ConvId.group(gid)
-                                            val ws = workspaceOfGroup(gid, agentSlice, settingsSlice)
-                                            selectedPeerId = convId
-                                            selectedWsId = ws?.wsId
-                                            selectedAgentSessionId = null
-                                            view = DesktopView.Conversations
-                                            openConversation(convId)
-                                        }
-                                    },
-                                    // 桌面这一支也走能力闸门，不因为「壳叫桌面」就假定目录端口一定在。
-                                    allowNewDirectory = controller.hostDirectoryPort != null,
-                                    onPickDirectory = controller.systemDirectoryPicker(),
-                                )
-                            }
-                            chromeSlice.banner?.let { AppBanner(it, onDismiss = controller::dismissBanner) }
-                            AgentConsoleScreen(
-                                // 桌面壳不画页面级大标题栏：窗口标题栏与工具栏已经是这一屏的
-                                // chrome，再叠一条 [WorkspaceBoardTitleBar] 就是双层页头，且它按
-                                // ContentWidths.Pane 收列居中，标题会飘在两栏之间、刷新圆钮孤悬右侧。
-                                // 节点页 / 聊天页同样在桌面壳传 false；手机壳不传，五个首页 tab
-                                // 仍共用那一条顶栏。刷新走壳的溢出菜单与快捷键，建群走本壳的对话框。
-                                showHeader = false,
-                                // inspector 已常驻同一批审批时，主屏看板不再画第二份。
-                                showBoardApprovalQueue = !inspectorShowsApprovals,
-                                agentSlice = agentSlice,
-                                nodeSlice = nodeSlice,
-                                settingsSlice = settingsSlice,
-                                chatSlice = chatSlice,
-                                onRevokeSessionApproval = controller::revokeSessionApproval,
-                                // 执行配置矩阵要读宿主本地执行档 —— 端口只在宿主本机非空，手机端自然是 null。
-                                teamExecutionPort = controller.teamExecutionPort,
-                                // 名录副行的工位（驱动 + 机器）：与执行档端口同一份 store，
-                                // 编制里换了底座名录立刻跟着变。
-                                agentWorkstationPort = controller.agentWorkstationPort,
-                                // 谁能用这个 agent 干活 —— 走 controller 的宿主侧桥。
-                                // 手机壳不接这个桥（null），所以那一侧不画配置区。
-                                // 可空 → 非空：null（壳没有台账）时给空列表，界面据此不画配置区。
-                                execDevicesOf = { agentKey -> controller.execDevicesOf(agentKey).orEmpty() },
-                                onToggleExecDevice = { agentKey, nodeId, checked ->
-                                    controller.setExecDeviceAllowed(agentKey, nodeId, checked)
-                                },
-                                // 「添加设备」只要有台账就给出口；候选为空时弹层自己说「都已经在名单里了」，
-                                // 那比把入口藏起来好 —— 藏起来用户会以为这个功能没有。
-                                onAddExecDevice = {},
-                                // M7-T3 2b：产物校验的按需实测桥（desktopApp 平台实现读下载目录）。
-                                artifactDigestOf = controller.artifactDigestOf,
-                                selectedAgentId = selectedPeerId,
-                                onSelectAgent = { selectedPeerId = it },
-                                // 团队卡的「打开协同群」：团队是群里的席位，会话键只有
-                                // `ConvId.group(groupId)` 一种取法。
-                                onOpenGroup = { groupId ->
-                                    val convId = com.kapp.tenon.core.protocol.ConvId.group(groupId)
-                                    selectedPeerId = convId
-                                    view = DesktopView.Conversations
-                                    openConversation(convId)
-                                },
-                                onOpenChat = { id, wsId ->
-                                    // 反查绑定群只认席位声明（groupBoundToWorkspace，单源）；子串反猜已删（F2）。
-                                    val boundGroup = groupBoundToWorkspace(wsId, settingsSlice.settings.groups)
-                                    if (boundGroup != null) {
-                                        val groupConvId = com.kapp.tenon.core.protocol.ConvId.group(boundGroup.groupId)
-                                        selectedPeerId = groupConvId
-                                        view = DesktopView.Conversations
-                                        openConversation(groupConvId)
-                                    } else {
-                                        // 没有绑定群 ⇒ 直接进这个节点的 1:1，不再前置拦建群弹窗。
-                                        //
-                                        // 原样是 `groupCreatePromptFor = ws`：点一行工作区先弹「为这个目录
-                                        // 建个群？」，要进去说话得先关框。建群入口仍在两处独立触发
-                                        // ——「+ 创建项目协同群」（`onCreateWorkspaceGroup`）与新手卡
-                                        // （`onBindFirstProject`），它们与本行无关。
-                                        selectedPeerId = id
-                                        selectedWsId = wsId
-                                        selectedAgentSessionId = null
-                                        view = DesktopView.Conversations
-                                        openConversation(id)
-                                        if (wsId != null) {
-                                            controller.requestAgentSessionPage(id, wsId, offset = 0)
-                                        }
-                                    }
-                                },
-                                onLoadWorkspaceSessions = { id, wsId ->
-                                    controller.requestAgentSessionPage(id, wsId, offset = 0)
-                                },
-                                onFindNodes = { view = DesktopView.Nodes },
-                                // 空态四档的 D 档判据（§3.1）：在线节点数 + 本机。
-                                // 「在线」只认链路，与节点页同一个口径（`peers.online`）。
-                                connectedNodeCount = nodeSlice.peers.count { it.online } + 1,
-                                onRespondApproval = controller::respondApproval,
-                                // 三参处置（「本会话免审」）：与手机壳同一条，接 controller 的
-                                // 三参重载 —— 此前只接两参，免审按钮永远不出现。
-                                onRespondChoice = controller::respondApproval,
-                                // 详情页的「登记为员工 / 编辑员工」：桌面壳有宿主档案，接这条；
-                                // 手机壳不接（null）⇒ 详情页不画那颗按钮。
-                                onEditEmployee = { detail ->
-                                    employeeEditing = EmployeeEditInput(
-                                        agentId = detail.agentKey,
-                                        employeeId = detail.employeeId,
-                                        // 名字的兜底顺序只写一处（档案名 → 显示名），
-                                        // 与卡片标题同一个顺序：登记时输入框里就是用户看到的那三个字。
-                                        name = detail.employeeName ?: detail.displayName.orEmpty(),
-                                        duty = detail.employeeDuty
-                                            ?: com.kapp.tenon.core.protocol.AgentDuties.DEFAULT_SINGLE,
-                                        driverKey = detail.driverKey,
-                                        model = detail.model,
-                                    )
-                                },
-                                // 档案行（登记簿视角）的两个动作：编辑同一个对话框、注销走档案写路径。
-                                // 档案行没有「未上报类型」那一档（它一定有身份键），所以 agentId 恒非空。
-                                onEditEmployeeProfile = { profile ->
-                                    employeeEditing = EmployeeEditInput(
-                                        agentId = profile.agentId,
-                                        employeeId = profile.employeeId,
-                                        name = profile.name,
-                                        duty = profile.duty,
-                                        driverKey = profile.driverKey,
-                                        model = profile.model,
-                                    )
-                                },
-                                // 注销：此前 `Forget` 命令一直在、界面侧零调用 ⇒ 档案删不掉。
-                                // 二次确认在档案行上（`EmployeeForgetDialog`），这里只报事实。
-                                onForgetEmployee = { profile ->
-                                    controller.forgetEmployeeProfile(profile.employeeId)
-                                },
-                                // MINT 建档（方案 §3.3）：拒绝枚举回表单字段（横幅说不出哪个字段）。
-                                onCreateEmployeeMint = controller.employeeMintWriter,
-                                // 团队档案（新建 / 改名 / 换名册 / 进更多群）：档案只住宿主机，
-                                // 手机壳不接（null）⇒ 团队视角里不画那两个入口。
-                                onSaveTeam = { teamId, name, leader, members, groupIds, description ->
-                                    controller.saveTeamProfile(teamId, name, leader, members, groupIds, description)
-                                },
-                                // 解散：同一条档案写通路的另一半。缺了它，队伍能被建、
-                                // 能改名册、能被逐群移除，却**删不掉**（档案留在设置里，
-                                // 只剩群信息「添加团队」那一列看得见、只能加不能删）。
-                                onDissolveTeam = { teamId -> controller.dissolveTeamProfile(teamId) },
-                                // 「AI 建队」：生成桥由 DesktopExtension 装配（LLM → 过门 → 回落）；
-                                // 能力位 false（预览 / 未装配）= 不画入口，与 onSaveTeam 同 gate。
-                                onGenerateTeam = if (controller.teamScaffoldAvailable) {
-                                    { need, defaults ->
-                                        controller.generateTeamScaffold(need, defaults)
-                                    }
-                                } else {
-                                    null
-                                },
-                                onCancelTask = controller::cancelAgentTask,
-                                onCreateWorkspaceGroup = { showCreateWsDialog = true },
-                                // §2.6 新手引导卡：点 CTA 直接开**这一个目录**的精简建群弹窗
-                                // （与 issue 7 那条同一支对话框、同一条建群口径）。
-                                // 桌面端几乎不会看到这张卡 —— 候选只认**别人的**在线设备
-                                // （文案说的是「发现局域网可用设备」），本机目录已经直接列在
-                                // 看板上；这条接线是为了手机连桌面时两边行为一致。
-                                onBindFirstProject = { ws -> groupCreatePromptFor = ws },
-                                onRefresh = {
-                                    controller.refreshPeers()
-                                    actions.onRefresh()
-                                },
-                                layout = when (sizeClass) {
-                                    DesktopWindowSizeClass.Expanded, DesktopWindowSizeClass.Wide ->
-                                        AgentHubLayout.TwoColumn
-                                    else -> AgentHubLayout.Stacked
-                                },
-                                modifier = Modifier.fillMaxSize(),
-                                now = now,
-                            )
-                        }
 
                         DesktopView.Cabinet -> CabinetPane(
                             transferSlice = transferSlice,
@@ -1363,48 +1023,24 @@ public fun DesktopShell(
                 DesktopWindowSizeClass.Expanded,
                 DesktopWindowSizeClass.Medium,
                 -> Row(Modifier.fillMaxSize()) {
-                    NavigationRail(view = view, onViewChange = { view = it }, badges = desktopBadges, onOpenSettings = actions.onOpenSettings)
-                    Box(Modifier.weight(1f).fillMaxHeight()) { viewContent() }
+                    NavigationRail(view = view, onViewChange = { view = it; mobileTab = MobileTab.Conversations }, badges = desktopBadges, onOpenSettings = actions.onOpenSettings)
+                    Box(Modifier.weight(1f).fillMaxHeight()) {
+                        if (mobileTab == MobileTab.Conversations) viewContent() else MobileTabScreen(
+                            tab = mobileTab,
+                            botNames = bottomNavBotNames,
+                            pluginNames = mobilePluginUi.names,
+                            pluginFailure = mobilePluginUi.failure,
+                            pluginsLoading = mobilePluginUi.load == MobileCatalogLoad.LOADING,
+                            onOpenSecondary = { next ->
+                                view = next
+                                mobileTab = MobileTab.Conversations
+                            },
+                        )
+                    }
                     // A5 的桌面常驻审批面：Wide 且工作区视图时，审批队列 + 免批表入口
-                    // 常驻第三栏（原来埋在工作区看板 → 详情的两层下钻里）。其余视图
+                    // 常驻第三栏（原来埋在二级下钻里）。其余视图
                     // 不挂 inspector —— 节点/文件双栏已含详情（内容重复），会话视图的
                     // 装配在 ConversationsPane 自己的 Wide 分支里（会话信息是「查」型）。
-                    if (inspectorShowsApprovals) {
-                        VerticalDividerLine()
-                        DesktopInspectorPane(onCollapse = null) {
-                            Column(Modifier.fillMaxWidth()) {
-                                AgentApprovalsSection(
-                                    approvals = agentSlice.agentApprovals.values.toList(),
-                                    onRespond = { approvalId, allow ->
-                                        controller.respondApproval(approvalId, allow)
-                                    },
-                                )
-                                // T-G3 实时输出：最近的 busy 会话的流式日志（不落库的
-                                // 那一半可见性）。没有 busy 会话就不挂 —— inspector
-                                // 不画填料。
-                                com.kapp.tenon.feature.agents.AgentLiveLogPanel(
-                                    sessionId = agentSlice.agentSessions.values
-                                        .firstOrNull { it.state == "busy" }?.sessionId,
-                                )
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                // 免批表入口：选中哪个 agent 就看谁的名单（看板下钻的
-                                // 第一层提前到这里；空选中如实画空表，不编内容）。
-                                AgentExecDeviceChecklist(
-                                    devices = selectedPeerId
-                                        ?.let { controller.execDevicesOf(it).orEmpty() }
-                                        .orEmpty(),
-                                    onToggle = { nodeId: String, checked: Boolean ->
-                                        // 空选中时没有 agentKey：勾选动作没有落点，直接忽略
-                                        // （UI 层画的是空表，本就没有可勾的行 —— 防御而非功能）。
-                                        val agentKey = selectedPeerId
-                                        if (agentKey != null) {
-                                            controller.setExecDeviceAllowed(agentKey, nodeId, checked)
-                                        }
-                                    },
-                                )
-                            }
-                        }
-                    }
                 }
 
                 // Compact：底导常驻。再点一次当前页的「会话」从详情退回列表 ——
@@ -1417,18 +1053,35 @@ public fun DesktopShell(
                     if (view == DesktopView.Conversations) {
                         CompactSearchRow(query = query, onQueryChange = { query = it })
                     }
-                    Box(Modifier.weight(1f).fillMaxWidth()) { viewContent() }
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        if (mobileTab == MobileTab.Conversations) viewContent() else MobileTabScreen(
+                            tab = mobileTab,
+                            botNames = bottomNavBotNames,
+                            pluginNames = mobilePluginUi.names,
+                            pluginFailure = mobilePluginUi.failure,
+                            pluginsLoading = mobilePluginUi.load == MobileCatalogLoad.LOADING,
+                            onOpenSecondary = { next ->
+                                view = next
+                                mobileTab = MobileTab.Conversations
+                            },
+                        )
+                    }
                     // 二级页（详情）盖满内容区时不再画底导 —— 与手机壳同一条规则：
                     // tab 页是唯一挂底导的层。此前聊天详情保留底导，与手机（聊天全屏、
                     // 其余子页留底导）凑成三套规则；窄窗详情的退路是详情自己的顶栏
                     // （会话详情头的「列表」、同事文件柜的返回）。
                     if (!compactDetailOnTop) {
                         CompactNavigationBar(
-                            view = view,
-                            onViewChange = { next ->
-                                if (next == view && next == DesktopView.Conversations) selectedPeerId = null else view = next
+                            selectedTab = mobileTab,
+                            onSelectTab = { next ->
+                                if (next == MobileTab.Conversations && mobileTab == MobileTab.Conversations) {
+                                    selectedPeerId = null
+                                }
+                                mobileTab = next
+                                if (next == MobileTab.Conversations && view != DesktopView.Conversations) {
+                                    view = DesktopView.Conversations
+                                }
                             },
-                            badges = desktopBadges,
                         )
                     }
                 }
@@ -1564,4 +1217,9 @@ internal fun nextConversationId(current: String?, orderedIds: List<String>, delt
 private val DesktopViewSaver: Saver<DesktopView, String> = Saver(
     save = { it.name },
     restore = { name -> DesktopView.entries.firstOrNull { it.name == name } },
+)
+
+private val MobileTabSaver: Saver<MobileTab, String> = Saver(
+    save = { it.name },
+    restore = { name -> MobileTab.entries.firstOrNull { it.name == name } ?: MobileTab.Conversations },
 )

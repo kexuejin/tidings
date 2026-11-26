@@ -87,6 +87,7 @@ import com.kapp.tenon.generated.resources.banner_group_unknown
 import com.kapp.tenon.generated.resources.banner_invalid_qr
 import com.kapp.tenon.generated.resources.banner_luciola_unavailable_native
 import com.kapp.tenon.generated.resources.banner_luciola_unavailable_platform
+import com.kapp.tenon.generated.resources.banner_restore_read_failed
 import com.kapp.tenon.generated.resources.banner_no_qr_in_image
 import com.kapp.tenon.generated.resources.banner_peer_forgotten
 import com.kapp.tenon.generated.resources.banner_notification_denied
@@ -160,18 +161,6 @@ import com.kapp.tenon.generated.resources.set_invalid_nick
 import com.kapp.tenon.generated.resources.set_ports_saved
 import com.kapp.tenon.generated.resources.set_saved
 import com.kapp.tenon.generated.resources.time_hours_ago
-import com.kapp.tenon.generated.resources.team_roster_saved
-import com.kapp.tenon.generated.resources.team_roster_seat_missing
-import com.kapp.tenon.generated.resources.team_profile_dissolved
-import com.kapp.tenon.generated.resources.team_profile_dissolved_bare
-import com.kapp.tenon.generated.resources.team_profile_dissolved_partial
-import com.kapp.tenon.generated.resources.team_profile_managed
-import com.kapp.tenon.generated.resources.team_profile_rejected
-import com.kapp.tenon.generated.resources.team_profile_saved
-import com.kapp.tenon.generated.resources.team_profile_saved_aliased
-import com.kapp.tenon.generated.resources.team_profile_saved_orphan
-import com.kapp.tenon.generated.resources.team_profile_saved_partial
-import com.kapp.tenon.generated.resources.team_roster_invalid
 import com.kapp.tenon.generated.resources.banner_group_meta_rejected
 import com.kapp.tenon.generated.resources.time_just_now
 import com.kapp.tenon.generated.resources.time_minutes_ago
@@ -462,47 +451,6 @@ fun bannerText(message: BannerMessage): String = when (message) {
     BannerMessage.GroupMemberRemoved -> stringResource(Res.string.banner_group_member_removed)
     BannerMessage.GroupNoPermission -> stringResource(Res.string.banner_group_no_permission)
     BannerMessage.GroupMetaUpdated -> stringResource(Res.string.banner_group_meta_updated)
-    BannerMessage.TeamRosterSaved -> stringResource(Res.string.team_roster_saved)
-    BannerMessage.TeamSeatMissing -> stringResource(Res.string.team_roster_seat_missing)
-    BannerMessage.TeamRosterInvalid -> stringResource(Res.string.team_roster_invalid)
-    BannerMessage.TeamProfileManaged -> stringResource(Res.string.team_profile_managed)
-    is BannerMessage.TeamProfileSaved -> {
-        // 零群是**一种状态**，不是「0 个群」这种读数：先说清「建了档但谁都还看不见它」，
-        // 再说下一步去哪儿加群。写成「（0 个群）」会让人以为计数坏了。
-        val base = when {
-            message.groupCount == 0 && message.failedGroupCount == 0 ->
-                stringResource(Res.string.team_profile_saved_orphan, message.name)
-            message.failedGroupCount == 0 ->
-                stringResource(Res.string.team_profile_saved, message.name, message.groupCount)
-            else -> stringResource(
-                Res.string.team_profile_saved_partial,
-                message.name,
-                message.groupCount,
-                message.failedGroupCount,
-            )
-        }
-        // 别名是**另一件事**：席位写进去了，只是本群已经有同名的东西 —— 用户得知道
-        // 在那些群 @ 要用别名，否则他会按档案里的名字去 @，然后以为团队坏了。
-        if (message.aliasedGroupCount == 0) {
-            base
-        } else {
-            base + "\n" + stringResource(Res.string.team_profile_saved_aliased, message.aliasedGroupCount)
-        }
-    }
-    BannerMessage.TeamProfileRejected -> stringResource(Res.string.team_profile_rejected)
-    is BannerMessage.TeamProfileDissolved -> when {
-        // 有群没摘干净单独说：那几个群的席位还指着已删的档案，用户得知道去哪儿收尾。
-        message.failedGroupCount > 0 -> stringResource(
-            Res.string.team_profile_dissolved_partial,
-            message.name,
-            message.groupCount,
-            message.failedGroupCount,
-        )
-        // 一个群都没有的档案（名录「未入驻」那一段的解散）：没有席位可退回单兵，
-        // 说「0 个群」只会让用户以为出错了。
-        message.groupCount == 0 -> stringResource(Res.string.team_profile_dissolved_bare, message.name)
-        else -> stringResource(Res.string.team_profile_dissolved, message.name, message.groupCount)
-    }
     is BannerMessage.EmployeeProfileSaved -> if (message.aliasedGroups.isEmpty()) {
         stringResource(Res.string.employee_profile_saved, message.name)
     } else {
@@ -565,6 +513,8 @@ fun bannerText(message: BannerMessage): String = when (message) {
             "platform" -> stringResource(Res.string.banner_luciola_unavailable_platform)
             else -> stringResource(Res.string.banner_luciola_unavailable_native)
         }
+    BannerMessage.RestoreReadFailed ->
+        stringResource(Res.string.banner_restore_read_failed)
 }
 
 /**

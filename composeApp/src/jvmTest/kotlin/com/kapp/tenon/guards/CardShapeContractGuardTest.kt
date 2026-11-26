@@ -35,7 +35,9 @@ class CardShapeContractGuardTest {
         "composeApp/src/androidMain",
         "composeApp/src/iosMain",
         "composeApp/src/jvmMain",
-        "composeApp/src/jvmSharedMain",
+        // 原先这里还列了 `composeApp/src/jvmSharedMain`：该目录从来没有过
+        // （jvmSharedMain 只配在 :core 与 :app）。旧 kotlinFiles() 把不存在的根
+        // 静默当成空列表，现在改成直接报错，所以把这个过期根删掉。
         "androidApp/src/main",
         "desktopApp/src/main",
     )

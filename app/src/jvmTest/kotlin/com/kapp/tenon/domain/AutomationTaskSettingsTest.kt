@@ -68,5 +68,45 @@ class AutomationTaskSettingsTest {
         assertNull(decoded.assistantRoleKey)
         assertTrue(decoded.allowedOperators.isEmpty())
         assertTrue(decoded.automationTasks.isEmpty())
+        assertTrue(decoded.discoverySuggestions.isEmpty())
+    }
+
+    @Test
+    fun testDiscoverySuggestionSerializationAndTaskFingerprint() {
+        val original = RelaySettings(
+            nodeId = "self-node",
+            automationTasks = listOf(
+                AutomationTask(
+                    id = "auto-1",
+                    name = "draft",
+                    prompt = "fix it",
+                    enabled = false,
+                    sourceFingerprint = "blocked|login",
+                ),
+            ),
+            discoverySuggestions = listOf(
+                DiscoverySuggestion(
+                    id = "sug-1",
+                    fingerprint = "blocked|login",
+                    source = "blindspot",
+                    kind = "blocked",
+                    title = "login",
+                    count = 3,
+                    firstSeenAt = 100L,
+                    lastSeenAt = 300L,
+                    state = DiscoverySuggestionState.PROMOTED,
+                    createdAt = 300L,
+                ),
+            ),
+        )
+
+        val json = SettingsStore.json.encodeToString(RelaySettings.serializer(), original)
+        val decoded = SettingsStore.json.decodeFromString(RelaySettings.serializer(), json)
+
+        assertEquals("blocked|login", decoded.automationTasks.single().sourceFingerprint)
+        val suggestion = decoded.discoverySuggestions.single()
+        assertEquals(DiscoverySuggestionState.PROMOTED, suggestion.state)
+        assertEquals(3, suggestion.count)
+        assertEquals("blocked|login", suggestion.fingerprint)
     }
 }

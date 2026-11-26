@@ -22,7 +22,7 @@ import kotlinx.serialization.json.put
  * 宿主本机的一个项目目录档案（项目目录决策稿 §3 的三层之一）。
  *
  * 它是**宿主本地**的事实：某个本机目录被主人登记成了「项目目录」，与任何 agent 无关、
- * 不进协议帧。agent 相关的那一层是 [AgentWorkspaceRegistry] 的工作区（协议 wsId），
+ * 不进协议帧。agent 相关的那一层是 [BotWorkspaceRegistry] 的工作区（协议 wsId），
  * 两层靠 [ProjectDirectoryResolver] 在执行点现算连接 —— 不在这里存映射。
  *
  * [path] 一律是 canonical path（`File.canonicalPath`），它是幂等登记的判据：
@@ -53,13 +53,13 @@ data class WhitelistEntry(val dirId: String, val readOnly: Boolean)
  * ## 读不回来时是「空」，不是「全放行」
  *
  * 文件不存在 = 没登记过（正常）；损坏 / schemaVersion 不是本类认识的版本 = **整份不可信、
- * 按空处理**（与 `TeamExecutionStore` 同口径）。空档案的效果是**全拒**：白名单为空时
+ * 按空处理**（与本仓其它台账同口径）。空档案的效果是**全拒**：白名单为空时
  * [whitelistAllows] 对任何目录都回 false —— 丢掉一份档案只会让 agent 暂时进不了目录
  * （方向收紧），反过来「解析失败当全放行」则是替人授权。落盘纪律与
- * [AgentToolApprovalStore] 逐字同源（写锁内 persist、tmp rename、0600）。
+ * [BotToolApprovalStore] 逐字同源（写锁内 persist、tmp rename、0600）。
  *
  * 线程安全：控制面线程池与桌面面板都会读写，全部走 [rwLock]；改内存与落盘在**同一把
- * 写锁**里（并发写会互相覆盖，理由见 [AgentToolApprovalStore.persistLocked]）。
+ * 写锁**里（并发写会互相覆盖，理由见 [BotToolApprovalStore.persistLocked]）。
  */
 class HostDirectoryStore(private val file: File) {
 
@@ -69,7 +69,7 @@ class HostDirectoryStore(private val file: File) {
     private var whitelist: MutableList<WhitelistEntry> = mutableListOf()
 
     /**
-     * 「档案变了」的回调（与 [AgentToolApprovalStore.changeListeners] 同一套写法）。
+     * 「档案变了」的回调（与 [BotToolApprovalStore.changeListeners] 同一套写法）。
      *
      * 写这份档案的人不都在盯着它的 UI：手机端在群信息里选了项目目录，宿主在控制面线程里
      * 落账；没有通知，桌面设置页开着也看不到新目录，用户会以为那一下没生效。
@@ -277,7 +277,7 @@ class HostDirectoryStore(private val file: File) {
             HostDirectory(dirId, path, displayName, o.str("gitRemote")?.takeIf { it.isNotBlank() })
         }
         // 结构非法 = 整份不可信：目录条目有一条拆不出来，就按全空处理（fail-closed，
-        // 与 TeamExecutionStore.loadLocked 同口径）。半个档案比没有档案更难排查。
+        // 与本仓其它台账的加载同口径）。半个档案比没有档案更难排查。
         if (parsedDirs.size != dirArr.size) return
         val pointerObj = root["groupPointers"] as? JsonObject ?: return
         val parsedPointers = pointerObj.entries.mapNotNull { (group, value) ->
@@ -303,7 +303,7 @@ class HostDirectoryStore(private val file: File) {
         }
     }
 
-    /** 落盘。**调用方必须已持有写锁**（与 [AgentToolApprovalStore.persistLocked] 同一约定）。 */
+    /** 落盘。**调用方必须已持有写锁**（与 [BotToolApprovalStore.persistLocked] 同一约定）。 */
     private fun persistLocked() {
         val json = buildJsonObject {
             put("schemaVersion", SCHEMA_VERSION)

@@ -1,0 +1,20 @@
+{
+  "kind": "driver",
+  "id": "codex",
+  "name": "Codex CLI Adapter",
+  "version": "1.0.0",
+  "permissions": ["drivers:run", "drivers:probe", "files:read"],
+  "specs_ref": "codex",
+  "field_map": {
+    "exit_to_state": [
+      { "exit_code": 0, "state": "OK" },
+      { "exit_code": 1, "state": "FAILED" }
+    ],
+    "line_to_event": [
+      { "contains": "login", "event": "AUTH_HINT" },
+      { "contains": "rate limit", "event": "RATE_LIMITED" }
+    ]
+  }
+,
+  "writeScope": { "worktreeOnly": true, "allowedRoots": ["quest-worktree"] }
+}

@@ -67,7 +67,7 @@ private class GroupFanOutJob(
 )
 
 /**
- * 会话标题的长度截断。
+ * 会话标题的长度截断（**Rust 唯一实现 + Kotlin 薄桥**）。
  *
  * 与 `clampGroupText` / `clampGroupReasoning` 同一条纪律：**发送侧不产出注定被拒的帧**。
  * 接收侧用 `isStr(o["agentSessionTitle"], Limits.GROUP_NAME)` 校验，超限整帧拒收，
@@ -75,15 +75,12 @@ private class GroupFanOutJob(
  *
  * 空白标题当没有：界面那边「有标题」与「没标题」是两种渲染（真标题 / 「新会话」），
  * 一个空串会让它既不显示标题、又不走缺省那一档。
+ *
+ * 裁字规则（trim → 空即 null → 超 32 字节按字符退到上限内、不加省略号 → 空即 null）
+ * 只存在于 Kotlin 原生实现 `kotlinClampGroupTitle`（Rust native 已剥离）。本函数只是转发；
+ * 算法与 golden 的逐字节对拍见 RestoredKotlinAlgorithmsParityTest。
  */
-internal fun clampGroupTitle(raw: String?): String? {
-    val t = raw?.trim().orEmpty()
-    if (t.isEmpty()) return null
-    if (com.kapp.tenon.core.protocol.Codec.utf8ByteLength(t) <= Limits.GROUP_NAME) return t
-    var out = t
-    while (out.isNotEmpty() && com.kapp.tenon.core.protocol.Codec.utf8ByteLength(out) > Limits.GROUP_NAME) out = out.dropLast(1)
-    return out.ifEmpty { null }
-}
+internal fun clampGroupTitle(raw: String?): String? = SessionGroupTitleSupport.decideTitle(raw)
 
 /**
  * 群文本的**并发扇出**：把 [members]（跳过 [selfId]）逐成员的信封同时投出去，并有总预算。
@@ -844,6 +841,15 @@ internal class NodeOutbound(
         updatedAt: Long? = null,
         origin: String? = null,
         blank: Boolean? = null,
+        /**
+         * §14.4 工作区感知两键，**默认 null ⇒ 既有调用点一行不用改**。
+         *
+         * 与 `updatedAt` / `origin` / `blank` 同一档：它们是会话自身的事实，不是工作区
+         * 身份，所以不跟 `withWs`（aws1）门控 —— 门控那四个键是为了不替旧对端宣称它没
+         * 承诺过的能力，而这两键 codec 的 `tolerantKeys` 预算内会被旧端忽略、不会拒帧。
+         */
+        gitBranch: String? = null,
+        segmentId: String? = null,
     ): SendOutcome {
         // PPE-1 增补 §2.4 的 cap 门控，全仓只在这一处：四个新键只对声明了 `aws1` 的
         // 对端附带，没声明时**退回旧形状**（会话宣告照发，新键置 null）。
@@ -868,6 +874,8 @@ internal class NodeOutbound(
                     // 所以不跟 `withWs` 门控。
                     origin = origin,
                     blank = blank,
+                    gitBranch = gitBranch,
+                    segmentId = segmentId,
                 ),
             ),
         )
@@ -1344,8 +1352,9 @@ internal class NodeOutbound(
  *
  * 只在超过上限时才截；正常长度的正文原样返回（不做任何 trim —— 那会改掉用户可见内容）。
  */
-internal fun clampGroupText(text: String): String =
-    clampUtf8(text, Limits.GROUP_TEXT_TCP_LIMIT) ?: text
+internal fun clampGroupText(text: String): String {
+    return clampUtf8(text, Limits.GROUP_TEXT_TCP_LIMIT) ?: text
+}
 
 /**
  * 单聊正文在发送前的截断（[Protocol.TEXT_TCP_LIMIT] = 4096 字节）。
@@ -1360,8 +1369,9 @@ internal fun clampGroupText(text: String): String =
  * 上限**有意**不跟着群文本放大：单聊是用户手打的字，4096 足够，
  * 没必要借这个改动放大攻击面（取值口径见 `SECURITY.md` 的通道上限表）。
  */
-internal fun clampDirectText(text: String): String =
-    clampUtf8(text, Protocol.TEXT_TCP_LIMIT) ?: text
+internal fun clampDirectText(text: String): String {
+    return clampUtf8(text, Protocol.TEXT_TCP_LIMIT) ?: text
+}
 
 /** `agent-invoke-result` 两个文本字段的钳制结果（null 语义原样保留）。 */
 internal data class InvokeResultFields(val summary: String?, val error: String?)
@@ -1479,6 +1489,18 @@ internal fun clampStreamChunkText(
  */
 internal fun clampUtf8(text: String?, limit: Int): String? {
     val raw = text ?: return null
+    // Kotlin 权威：完整剥离后本原语不再经过 native 裁决层，返回值与剥离前完全一致。
+    // clampGroupText/clampDirectText/clampInvokeResultFields/clampAgentEventBody/
+    // clampStreamChunkText 全部复用这一条不变量：发送侧不产出注定被拒的帧。
+    return clampUtf8Kotlin(raw, limit)
+}
+
+/**
+ * 纯 Kotlin 钳制实现：永不缺席的 fallback，不经裁决层（避免递归与计数回环）。
+ * internal 供同包 JNI 桥的 fallback 直接调用（桥的 call() 只被量具/测试使用，
+ * 生产钳制一律走 [clampUtf8] 的裁决入口）。
+ */
+internal fun clampUtf8Kotlin(raw: String, limit: Int): String {
     if (Codec.utf8ByteLength(raw) <= limit) return raw
 
     val ellipsis = "…"

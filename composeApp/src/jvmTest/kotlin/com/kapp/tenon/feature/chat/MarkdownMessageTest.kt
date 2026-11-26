@@ -81,12 +81,13 @@ class MarkdownMessageTest {
             shouldRenderMarkdown(
                 mine = false,
                 senderIsAgent = false,
-                senderId = "agent:dsh",
+                senderId = "bot:dsh",
             ),
-            "群里 agent 的 senderId 是 agent:<kind>，peer() 查不到时也必须按 Markdown 渲染",
+            "群里 agent 的 senderId 是 bot:<kind>，peer() 查不到时也必须按 Markdown 渲染",
         )
-        assertTrue(isAgentSenderId("agent:dsh"))
-        assertTrue(isAgentSenderId("agent:DSH"))
+        assertTrue(isBotSenderId("bot:dsh"))
+        assertTrue(isBotSenderId("bot:DSH"))
+        assertFalse(isBotSenderId("agent:dsh"), "协议硬切：旧端 agent: 前缀按旧端处理")
     }
 
     /** 人发的（senderId = nodeId）在群里必须保持纯文本：用户打的星号不是强调。 */
@@ -106,7 +107,7 @@ class MarkdownMessageTest {
     /** 自己发的消息无论 id 长什么样都不渲染（自己打的原文就是自己看到的）。 */
     @Test
     fun neverRendersOwnMessages() {
-        assertFalse(shouldRenderMarkdown(mine = true, senderIsAgent = false, senderId = "agent:dsh"))
+        assertFalse(shouldRenderMarkdown(mine = true, senderIsAgent = false, senderId = "bot:dsh"))
         assertFalse(shouldRenderMarkdown(mine = true, senderIsAgent = true, senderId = null))
     }
 }

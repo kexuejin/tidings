@@ -1,0 +1,17 @@
+{
+  "pluginId": "cli-adapter-fake",
+  "name": "Fake CLI Adapter",
+  "version": "0.1.0",
+  "type": "single",
+  "entrypoint": "python3 ../adapter-template/adapter.py --config plugin.yaml",
+  "leader": {
+    "agentId": "cli-adapter-fake",
+    "name": "Fake CLI Adapter",
+    "role": "Generic CLI adapter worker"
+  },
+  "members": [],
+  "capabilities": ["task-execution", "progress-stream", "artifact"],
+  "provider": { "driver": "codex" }
+,
+  "writeScope": { "worktreeOnly": true, "allowedRoots": ["quest-worktree"] }
+}

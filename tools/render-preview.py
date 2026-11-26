@@ -204,7 +204,7 @@ def report_precheck() -> int:
 
 # ---- 参考图重复检测：帧名、量具、配对表都看不出「两张图其实是同一张」 ----
 
-def dup_report() -> int:
+def dup_report(allow_empty: bool = False) -> int:
     """按 sha256 分组全部 reference PNG，只报重复组。
 
     为什么单开一把：W4 的 `DeskConversationsPaneEmptyPreview` 把 `sessions` 显式
@@ -217,6 +217,17 @@ def dup_report() -> int:
         groups.setdefault(sha(p), []).append(os.path.relpath(p, REPO))
     dups = {h: v for h, v in groups.items() if len(v) > 1}
     total = sum(len(v) for v in groups.values())
+    if total == 0:
+        # 0 即失败：以前这里打印「OK — 0 张参考图两两互异（无重复）」并返回 0 ——
+        # 目录不存在/截图未入库时，量具在跑、集合也相等，但一个字节都没验到
+        # （stage-gates §0「计数不等于内容」）。缺输入 = 没验到，不是通过。
+        if allow_empty:
+            print("WARN — 参考图为 0，按 --allow-empty 显式豁免；这不是『通过』", file=sys.stderr)
+            return 0
+        print(f"FAIL — 0 张参考图：{REF_ROOT} 下没有任何 PNG。"
+              "『0 张互异』是空集通过，不是验证；先补参考图，或显式 --allow-empty 声明本次豁免。",
+              file=sys.stderr)
+        return 1
     if not dups:
         print(f"OK — {total} 张参考图两两互异（无重复）")
         return 0
@@ -252,12 +263,14 @@ def main(argv=None) -> int:
     ap.add_argument("--no-precheck", action="store_true", help="跳过渲染前置的 Res.* import 自检")
     ap.add_argument("--precheck", action="store_true", help="只跑 Res.* import 自检，不渲染")
     ap.add_argument("--dup", action="store_true", help="扫全部 reference PNG，只报 md5/sha 重复组")
+    ap.add_argument("--allow-empty", action="store_true",
+                    help="--dup 时显式豁免『0 张参考图即失败』；只在确实没有截图门禁的场景用")
     args = ap.parse_args(argv)
 
     idx = preview_index()
 
     if args.dup:
-        return dup_report()
+        return dup_report(allow_empty=args.allow_empty)
 
     if args.precheck:
         return report_precheck()

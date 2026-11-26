@@ -1,0 +1,379 @@
+{
+  "schemaVersion": 1,
+  "source": "device",
+  "note": "deviceRows 来自真机（Pixel 6 调试包）与桌面调试端的 messages.log，字段只保留 seq/at/peerHash/direction/id/type/kind/op/state：at 是落库时刻，id 是两端同一信封；正文/信封 ts/真 nodeId/真设备型号一律不入库。domainRows 是 Kotlin 单一源取值域的遍历夹具（fixture=traversal），不是这台真机上发生过的 agent 审批流；它证明门能逐值遍历，不冒充真机证据。",
+  "deviceRowsSource": "device:messages.log(run-as com.kapp.tenon.debug + ~/Library/Application Support/榫卯 Tenon Debug)",
+  "domainRowsSource": "synthetic-traversal-from-kotlin-single-source",
+  "deviceRows": [
+    {
+      "log": "desk",
+      "seq": 6,
+      "at": 1794805050494,
+      "peerHash": "d050afb4",
+      "direction": "out",
+      "id": "ef6801c3-a8e3-4dfc-929a-dcffe461386e",
+      "type": "msg",
+      "kind": "text"
+    },
+    {
+      "log": "phone",
+      "seq": 1,
+      "at": 1794805051255,
+      "peerHash": "820f732d",
+      "direction": "in",
+      "id": "ef6801c3-a8e3-4dfc-929a-dcffe461386e",
+      "type": "msg",
+      "kind": "text"
+    },
+    {
+      "log": "desk",
+      "seq": 7,
+      "at": 1794806043971,
+      "peerHash": "d050afb4",
+      "direction": "out",
+      "id": "e609c9f6-f3b4-4461-a179-3739b79394d0",
+      "type": "msg",
+      "kind": "text"
+    },
+    {
+      "log": "phone",
+      "seq": 2,
+      "at": 1794806044717,
+      "peerHash": "820f732d",
+      "direction": "in",
+      "id": "e609c9f6-f3b4-4461-a179-3739b79394d0",
+      "type": "msg",
+      "kind": "text"
+    },
+    {
+      "log": "desk",
+      "seq": 9,
+      "at": 1794888846444,
+      "peerHash": "d050afb4",
+      "direction": "in",
+      "id": "9a390532-ca2f-49a5-b019-497c77e33bb5",
+      "type": "msg",
+      "kind": "group-text"
+    },
+    {
+      "log": "desk",
+      "seq": 10,
+      "at": 1794888846476,
+      "peerHash": "2f23d01e",
+      "direction": "out",
+      "id": "fb88b59c-5ccd-4f4d-9f2d-204038098e61",
+      "type": "msg",
+      "kind": "group-text"
+    },
+    {
+      "log": "phone",
+      "seq": 4,
+      "at": 1794888848370,
+      "peerHash": "2f23d01e",
+      "direction": "out",
+      "id": "9a390532-ca2f-49a5-b019-497c77e33bb5",
+      "type": "msg",
+      "kind": "group-text"
+    },
+    {
+      "log": "phone",
+      "seq": 5,
+      "at": 1794888848437,
+      "peerHash": "820f732d",
+      "direction": "in",
+      "id": "fb88b59c-5ccd-4f4d-9f2d-204038098e61",
+      "type": "msg",
+      "kind": "group-text"
+    },
+    {
+      "log": "phone",
+      "seq": 7,
+      "at": 1794888955181,
+      "peerHash": "2f23d01e",
+      "direction": "out",
+      "id": "6eb68b35-f1be-471b-ba4b-f178e2f1b34a",
+      "type": "msg",
+      "kind": "group-text"
+    },
+    {
+      "log": "desk",
+      "seq": 11,
+      "at": 1794888960735,
+      "peerHash": "d050afb4",
+      "direction": "in",
+      "id": "6eb68b35-f1be-471b-ba4b-f178e2f1b34a",
+      "type": "msg",
+      "kind": "group-text"
+    },
+    {
+      "log": "desk",
+      "seq": 12,
+      "at": 1794888960768,
+      "peerHash": "2f23d01e",
+      "direction": "out",
+      "id": "f0f8d521-7653-4b22-b5c3-17b12f86da08",
+      "type": "msg",
+      "kind": "group-text"
+    },
+    {
+      "log": "phone",
+      "seq": 8,
+      "at": 1794888962735,
+      "peerHash": "820f732d",
+      "direction": "in",
+      "id": "f0f8d521-7653-4b22-b5c3-17b12f86da08",
+      "type": "msg",
+      "kind": "group-text"
+    },
+    {
+      "log": "phone",
+      "seq": 10,
+      "at": 1794889121556,
+      "peerHash": "2f23d01e",
+      "direction": "out",
+      "id": "4eb805d2-1ec7-4054-abde-a959446831bc",
+      "type": "msg",
+      "kind": "group-text"
+    },
+    {
+      "log": "desk",
+      "seq": 13,
+      "at": 1794889127038,
+      "peerHash": "d050afb4",
+      "direction": "in",
+      "id": "4eb805d2-1ec7-4054-abde-a959446831bc",
+      "type": "msg",
+      "kind": "group-text"
+    },
+    {
+      "log": "phone",
+      "seq": 11,
+      "at": 1794889159152,
+      "peerHash": "2f23d01e",
+      "direction": "out",
+      "id": "cc7be48e-e55b-4ffb-9dc6-ff3459122892",
+      "type": "msg",
+      "kind": "group-text"
+    },
+    {
+      "log": "desk",
+      "seq": 14,
+      "at": 1794889164666,
+      "peerHash": "d050afb4",
+      "direction": "in",
+      "id": "cc7be48e-e55b-4ffb-9dc6-ff3459122892",
+      "type": "msg",
+      "kind": "group-text"
+    }
+  ],
+  "domainRows": [
+    {
+      "domain": "ackKind",
+      "value": "allow_session",
+      "direction": "in",
+      "at": 1794805051255,
+      "id": "domain-ackKind-0",
+      "fixture": "traversal"
+    },
+    {
+      "domain": "ackKind",
+      "value": "always",
+      "direction": "in",
+      "at": 1794805051256,
+      "id": "domain-ackKind-1",
+      "fixture": "traversal"
+    },
+    {
+      "domain": "ackKind",
+      "value": "approved",
+      "direction": "in",
+      "at": 1794805051257,
+      "id": "domain-ackKind-2",
+      "fixture": "traversal"
+    },
+    {
+      "domain": "ackKind",
+      "value": "cancelled",
+      "direction": "in",
+      "at": 1794805051258,
+      "id": "domain-ackKind-3",
+      "fixture": "traversal"
+    },
+    {
+      "domain": "ackKind",
+      "value": "denied",
+      "direction": "in",
+      "at": 1794805051259,
+      "id": "domain-ackKind-4",
+      "fixture": "traversal"
+    },
+    {
+      "domain": "ackKind",
+      "value": "queued",
+      "direction": "in",
+      "at": 1794805051260,
+      "id": "domain-ackKind-5",
+      "fixture": "traversal"
+    },
+    {
+      "domain": "ackKind",
+      "value": "received",
+      "direction": "in",
+      "at": 1794805051261,
+      "id": "domain-ackKind-6",
+      "fixture": "traversal"
+    },
+    {
+      "domain": "ackKind",
+      "value": "revoke_session",
+      "direction": "in",
+      "at": 1794805051262,
+      "id": "domain-ackKind-7",
+      "fixture": "traversal"
+    },
+    {
+      "domain": "execPolicy",
+      "value": "anyMember",
+      "direction": "in",
+      "at": 1794805051355,
+      "id": "domain-execPolicy-0",
+      "fixture": "traversal"
+    },
+    {
+      "domain": "execPolicy",
+      "value": "list",
+      "direction": "in",
+      "at": 1794805051356,
+      "id": "domain-execPolicy-1",
+      "fixture": "traversal"
+    },
+    {
+      "domain": "grantAccess",
+      "value": "admin",
+      "direction": "in",
+      "at": 1794805051455,
+      "id": "domain-grantAccess-0",
+      "fixture": "traversal"
+    },
+    {
+      "domain": "grantAccess",
+      "value": "owner",
+      "direction": "in",
+      "at": 1794805051456,
+      "id": "domain-grantAccess-1",
+      "fixture": "traversal"
+    },
+    {
+      "domain": "grantAccess",
+      "value": "ro",
+      "direction": "in",
+      "at": 1794805051457,
+      "id": "domain-grantAccess-2",
+      "fixture": "traversal"
+    },
+    {
+      "domain": "grantAccess",
+      "value": "rw",
+      "direction": "in",
+      "at": 1794805051458,
+      "id": "domain-grantAccess-3",
+      "fixture": "traversal"
+    },
+    {
+      "domain": "grantScope",
+      "value": "agent",
+      "direction": "in",
+      "at": 1794805051555,
+      "id": "domain-grantScope-0",
+      "fixture": "traversal"
+    },
+    {
+      "domain": "grantScope",
+      "value": "all",
+      "direction": "in",
+      "at": 1794805051556,
+      "id": "domain-grantScope-1",
+      "fixture": "traversal"
+    },
+    {
+      "domain": "grantScope",
+      "value": "workspace",
+      "direction": "in",
+      "at": 1794805051557,
+      "id": "domain-grantScope-2",
+      "fixture": "traversal"
+    },
+    {
+      "domain": "offerState",
+      "value": "ack-timeout",
+      "direction": "in",
+      "at": 1794805051655,
+      "id": "domain-offerState-0",
+      "fixture": "traversal"
+    },
+    {
+      "domain": "offerState",
+      "value": "gave-up",
+      "direction": "in",
+      "at": 1794805051656,
+      "id": "domain-offerState-1",
+      "fixture": "traversal"
+    },
+    {
+      "domain": "offerState",
+      "value": "offered",
+      "direction": "in",
+      "at": 1794805051657,
+      "id": "domain-offerState-2",
+      "fixture": "traversal"
+    },
+    {
+      "domain": "offerState",
+      "value": "offering",
+      "direction": "in",
+      "at": 1794805051658,
+      "id": "domain-offerState-3",
+      "fixture": "traversal"
+    },
+    {
+      "domain": "offerState",
+      "value": "queued-awaiting-reconnect",
+      "direction": "in",
+      "at": 1794805051659,
+      "id": "domain-offerState-4",
+      "fixture": "traversal"
+    },
+    {
+      "domain": "runState",
+      "value": "cancelled",
+      "direction": "in",
+      "at": 1794805051755,
+      "id": "domain-runState-0",
+      "fixture": "traversal"
+    },
+    {
+      "domain": "runState",
+      "value": "failed",
+      "direction": "in",
+      "at": 1794805051756,
+      "id": "domain-runState-1",
+      "fixture": "traversal"
+    },
+    {
+      "domain": "runState",
+      "value": "running",
+      "direction": "in",
+      "at": 1794805051757,
+      "id": "domain-runState-2",
+      "fixture": "traversal"
+    },
+    {
+      "domain": "runState",
+      "value": "succeeded",
+      "direction": "in",
+      "at": 1794805051758,
+      "id": "domain-runState-3",
+      "fixture": "traversal"
+    }
+  ]
+}

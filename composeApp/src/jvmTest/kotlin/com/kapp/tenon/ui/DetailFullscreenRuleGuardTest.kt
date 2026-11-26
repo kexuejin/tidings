@@ -30,10 +30,10 @@ class DetailFullscreenRuleGuardTest {
         val app = src("composeApp/src/commonMain/kotlin/com/kapp/tenon/App.kt")
         assertTrue(
             Regex(
-                "else if \\(\\s*globalSearchOpen \\|\\|\\s*chatDetailOnTop \\|\\|\\s*agentSubpageOnTop \\|\\|" +
+                "else if \\(\\s*globalSearchOpen \\|\\|\\s*chatDetailOnTop \\|\\|" +
                     "\\s*settingsSubpageOnTop \\|\\|\\s*peerDetailOnTop \\|\\|\\s*peerCabinetOnTop\\s*\\)",
             ).containsMatchIn(app),
-            "手机端全屏分支缺了某类二级页：全局搜索/聊天/Agent 子页/设置子页/" +
+            "手机端全屏分支缺了某类二级页：全局搜索/聊天/设置子页/" +
                 "节点详情/同事文件柜必须全部整屏渲染，底下不再挂底导",
         )
         assertTrue(

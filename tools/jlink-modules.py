@@ -11,7 +11,7 @@ jpackage 用 jlink 产出的运行时镜像**只含一组默认模块**，代码
 
 * `./gradlew :desktopApp:run` 走宿主 JDK 的全量模块，本地怎么跑都是绿的；
 * 镜像里缺模块时抛的是 `NoClassDefFoundError`，而桌面端**刻意**在
-  `DesktopExtension.syncOnce()` 里写了 `catch (t: Throwable)`（控制面是加装能力，
+  `DesktopMinimalHosting.syncOnce()` 里写了 `catch (t: Throwable)`（控制面是加装能力，
   绑不上不该拖垮整个 UI）——于是异常被吞掉：界面完全正常、UDP 17878 / TCP 17879
   照常绑定，只有 8788 永远不监听。已实测过一次：装机版 `Tenon.app` 里
   `jdk.httpserver` 缺失，手机永远看不到这台机器，而所有日志都是干净的。
@@ -357,7 +357,7 @@ def main(argv):
     # 模块」从不参与校验 —— 而契约层恰恰是新代码最先落 JDK 类型的地方（序列化、并发原语）。
     ok, lines = check(image, jdk_bin,
                       args.own_prefix or
-                      ["agentNode", "agent-contract", "orchestration", "app", "composeApp", "core",
+                      ["agentNode", "agent-contract", "app", "composeApp", "core",
                        "desktopApp"])
     print("\n".join(lines))
     return 0 if ok else 1

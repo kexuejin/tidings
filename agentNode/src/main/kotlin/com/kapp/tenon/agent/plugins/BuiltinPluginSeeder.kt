@@ -13,7 +13,7 @@ import java.io.File
  * 它原来叫 seeder：启动时往 `<数据目录>/plugins/` 里写 5 份 `cli-*` 清单
  * （claude / codex / agy / dsh / opencode）外加一份 `echo-mock`。那不是插件——
  * 插件的语义是「一个常驻进程，启动时被拉起，然后 `POST /v1/plugin/register` 自注册」；
- * 而这些 CLI 是**按任务拉起的子进程**（`AgentProfiles` 探明在位，
+ * 而这些 CLI 是**按任务拉起的子进程**（`BotProfiles` 探明在位，
  * `CliSubprocessDriver` / `WorktreeSandbox` 在派单时 spawn 一次，干完就退）。
  *
  * 把它们写成常驻清单的后果是**每台机器每次启动都必然发生**的一条缺陷链：
@@ -79,7 +79,7 @@ object BuiltinPluginSeeder {
             appendLog(
                 pluginDir,
                 "retired: \"" + id + "\" is a CLI tool, not a resident plugin — it is spawned per task " +
-                    "(AgentProfiles / WorktreeSandbox), so keeping it here only produced an immediate exit " +
+                    "(BotProfiles / WorktreeSandbox), so keeping it here only produced an immediate exit " +
                     "on every start; manifest parked as " + RETIRED_MANIFEST + " (renamed=" + renamed + ")",
             )
             retired += id

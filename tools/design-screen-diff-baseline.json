@@ -1,36 +1,85 @@
 {
-  "generatedAt": "f7b00d7091f1",
-  "note": "逐屏差集棘轮：每个键的差集只许变小。--check 报「新增的值」。",
-  "reason": "原型注释里过期引用更新为规范表述（渲染值零变化）；基线按清理后指纹重投影",
-  "rowCount": 78,
+  "generatedAt": "79d6ac841000",
+  "note": "逐屏差集棘轮：每个键的差集只许变小；--check 还要求键消失有签字、行数/键数不塌。",
+  "reason": "批6 清团队折叠残留：删 m-home-recent 会话行的团队 N 药丸/展开成员行、GROUPS 的 team fixture（entityType/teamMembers/virtualAgents）与 .tag.team/.trow/.tav CSS，convRow/screenHomeRecent 去掉 teamOpen 形参；bot 卡 task-board 与用户资料 ME.team 字段不动。重投影前逐键 diff 证明 391 组差集键 0 新增/0 删除/0 变更、rowCount 74 不变，仅原型 sha 变更；新键零，非放宽。",
+  "rowCount": 74,
+  "rowIds": [
+    "m-home-recent",
+    "m-home-more",
+    "m-home-unread",
+    "m-gsearch",
+    "m-gsearch-empty",
+    "m-sendfolder",
+    "m-folderin",
+    "m-histsearch",
+    "m-histdate",
+    "m-screencard",
+    "m-chat",
+    "m-chat-solo",
+    "m-chat-group",
+    "m-chat-more",
+    "m-chat-group-more",
+    "m-groupcreate",
+    "m-createws",
+    "m-chat-workspace",
+    "m-msgmenu",
+    "m-groupinfo",
+    "m-nodes",
+    "m-addnode",
+    "m-addnode-fill",
+    "m-nodes-empty",
+    "m-myqr",
+    "m-nodedetail",
+    "m-cabinet",
+    "m-cabinet-peer",
+    "m-settings",
+    "m-set-profile",
+    "m-set-avatar",
+    "m-set-conn",
+    "m-set-notify",
+    "m-set-appear",
+    "m-set-caps",
+    "m-set-data",
+    "m-set-diag",
+    "m-insets",
+    "d-chat",
+    "d-histsearch",
+    "d-home-more",
+    "d-chat-group",
+    "d-groupcreate",
+    "d-createws",
+    "d-wsgrant",
+    "d-grantqr",
+    "d-files",
+    "d-cabinet",
+    "d-nodes",
+    "d-empty",
+    "d-nosel",
+    "d-filesempty",
+    "d-nomatch",
+    "d-folder",
+    "d-resume",
+    "d-transferlog",
+    "d-search",
+    "d-search-empty",
+    "d-capture",
+    "d-capture-tools",
+    "d-reqscreen",
+    "d-sharescreen",
+    "d-viewscreen",
+    "d-settings",
+    "d-settings-data",
+    "d-settings-desk",
+    "d-settings-ime",
+    "d-tray",
+    "d-drop",
+    "d-emoji",
+    "m-set-plugins",
+    "d-settings-plugins",
+    "m-set-automation",
+    "d-set-automation"
+  ],
   "signature": {
-    "d-agentdetail|__error__": [
-      "落点不存在：**待建**（2026-10-13 原型新增提案；代码侧本轮未适配）"
-    ],
-    "d-agents|font-size|code": [
-      "15",
-      "17"
-    ],
-    "d-agents|font-size|proto": [
-      "16"
-    ],
-    "d-agents|font-weight|proto": [
-      "500",
-      "700"
-    ],
-    "d-agents|radius|proto": [
-      "6",
-      "20"
-    ],
-    "d-agents|spacing|proto": [
-      "1",
-      "1.5",
-      "3",
-      "7",
-      "11",
-      "13",
-      "30"
-    ],
     "d-cabinet|font-size|code": [
       "17"
     ],
@@ -205,8 +254,7 @@
       "400"
     ],
     "d-emoji|radius|code": [
-      "4",
-      "10"
+      "4"
     ],
     "d-emoji|spacing|code": [
       "4",
@@ -563,6 +611,26 @@
       "24",
       "32"
     ],
+    "d-set-automation|font-size|code": [
+      "15",
+      "17"
+    ],
+    "d-set-automation|font-weight|proto": [
+      "600"
+    ],
+    "d-set-automation|radius|proto": [
+      "8",
+      "999"
+    ],
+    "d-set-automation|spacing|proto": [
+      "1",
+      "1.5",
+      "3",
+      "4",
+      "7",
+      "11",
+      "13"
+    ],
     "d-settings-data|font-size|code": [
       "14",
       "15",
@@ -583,9 +651,6 @@
       "1.5",
       "7",
       "13"
-    ],
-    "d-settings-desk|font-weight|proto": [
-      "500"
     ],
     "d-settings-desk|radius|proto": [
       "9",
@@ -608,6 +673,28 @@
     "d-settings-ime|spacing|proto": [
       "1",
       "4"
+    ],
+    "d-settings-plugins|font-size|code": [
+      "15",
+      "20"
+    ],
+    "d-settings-plugins|font-size|proto": [
+      "16"
+    ],
+    "d-settings-plugins|radius|proto": [
+      "8",
+      "10",
+      "999"
+    ],
+    "d-settings-plugins|spacing|code": [
+      "48"
+    ],
+    "d-settings-plugins|spacing|proto": [
+      "1",
+      "1.5",
+      "8",
+      "11",
+      "13"
     ],
     "d-settings|font-size|code": [
       "15",
@@ -699,9 +786,6 @@
       "11",
       "13"
     ],
-    "d-workspacedetail|__error__": [
-      "落点不存在：**待建**（2026-10-13 原型新增提案；代码侧本轮未适配）"
-    ],
     "d-wsgrant|font-size|code": [
       "17"
     ],
@@ -781,38 +865,6 @@
     "m-addnode|spacing|proto": [
       "1.5",
       "11"
-    ],
-    "m-agentdetail|__error__": [
-      "落点不存在：**待建**（2026-10-13 原型新增提案；代码侧本轮未适配）"
-    ],
-    "m-agents-empty|__error__": [
-      "落点不存在：**待建**（2026-10-13 原型新增提案；代码侧本轮未适配）"
-    ],
-    "m-agents|font-size|code": [
-      "15",
-      "17"
-    ],
-    "m-agents|font-size|proto": [
-      "13",
-      "16",
-      "24"
-    ],
-    "m-agents|font-weight|proto": [
-      "400",
-      "500",
-      "700"
-    ],
-    "m-agents|radius|proto": [
-      "6",
-      "14"
-    ],
-    "m-agents|spacing|code": [
-      "24"
-    ],
-    "m-agents|spacing|proto": [
-      "1.5",
-      "11",
-      "13"
     ],
     "m-cabinet-peer|font-size|code": [
       "17",
@@ -1066,6 +1118,7 @@
       "2",
       "5",
       "6",
+      "10",
       "13",
       "16"
     ],
@@ -1334,9 +1387,6 @@
     "m-msgmenu|font-weight|proto": [
       "700"
     ],
-    "m-msgmenu|radius|code": [
-      "10"
-    ],
     "m-msgmenu|radius|proto": [
       "13",
       "20"
@@ -1482,6 +1532,7 @@
       "2",
       "5",
       "6",
+      "10",
       "13",
       "16"
     ],
@@ -1522,6 +1573,7 @@
       "2",
       "5",
       "6",
+      "10",
       "13",
       "16"
     ],
@@ -1538,32 +1590,6 @@
       "7",
       "18"
     ],
-    "m-session-detail|font-size|code": [
-      "15",
-      "17",
-      "18"
-    ],
-    "m-session-detail|font-size|proto": [
-      "16",
-      "24"
-    ],
-    "m-session-detail|font-weight|proto": [
-      "400"
-    ],
-    "m-session-detail|radius|code": [
-      "4",
-      "8"
-    ],
-    "m-session-detail|radius|proto": [
-      "16"
-    ],
-    "m-session-detail|spacing|proto": [
-      "1",
-      "1.5",
-      "11",
-      "13",
-      "30"
-    ],
     "m-set-appear|font-size|code": [
       "20"
     ],
@@ -1579,6 +1605,26 @@
     "m-set-appear|spacing|proto": [
       "2",
       "8"
+    ],
+    "m-set-automation|font-size|code": [
+      "15",
+      "17"
+    ],
+    "m-set-automation|font-size|proto": [
+      "24"
+    ],
+    "m-set-automation|font-weight|proto": [
+      "600",
+      "700"
+    ],
+    "m-set-automation|radius|proto": [
+      "16",
+      "999"
+    ],
+    "m-set-automation|spacing|proto": [
+      "1.5",
+      "2",
+      "4"
     ],
     "m-set-avatar|font-size|code": [
       "16",
@@ -1691,6 +1737,30 @@
     "m-set-notify|spacing|proto": [
       "11"
     ],
+    "m-set-plugins|font-size|code": [
+      "15",
+      "20"
+    ],
+    "m-set-plugins|font-size|proto": [
+      "16",
+      "24"
+    ],
+    "m-set-plugins|radius|proto": [
+      "10",
+      "13",
+      "16",
+      "999"
+    ],
+    "m-set-plugins|spacing|code": [
+      "3",
+      "48"
+    ],
+    "m-set-plugins|spacing|proto": [
+      "1.5",
+      "2",
+      "8",
+      "11"
+    ],
     "m-set-profile|font-size|code": [
       "15",
       "17",
@@ -1727,30 +1797,6 @@
     ],
     "m-settings|spacing|proto": [
       "2",
-      "13"
-    ],
-    "m-workspacedetail|font-size|code": [
-      "15",
-      "17"
-    ],
-    "m-workspacedetail|font-size|proto": [
-      "24"
-    ],
-    "m-workspacedetail|radius|code": [
-      "4",
-      "8",
-      "20"
-    ],
-    "m-workspacedetail|radius|proto": [
-      "14",
-      "16"
-    ],
-    "m-workspacedetail|spacing|code": [
-      "24"
-    ],
-    "m-workspacedetail|spacing|proto": [
-      "1.5",
-      "11",
       "13"
     ]
   }

@@ -68,7 +68,7 @@ class AgyAuthProbe(
             // 读线程泵 stdout（防管道满阻塞），主线程 waitFor 上超时——读取在
             // waitFor 之前的旧实现，进程不关 stdout（孙进程继承管道）会永久挂死，
             // 20s 超时永不生效、Dispatchers.IO 线程永久丢失（code review #5）。
-            // 模式 mirror QuestGitCli.kt:55-64（同款 waitFor+destroy+关流防挂）。
+            // 模式与 `QuestGitCli` 的 waitFor/destroy/关流防挂同形（其文件已随编排主体移除）。
             val reader = Thread {
                 runCatching {
                     running.inputStream.bufferedReader().forEachLine { line ->

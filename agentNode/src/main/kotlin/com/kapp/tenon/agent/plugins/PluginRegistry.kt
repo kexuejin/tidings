@@ -71,13 +71,12 @@ class PluginRegistry(
     fun register(manifest: PluginManifest, baseUrl: String, httpPort: Int, agentSenderIds: List<String>): Entry {
         val entry = Entry(manifest, baseUrl, httpPort, agentSenderIds, System.currentTimeMillis())
         entries[manifest.pluginId] = entry
-        // 动态注册插件 AgentProfile，使插件作为外部独立 Agent 纳入系统档案与异厂商调度
-        com.kapp.tenon.agent.drivers.AgentProfiles.registerProfile(
-            com.kapp.tenon.agent.drivers.AgentProfiles.Profile(
+        // 动态注册插件档案，使插件作为外部独立 bot 纳入系统档案表
+        com.kapp.tenon.agent.drivers.BotProfiles.registerProfile(
+            com.kapp.tenon.agent.drivers.BotProfiles.Profile(
                 key = manifest.pluginId,
-                vendor = com.kapp.tenon.agent.drivers.AgentProfiles.EXTERNAL_PLUGIN_VENDOR,
+                vendor = com.kapp.tenon.agent.drivers.BotProfiles.EXTERNAL_PLUGIN_VENDOR,
                 displayName = manifest.name,
-                defaultRole = com.kapp.tenon.agent.drivers.AgentProfiles.Role.BOTH,
             ),
         )
         return entry
@@ -85,7 +84,7 @@ class PluginRegistry(
 
     /** 注销；返回是否真的有这个条目。 */
     fun unregister(pluginId: String): Boolean {
-        com.kapp.tenon.agent.drivers.AgentProfiles.unregisterProfile(pluginId)
+        com.kapp.tenon.agent.drivers.BotProfiles.unregisterProfile(pluginId)
         return entries.remove(pluginId) != null
     }
 

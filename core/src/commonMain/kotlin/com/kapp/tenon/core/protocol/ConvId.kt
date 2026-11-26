@@ -20,7 +20,15 @@ package com.kapp.tenon.core.protocol
  */
 object ConvId {
     const val GROUP_PREFIX: String = "group:"
-    const val AGENT_PREFIX: String = "agent:"
+
+    /**
+     * 外部 Agent 会话键前缀（`bot:<nodeId>/<agentId>`）。
+     *
+     * 与协议身份前缀 `bot:` 一并对齐，**硬切、无兼容层**：历史 `agent:` 会话键不再被
+     * [isExternalAgent] 识别，按旧端处理（不再是外部 Agent 会话），用户已接受其失效。
+     * 两端必须同版本发布；旧端不认识新键时按旧端路径处理。
+     */
+    const val AGENT_PREFIX: String = "bot:"
     const val QUEST_PREFIX: String = "quest:"
 
     /**
@@ -36,7 +44,7 @@ object ConvId {
 
     fun group(groupId: String): String = GROUP_PREFIX + groupId
 
-    /** 外部节点 1:1 单聊会话键 (agent:<nodeId>/<agentId>) */
+    /** 外部节点 1:1 单聊会话键 (bot:<nodeId>/<agentId>)；只产新键，历史 agent: 键不再识别。 */
     fun externalAgent(nodeId: String, agentId: String): String = "$AGENT_PREFIX$nodeId/$agentId"
 
     /** 支线任务作战室与 Subagent 独立会话键 (quest:<questId> 或 quest:<questId>/<subagentId>) */

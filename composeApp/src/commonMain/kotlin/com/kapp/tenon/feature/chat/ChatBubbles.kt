@@ -85,7 +85,7 @@ import com.kapp.tenon.generated.resources.chat_group_member_removed
 import com.kapp.tenon.generated.resources.chat_agent_delegated_by_tag
 import com.kapp.tenon.generated.resources.chat_agent_dispatch_failed
 import com.kapp.tenon.generated.resources.chat_agent_dispatch_failed_bare
-import com.kapp.tenon.generated.resources.chat_team_mention_ambiguous
+import com.kapp.tenon.generated.resources.chat_agent_mention_ambiguous
 import com.kapp.tenon.generated.resources.chat_agent_not_authorized
 import com.kapp.tenon.generated.resources.chat_group_member_added
 import com.kapp.tenon.generated.resources.chat_image
@@ -922,7 +922,7 @@ private fun noticeText(
             // 派单终局失败：结构化细节缺失时退回中性一句，不静默。
             NoticeKind.AgentDispatchFailed -> Res.string.chat_agent_dispatch_failed_bare
             // 一条消息 @ 了多个执行目标：fail-closed 的可见面（§4.2）。
-            NoticeKind.TeamMentionAmbiguous -> Res.string.chat_team_mention_ambiguous
+            NoticeKind.AgentMentionAmbiguous -> Res.string.chat_agent_mention_ambiguous
             NoticeKind.GroupRenamed -> Res.string.chat_group_renamed
             NoticeKind.RemovedFromGroup -> Res.string.chat_group_removed
             // 发了「停」但本机没在跑：从前完全静默，用户以为停了（真机踩过）。

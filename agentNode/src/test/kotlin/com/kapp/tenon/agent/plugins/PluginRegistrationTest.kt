@@ -2,7 +2,7 @@
 
 package com.kapp.tenon.agent.plugins
 
-import com.kapp.tenon.agent.AgentSessionRegistry
+import com.kapp.tenon.agent.BotSessionRegistry
 import com.kapp.tenon.agent.ControlPlane
 import com.kapp.tenon.agent.testutil.Await
 import com.kapp.tenon.core.protocol.Profile
@@ -39,7 +39,7 @@ import com.kapp.tenon.agent.udpTestTransport
  * 1. **token 强制**：无 token、错 token 一律 401；宿主一个 token 都没配时整个端点
  *    关闸（fail-closed，方案："本机任意进程不能无 token 自我入驻"）。token 的两种
  *    来源（环境变量 / 0600 受控文件）都验。
- * 2. **清单校验**：agentId 必须能过 [AgentSenderId] 的 slug 字符集与长度预算
+ * 2. **清单校验**：agentId 必须能过 [BotSenderId] 的 slug 字符集与长度预算
  *    （slug 化后 ≤ 21 字符，超限拒绝 —— 超限的 senderId 会被整帧拒收，而发送侧拿不到
  *    任何错误）；pluginId 必须是安全的目录名；leader 必填。
  * 3. **注册后生命周期**：注册即在线；进程被 kill（夹具关服务器）→ 探测翻离线；
@@ -68,7 +68,7 @@ class PluginRegistrationTest {
         plane = ControlPlane(
             runtime, httpPort = 0, token = "",
             loadProbe = { null },
-            sessions = AgentSessionRegistry(),
+            sessions = BotSessionRegistry(),
             pluginTokenGate = PluginTokenGate.fromExplicit(token),
             plugins = PluginRegistry(probeIntervalMs = 100, probeTimeoutMs = 1000),
         )
@@ -110,7 +110,7 @@ class PluginRegistrationTest {
         // 谁都注册不进来 —— 而不是"没配 token 就放行"。
         val tightPlane = ControlPlane(
             runtime, httpPort = 0, token = "",
-            sessions = AgentSessionRegistry(),
+            sessions = BotSessionRegistry(),
             pluginTokenGate = PluginTokenGate.fromExplicit(null),
         )
         try {
@@ -159,7 +159,7 @@ class PluginRegistrationTest {
         // 指向同一个文件的门闸读到了它：注册放行。
         val filePlane = ControlPlane(
             runtime, httpPort = 0, token = "",
-            sessions = AgentSessionRegistry(),
+            sessions = BotSessionRegistry(),
             pluginTokenGate = PluginTokenGate.fromFile(created),
         )
         try {
@@ -203,7 +203,7 @@ class PluginRegistrationTest {
                 buildJsonObject {
                     m.forEach { (k, v) -> put(k, v) }
                     put("leader", buildJsonObject {
-                        put("agentId", "a".repeat(22)) // 21 是预算上限（Limits.ID - agent: - uuid - :）
+                        put("agentId", "a".repeat(24)) // 23 是预算上限（Limits.ID - bot: - uuid - :）
                         put("name", "too-long")
                         put("role", "Lead")
                     })
@@ -211,7 +211,7 @@ class PluginRegistrationTest {
             }
             val (code, body) = plugin.registerWith(planeBaseUrl, token = token, manifestOverride = bad)
             assertEquals(400, code, "超预算 agentId 必须拒绝注册：" + body)
-            assertTrue(body.contains("21"), "拒绝理由应给出预算数字：" + body)
+            assertTrue(body.contains("23"), "拒绝理由应给出预算数字：" + body)
             assertRegisteredCount(0)
         }
     }
@@ -224,14 +224,16 @@ class PluginRegistrationTest {
                 buildJsonObject {
                     m.forEach { (k, v) -> put(k, v) }
                     put("leader", buildJsonObject {
-                        put("agentId", "纯中文名字没有ASCII")
+                        // 必须真的是全非 ASCII：旧用例里的 "ASCII" 四个字母在 lowercase
+                        // 归一化后就是合法 slug（P1-1 修复前被大小写缺陷掩盖了）。
+                        put("agentId", "纯中文名字没有字母")
                         put("name", "no-slug")
                         put("role", "Lead")
                     })
                 }
             }
             val (code, body) = plugin.registerWith(planeBaseUrl, token = token, manifestOverride = bad)
-            assertEquals(400, code, "slug 化后为空的 agentId 必须拒绝（AgentSenderIdShapeTest 同一契约）：" + body)
+            assertEquals(400, code, "slug 化后为空的 agentId 必须拒绝（BotSenderIdShapeTest 同一契约）：" + body)
             assertRegisteredCount(0)
         }
     }

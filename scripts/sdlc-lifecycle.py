@@ -13,12 +13,12 @@ patch.diff」——它证明的是「沙箱跑完了一轮」，不是「这次�
 
 ## 两条链必须分开判（这是本脚本存在的主要理由）
 
-- `cli-direct`：`POST /v1/agent/hook/dispatch` → `executeCliTask` → 真 CLI →
+- `cli-direct`：`POST /v1/bot/hook/dispatch` → `executeCliTask` → 真 CLI →
   WorktreeSandbox → harvest patch.diff。**真 agent、真沙箱、真代码**，但按控制面
-  源码注释，它「绕过群座席」，`DesktopWorkerOrchestrator` 不在场 ⇒ 工单卡、追问唤醒、
+  源码注释，它「绕过群座席」，历史编排器（DesktopWorkerOrchestrator，已删除）不在场 ⇒ 工单卡、追问唤醒、
   自愈退单、合并按钮这一整层它证明不了。
 - `orchestrator`：手机 `@` 派单 → `invokeExecutor` → `handlePromptAwait` →
-  `DesktopWorkerOrchestrator` → 卡片/追问/自愈/合流。这才是产品的完整链。
+  历史 `DesktopWorkerOrchestrator` → 卡片/追问/自愈/合流（编排已删除，该链不再存在）。
 
 headless tier 跑前者，orchestrator 专属幕**如实标 N/A，不报绿**。拿 202 Accepted、
 截图或「宿主日志里出现过字样」当通过，都是本脚本明确禁止的假信号。
@@ -26,8 +26,9 @@ headless tier 跑前者，orchestrator 专属幕**如实标 N/A，不报绿**。
 ## 多 agent 扩展点（本轮只跑单 dsh，结构已留好）
 
 `--agent` 可重复传，形成 AgentSpec 列表；每幕的 `agent_of()` 决定派给谁。扩展成 team
-只需两步：给幕指定不同 agent，并把串行 `dispatch()` 换成 `/v1/agent/chain` 的责任链
-受理（该路由已在宿主实现）。判据函数完全不用改——它认的是产物，不是谁产的。
+的编排/责任链属于插件层（宿主只提供 `/v1/bot/hook/dispatch` 这一条派单入口，**没有**
+`/v1/bot/chain` 路由）；要接线得先在插件侧实现，不能假设已存在。判据函数不用改——
+它认的是产物，不是谁产的。
 
 ## 判据纪律
 
@@ -117,7 +118,7 @@ FEATURE_TEST = "test/uvAdvice.test.js"
 
 # 宿主沙箱只保证 CLI 进程的 cwd 是一次性 git worktree，**不是强制隔离面**：
 # agent 一旦拿到主仓绝对路径就能顺着 `.git` 写回宿主（见
-# orchestration/.../DesktopStageChain.kt 的 Escaped write 判据）。首跑就是这么
+# 历史编排器 orchestration/.../DesktopStageChain.kt 的 Escaped write 判据，已删除）。首跑就是这么
 # 逃逸的 —— prompt 里写了「在 /Users/.../weather-relay 里新增」，dsh 第一条
 # 命令便 ls 那个绝对路径，worktree 零改动 ⇒ harvest patchBytes=0。
 # 所以 prompt 里**绝不出现目标仓绝对路径**，并把 cwd 纪律写死在每幕前面。
@@ -366,7 +367,7 @@ def dispatch_timeout_diagnostics():
     反复验收必须能归因——否则一次 LLM 生成卡住和一次沙箱失效长得一模一样。
     """
     try:
-        _, body = call("GET", "/v1/agent/sessions", timeout=5)
+        _, body = call("GET", "/v1/bot/sessions", timeout=5)
         states = [s.get("state") for s in body.get("sessions", [])] if isinstance(body, dict) else []
     except Exception as e:
         states = ["<查询失败:" + str(e)[:60] + ">"]
@@ -397,7 +398,7 @@ def dispatch(ctx, agent, prompt, ws_path, timeout, expect_path=None):
     before = snapshot_artifacts()
     landed_path = os.path.join(ws_path, expect_path) if expect_path else None
     landed_before = bool(landed_path and os.path.isfile(landed_path))
-    code, body = call("POST", "/v1/agent/hook/dispatch", {
+    code, body = call("POST", "/v1/bot/hook/dispatch", {
         "agentKey": agent.key,
         "prompt": prompt,
         "wsPath": ws_path,
@@ -455,7 +456,7 @@ def no_patch_verdicts(ctx, act_id, art):
         Verdict("sandbox-no-escape", False,
                 f"主工作树被写入：{escaped[:6]}；一次性 worktree 零改动，"
                 "即 agent 越过 cwd 写回宿主（沙箱逃逸，非「未建沙箱」）。"
-                "产品链有 DesktopStageChain 的 Escaped write 判据兜底，直驱链没有；"
+                "历史编排链有 DesktopStageChain 的 Escaped write 判据兜底（已删除），直驱链没有；"
                 "编排器的工单卡/追问/自愈/合流这一层直驱链也不得冒充"),
     ]
     return v, {"agent": ctx.agents[0].key, "no_patch": True, "landed": rel,

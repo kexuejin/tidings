@@ -323,6 +323,157 @@ DARK_OVERRIDE_ALLOWED = {
 }
 CSS_COLOR_VALUE = re.compile(r"#[0-9a-fA-F]{3,8}\b|rgba?\(")
 
+# N4c：脱离 CMP 后的桌面 Web UI 色值源。它必须与 Color.kt/Accents.kt 对拍，
+# 不许另立色值（AGENTS §2.4 一个事实只有一个来源）。加进 --css-vars 同一条门禁，
+# 而不是新立一把：老门禁过去只扫 prototype/relay.html，新 UI 的色值一概没验到
+# （"测试绿 ≠ 测到了"的翻版）。
+WEB_THEME_REL = "desktop-native/ui/src/theme.css"
+WEB_DARK_SELECTOR = ':root[data-theme="dark"]{'
+WEB_DECLARED_ALLOWED = {
+    # 8 位半透明声明色（投影里保留了 alpha），CSS 里用于阴影等，不是新色值
+}
+# 两态刻意同值的品牌/状态变量：Color.kt 里它们只有一个 val（RelayPrimary /
+# RelayAccent / RelaySuccess / RelayError / RelayInfo），没有深色副本。
+# 与原型的 --chrome-bg 同口径：白名单逐条写理由，不是垃圾桶。
+WEB_DARK_OVERRIDE_ALLOWED = {
+    "--relay-primary", "--relay-primary-light", "--relay-primary-dark",
+    "--relay-accent", "--relay-accent-light",
+    "--relay-success", "--relay-error", "--relay-info",
+}
+
+
+def normalize_hex(raw: str) -> str:
+    """`#fff` → `#FFFFFF`；8 位 ARGB 的 FF alpha 与 6 位等价。"""
+    h = raw.upper()
+    if len(h) == 4:
+        h = "#" + "".join(c * 2 for c in h[1:])
+    if len(h) == 9 and h[:3] == "#FF":
+        h = "#" + h[3:]
+    return h
+
+
+def check_web_theme_text(css: str, declared: set[str], label: str) -> list[str]:
+    """Web UI 主题 CSS 的三条判据，纯文本函数便于反向自检。"""
+    issues: list[str] = []
+
+    def root_block(pattern: str) -> str:
+        m = re.search(pattern, css)
+        if m is None:
+            return ""
+        opened = css.index("{", m.start())
+        depth = 0
+        for i in range(opened, len(css)):
+            if css[i] == "{":
+                depth += 1
+            elif css[i] == "}":
+                depth -= 1
+                if depth == 0:
+                    return css[opened + 1:i]
+        return ""
+
+    light_root = root_block(r":root\s*\{")
+    dark_root = root_block(r':root\[data-theme="dark"\]\s*\{')
+    root_hexes = {normalize_hex(h) for h in re.findall(r"#[0-9a-fA-F]{3,8}\b", light_root + dark_root)}
+    # 1a) :root 里声明的色值本身必须能在 Color.kt/Accents.kt 权威集里找到（不许另立色值）。
+    for hexv in sorted(root_hexes):
+        if hexv not in declared and hexv not in WEB_DECLARED_ALLOWED:
+            issues.append(f"{label} :root 声明色 {hexv} 不在 Color.kt/Accents.kt 权威集（另立色值）")
+    # 1b) 规则体里不许硬编码色值：只能用 :root 变量，或 :root 里已声明过的同值。
+    #     这条专治「往新 UI 里塞一句 #6B4EE6」——spec 里虽有 agentAccent 紫色（Compose 用），
+    #     但桌面 Web UI 的色板不含它，硬编码进来就是第二份真相。
+    allowed_body = root_hexes | {"#FFFFFF"}  # RelayLightSurface，主按钮前景白字
+    for m in re.finditer(r"#[0-9a-fA-F]{3,8}\b", css):
+        hexv = normalize_hex(m.group(0))
+        if hexv not in allowed_body and hexv not in WEB_DECLARED_ALLOWED:
+            line = css.count("\n", 0, m.start()) + 1
+            issues.append(f"{label}:{line} 硬编码色值 {hexv} 未走 :root 变量（新 UI 另立色值）")
+    # 2) var(--x) 不许指向未定义且无兜底的变量（浏览器静默作废整条声明）。
+    defined = set(re.findall(r"(--[\w-]+)\s*:", css))
+    for m in re.finditer(r"var\(\s*(--[\w-]+)\s*([,)])", css):
+        if m.group(2) != "," and m.group(1) not in defined:
+            line = css.count("\n", 0, m.start()) + 1
+            issues.append(f"{label}:{line} var({m.group(1)}) 未定义且无兜底（属性整条作废）")
+    # 3) :root 的颜色变量必须在深色块覆盖，切深色时不能还用浅色值。
+    def block_after(pattern: str) -> str:
+        m = re.search(pattern, css)
+        if m is None:
+            raise ValueError(f"找不到 CSS 选择块 {pattern}")
+        opened = css.index("{", m.start())
+        depth = 0
+        for i in range(opened, len(css)):
+            if css[i] == "{":
+                depth += 1
+            elif css[i] == "}":
+                depth -= 1
+                if depth == 0:
+                    return css[opened + 1:i]
+        raise ValueError(f"CSS 选择块没有闭合：{pattern}")
+
+    try:
+        light = block_after(r":root\s*\{")
+        dark = block_after(r':root\[data-theme="dark"\]\s*\{')
+    except ValueError as e:
+        return issues + [f"{label}: {e}"]
+    light_colors = {
+        name for name, value in re.findall(r"(--[\w-]+)\s*:\s*([^;]+);", light)
+        if CSS_COLOR_VALUE.search(value)
+    }
+    dark_names = set(re.findall(r"(--[\w-]+)\s*:", dark))
+    for name in sorted(light_colors - dark_names - DARK_OVERRIDE_ALLOWED - WEB_DARK_OVERRIDE_ALLOWED):
+        issues.append(f"{label} :root 颜色变量 {name} 在深色块未覆盖（切深色仍用浅色值）")
+    return issues
+
+
+def check_web_theme_css(root: Path) -> bool:
+    """返回 True = 通过。缺文件 = 没验到，不是通过。"""
+    path = root / WEB_THEME_REL
+    if not path.is_file():
+        print(f"FAIL [css-vars] 新 Web UI 主题源缺失：{WEB_THEME_REL}（缺输入 = 没验到）")
+        return False
+    css = path.read_text(encoding="utf-8")
+    declared = set(load_declared(root))
+    if not declared:
+        print("FAIL [css-vars] Color.kt/Accents.kt/design-spec 一个声明色都没读到（量具读不到 = 没验到）")
+        return False
+    issues = check_web_theme_text(css, declared, WEB_THEME_REL)
+    print(f"[css-vars] {WEB_THEME_REL}：{len(declared)} 个权威声明色，硬编码/死引用/深色漏覆盖共 {len(issues)} 项")
+    if issues:
+        print("FAIL：新 Web UI 色值未对拍 Color.kt（或变量/深色块不完整）")
+        for i in issues:
+            print("    " + i)
+        return False
+    return True
+
+
+def web_theme_self_test() -> int:
+    """量具自检：注入旧紫色/死变量/深色漏覆盖必须红，干净 CSS 必须绿。"""
+    declared = {"#2D6A4F", "#40916C", "#1B4332", "#D4A373", "#E9C46A", "#2E9E5B",
+                "#E63946", "#457B9D", "#FAFAF8", "#FFFFFF", "#F0EFE9", "#1A1C1A",
+                "#5C5F5C", "#D4D4D0", "#121413", "#232625", "#2A2C2B", "#E8E8E6",
+                "#A0A3A0", "#3A3C3B", "#F5E6D3", "#5C3D1E", "#FFDAD6", "#93000A"}
+    good = """:root { --relay-primary: #2D6A4F; --relay-bg: #FAFAF8; }
+:root[data-theme="dark"] { --relay-bg: #121413; }
+body { color: var(--relay-primary); background: var(--relay-bg); }"""
+    failures = 0
+    def expect(name: str, css: str, want_bad: bool) -> None:
+        nonlocal failures
+        issues = check_web_theme_text(css, declared, "<self-test>")
+        if bool(issues) == want_bad:
+            print(f"  ok   {name} — {issues if issues else '无命中'}")
+        else:
+            failures += 1
+            print(f"  FAIL {name} — 期望{'红' if want_bad else '绿'}，实得 {issues}")
+    expect("干净 CSS 放行", good, False)
+    expect("注入旧紫 #6B4EE6 判红", good.replace("#2D6A4F", "#6B4EE6"), True)
+    expect("注入旧紫 #8B5CF6 判红", good + "\n.x { color: #8B5CF6; }", True)
+    expect("死变量判红", good.replace("var(--relay-primary)", "var(--not-defined)"), True)
+    expect("深色漏覆盖判红", good.replace('--relay-bg: #121413;', '--other: #121413;'), True)
+    if failures:
+        print(f"量具自检失败 {failures} 项")
+        return 1
+    print("Web UI CSS 量具自检全过（旧紫/死变量/漏覆盖逐条报红）")
+    return 0
+
 
 def css_rule_block(src: str, selector: str) -> str:
     """按花括号平衡取出 selector 的声明块，不引 CSS 解析库。"""
@@ -402,13 +553,25 @@ def main() -> int:
     ap.add_argument(
         "--css-vars",
         action="store_true",
-        help="只跑原型 CSS 变量语义门禁（不需要参考图/ImageMagick；死引用或深色漏覆盖即非零）",
+        help="只跑 CSS 变量语义门禁（原型 + 桌面 Web UI 主题；死引用/深色漏覆盖/另立色值即非零）",
+    )
+    ap.add_argument(
+        "--self-test",
+        action="store_true",
+        help="Web UI 主题 CSS 量具自检：注入旧紫/死变量必须报红，干净 CSS 必须放行",
     )
     args = ap.parse_args()
 
     root = Path(args.root).resolve() if args.root else repo_root()
+    if args.self_test:
+        return web_theme_self_test()
     if args.css_vars:
-        return check_css_vars(root)
+        proto_ok = check_css_vars(root) == 0
+        web_ok = check_web_theme_css(root)
+        if proto_ok and web_ok:
+            print("OK：原型与桌面 Web UI 的 CSS 变量/色值语义均通过")
+            return 0
+        return 1
     declared = load_declared(root)
     derived = derived_palette(declared)
     accepted = load_accepted(root)

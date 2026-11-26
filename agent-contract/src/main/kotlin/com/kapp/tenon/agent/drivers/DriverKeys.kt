@@ -2,6 +2,7 @@
 
 package com.kapp.tenon.agent.drivers
 
+
 /**
  * 驱动键的**唯一归一化来源**（别名口径只许有一份实现）。
  *
@@ -10,7 +11,7 @@ package com.kapp.tenon.agent.drivers
  * 同一个 agent 在三处被寻址，而这三处曾经各写一份规则：
  *
  * - 群内派单解析：`ControlPlane.resolveCliDriver`（用 agent 键匹配已注册驱动的 `driverId`）；
- * - 岗位档案：`AgentProfiles.normalizeKey`（把任意写法归一成档案键）；
+ * - 岗位档案：`BotProfiles.normalizeKey`（把任意写法归一成档案键）；
  * - 登记表：`DriverRegistry` 里各驱动自报的 `driverId`。
  *
  * 规则本身很小（小写、去 `-cli` 后缀、`antigravity → agy`），但**只要有两份实现就会
@@ -22,7 +23,7 @@ package com.kapp.tenon.agent.drivers
  *
  * - **注册**：`cliDriverRegistrations` 与各驱动的 `driverId`（[cliDriverId]）；
  * - **解析 / 在位**：`ControlPlane.resolveCliDriver`（[driverIdAliases]）；
- * - **档案**：`AgentProfiles.normalizeKey`（[canonicalKey] + [stripCliSuffix]）。
+ * - **档案**：`BotProfiles.normalizeKey`（[canonicalKey] + [stripCliSuffix]）。
  *
  * ## 取值域（逐条对齐既有实现，行为零变更）
  *
@@ -61,8 +62,7 @@ object DriverKeys {
      */
     fun canonicalKey(rawKey: String?): String? {
         val key = rawKey?.trim()?.lowercase().orEmpty()
-        if (key.isEmpty()) return null
-        return if (key == ANTIGRAVITY) AGY else key
+        return if (key.isEmpty()) null else if (key == ANTIGRAVITY) AGY else key
     }
 
     /** 去掉 CLI 驱动 id 后缀（幂等：没有后缀时原样返回）。 */
@@ -102,6 +102,5 @@ object DriverKeys {
      * 刻意**不对 `driverId` 再做归一**：驱动 id 由各驱动自报、已是规范形态；
      * 这里放宽一点，就会让「注册了一个不符合约定的 id」永远不被发现。
      */
-    fun matchesDriverId(rawKey: String?, driverId: String): Boolean =
-        driverId in driverIdAliases(rawKey)
+    fun matchesDriverId(rawKey: String?, driverId: String): Boolean = driverId in driverIdAliases(rawKey)
 }

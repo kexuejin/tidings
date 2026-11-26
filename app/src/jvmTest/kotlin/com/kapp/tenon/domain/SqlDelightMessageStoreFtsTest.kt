@@ -166,6 +166,17 @@ class SqlDelightMessageStoreFtsTest {
         // 最新 .sq 建表已含它们，退回旧形状时同样要退掉。
         runCatching { driver.execute(null, "ALTER TABLE AgentArtifactEntity DROP COLUMN sha256", 0) }
         runCatching { driver.execute(null, "ALTER TABLE AgentArtifactEntity DROP COLUMN summary", 0) }
+        // bot 化后 AgentArtifactEntity 已从主 .sq 删除，而本用例从 10.sqm 起跑迁移链 ——
+        // 会建那张表的 2.sqm 不在链上，17.sqm 的 ALTER 又需要它存在。这里按迁移前的形状
+        // 补一个最小夹具：只服务「FTS 触发器修复」这条判据，不代表产品还保留这张表。
+        driver.execute(
+            null,
+            "CREATE TABLE IF NOT EXISTS AgentArtifactEntity (" +
+                "node_id TEXT NOT NULL, artifact_id TEXT NOT NULL, session_id TEXT NOT NULL, " +
+                "file_id TEXT, name TEXT NOT NULL, bytes INTEGER, mime TEXT, at INTEGER NOT NULL, " +
+                "PRIMARY KEY (node_id, artifact_id))",
+            0,
+        )
         // 18.sqm 的 card_payload 同理（升级轮 T-2a，(cardId, rev) 原位刷新的最新载荷）——
         // 漏退这一列的现场：migrate(10→19) 跑 18.sqm 的 ALTER 时 duplicate column name。
         runCatching { driver.execute(null, "ALTER TABLE MessageEntity DROP COLUMN card_payload", 0) }

@@ -40,9 +40,16 @@ fun agentPeers(agent: AgentSlice, node: NodeSlice, settings: SettingsSlice): Lis
 }
 
 /**
- * 底栏徽标：会话用未读总数，Agent 用**属于 Agent 的**待处理数。
+ * 底栏徽标：只有会话一项，取未读总数。
  *
- * 与 [navBadges] 的聚合版本逐字同义（两个数都为 0 时不放进 map，页签就不画空徽标）。
+ * 为什么它是独立的纯投影而不是 `App.kt` 里的私有函数：截图门禁在 `androidApp` 模块，
+ * 它渲染的是**同一个** `CompactScaffold`，必须喂**同一份**徽标数字。私有函数跨不了模块，
+ * 门禁就只能自己算一遍 —— 于是"门禁绿了、应用上却是另一回事"又回来了。放在 `:app` 的
+ * `domain` 包（引入 `navigation`，不反过来）保持依赖方向朝上。
+ *
+ * 这里原来还给 Agent 页签算过「属于 Agent 的待处理数」。那个页签随 agent 残留屏一并撤销，
+ * 徽标分支也已删（原型 bot 化：导航 5→4）。未读为 0 时不放进 map，页签就不画空徽标。
+ * 后三个入参保留是为了不打断截图预览与 `App.kt` 的既有调用形状；本函数只读 `chat`。
  */
 fun navBadges(
     chat: ChatSlice,
@@ -52,6 +59,4 @@ fun navBadges(
 ): Map<String, Int> = buildMap {
     val unread = chat.unreadByPeer.values.sum()
     if (unread > 0) put(AppRoutes.CONVERSATIONS, unread)
-    val agentPending = agentPeers(agent, node, settings).sumOf { chat.pendingByPeer[it.nodeId] ?: 0 }
-    if (agentPending > 0) put(AppRoutes.AGENTS, agentPending)
 }

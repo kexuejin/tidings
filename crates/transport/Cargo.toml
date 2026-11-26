@@ -1,0 +1,21 @@
+[package]
+name = "tenon-transport"
+description = "N2: real luciola Rust crate transport (TOFU secure session, no JVM/JNA)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+# rlib keeps the existing Rust/JNI consumers; staticlib lets Kotlin/Native
+# link the same pure functions on iOS. Both ABIs coexist and the c_abi module
+# is the only mobile-facing surface.
+crate-type = ["rlib", "staticlib"]
+
+[dependencies]
+# N2：生产依赖（不再像 S3 那样只在 dev-dependencies 调一个 stub 函数）。
+luciola = "0.11.0"
+tokio = { version = "1", features = ["full"] }
+serde_json = "1"
+sha2 = "0.10"
+tenon-protocol = { path = "../protocol" }

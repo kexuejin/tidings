@@ -48,6 +48,9 @@ object CodecMsg {
         "agentIntent",
         // 执行状态（插件 → 全群）与声明式卡片：四态枚举与对象校验见 [validateMsg]。
         "agentState", "card",
+        // 群内 #主题（Discord 式讨论维度）。P0-1：漏加这个键 = 带 topic 的帧被对端
+        // hasOnlyKeys 整帧拒收（senderId 事故同形）。协议改动 ⇒ 两端必须同版本发布。
+        "topic",
     )
 
     /**
@@ -145,6 +148,14 @@ object CodecMsg {
             if (o["agentIntent"] !is JsonObject) return false
         }
 
+        // 群内 #主题（可选）：值是标签本体，**不带 #**（# 是 UI 的前缀，不进线上字节）。
+        // 取值域复用 agent-channel 的 tag 长度上限，不另立枚举——#主题本质是 tag。
+        if (o.containsKey("topic")) {
+            val topic = (o["topic"] as? kotlinx.serialization.json.JsonPrimitive)?.content ?: return false
+            if (topic.isBlank() || topic.startsWith("#")) return false
+            if (topic.length > Limits.AGENT_CHANNEL_TAG) return false
+        }
+
         // 声明式卡片（可选）：必须是对象，且受 [Limits.CARD_BYTES] 字节预算约束。
         // 发送侧超限**拒绝不截断**（`NodeOutbound.groupTextVariants`），接收侧按同一
         // 数值整帧拒收 —— 队列重放走 `decodeTcp`，同一份校验再跑一遍，三处同源。
@@ -157,13 +168,10 @@ object CodecMsg {
         // 徽标只画这四态，多出来的值等于 UI 上的一个空洞，不如在协议层就挡住。
         if (o.containsKey("agentState")) {
             val state = (o["agentState"] as? JsonPrimitive)?.takeIf { it.isString } ?: return false
-            if (state.content !in GROUP_AGENT_STATES) return false
+            if (state.content !in GroupAgentStates.ALL) return false
         }
         return true
     }
-
-    /** `agentState` 的四态（规格 §4.1）：界面的执行状态徽标只画这四个。 */
-    private val GROUP_AGENT_STATES = setOf("accept", "blocked", "completed", "failed")
 
     /** recall / pk 的群引用一致性：有 groupId 就必须有非负 groupRev，反之亦然。 */
     internal fun validateGroupRef(o: JsonObject): Boolean {
@@ -233,7 +241,7 @@ object CodecMsg {
      *
      * @param card 声明式卡片对象；调用方负责不超过 [Limits.CARD_BYTES]
      * @param senderId 真正的说话者（`agent:<宿主 nodeId>:<agentId>`）。**卡片动作靠它**：
-     *   接收端用 `AgentSenderId.parse` 从这一格取出宿主，才知道把 `op=action` 发回哪台机器。
+     *   接收端用 `BotSenderId.parse` 从这一格取出宿主，才知道把 `op=action` 发回哪台机器。
      *   不带 ⇒ 对方的按钮点了无处可发（真机 A22 现场）
      */
     fun textPayloadWithCard(
@@ -282,6 +290,7 @@ object CodecMsg {
         agentState: String? = null,
         /** 声明式卡片负载（可选）。见 `GroupTextMsgPayload.card` 的预算与拒绝纪律。 */
         card: JsonObject? = null,
+        topic: String? = null,
     ): JsonElement {
         // **会话归属必须成对**（与下面 recall 的 groupId/groupRev 同一条纪律，同一处收口）：
         // `validateMsg` 对 group-text 只认「两个都有」或「两个都没有」，只给 sessionId
@@ -312,6 +321,11 @@ object CodecMsg {
                 agentIntent = agentIntent,
                 agentState = agentState,
                 card = card,
+                // 与接收侧 validateMsg 同一份 AGENT_CHANNEL_TAG 预算：超长 topic 会被
+                // 整帧拒收（P1-4）。在唯一构造点收敛，别让下一个接 #主题 的调用方
+                // 重演「发送成功、对方没收到」。
+                topic = topic?.takeIf { it.isNotBlank() && !it.startsWith("#") }
+                    ?.take(Limits.AGENT_CHANNEL_TAG),
             ),
         )
     }
@@ -335,4 +349,20 @@ object CodecMsg {
     /** 私聊窗口震动：线上只有 `{kind:"nudge"}`。 */
     fun nudgePayload(): JsonElement =
         wireJson.encodeToJsonElement(NudgeMsgPayload.serializer(), NudgeMsgPayload(kind = MsgKinds.NUDGE))
+}
+
+/**
+ * 群文本 `agentState` 的四态闭集（规格 §4.1）——**唯一取值域**。
+ *
+ * 校验端 [CodecMsg.validateMsg] 与生产端 `AssistantQuestNotice.toProtocolAgentState`
+ * 共引用这一份；`entitySpecParityGate` 也锚定这里的四个常量。`const val` 在编译期
+ * 内联，运行期看不出两处是否同源，所以「只定义一次」必须由源码守卫钉住。
+ */
+object GroupAgentStates {
+    const val ACCEPT = "accept"
+    const val BLOCKED = "blocked"
+    const val COMPLETED = "completed"
+    const val FAILED = "failed"
+
+    val ALL = setOf(ACCEPT, BLOCKED, COMPLETED, FAILED)
 }

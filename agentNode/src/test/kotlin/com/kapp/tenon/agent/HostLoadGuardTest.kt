@@ -44,7 +44,7 @@ class HostLoadGuardTest {
             udpPort = 0, bindHost = "127.0.0.1",
         )
         agent.start(scope)
-        val registry = AgentSessionRegistry()
+        val registry = BotSessionRegistry()
         val plane = ControlPlane(
             agent, httpPort = 0, token = "", sessions = registry,
             loadProbe = { 0.99 },
@@ -52,7 +52,7 @@ class HostLoadGuardTest {
         val entry = com.kapp.tenon.agent.plugins.PluginRegistry.Entry(
             manifest = com.kapp.tenon.agent.plugins.PluginManifest(
                 pluginId = "worker", name = "worker",
-                leader = com.kapp.tenon.core.protocol.TeamMemberInfo(agentId = "w1", name = "worker", role = "leader"),
+                leader = com.kapp.tenon.agent.plugins.PluginAgentRef(agentId = "w1", name = "worker", role = "leader"),
             ),
             baseUrl = "http://127.0.0.1:1", httpPort = 1, agentSenderIds = emptyList(), registeredAt = 0,
         )

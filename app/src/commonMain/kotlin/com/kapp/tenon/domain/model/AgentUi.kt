@@ -537,8 +537,8 @@ data class WorkspaceUi(
      *
      * 为什么必须显式送而不是靠到达序：DSH 的工作区分组顺序是**用户可手工拖动的**一份
      * 台账（`packages/api/workspace-controller/src/commands.ts` 的 `insertBefore`），
-     * 与"最近活动"无关；而手机落库后 `selectAllAgentWorkspaces` 是 `ORDER BY updated_at DESC`
-     * —— 到达序在重启后就被打乱了，只靠它复现不了用户定的顺序。
+     * 与"最近活动"无关；而到达序是接收时刻、不是用户定的顺序，只靠它复现不了宿主台账里
+     * 那份排列（bot 化后工作区绑定是 `GroupMeta.virtualAgents` 的协议事实，agent 状态走内存态）。
      *
      * 与 [at] 同纪律：**只用于排序，不用于显示时间**。
      */

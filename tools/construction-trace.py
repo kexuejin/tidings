@@ -296,8 +296,8 @@ def main():
         # 驱动契约层（会话制契约 + 事件七型 + 驱动键归一）。它是从 :agentNode 的 drivers
         # 包搬出来的独立模块；漏掉这一行不会报错，只会让契约层的注释静默不受门禁约束。
         "agent-contract/src/main",
-        # 编排层（:orchestration）：从 :desktopApp 下沉的工单/责任链/台账/卡片补丁。
-        "orchestration/src/main",
+        # bot→IM 投影桥（:bot-im）：独立的 bot 通道模块，漏了会让它的注释静默不受门禁约束。
+        "bot-im/src/main",
     ]
     hits = scan(base, roots)
     if args.rule:

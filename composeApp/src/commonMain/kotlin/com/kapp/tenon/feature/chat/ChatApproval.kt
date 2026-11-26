@@ -5,11 +5,9 @@ package com.kapp.tenon.feature.chat
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -24,9 +22,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.unit.dp
 import com.kapp.tenon.core.fs.readFileBytes
@@ -39,10 +34,7 @@ import com.kapp.tenon.ui.theme.RelayShapes
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.stringResource
-import com.kapp.tenon.domain.model.AgentApprovalDecision
-import com.kapp.tenon.domain.model.AgentApprovalUi
 import com.kapp.tenon.domain.model.DeliveryState
-import com.kapp.tenon.feature.agents.AgentApprovalRow
 import com.kapp.tenon.generated.resources.chat_delivery_failed
 import com.kapp.tenon.generated.resources.chat_delivery_queued
 import com.kapp.tenon.generated.resources.chat_delivery_recalled
@@ -162,48 +154,4 @@ internal fun DeliveryState.stateIcon(): DrawableResource? = when (this) {
     // 像「状态行少画了东西」。与 Queued 共用 ic_clock_pending（同一族语义）。
     DeliveryState.Sending -> Res.drawable.ic_clock_pending
     else -> null
-}
-
-/**
- * 会话内待审批条 —— **复用看板那一行**（[AgentApprovalRow]），不另画一份。
- *
- * ## 为什么必须同一行
- *
- * 修复前这里是"另一套审批 UI"：只显示工具名 + **原始 sessionId**、没有 summary、没有
- * L3 确认卡、没有「本会话免审」。于是同一条高危请求，在 Agent 看板里需要二次确认并说清
- * 要执行什么，在聊天里却是一颗按钮盲批 —— 安全档位随入口变化，用户根本不知道自己在批什么。
- *
- * ## 为什么不再是红底警告条
- *
- * 审批条出现时用户已经在会话里，红底横幅会把"待你处置"读成"出错了"。改为普通卡面 +
- * 发丝线：风险由行内的 L1/L2/L3 徽标表达（那才是分级该待的地方），而不是整块底色的情绪。
- */
-@Composable
-internal fun ChatApprovalBanner(
-    approvals: List<AgentApprovalUi>,
-    now: Long,
-    onRespond: ((approvalId: String, allow: Boolean) -> Unit)?,
-    onRespondChoice: ((approvalId: String, decision: AgentApprovalDecision) -> Unit)? = null,
-    modifier: Modifier = Modifier,
-    isReadOnly: ((AgentApprovalUi) -> Boolean)? = null,
-) {
-    Surface(
-        color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            approvals.forEachIndexed { index, approval ->
-                if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                AgentApprovalRow(
-                    approval = approval,
-                    now = now,
-                    onRespond = onRespond,
-                    onRespondChoice = onRespondChoice,
-                    isReadOnly = isReadOnly?.invoke(approval) == true,
-                )
-            }
-        }
-    }
 }

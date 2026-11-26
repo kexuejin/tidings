@@ -30,9 +30,37 @@ object RelayControllerOps
  *
  * 覆盖个人资料、端口、主题、通知免打扰策略、持久化配置与 Remote Tenon 中继通信。
  */
+/**
+ * P1-3：设置写的唯一原子入口 —— 读旧值 → 算新值 → 落盘 → 推 UI，全部在一个临界区。
+ *
+ * 为什么收 transform 而不是"一份算好的 settings"：旧写法所有调用点都是
+ * `state.value.settings.copy(...)` 再 handlePersist，读在锁外、写也在锁外。两个后台协程
+ * （例如中继配置与传输卡片上传记录）能拿到同一份陈旧 settings，后落的把先落的字段整体盖掉
+ * ——没有异常、没有日志，用户只看到某个设置"自己回去了"。
+ *
+ * 为什么用专用的 [RelayController.settingsLock] 而不是 state.lock：
+ * store.save 是阻塞文件 IO（FileSettingsStore），不该占着保护全部 core 表的那把锁；
+ * 这里只串行化设置写，与其它锁无锁序环。
+ * 也**不把 store.save 放进 _state.update 的 lambda**：那个 lambda 在 CAS 竞争下会重放，
+ * 同一份设置会被写多次盘，还会让别的 flow 更新卡在 IO 上。
+ */
+internal fun RelayController.handlePersist(transform: (RelaySettings) -> RelaySettings) {
+    settingsLock.withLock {
+        val next = transform(_state.value.settings)
+        store.save(next)
+        _state.update { it.copy(settings = next) }
+    }
+}
+
+/**
+ * 调用方已经持有完整 [RelaySettings] 时用（恢复流程、测试夹具）。
+ *
+ * 这条重载没法修补"调用方在锁外从陈旧快照算出的值"：生产路径只要出现
+ * `state.value.settings.copy(...)` 再写，就必须改用上面的 transform 重载，
+ * 把计算搬进临界区，否则 P1-3 的丢写照样发生。
+ */
 internal fun RelayController.handlePersist(settings: RelaySettings) {
-    store.save(settings)
-    _state.update { it.copy(settings = settings) }
+    handlePersist { settings }
 }
 
 

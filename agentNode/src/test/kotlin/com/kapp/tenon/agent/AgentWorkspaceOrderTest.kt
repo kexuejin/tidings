@@ -14,7 +14,7 @@ import kotlin.test.assertNull
  * 工作区台账的 order（注册表持久序）测试。
  *
  * 守的是一条真机缺陷：桌面端自己也是宿主（advertiseAgent = true），它的工作区台账经
- * [AgentWorkspaceRegistry] 记账后落进 AgentWorkspaceEntity.host_order。而这张台账曾经
+ * [BotWorkspaceRegistry] 记账后落进 AgentWorkspaceEntity.host_order。而这张台账曾经
  * **没有 order 字段** —— 桌面库里 15/15 工作区的 host_order 是 NULL，手机库同一批却是
  * 0/1/2/3/5/6/7，于是同一批工作区在两端排序不同。
  *
@@ -38,7 +38,7 @@ class AgentWorkspaceOrderTest {
 
     @Test
     fun outboundRecordThenInboundRecordKeepsOrder() {
-        val registry = AgentWorkspaceRegistry()
+        val registry = BotWorkspaceRegistry()
         // 出站那一路：ControlPlane.agentWorkspace 在发出帧之后记本宿主的工作区。
         registry.record(
             nodeId = "host",
@@ -57,7 +57,7 @@ class AgentWorkspaceOrderTest {
 
     @Test
     fun inboundFrameWithoutOrderDoesNotWipeExistingOrder() {
-        val registry = AgentWorkspaceRegistry()
+        val registry = BotWorkspaceRegistry()
         registry.recordInboundWorkspace(inbound("host", order = 7L))
         assertEquals(7L, registry.workspacesOf("host").single().order)
 
@@ -81,7 +81,7 @@ class AgentWorkspaceOrderTest {
      */
     @Test
     fun concurrentUpdatesNeverWipeTheOrder() {
-        val registry = AgentWorkspaceRegistry()
+        val registry = BotWorkspaceRegistry()
         val barrier = java.util.concurrent.CyclicBarrier(2)
         val threads = listOf(7L, null).map { order ->
             Thread {
@@ -108,7 +108,7 @@ class AgentWorkspaceOrderTest {
 
     @Test
     fun orderStaysNullWhenNobodyReportedIt() {
-        val registry = AgentWorkspaceRegistry()
+        val registry = BotWorkspaceRegistry()
         registry.recordInboundWorkspace(inbound("host", order = null))
         assertNull(registry.workspacesOf("host").single().order, "没人报过就是 null，不猜一个 0")
     }

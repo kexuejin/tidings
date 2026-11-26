@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
 import com.kapp.tenon.domain.RelaySettings
 import com.kapp.tenon.domain.NodeSlice
+import com.kapp.tenon.domain.PluginCatalog
 import com.kapp.tenon.domain.SettingsSlice
 import com.kapp.tenon.domain.ChromeSlice
 import com.kapp.tenon.domain.AvatarSlice
@@ -111,6 +112,8 @@ fun SettingsScreen(
     /** 声明了 `atr1` 的已配对宿主数（宿主授权行的值列；与该页 source 工厂同一谓词）。 */
     hostAuthPeerCount: Int = 0,
     avatarSlice: AvatarSlice,
+    /** 插件管理入口的读数来源；默认 = 本机没有控制面（诚实空态）。 */
+    pluginCatalog: PluginCatalog = defaultPluginCatalog,
 ) {
     var subpage by rememberSaveable(initialSubpage) { mutableStateOf(initialSubpage) }
 
@@ -158,6 +161,7 @@ fun SettingsScreen(
                 settingsSlice = settingsSlice,
                 chromeSlice = chromeSlice,
                 hostAuthPeerCount = hostAuthPeerCount,
+                pluginCatalog = pluginCatalog,
                 onNavigateProfile = { subpage = SUBPAGE_PROFILE },
                 onNavigateConnection = { subpage = SUBPAGE_CONN },
                 onOpenPage = onOpenPage,

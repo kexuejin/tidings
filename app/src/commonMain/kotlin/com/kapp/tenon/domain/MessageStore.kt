@@ -177,7 +177,7 @@ interface MessageStore {
     /**
      * 按 questId 读 quest 卡片行（quest 日志流的**宿主归属解析**用，Phase 1）：
      * 行的 `senderId` 是 `agent:<hostNodeId>:<agentId>` 完整形态，解析出 hostNodeId
-     * 就是这单 quest 跑在哪台机器上的唯一事实（`AgentSenderId.parse`）。
+     * 就是这单 quest 跑在哪台机器上的唯一事实（`BotSenderId.parse`）。
      * 返回 rev 最高的现役行；null = 本机没有这张卡。默认 null 同内存存储。
      */
     fun questCardRow(questId: String): QuestCardRow? = null

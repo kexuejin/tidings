@@ -108,7 +108,7 @@ object MsgTypes {
     /**
      * 本端增补：设备向宿主**读或撤免批规则**（cap `atr1`），设备 → 宿主。
      *
-     * 免批表（宿主侧 `AgentToolApprovalStore`）此前只有写入口：设备在审批行上按
+     * 免批表（宿主侧 `BotToolApprovalStore`）此前只有写入口：设备在审批行上按
      * 「始终允许」，宿主落规则 —— 而设备的界面上既看不见也收不回。一份自己
      * 看不见、收不回的授权，用户没法对自己的机器负责；手机端尤其如此。
      *
@@ -137,7 +137,7 @@ object MsgTypes {
      * 插件（cap `agi1`）。请求-响应式 RPC 走 P2P SecureStream 点对点传输，
      * **不经群聊** —— 主群里一条跨设备交接文本都不产生，全群只看一张汇总看板卡。
      *
-     * 与 `/v1/agent/run`（PPE-1 §6.4）的区别：run 是**单向执行状态宣告帧**，
+     * 与 `/v1/bot/run`（PPE-1 §6.4）的区别：run 是**单向执行状态宣告帧**，
      * invoke 是**带租约（deadlineMs）的任务派发请求**，目标节点必须经
      * `AgentExecAuthorizer` 授权后应答 `agent-invoke-result`。两种职责不共用一帧。
      *
@@ -525,7 +525,7 @@ object MsgTypes {
             // （ControlPlane.toolApprovals），与 grant 家族同一先例。
             CAP_AGENT_TOOL_RULES,
             // agc1（M7-T2，D-017）：宿主是 Channel 委派的承接方（编排器 + 插件执行器
-            // 都在本进程）——「宣告与记账成对」的记账在这一刻补齐（AgentSessionRegistry
+            // 都在本进程）——「宣告与记账成对」的记账在这一刻补齐（BotSessionRegistry
             // KDoc 纪律：声明 agc1 的同一批改动里必须有入站处理与诚实拒绝路径）。
             CAP_AGENT_CHANNEL,
         )
@@ -704,7 +704,7 @@ object AgentAckKinds {
      * **这个 tool 以后免审**（按 tool 名粒度，不是整 agent）。
      *
      * 与 [ALLOW_SESSION] 的区别是范围：那条只管一个会话，这条跨会话但只管一个工具名。
-     * 宿主侧把它落进授权表（`AgentToolApprovalStore`），命中时不再打扰对端。
+     * 宿主侧把它落进授权表（`BotToolApprovalStore`），命中时不再打扰对端。
      */
     const val ALWAYS = "always"
 

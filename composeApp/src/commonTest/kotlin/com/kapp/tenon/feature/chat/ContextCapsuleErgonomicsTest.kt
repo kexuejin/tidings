@@ -28,7 +28,6 @@ class ContextCapsuleErgonomicsTest {
         agentName = "dev-lead",
         agentId = "dev-lead",
         hostNodeId = "host-1",
-        isTeam = true,
         workspaces = listOf(
             CapsuleWorkspaceOption("teahouse-mobile", "Teahouse Mobile App"),
             CapsuleWorkspaceOption("teahouse-backend", "Teahouse Backend Service"),
@@ -110,7 +109,6 @@ class ContextCapsuleErgonomicsTest {
             agentName = "e2e",
             agentId = "emp-e2e-01",
             hostNodeId = "host-1",
-            isTeam = false,
             workspaces = emptyList(),
             defaultWsId = null,
         )

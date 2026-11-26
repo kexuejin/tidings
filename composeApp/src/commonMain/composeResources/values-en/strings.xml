@@ -21,7 +21,7 @@
     <string name="common_copied">Copied</string>
     <string name="common_online">Online</string>
     <string name="common_offline">Offline</string>
-    <string name="common_agent">Agent</string>
+    <string name="common_agent">Bot</string>
     <string name="common_human">Colleague</string>
     <string name="common_unknown">Unknown</string>
     <!-- Fallback when a group member / sender has no name: say "Unknown member" instead of hex. -->
@@ -40,7 +40,7 @@
     <string name="conv_filter_all">All</string>
     <string name="conv_filter_unread">Unread</string>
     <string name="conv_filter_groups">Groups</string>
-    <string name="conv_filter_agents">Agents</string>
+    <string name="conv_filter_agents">Bots</string>
     <string name="conv_filter_people">Colleagues</string>
     <string name="conv_filter_workspaces">Project directories</string>
     <string name="conv_filter_empty_title">No conversations in this filter</string>
@@ -64,7 +64,7 @@
     <string name="chat_empty_message">Send the first message. It will be queued even if the peer is offline.</string>
     <string name="chat_first_message">Write the first message</string>
     <string name="chat_no_selection_title">Select a conversation</string>
-    <string name="chat_no_selection_message">Select a colleague or Agent to start chatting.</string>
+    <string name="chat_no_selection_message">Select a colleague or bot to start chatting.</string>
     <string name="chat_composer_hint">Type a message…</string>
     <string name="chat_send">Send</string>
     <!-- 表情入口的无障碍朗读文本。两个壳共用一条：桌面浮层和手机托盘的布局不同，
@@ -175,7 +175,7 @@
     <string name="banner_group_member_removed">Member removed. Notifying group.</string>
     <string name="banner_group_no_permission">Only the group owner or admins can remove members.</string>
     <string name="chat_agent_not_authorized">%1$s did not run: you are not on its authorization list</string>
-    <string name="chat_team_mention_ambiguous">Mention one execution target per message (leader or member); please split it up</string>
+    <string name="chat_agent_mention_ambiguous">Mention one execution target per message (leader or member); please split it up</string>
     <string name="chat_agent_delegated_by_tag">%1$s cannot run it locally; the task was dispatched by tag %2$s to a remote node</string>
     <!-- Dispatch failed: which task, which agent, why. %1$s = task title, %2$s = agent, %3$s = reason. -->
     <string name="chat_agent_dispatch_failed">"%1$s" failed on %2$s: %3$s</string>
@@ -211,7 +211,7 @@
     <string name="chat_group_id_label">groupId</string>
     <string name="chat_group_copy_id">Copy group ID</string>
     <string name="chat_group_id_copied">Copied</string>
-    <string name="group_member_agent_badge">Agent</string>
+    <string name="group_member_agent_badge">Bot</string>
     <string name="chat_group_members_header">Members (%1$d)</string>
     <string name="chat_group_info_hint">Group metadata synchronizes across members only; invitations and removals adhere to group policies.</string>
     <string name="chat_group_add_member">Add members</string>
@@ -418,12 +418,6 @@
     <string name="team_detail_missing_body">Its seat may have been removed from the group. Go back to the roster.</string>
     <string name="hub_activity_last_format">Last active %1$s</string>
     <string name="hub_activity_offline_format">Offline · last active %1$s</string>
-    <string name="agent_detail_assignments_section_title">Memberships</string>
-    <string name="agent_detail_no_assignments">Not in any team yet</string>
-    <string name="agent_detail_assignment_leader">Lead</string>
-    <string name="agent_detail_assignment_member">Member</string>
-    <string name="agent_detail_default_team_mark">Primary team</string>
-    <string name="agent_detail_default_team_inferred">inferred</string>
     <string name="exec_config_entry">Execution</string>
     <string name="exec_config_catalog_title">Runtimes on this computer</string>
     <string name="exec_config_catalog_hint">Sign-in is managed by each command-line tool itself; you will be prompted in the chat if a run fails.</string>
@@ -441,50 +435,15 @@
     <string name="exec_config_empty">No configurable seats on this computer yet</string>
     <string name="exec_config_member_unnamed">Unnamed</string>
     <!-- Agent detail page (Phase B4): the first stop after tapping a card, full entity view. -->
-    <string name="agent_detail_groups_section_title">Serving groups</string>
-    <string name="agent_detail_workspaces_section_title">Project directories</string>
-    <string name="agent_detail_sessions_section_title">Sessions</string>
-    <string name="agent_detail_members_title">Members</string>
-    <string name="agent_detail_no_groups">Not in any collab group yet</string>
-    <string name="agent_detail_no_workspace">No project directories yet</string>
     <string name="agent_detail_ws_session_count">%1$d sessions</string>
-    <string name="agent_detail_missing_title">This agent is no longer listed</string>
     <string name="agent_detail_missing_body">Its seat or project directory may have been revoked. Go back to the card stream.</string>
-    <string name="agent_employee_register">Register as employee</string>
-    <string name="agent_employee_edit">Edit employee</string>
-    <string name="agent_employee_dialog_title_register">Register as employee</string>
-    <string name="agent_employee_dialog_title_edit">Edit employee</string>
-    <string name="agent_employee_name_label">Employee name</string>
-    <string name="agent_employee_name_hint">Any text works, e.g. Frontend Wang</string>
-    <string name="agent_employee_duty_label">Role Tag</string>
-    <string name="agent_employee_token_hint">The group @ name is derived from the employee name and does not change when you rename.</string>
-    <string name="agent_employee_unavailable">This agent has not reported its identity yet, so it cannot be registered. Try again once it connects to the host.</string>
-    <string name="agent_employee_save">Save</string>
-    <string name="agent_employee_scope_label">Who can call it</string>
-    <string name="agent_employee_scope_owner">Only me</string>
-    <string name="agent_employee_scope_members">Any member of the group</string>
-    <string name="agent_employee_scope_owner_hint">When someone else @-mentions it, they are told they have no execution right. My own other devices must be approved under Trusted devices first.</string>
-    <string name="agent_employee_scope_members_hint">Any member of this group who @-mentions it will really run commands on this machine. Only enable this when everyone in the group is trusted.</string>
     <string name="agent_employee_scope_rejected">"Who can call it" was not changed: the setting did not reach this machine, so the employee keeps its previous scope.</string>
     <string name="employee_profile_saved">Employee profile saved: %1$s</string>
     <string name="employee_profile_saved_aliased">Employee profile saved: %1$s (uses a local alias in %2$s)</string>
-    <string name="employee_profile_rejected">Employee profile not saved: the name is invalid, or this agent already has one.</string>
+    <string name="employee_profile_rejected">Employee profile not saved: the name is invalid, or this bot already has one.</string>
     <string name="employee_profile_forgotten">Employee profile removed: %1$s. Their seats in groups are untouched.</string>
     <string name="employee_profile_forgotten_partial">Employee profile removed: %1$s, but %2$d group(s) still reference it — those groups keep showing the old name.</string>
-    <string name="agent_profile_section_title">Employee profiles</string>
-    <string name="agent_profile_hint">Names and @ handles live here. Removing a record does not remove the person from a group.</string>
-    <string name="agent_profile_meta_groups_format">@%1$s · %2$s · %3$d groups</string>
-    <string name="agent_profile_meta_alone_format">@%1$s · %2$s · in no group</string>
-    <string name="agent_profile_empty">No employee records yet. Give a local agent a name and it becomes an employee.</string>
-    <string name="agent_profile_new">New profile</string>
-    <string name="agent_profile_edit">Edit profile</string>
-    <string name="agent_profile_forget">Remove record</string>
-    <string name="agent_profile_forget_body">The record for "%1$s" will be deleted.</string>
-    <string name="agent_profile_forget_hint">They stay in their groups with the same @ handle; only the employee name goes away.</string>
     <string name="workspace_no_sessions">No sessions</string>
-    <string name="workspace_detail_empty_title">This project directory has no sessions yet</string>
-    <string name="workspace_detail_empty_body">The agent host has not reported any sessions for it yet. Wait for it to run, or go back to the project directory list.</string>
-    <string name="workspace_detail_empty_back">Back to project directories</string>
     <string name="workspace_sessions_not_synced">Sessions are not synced here yet (the host reports %1$d); opening this project directory pulls them.</string>
     <string name="workspace_board_queue_format">%1$d queued</string>
     <string name="workspace_board_runs_format">%1$d running</string>
@@ -501,22 +460,11 @@
     <string name="workspace_new_segment">New Segment</string>
     <string name="workspace_branch_label">Branch</string>
     <string name="workspace_unassigned">Unassigned project directory</string>
-<string name="agent_empty_subtitle">%1$d project directories</string>
     <!-- Empty state (prototype relay.html:4563-4579): warn banner + "Agent (0)" head + card body + "check nodes" row.
          No wire key in the copy: prototype relay.html:4562 forbids printing `ag1`. -->
-    <string name="agent_empty_title">No agent is running yet</string>
-    <string name="agent_empty_message">Connect a driver and create your first employee; its project directories will show up here.</string>
-    <string name="agent_empty_section">Agent (0)</string>
-    <string name="agent_empty_card">No agent is running on this computer or on any connected device yet. Connect a driver and create an employee, and cards will appear here automatically.</string>
-    <string name="agent_empty_exit_title">Check the Nodes page</string>
-    <string name="agent_empty_exit_body">Confirm the device is online, then come back</string>
     <!-- Warm onboarding card (UX spec §2.6): shown once project directories exist but none is
          bound to a group yet. It does NOT replace the empty state — when the empty state holds
          there is no directory to bind, so the button would be a dead end. -->
-    <string name="agent_onboarding_device_title">Found a device on your network: %1$s (online)</string>
-    <string name="agent_onboarding_device_body">It is ready to give you a digital team</string>
-    <string name="agent_onboarding_bind_target">Directory to link: %1$s</string>
-    <string name="agent_onboarding_bind_cta">Link its first project now</string>
     <string name="agent_offline_title">Agent Offline</string>
     <string name="agent_offline_message">Last seen %1$s. Messages will be queued and sent upon reconnect.</string>
     <string name="agent_messages_title">Chat Messages</string>
@@ -537,10 +485,10 @@
          on a real signal; the whole line is absent when there is no evidence — see
          feature/chat/AgentComposerStatus.kt. -->
     <string name="chat_composer_status_queued">Your message is queued — it starts after the current round</string>
-    <string name="chat_composer_status_thinking">Agent is thinking / working…</string>
+    <string name="chat_composer_status_thinking">Bot is thinking / working…</string>
     <string name="chat_composer_status_awaiting_approval">Waiting for your approval…</string>
-    <string name="chat_composer_status_unresponsive">Agent stopped responding (no recent activity)</string>
-    <string name="chat_composer_status_stopped">Agent stopped after an error</string>
+    <string name="chat_composer_status_unresponsive">Bot stopped responding (no recent activity)</string>
+    <string name="chat_composer_status_stopped">Bot stopped after an error</string>
     <string name="agent_session_meta">%1$s · %2$s</string>
     <string name="agent_session_started">Started at %1$s</string>
     <string name="agent_session_events_count">%1$d events</string>
@@ -637,7 +585,7 @@
     <string name="trusted_devices_copy_node_id">Copy Node ID</string>
     <string name="trusted_devices_copy_pairing_link">Copy Pairing Link</string>
     <string name="device_trust_title">Device access</string>
-    <string name="device_trust_desc">Decides whether a device without a pairing code may connect. Separate from the agent permissions below.</string>
+    <string name="device_trust_desc">Decides whether a device without a pairing code may connect. Separate from the bot permissions below.</string>
     <string name="device_trust_verify">Require approval (recommended)</string>
     <string name="device_trust_verify_desc">An unknown device needs one approval from you here</string>
     <string name="device_trust_auto">Trust automatically</string>
@@ -652,7 +600,7 @@
     <string name="device_trust_invite_hint">Let the other device scan this code: it carries this machine's public key only, no pairing secret, so the device appears under pending requests and you decide.</string>
     <string name="device_trust_invite_copy">Copy invite link</string>
     <string name="device_trust_invite_unavailable">The luciola identity is not ready yet, so no invite code can be drawn.</string>
-    <string name="device_trust_note">This only decides who can connect; which agents they may use is set by the permissions below.</string>
+    <string name="device_trust_note">This only decides who can connect; which bots they may use is set by the permissions below.</string>
     <string name="trusted_devices_policy_title">Trust Policy</string>
     <string name="trusted_devices_policy_request">Require Approval (New devices require confirmation)</string>
     <string name="trusted_devices_policy_auto">Auto-Trust (Automatically trust discovered peers)</string>
@@ -682,24 +630,14 @@
     <string name="set_host_auth_offline">offline</string>
     <string name="set_home_host_auth_count">%1$d host(s)</string>
     <string name="tool_approvals_unavailable">The control plane is not running, so the approval list cannot be read right now.</string>
-    <string name="tool_approvals_agent">agent %1$s</string>
-    <string name="tool_approvals_all_agents">all agents</string>
+    <string name="tool_approvals_agent">bot %1$s</string>
+    <string name="tool_approvals_all_agents">all bots</string>
     <string name="tool_approvals_row_meta">%1$s · %2$s</string>
     <string name="tool_approvals_row_ws">Project directory %1$s</string>
     <string name="tool_approvals_revoke">Revoke</string>
     <string name="tool_approvals_revoked">Revoked %1$d rule(s); the next request for that tool will ask again</string>
     <string name="tool_approvals_gone">That rule is already gone (it may have been revoked before)</string>
     <string name="tool_approvals_send_failed">Not revoked — the host may be offline; try again later</string>
-    <string name="roster_write_title">Agent roster-write authorization</string>
-    <string name="roster_write_desc">Whether an agent must ask you before renaming an employee, creating a team, or changing its roster.</string>
-    <string name="roster_write_ask">Ask every time</string>
-    <string name="roster_write_auto">Write directly</string>
-    <string name="roster_write_current_ask">Now: every write raises an approval card; nothing is written until you approve, and a timeout counts as a refusal.</string>
-    <string name="roster_write_current_auto">Now: writes go through without asking. This only affects later calls; switching back to "ask every time" takes effect immediately.</string>
-    <string name="roster_write_denied">Could not write the tier file (%1$s); the tier is unchanged.</string>
-    <string name="roster_write_error">The tier file has a problem, so it runs as "ask every time": %1$s</string>
-    <string name="roster_write_note">This switch lives in a local file: agents have no write route for it, so they cannot approve themselves.</string>
-    <string name="roster_write_unavailable">The control plane is not running, so this authorization cannot be read or changed right now.</string>
     <string name="desk_nav_connection">Connection</string>
     <string name="desk_nav_notifications">Notifications</string>
     <string name="desk_nav_appearance">Appearance</string>
@@ -745,8 +683,8 @@
 
     <!-- 设置：屏2 通知、外观、能力、数据与诊断 -->
     <string name="set_more_notif_title">Notifications</string>
-    <string name="set_more_notif_agent">Agent Notifications</string>
-    <string name="set_more_notif_agent_sub">Notify on new messages in Agent sessions</string>
+    <string name="set_more_notif_agent">Bot Notifications</string>
+    <string name="set_more_notif_agent_sub">Notify on new messages in Bot sessions</string>
     <string name="set_more_notif_mention">Notify only when @mentioned</string>
     <string name="set_more_notif_mention_sub">Other messages enter inbox silently</string>
     <string name="set_more_notif_quiet">Quiet Hours</string>
@@ -758,6 +696,32 @@
     <string name="set_caps_title">Capability Declarations</string>
     <string name="set_caps_peer_visible">Visible to peers</string>
     <string name="set_caps_saved">Changes are rebroadcast immediately; peers see them on their next presence.</string>
+    <!-- Plugin manager (prototype m-set-plugins / d-settings-plugins). Failure messages
+         carry a cause and a way forward; "unavailable" is never phrased as "none installed". -->
+    <string name="set_plugins_title">Plugins</string>
+    <string name="set_plugins_subtitle">Extensions &amp; bots</string>
+    <string name="set_plugins_summary">%1$d installed · %2$d running</string>
+    <string name="set_plugins_home_summary">%1$d enabled / %2$d installed</string>
+    <string name="set_plugins_home_unavailable">—</string>
+    <string name="set_plugins_loading">Loading plugin list…</string>
+    <string name="set_plugins_loading_short">Loading…</string>
+    <string name="set_plugins_installed_group">Installed plugins (%1$d)</string>
+    <string name="set_plugins_row_sub">%1$s · %2$s · state: %3$s</string>
+    <string name="set_plugins_state_online">Online</string>
+    <string name="set_plugins_state_offline">Offline</string>
+    <string name="set_plugins_state_installed">Installed</string>
+    <string name="set_plugins_state_disabled">Disabled</string>
+    <string name="set_plugins_state_unknown">Unknown state</string>
+    <string name="set_plugins_hint">Read-only view: installation and toggling are handled by the desktop control plane.</string>
+    <string name="set_plugins_empty_title">No plugins installed</string>
+    <string name="set_plugins_empty_body">Sample plugins live in examples/plugins. Installation goes through the desktop control plane API; this screen is read-only.</string>
+    <string name="set_plugins_error_no_control_plane">Plugin list unavailable on this device (the local control plane is desktop-only).</string>
+    <string name="set_plugins_error_transport">Can't load plugins: the control plane did not respond. Make sure it is running on the desktop, then retry.</string>
+    <string name="set_plugins_error_http">Can't load plugins: the control plane returned an error. Check its status on the desktop.</string>
+    <string name="set_plugins_error_bad_response">Can't load plugins: the response format is unrecognized. Check that the desktop and this device run matching versions.</string>
+    <string name="set_plugins_retry">Retry</string>
+    <!-- Removed by mistake in Batch A1: HostCardActions still calls
+         RelayUiTexts.revisionSupersedesCard(); restore the original wording. -->
     <!-- Settings home row values / fallbacks (see values/strings.xml). -->
     <string name="set_home_notify_mention_only">Mentions only</string>
     <string name="set_home_notify_quiet">Quiet</string>
@@ -975,10 +939,35 @@
     <string name="desktop_view_agents">Agents</string>
     <string name="desktop_view_automation">Automation</string>
 
+    <!-- U4 mobile bottom-nav items and secondary entries (same semantics as desktop Web) -->
+    <string name="mobile_tab_conversations">Chats</string>
+    <string name="mobile_tab_bots">Bots</string>
+    <string name="mobile_tab_plugins">Plugins</string>
+    <string name="mobile_tab_settings">Settings</string>
+    <string name="mobile_bots_empty_title">No bots available yet</string>
+    <string name="mobile_bots_empty_hint">Invite a bot plugin as a group member, or install one from the Plugins page.</string>
+    <string name="mobile_plugins_empty_title">No plugins installed</string>
+    <string name="mobile_plugins_empty_hint">Plugins bring bot members and A2UI cards; manage installed plugins here.</string>
+    <string name="mobile_plugins_unavailable_title">Can't load the plugin list</string>
+    <string name="mobile_plugins_loading_title">Loading the plugin list</string>
+    <string name="mobile_settings_secondary_title">More</string>
+
+    <!-- U4 in-group #topic (a tag dimension, not a new channel entity) -->
+    <string name="mobile_topic_all">#All</string>
+    <string name="mobile_topic_filter_label">Filter by #topic</string>
+
+    <!-- U4 P0: dispatch/chat signal split and sender filter -->
+    <string name="mobile_badge_dispatch">Dispatch</string>
+    <string name="mobile_badge_chat">Chat</string>
+    <string name="mobile_sender_all">All messages</string>
+    <string name="mobile_sender_humans">Humans only</string>
+    <string name="mobile_sender_bots">Bots only</string>
+    <string name="mobile_bot_guide_title">Bots in this group</string>
+    <string name="mobile_bot_guide_body">A bot is a group member: @bot with no dispatch intent is a chat, not a task. Enable the dispatch chip to create a task: @bot #bug fix the login crash.</string>
+
     <!-- 菜单栏、工具栏 -->
     <string name="desktop_menu_new_conversation">New Conversation</string>
     <string name="desktop_menu_import_files">Import Files…</string>
-    <string name="desktop_menu_agents">Agents</string>
     <string name="desktop_menu_copy_node_id">Copy Node ID</string>
     <string name="desktop_menu_refresh_nodes">Refresh Nodes</string>
     <string name="desktop_menu_diagnostics">Diagnostics Package</string>
@@ -1019,7 +1008,7 @@
     <string name="desktop_title_tagline">Direct LAN messaging and file transfers</string>
     <string name="desktop_inspector_title">Details</string>
     <string name="desktop_inspector_collapse">Collapse details</string>
-    <string name="chat_group_agents_ready">%1$d agents ready</string>
+    <string name="chat_group_agents_ready">%1$d bots ready</string>
     <string name="chat_caps_section">Capabilities</string>
     <string name="desktop_more_actions">More actions</string>
     <string name="desktop_title_files">Saved and active files</string>
@@ -1089,7 +1078,7 @@
     <string name="r2_shell_empty_scan_sub">Install Tenon on the phone and scan this code to pair</string>
     <string name="r2_shell_empty_drop_title">Drop a file in</string>
     <string name="r2_shell_empty_drop_sub">Try it between two of your own devices first</string>
-    <string name="r2_shell_empty_agent_title">This computer runs an Agent</string>
+    <string name="r2_shell_empty_agent_title">This computer runs a Bot</string>
     <string name="r2_shell_empty_agent_sub">It is already receiving files; open it for status and logs</string>
     <string name="r2_shell_empty_footline">Devices with “Allow discovery” on in your LAN appear here automatically</string>
     <string name="r2_shell_empty_footline_warn">On first run, if macOS asks to “allow incoming connections”, choose Allow</string>
@@ -1159,8 +1148,8 @@
     <string name="desktop_tray_open_main">Open Main Window</string>
     <string name="desktop_tray_received_files">Received Files</string>
     <string name="desktop_tray_received_files_count">Received Files (%1$d)</string>
-    <string name="desktop_tray_agent_running">Local Agent running</string>
-    <string name="desktop_tray_agent_stopped">Local Agent stopped</string>
+    <string name="desktop_tray_agent_running">Local Bot running</string>
+    <string name="desktop_tray_agent_stopped">Local Bot stopped</string>
     <string name="desktop_tray_open_settings">Settings…</string>
     <string name="desktop_tray_quit">Quit Tenon</string>
 
@@ -1246,7 +1235,7 @@
     <!-- "Agent deliverables" section in cabinet tab 2 (spec §2.5③, view-only variant):
          artifacts grouped by project directory; tapping a row returns to the session that
          produced it. Nothing is moved on disk, so the copy never says "open the file". -->
-    <string name="cabinet_agent_artifacts_title">Agent deliverables</string>
+    <string name="cabinet_agent_artifacts_title">Bot deliverables</string>
     <string name="cabinet_agent_artifacts_hint">The file itself lives in the session that produced it — tap a row to go there</string>
     <string name="cabinet_agent_artifacts_no_ws">Not in a project directory</string>
     <string name="cabinet_peer_title">%1$s\'s Cabinet</string>
@@ -1358,8 +1347,9 @@
     <string name="banner_screen_view_unavailable">Remote screen viewing is currently unavailable on peer or local device</string>
     <string name="banner_screen_view_ended">Screen session ended (%1$s)</string>
     <string name="banner_agent_ack_send_failed">The decision wasn't delivered, so the request stays pending. Try again shortly.</string>
-    <string name="banner_agent_ack_not_confirmed">The peer doesn't send approval receipts (feature off, or it's offline). Your choice is recorded; what actually runs is up to the peer's Agent.</string>
+    <string name="banner_agent_ack_not_confirmed">The peer doesn't send approval receipts (feature off, or it's offline). Your choice is recorded; what actually runs is up to the peer's bot.</string>
     <string name="banner_luciola_unavailable_platform">Encrypted channel failed to start: this shell has no luciola wiring (missing platform implementation). This device cannot talk to other devices for now.</string>
+    <string name="banner_restore_read_failed">Could not read local data. Restore did not finish; please try again.</string>
     <string name="banner_luciola_unavailable_native">Encrypted channel failed to start: the luciola native library is missing or failed to load (incomplete install or version mismatch). This device cannot talk to other devices for now.</string>
     <string name="screen_reason_declined">Peer declined</string>
     <string name="screen_reason_busy">Peer is busy</string>
@@ -1547,27 +1537,6 @@
     <string name="chat_pk_title">Games</string>
 
     <!-- Agent Approvals & Controls -->
-    <string name="agent_approval_title">Pending Approvals</string>
-    <string name="agent_approval_allow">Approve</string>
-    <string name="agent_approval_deny">Deny</string>
-    <string name="agent_approval_expired">Expired</string>
-    <string name="agent_approval_status_approved">Approved</string>
-    <string name="agent_approval_status_denied">Denied</string>
-    <string name="agent_approval_tool_label">Tool</string>
-    <string name="agent_approval_expires_label">Expires</string>
-    <string name="agent_approval_allow_session">Allow for this session</string>
-    <string name="agent_approval_allow_always">Always allow this tool</string>
-    <string name="agent_approval_status_allowed_session">Session Allowed</string>
-    <string name="agent_approval_view_diff">View Details</string>
-    <string name="agent_approval_diff_title">Parameters &amp; Diff Details</string>
-    <string name="agent_approval_confirm_l3_title">Approve this high-risk action?</string>
-    <string name="agent_approval_confirm_l3_body">This request runs a high-risk operation. Once approved, it goes through immediately.</string>
-    <string name="agent_approval_confirm_always_body">After confirming, this agent will not ask again on this device when it calls this tool.</string>
-    <string name="agent_approval_risk_unrated">Unrated</string>
-    <string name="agent_approval_risk_l1">L1 Read-Only</string>
-    <string name="agent_approval_risk_l2">L2 Modify</string>
-    <string name="agent_approval_risk_l3">L3 Danger</string>
-    <string name="agent_approval_readonly">Read-Only (No Approval Rights)</string>
     <string name="workspace_host_badge">👑 Local Host</string>
     <string name="workspace_remote_badge">🌐 Remote project directory</string>
     <string name="workspace_perm_ro">Read-Only (RO)</string>
@@ -1581,9 +1550,6 @@
     <string name="workspace_grant_mgr_btn">Permissions</string>
     <string name="workspace_source_label">Source: %1$s</string>
     <string name="workspace_perm_label">Permission: %1$s</string>
-    <string name="agent_queue_title">Task Queue</string>
-    <string name="agent_queue_cancel">Cancel task</string>
-    <string name="agent_runs_title">Runs</string>
     <string name="agent_run_state_running">Running</string>
     <string name="agent_run_state_succeeded">Succeeded</string>
     <string name="agent_run_state_failed">Failed</string>
@@ -1717,15 +1683,6 @@ Collaboration channel connected; project directory events and progress will sync
     <string name="conv_preview_draft">Draft: %1$s</string>
     <string name="nodes_mdns_row_desc">Discovered device, not paired yet</string>
     <!-- T21 approval authority/records/revoke, grant list wording, agent-empty buckets, stale frame -->
-    <string name="agent_approval_status_revoked">Revoked</string>
-    <string name="agent_approval_allow_session_hint">"Allow for this session" stops asking for similar requests in this session. Undo it from that session's detail page.</string>
-    <string name="agent_approval_scope_hint">"Allow for this session" covers the current session only; "Always allow this tool" spans sessions but only this one tool name.</string>
-    <string name="agent_approval_revoke_session">Ask again for each request</string>
-    <string name="agent_approval_history_title">Approval history</string>
-    <string name="agent_empty_agents_only_title">Agent reported</string>
-    <string name="agent_empty_agents_only_message">The Agent on this device has not reported any project directory or session yet.</string>
-    <string name="agent_empty_agents_only_card">An Agent has been reported, but it has not declared any project directory or session yet. Cards will appear here once it starts working.</string>
-    <string name="agent_empty_section_n">Agent (%1$d)</string>
     <string name="workspace_grant_unknown_peer">Unknown member</string>
     <string name="workspace_grant_state_approved">Approved</string>
     <string name="workspace_grant_state_denied">Denied</string>
@@ -1827,11 +1784,11 @@ Collaboration channel connected; project directory events and progress will sync
     <string name="capsule_sheet_title">Choose target</string>
     <string name="capsule_sheet_recent">Recent tasks</string>
     <string name="capsule_sheet_new_task">Start a new task</string>
-    <string name="capsule_sheet_empty">No authorized project directory for this agent yet. Tap “Start a new task” to dispatch directly.</string>
+    <string name="capsule_sheet_empty">No authorized project directory for this bot yet. Tap “Start a new task” to dispatch directly.</string>
 
     <!-- Group settings · agent & workspace authorization panel (plan §5.1) -->
-    <string name="group_auth_title">Agents &amp; project directory authorization</string>
-    <string name="group_auth_note">Stationing belongs to the machine owner: a stationed agent inherits this group\'s project directory; until the directory is exposed, the seat cannot execute.</string>
+    <string name="group_auth_title">Bots &amp; project directory authorization</string>
+    <string name="group_auth_note">Stationing belongs to the machine owner: a stationed bot inherits this group\'s project directory; until the directory is exposed, the seat cannot execute.</string>
     <string name="group_auth_agents_section">Agents &amp; teams in this group</string>
     <string name="group_auth_workspaces_section">Authorized project directories (whitelist)</string>
     <string name="group_auth_readonly_note">This device is not the project directory host of this group; the panel is read-only.</string>
@@ -1842,8 +1799,8 @@ Collaboration channel connected; project directory events and progress will sync
     <string name="group_auth_team_members">%1$d members</string>
     <string name="group_auth_badge_self">Declared here</string>
     <string name="group_auth_entry">Authorization</string>
-    <string name="group_auth_stationed_section">Agents on this device</string>
-    <string name="group_auth_stationed_empty">No agents on this device to station.</string>
+    <string name="group_auth_stationed_section">Bots on this device</string>
+    <string name="group_auth_stationed_empty">No bots on this device to station.</string>
     <string name="group_auth_foreign_section">Declared by other devices (read-only)</string>
 
     <!-- Group settings · this group's project directory row (project directory plan §4.1) -->
@@ -1869,29 +1826,7 @@ Collaboration channel connected; project directory events and progress will sync
     <string name="seat_duty_label">Duty</string>
 
     <!-- Team roster (team creation plan §2.2; v1 declaration & display only) -->
-    <string name="team_roster_button">Team Roles</string>
     <string name="team_view_roster">View Team</string>
-    <string name="team_roster_readonly_hub_notice">Team rosters and roles are managed in Agent Hub; group view is read-only.</string>
-    <string name="team_roster_dialog_title">Team Roles · %1$s</string>
-    <string name="team_roster_dialog_title_readonly">Team Profile · %1$s</string>
-    <string name="team_roster_enable_switch">Enable Team Collaboration</string>
-    <string name="team_roster_enable_desc">The leader coordinates tasks and delegates execution to specialized members.</string>
-    <string name="team_roster_no_ws_warning">Choose this group\'s project directory in group settings before enabling a team.</string>
-    <string name="team_roster_seat_label">Seat</string>
-    <string name="team_roster_leader_label">👑 Leader (unified window): %1$s</string>
-    <string name="team_roster_members_section">Roster (preset, editable)</string>
-    <string name="team_roster_member_index">Member %1$d</string>
-    <string name="team_roster_member_name_label">Role Name</string>
-    <string name="team_roster_member_role_label">Responsibility</string>
-    <string name="team_roster_add_member">+ Add Member</string>
-    <string name="team_roster_quick_roles">Quick Roles</string>
-    <string name="team_roster_role_code">Coding</string>
-    <string name="team_roster_role_review">Review</string>
-    <string name="team_roster_role_test">Testing</string>
-    <string name="team_roster_role_architect">Architecture</string>
-    <string name="team_roster_role_frontend">Frontend</string>
-    <string name="team_roster_role_backend">Backend</string>
-    <string name="team_roster_role_security">Security</string>
     <string name="team_exec_config_label">Role:</string>
     <string name="team_exec_kind_worker">Lead Worker</string>
     <string name="team_exec_kind_reviewer">Reviewer</string>
@@ -1903,7 +1838,6 @@ Collaboration channel connected; project directory events and progress will sync
     <string name="team_exec_prompt_badge">Persona</string>
     <string name="team_exec_custom_prompt_placeholder">Custom persona &amp; focus prompt for this member (optional)</string>
     <string name="team_exec_model_placeholder">Model id (e.g. claude-opus-4-1); blank = driver default</string>
-    <string name="team_roster_apply_config">Apply Team Configuration</string>
     <string name="team_member_detail_title">Member Config · %1$s</string>
     <string name="team_member_role_badge">Assigned Role</string>
     <string name="team_member_prompt_title">Custom Instructions &amp; Persona</string>
@@ -1928,70 +1862,7 @@ Collaboration channel connected; project directory events and progress will sync
     <string name="team_member_agent_id_format">Role ID: %1$s</string>
     <string name="team_detail_groups_empty">This team hasn\'t joined any groups yet</string>
     <string name="team_member_no_execution_host">Current device does not host this team\'s execution environment. Read-only.</string>
-    <string name="team_roster_max_members">Up to %1$d</string>
-    <string name="team_roster_remove_member">Remove</string>
-    <string name="team_roster_alias_hint">This group already has @%1$s, so the member here will be @%2$s</string>
-    <string name="team_roster_limit_warning">Cannot exceed %1$d characters</string>
-    <string name="team_roster_required_warning">Cannot be empty</string>
-    <string name="team_roster_slug_warning">Only lowercase letters, digits and hyphens</string>
-    <string name="team_roster_duplicate_warning">Duplicated in this team, please choose another</string>
-    <string name="team_roster_disable_note">Once off, group members will no longer see this agent's team roster; @ still points to the agent.</string>
-    <string name="team_roster_member_note">Members are division-of-work labels: no extra group seats, no separate execution.</string>
-    <string name="team_roster_mobile_notice">Execution drivers and models are managed by Desktop host</string>
     <string name="team_roster_badge">Team (%1$d)</string>
-    <string name="team_roster_saved">Team configuration is now active</string>
-    <string name="team_roster_seat_missing">This agent's seat was just revoked. Reopen Group Auth and try again.</string>
-    <string name="team_roster_invalid">Team roster not saved: a member name conflicts with group @ tokens or exceeds limits.</string>
-    <string name="team_profile_managed">This team\'s roster is managed by its team profile. Edit the team itself; the change applies to every group it joined.</string>
-    <string name="team_profile_saved">Team profile saved: %1$s (%2$d groups)</string>
-    <string name="team_profile_saved_partial">Team profile saved: %1$s (%2$d groups; %3$d could not be written, save again to retry)</string>
-    <string name="team_profile_saved_orphan">Team profile saved: %1$s (not in any group yet -- invisible in groups and on phones, @ cannot reach it; attach it later from a group's info sheet)</string>
-    <string name="team_profile_saved_aliased">%1$d of those groups already had a member with that name; the local alias is in effect there (mention it by the alias)</string>
-    <string name="team_profile_rejected">Team profile not saved: invalid name, empty roster, or a target group is not writable.</string>
-    <string name="team_profile_dissolve">Dissolve team</string>
-    <string name="team_profile_dissolve_hint">Dissolving removes this team from every group: seats go back to single agents, nobody is removed from a group, and the leader can still be mentioned.</string>
-    <string name="team_profile_dissolve_confirm_body">The name and roster of "%1$s" will be deleted and cannot be restored.</string>
-    <string name="team_profile_dissolved">Dissolved "%1$s"; seats in %2$d groups are back to single agents</string>
-    <string name="team_profile_dissolved_bare">Dissolved "%1$s"</string>
-    <string name="team_profile_dissolved_partial">Dissolved "%1$s"; %2$d groups released, %3$d not released — their seats still point at this team, remove them from those groups by hand</string>
-    <string name="team_profile_new">New team</string>
-    <string name="team_profile_edit">Edit team</string>
-    <string name="agent_team_ai_new">AI team</string>
-    <string name="agent_team_title">Build a team with AI</string>
-    <string name="agent_team_need_label">What kind of team do you need?</string>
-    <string name="agent_team_need_hint">e.g. an Android team for development and testing</string>
-    <string name="agent_team_generate">Generate</string>
-    <string name="agent_team_generating">Generating…</string>
-    <string name="agent_team_generate_failed">Could not generate a plan (no usable driver pair). Check driver settings and try again.</string>
-    <string name="agent_team_regenerate">Regenerate</string>
-    <string name="agent_team_preview_leader">Leader</string>
-    <string name="agent_team_preview_members">Members</string>
-    <string name="agent_team_prompt_label">Instructions &amp; Persona Guidelines</string>
-    <string name="agent_team_prompt_hint">Customize guidelines and standards for this member; leave empty for defaults</string>
-    <string name="agent_team_inspirations_title">Team Inspiration Templates</string>
-    <string name="agent_team_template_fullstack">🚀 Full-Stack Feature Team</string>
-    <string name="agent_team_template_fullstack_prompt">Build a full-stack feature delivery team with an architect leading decomposition, paired with coding and review agents</string>
-    <string name="agent_team_template_quality">🛡️ Quality &amp; Security Guardians</string>
-    <string name="agent_team_template_quality_prompt">Build a quality guard team responsible for multi-pass cross review and security compliance checks</string>
-    <string name="agent_team_template_test">🧪 Automated Testing Strike Team</string>
-    <string name="agent_team_template_test_prompt">Build a specialized testing team focused on unit test completion, regression test writing, and edge-case validation</string>
-    <string name="team_profile_leader_focus_title">Leader Agent</string>
-    <string name="team_profile_leader_focus_desc">Receives external task dispatches, coordinates member work, and drives delivery</string>
-    <string name="team_profile_leader_role_desc">The leader receives all tasks assigned to this squad and coordinates the team.</string>
-    <string name="team_profile_members_sub_desc">The leader can delegate subtasks to these members.</string>
-    <string name="team_profile_add_preset_chip">+ Add %1$s</string>
-    <string name="team_profile_desc_label">Squad Description</string>
-    <string name="team_profile_desc_hint">Describe what this squad is responsible for...</string>
-    <string name="agent_team_kind_worker">Worker</string>
-    <string name="agent_team_kind_reviewer">Reviewer</string>
-    <string name="agent_team_groups_label">Add to groups (pick at least one)</string>
-    <string name="agent_team_confirm">Create team</string>
-    <string name="agent_team_exec_rejected">Team created, but these execution profiles were rejected:</string>
-    <string name="agent_team_default_name">New team</string>
-    <string name="agent_team_default_role">member</string>
-    <string name="agent_team_role_coder">Coding</string>
-    <string name="agent_team_role_tester">Testing</string>
-    <string name="agent_team_role_reviewer">Review</string>
     <string name="agent_duty_lead">Team Lead</string>
     <string name="agent_duty_coder">Software Dev</string>
     <string name="agent_duty_reviewer">Code Review</string>
@@ -2000,33 +1871,6 @@ Collaboration channel connected; project directory events and progress will sync
     <string name="agent_duty_writer">Tech Writing</string>
     <string name="agent_duty_ops">DevOps</string>
     <string name="agent_duty_assistant">Assistant</string>
-    <string name="team_profile_dialog_title_new">Create Squad</string>
-    <string name="team_profile_dialog_title_edit">Edit team</string>
-    <string name="team_profile_name_label">Name</string>
-    <string name="team_profile_name_hint">e.g. Frontend Team</string>
-    <string name="team_profile_leader_label">Leader</string>
-    <string name="team_profile_leader_hint">Tasks go to the leader, who splits them among members</string>
-    <string name="team_profile_leader_select_placeholder">Select a leader agent</string>
-    <string name="team_profile_member_select_placeholder">Add agent or project member</string>
-    <string name="team_profile_members_label">Additional Members (Optional)</string>
-    <string name="team_profile_member_name_label">Name in team</string>
-    <string name="team_profile_member_role_label">Role</string>
-    <string name="team_profile_member_add">Add a member</string>
-    <string name="team_profile_member_remove">Remove</string>
-    <string name="team_profile_member_empty">No members yet. A team needs at least one member.</string>
-    <string name="team_profile_groups_label">Groups</string>
-    <string name="team_profile_groups_hint">Checking a group adds the whole team at once (members come with the profile). Groups that already have it are not added twice.</string>
-    <string name="team_profile_groups_none">No groups yet. You can save the profile now and attach the team later.</string>
-    <string name="team_profile_groups_in">Joined</string>
-    <string name="team_profile_groups_optional">Leaving this empty is fine: save the profile now and attach the team later from a group's info sheet. A team in no group is invisible in groups and on phones, and @ cannot reach it.</string>
-    <string name="team_profile_prereq_body">A team needs a local leader before it can run tasks. The leader must be chosen from agents that have reported an identity on this machine; it cannot be typed in.</string>
-    <string name="team_profile_no_leaders">No agent on this machine has reported an identity yet. Check that the host is online; agents appear in the leader list automatically once connected.</string>
-    <string name="team_profile_save_new">Create Squad</string>
-    <string name="team_profile_save_edit">Save team</string>
-    <string name="team_profile_group_section">Add a team</string>
-    <string name="team_profile_group_section_hint">Add an existing team to this group in one step.</string>
-    <string name="team_profile_group_add">Add to group</string>
-    <string name="team_profile_group_all_present">Every local team is already in this group</string>
     <string name="banner_group_meta_rejected">Change exceeds the single-frame limit and was not saved. Reduce members or shorten names.</string>
 
     <string name="chat_caps_label">Capabilities: %1$s</string>
@@ -2044,31 +1888,6 @@ Collaboration channel connected; project directory events and progress will sync
     <string name="transfer_folder_badge">Folder</string>
 
     <string name="workspace_create_group_browse">Browse…</string>
-    <string name="orchestration_adjust_or_new_task">"%1$s" — adjust this prototype, or start a new task?</string>
-    <string name="orchestration_send_as_adjustment">Send as adjustment</string>
-    <string name="orchestration_send_as_new_task">Send as new task</string>
-    <string name="orchestration_local_assignee">%1$s (this device)</string>
-    <string name="orchestration_stage_proto_1">Prototype design</string>
-    <string name="orchestration_stage_proto_2">Implementation</string>
-    <string name="orchestration_stage_proto_3">Test &amp; acceptance</string>
-    <string name="orchestration_stage_impl_1">Coding</string>
-    <string name="orchestration_stage_impl_2">Self-heal verification</string>
-    <string name="orchestration_stage_impl_3">Final merge review</string>
-    <string name="orchestration_team_ready">Team ready: %1$s leads; auto-start in %2$d s, or run/cancel now</string>
-    <string name="orchestration_unreviewed_notice">No independent review</string>
-    <string name="orchestration_picked_worker">%1$s takes this one</string>
-    <string name="orchestration_chain_retry_unsupported">One-tap retry is not available for chain tickets: follow the blocked card guidance, then @ the team again</string>
-    <string name="orchestration_revision_supersedes_card">This version was sent back and a new chain is running. Use the new card; this one is closed.</string>
-    <string name="orchestration_diff_ready_prompt">Changes are ready; awaiting your merge</string>
-    <string name="orchestration_diff_ready_detail">Changes ready: %1$s (+%2$d −%3$d)</string>
-    <string name="orchestration_answered_no_changes">Finished — no files changed</string>
-    <string name="orchestration_answered_no_changes_detail">Finished — no files changed: %1$s</string>
-    <string name="orchestration_patch_hint_exists">A file the patch creates already exists in the project directory. Move or commit it, then merge again</string>
-    <string name="orchestration_patch_hint_mismatch">Patch does not match current files — review manually</string>
-    <string name="orchestration_patch_hint_file_missing">The patch file is gone; ask the runner to re-run</string>
-    <string name="orchestration_patch_hint_workspace_missing">Project directory not found; confirm its location</string>
-    <string name="orchestration_patch_hint_failed">Patch could not be applied: %1$s</string>
-    <string name="orchestration_stage_handoff_speech">[%1$s] Implementation complete, please cross-review @%2$s.</string>
 
     <!-- Desktop shell copy (ARP-3). Same shape as the existing desktop_* keys. -->
     <string name="desktop_app_title_waiting">Tenon (%1$d)</string>
@@ -2146,7 +1965,7 @@ Collaboration channel connected; project directory events and progress will sync
     <string name="set_access_bridge_inject">Last injectable message %1$s</string>
     <string name="set_access_bridge_never_inject">None of the judged messages got injected: no target session was found, or the sender is not allowed to execute.</string>
     <string name="set_access_bridge_window">Window holds up to %1$d · judged %2$d: injectable %3$d · not injected %4$d</string>
-    <string name="set_access_bridge_empty">This machine has not judged any agent-addressed message yet.</string>
+    <string name="set_access_bridge_empty">This machine has not judged any bot-addressed message yet.</string>
     <string name="set_access_bridge_note">There is no online light here: the bridge is an external program, and the host only learns it is alive when it comes to poll. If the line above is long past, it has stopped.</string>
     <string name="set_access_bridge_unreadable">The bridge runs on the host machine; the node readings here are unaffected — open this page on the desktop to inspect the bridge.</string>
     <string name="set_access_causes_title">Why unresolved</string>
@@ -2154,8 +1973,8 @@ Collaboration channel connected; project directory events and progress will sync
     <string name="set_access_cause_sender_not_permitted">The sender is not allowed to execute</string>
     <string name="set_access_cause_requested_gone">The session you picked is gone</string>
     <string name="set_access_cause_requested_outside">The session you picked belongs to another project directory</string>
-    <string name="set_access_cause_no_unbound_session">This agent has no session to work in — start one without a project directory</string>
-    <string name="set_access_cause_no_session">No session for this agent in this project directory</string>
+    <string name="set_access_cause_no_unbound_session">This bot has no session to work in — start one without a project directory</string>
+    <string name="set_access_cause_no_session">No session for this bot in this project directory</string>
     <string name="set_access_pairing_card">Pairing</string>
     <string name="set_access_pairing_trusted">Trusted devices</string>
     <string name="set_access_pairing_trusted_sub">Approve devices, revoke access, see the whole ledger</string>
@@ -2176,7 +1995,7 @@ Collaboration channel connected; project directory events and progress will sync
     <!-- Personal Assistant, Quest Collaboration and External Chat -->
     <string name="conv_badge_assistant">Assistant</string>
     <string name="conv_active_quests_badge">%1$d quests</string>
-    <string name="chat_notice_external_chat_disabled">External agent chat is disabled; message was not dispatched to local agent</string>
+    <string name="chat_notice_external_chat_disabled">External bot chat is disabled; message was not dispatched to local bot</string>
     <string name="card_action_reply">Reply &amp; Tune</string>
     <string name="card_action_resume">Resume</string>
     <string name="card_action_merge">Merge to Main</string>
@@ -2187,7 +2006,7 @@ Collaboration channel connected; project directory events and progress will sync
     <string name="quest_input_dialog_title">Reply to Quest</string>
     <string name="quest_input_dialog_confirm">Submit Reply</string>
     <string name="quest_input_dialog_cancel">Cancel</string>
-    <string name="quest_input_dialog_hint">Enter instructions or reply for the agent…</string>
+    <string name="quest_input_dialog_hint">Enter instructions or reply for the bot…</string>
     <!-- Quest terminal log stream (Phase 1) -->
     <string name="quest_terminal_log_title">Terminal output</string>
     <string name="quest_terminal_log_empty">No terminal output yet</string>
@@ -2220,6 +2039,15 @@ Collaboration channel connected; project directory events and progress will sync
     <string name="automation_task_run_now">Run Now</string>
     <string name="automation_empty_title">No Automation Tasks</string>
     <string name="automation_empty_desc">Schedule tasks to let agents work safely inside isolated worktree sandboxes</string>
+    <string name="automation_discovery_section_title">Discovery Suggestions</string>
+    <string name="automation_discovery_section_desc">Recurring blockers are grouped here; you decide whether to turn one into a task.</string>
+    <string name="automation_discovery_empty">No suggestions yet. Recurring blockers will show up here.</string>
+    <string name="automation_discovery_count">Seen %1$d times in the last 24 hours</string>
+    <string name="automation_discovery_promote">Create draft</string>
+    <string name="automation_discovery_dismiss">Dismiss</string>
+    <string name="automation_discovery_handled">Handled</string>
+    <string name="automation_discovery_draft_name">Fix suggestion: %1$s</string>
+    <string name="automation_discovery_prompt">Investigate and fix the recurring blocker "%1$s" (kind: %2$s, %3$d times in the last 24 hours). Find the root cause first, make the smallest fix, and run the relevant checks. Do not commit or push automatically.</string>
     <!-- 1:1 Conversation & Assistant Roster Info -->
     <string name="conv_info_title">Conversation Info</string>
     <string name="conv_info_peer_title">Peer Settings &amp; Remarks</string>
@@ -2232,7 +2060,7 @@ Collaboration channel connected; project directory events and progress will sync
     <string name="assistant_default_title">Assistant</string>
     <string name="automation_task_cron_error">Cron expression must have 5 valid fields (minute hour day-of-month month day-of-week)</string>
     <string name="subagent_empty_output">No output</string>
-    <string name="assistant_tasks_shortcut">Associated Automation Tasks (%1$d)</string>
+    <string name="assistant_tasks_shortcut">Scheduled tasks (dispatch to a bot)</string>
     <string name="persona_leader">Lead Orchestrator (Leader)</string>
     <string name="persona_architect">System Architect (Architect)</string>
     <string name="persona_tester">Test Guard (Tester)</string>
@@ -2251,9 +2079,9 @@ Collaboration channel connected; project directory events and progress will sync
     <string name="set_assistant_enable_title">Enable Personal Assistant</string>
     <string name="set_assistant_enable_desc">Pin personal assistant in chat list for memos &amp; automation</string>
     <string name="set_external_chat_title">Allow External 1:1 Chat</string>
-    <string name="set_external_chat_desc">Default off; allow external nodes to start 1:1 chat via agent protocol</string>
-    <string name="set_automation_entry_title">Automation Tasks Console</string>
-    <string name="set_automation_entry_desc">Manage scheduled tasks and unattended merges</string>
+    <string name="set_external_chat_desc">Default off; allow external nodes to start 1:1 chat via bot protocol</string>
+    <string name="set_automation_entry_title">Scheduled Tasks</string>
+    <string name="set_automation_entry_desc">Dispatch work to a bot on schedule</string>
     <string name="employee_create_title">New employee</string>
     <string name="employee_create_intro">Configure identity, responsibilities, and AI model backend to join team collaboration.</string>
     <string name="employee_create_field_driver">AI Model Engine</string>
@@ -2317,11 +2145,10 @@ Collaboration channel connected; project directory events and progress will sync
     <string name="team_builder_prereq_title">No employee can lead yet</string>
     <string name="team_builder_prereq_body">Create an employee first, then let it lead.</string>
     <string name="team_builder_create_employee">New employee</string>
-    <string name="team_profile_leader_empty_cta">Create an employee first</string>
     <string name="dispatch_blocked_no_driver">Can't tell which runtime this employee uses</string>
     <string name="dispatch_blocked_no_directory">This group has no project directory</string>
     <string name="dispatch_blocked_dir_denied">This computer isn't authorized for that directory</string>
-    <string name="dispatch_blocked_not_authorized">You can't call this agent</string>
+    <string name="dispatch_blocked_not_authorized">You can't call this bot</string>
     <string name="dispatch_blocked_target_missing">That name is gone</string>
     <string name="dispatch_blocked_team_not_in_group">This team hasn't joined this group</string>
     <string name="dispatch_blocked_team_not_in_group_action">Add the team to this group</string>
@@ -2332,4 +2159,48 @@ Collaboration channel connected; project directory events and progress will sync
     <string name="remediation_token_env">Missing credentials · Set environment variable %1$s</string>
     <string name="remediation_copy_var">Copy variable name</string>
     <string name="remediation_app_model">Model not selected · Open app to choose</string>
+    <!-- Bot scheduled-task UI (batch 2, UI entry): all copy lives here; Kotlin uses t()/stringResource. -->
+    <string name="sched_title">Scheduled Tasks</string>
+    <string name="sched_subtitle">Dispatch work to a bot on schedule</string>
+    <string name="sched_new">New task</string>
+    <string name="sched_new_title">New scheduled task</string>
+    <string name="sched_edit_title">Edit scheduled task</string>
+    <string name="sched_loading">Loading…</string>
+    <string name="sched_read_failed">Couldn't load tasks</string>
+    <string name="sched_retry">Retry</string>
+    <string name="sched_empty_title">No scheduled tasks yet</string>
+    <string name="sched_empty_desc">Create one to have a bot do work on schedule.</string>
+    <string name="sched_unavailable_title">Configure on the host computer</string>
+    <string name="sched_unavailable_desc">Scheduled tasks run on the local control plane; this device is read-only. Open Settings → Scheduled Tasks on your computer to create and manage them.</string>
+    <string name="sched_row_enabled">Enabled</string>
+    <string name="sched_row_disabled">Disabled</string>
+    <string name="sched_row_schedule">Schedule %1$s · time zone %2$s</string>
+    <string name="sched_row_target">Bot %1$s → conversation %2$s</string>
+    <string name="sched_missed_runs">Missed %1$d</string>
+    <string name="sched_last_run_never">Never run</string>
+    <string name="sched_edit">Edit</string>
+    <string name="sched_delete">Delete</string>
+    <string name="sched_run_now">Run once now</string>
+    <string name="sched_dismiss">Dismiss</string>
+    <string name="sched_run_ok">Dispatched: session %1$s, status %2$s</string>
+    <string name="sched_run_notran">Not run: %1$s</string>
+    <string name="sched_action_failed">Action failed: %1$s</string>
+    <string name="sched_save_ok">Saved</string>
+    <string name="sched_save_rejected">Not saved: %1$s</string>
+    <string name="sched_save_failed">Save failed: %1$s</string>
+    <string name="sched_save">Save</string>
+    <string name="sched_cancel">Cancel</string>
+    <string name="sched_field_name">Task name</string>
+    <string name="sched_field_cron">Schedule (5-field cron: min hour day month weekday)</string>
+    <string name="sched_field_tz">Time zone</string>
+    <string name="sched_field_policy">Missed-window policy (RUN_ONCE / SKIP)</string>
+    <string name="sched_field_bot">Target bot plugin id</string>
+    <string name="sched_field_conv">Conversation id for the result</string>
+    <string name="sched_field_prompt">Prompt for the bot</string>
+    <string name="sched_field_enabled">Enable this task</string>
+    <string name="sched_validation_required">Fill in every field</string>
+    <string name="sched_validation_cron">Invalid schedule</string>
+    <string name="sched_validation_tz">Invalid time zone</string>
+    <string name="sched_validation_policy">Invalid missed-window policy</string>
+    <string name="sched_hint_failclosed">Auto-fire is off by default; only "Run once now" actually dispatches.</string>
 </resources>

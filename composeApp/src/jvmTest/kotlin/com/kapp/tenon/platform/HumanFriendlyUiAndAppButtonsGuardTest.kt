@@ -63,7 +63,6 @@ class HumanFriendlyUiAndAppButtonsGuardTest {
         val targets = listOf(
             "composeApp/src/commonMain/kotlin/com/kapp/tenon/feature/chat/ChatHeader.kt",
             "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/components/TopBars.kt",
-            "composeApp/src/commonMain/kotlin/com/kapp/tenon/feature/agents/WorkspaceDetailView.kt",
             "composeApp/src/commonMain/kotlin/com/kapp/tenon/feature/chat/AttachmentStagingRow.kt",
             "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/components/VoiceRecordDialog.kt",
             "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopComposer.kt",

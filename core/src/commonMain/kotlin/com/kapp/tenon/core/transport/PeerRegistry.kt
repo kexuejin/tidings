@@ -124,10 +124,6 @@ class PeerRegistry(private val selfNodeId: String) {
         lock.withLock { listeners += listener }
     }
 
-    fun removeListener(listener: (PeerEvent) -> Unit) {
-        lock.withLock { listeners -= listener }
-    }
-
     private fun emit(event: PeerEvent) {
         val targets = lock.withLock { listeners.toList() }
         for (listener in targets) listener(event)

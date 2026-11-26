@@ -19,13 +19,15 @@ import kotlin.test.assertTrue
  *
  * ## 判据
  *
- * 桌面必须**调用**那两个共享函数（不是复制一份实现），并且候选循环用的是过滤后的
- * 列表。纯函数本身的行为由 `MentionCandidateFilterTest` 钉住；这里只钉"桌面真的用了"。
+ * 桌面必须**调用**那两个共享函数（不是复制一份实现），并且把过滤后的 `visibleTargets`
+ * 交给共享候选渲染 [MentionDropdownItems]，而不是在桌面壳里自己再画一遍候选行。
+ * 纯函数与离线徽标投影的行为由 `MentionCandidateFilterTest` /
+ * `OfflineHostAwarenessGuardTest` 钉住；这里只钉"桌面真的用了共享出口"。
  *
  * ## 反向验证
  *
- * 把桌面 DropdownMenu 改回 `mentionTargets.forEach { target -> … }` 并删掉两个函数调用，
- * [desktopFiltersMentionCandidatesWithTheSharedHelper] 立刻变红。
+ * 把桌面 DropdownMenu 改回内联的 `DropdownMenuItem` 候选行（或
+ * `mentionTargets.forEach { target -> … }`）并删掉共享渲染调用，本类立刻变红。
  */
 class DesktopMentionFilterWiringTest {
 
@@ -47,8 +49,13 @@ class DesktopMentionFilterWiringTest {
                 "而手机端按前缀收窄",
         )
         assertTrue(
-            text.contains("visibleTargets.forEach"),
-            "桌面候选循环没用过滤后的列表（visibleTargets）—— 上面两个调用成了死代码",
+            text.contains("MentionDropdownItems(") && text.contains("visibleTargets = visibleTargets,"),
+            "桌面没把过滤后的 visibleTargets 交给共享候选渲染 —— 两个过滤调用成了死代码，" +
+                "而且候选行一旦回到桌面内联副本，离线徽标又会丢",
+        )
+        assertFalse(
+            text.contains("DropdownMenuItem("),
+            "桌面又自己画候选行了 —— 置灰 /「休眠/离线」徽标会再次单边漂移",
         )
     }
 

@@ -46,8 +46,8 @@ class AgentHookBridgeTest {
     private lateinit var scope: CoroutineScope
     private lateinit var desktop: com.kapp.tenon.core.session.NodeRuntime
     private lateinit var agent: com.kapp.tenon.core.session.NodeRuntime
-    private lateinit var registry: AgentSessionRegistry
-    private lateinit var toolStore: AgentToolApprovalStore
+    private lateinit var registry: BotSessionRegistry
+    private lateinit var toolStore: BotToolApprovalStore
     private lateinit var plane: ControlPlane
     private val desktopFrames = java.util.concurrent.CopyOnWriteArrayList<JsonObject>()
     private val client = HttpClient.newHttpClient()
@@ -76,13 +76,13 @@ class AgentHookBridgeTest {
             desktop.start(scope)
             agent.start(scope)
         }
-        registry = AgentSessionRegistry()
-        toolStore = AgentToolApprovalStore(java.io.File(toolFile.absolutePath + "." + System.nanoTime()))
+        registry = BotSessionRegistry()
+        toolStore = BotToolApprovalStore(java.io.File(toolFile.absolutePath + "." + System.nanoTime()))
         scope.launch { desktop.inbound.collect { env -> desktopFrames += Codec.encode(env).let(Codec.wireJson::parseToJsonElement).toJsonObject } }
         plane = ControlPlane(
             agent, httpPort = 0, token = "", loadProbe = { null },
             sessions = registry,
-            grants = AgentGrantStore(java.io.File(grantFile.absolutePath + "." + System.nanoTime())),
+            grants = BotGrantStore(java.io.File(grantFile.absolutePath + "." + System.nanoTime())),
             toolApprovals = toolStore,
             // 空驱动表：只读通道的端到端用例要往里注册一个探针驱动（其余用例不解析
             // CLI，`resolveCliDriver` 返回 null 的既有结论不变）。
@@ -140,7 +140,7 @@ class AgentHookBridgeTest {
     fun sessionStartRecordsLocallyAndAnnouncesToThePhonePeer() {
         desktopFrames.clear()
         val (code, body) = post(
-            "/v1/agent/hook/session",
+            "/v1/bot/hook/session",
             """{"event":"start","conversationId":"c-1","wsPaths":["/repo/tea"],"title":"Antigravity 会话"}""",
         )
         assertEquals(200, code, body)
@@ -150,7 +150,7 @@ class AgentHookBridgeTest {
         assertTrue(record != null, "会话落本机台账（手机看板的数据源）")
         assertTrue(desktopFrames.any { it["type"]?.jsonPrimitive?.content == "agent-session" }, "agent-session 帧真的出门")
         // Stop：状态翻 done，注入池回收。
-        val (stopCode, stopBody) = post("/v1/agent/hook/session", """{"event":"stop","conversationId":"c-1"}""")
+        val (stopCode, stopBody) = post("/v1/bot/hook/session", """{"event":"stop","conversationId":"c-1"}""")
         assertEquals(200, stopCode, stopBody)
         assertEquals("done", registry.sessionOrNull(runtimeNodeId(), "agy-c-1")?.state)
     }
@@ -160,7 +160,7 @@ class AgentHookBridgeTest {
         toolStore.remember(desktop.profile.nodeId, "antigravity", "run_command", grantedBy = "test", at = 0L)
         desktopFrames.clear()
         val (code, body) = post(
-            "/v1/agent/hook/approval",
+            "/v1/bot/hook/approval",
             """{"tool":"run_command","summary":"ls","timeoutMs":3000}""",
         )
         assertEquals(200, code, body)
@@ -190,7 +190,7 @@ class AgentHookBridgeTest {
             }
         }.start()
         val (code, body) = post(
-            "/v1/agent/hook/approval",
+            "/v1/bot/hook/approval",
             """{"tool":"git push","summary":"推到远端","conversationId":"c-2","timeoutMs":8000}""",
         )
         assertEquals(200, code, body)
@@ -223,7 +223,7 @@ class AgentHookBridgeTest {
             }
         }.start()
         val (code, body) = post(
-            "/v1/agent/hook/approval",
+            "/v1/bot/hook/approval",
             """{"tool":"git push","summary":"对齐键透传","conversationId":"c-9","sessionId":"sess-real-1","timeoutMs":8000}""",
         )
         assertEquals(200, code, body)
@@ -267,7 +267,7 @@ class AgentHookBridgeTest {
             }
         }.start()
         val (code, body) = post(
-            "/v1/agent/hook/approval",
+            "/v1/bot/hook/approval",
             """{"tool":"git push","summary":"冒名挂会话","conversationId":"c-7","sessionId":"$forged","timeoutMs":8000}""",
         )
         assertEquals(200, code, body)
@@ -321,7 +321,7 @@ class AgentHookBridgeTest {
             }
         }.start()
         val (code, body) = post(
-            "/v1/agent/hook/approval",
+            "/v1/bot/hook/approval",
             """{"tool":"git push","summary":"触发器派单","conversationId":"c-11","sessionId":"$ours","timeoutMs":8000}""",
         )
         assertEquals(200, code, body)
@@ -371,7 +371,7 @@ class AgentHookBridgeTest {
         val (sid, policy) = readOnlySession(setOf("read_file"))
         desktopFrames.clear()
         val (code, body) = post(
-            "/v1/agent/hook/approval",
+            "/v1/bot/hook/approval",
             """{"tool":"run_command","summary":"rm -rf build","conversationId":"c-ro","sessionId":"$sid","timeoutMs":5000}""",
         )
         assertEquals(200, code, body)
@@ -412,7 +412,7 @@ class AgentHookBridgeTest {
             }
         }.start()
         val (code, body) = post(
-            "/v1/agent/hook/approval",
+            "/v1/bot/hook/approval",
             """{"tool":"read_file","summary":"看构建日志","conversationId":"c-ro2","sessionId":"$sid","timeoutMs":8000}""",
         )
         assertEquals(200, code, body)
@@ -436,7 +436,7 @@ class AgentHookBridgeTest {
         val (sid, policy) = readOnlySession(setOf("read_file"))
         toolStore.remember(desktop.profile.nodeId, "antigravity", "run_command", grantedBy = "test", at = 0L)
         val (code, body) = post(
-            "/v1/agent/hook/approval",
+            "/v1/bot/hook/approval",
             """{"tool":"run_command","summary":"免批表放行过它","conversationId":"c-ro3","sessionId":"$sid","timeoutMs":5000}""",
         )
         assertEquals(200, code, body)
@@ -478,7 +478,7 @@ class AgentHookBridgeTest {
             }
         }.start()
         val (code, body) = post(
-            "/v1/agent/hook/approval",
+            "/v1/bot/hook/approval",
             """{"tool":"git push","summary":"冒用别人的白名单","conversationId":"c-ro4","sessionId":"$forged","timeoutMs":8000}""",
         )
         assertEquals(200, code, body)
@@ -574,7 +574,7 @@ class AgentHookBridgeTest {
             onEvent: suspend (com.kapp.tenon.agent.drivers.DriverEvent) -> Unit,
         ) {
             approvalBody = post(
-                "/v1/agent/hook/approval",
+                "/v1/bot/hook/approval",
                 """{"tool":"$tool","summary":"rm -rf build","conversationId":"c-ro-e2e","sessionId":"$sessionId","timeoutMs":5000}""",
             ).second
             onEvent(com.kapp.tenon.agent.drivers.DriverEvent.Finished())
@@ -588,7 +588,7 @@ class AgentHookBridgeTest {
     @Test
     fun preToolUseTimesOutToDenyFailClosed() {
         val (code, body) = post(
-            "/v1/agent/hook/approval",
+            "/v1/bot/hook/approval",
             """{"tool":"rm -rf /","summary":"危险动作没人批","timeoutMs":1500}""",
         )
         assertEquals(200, code, body)
@@ -621,7 +621,7 @@ class AgentHookBridgeTest {
         }.start()
 
         val (code, body) = post(
-            "/v1/agent/hook/question",
+            "/v1/bot/hook/question",
             """{"groupId":"group-weather","question":"请选择方案","options":["深色科技 (推荐)","浅色极简"],"timeoutMs":8000}""",
         )
         assertEquals(200, code, body)
@@ -635,7 +635,7 @@ class AgentHookBridgeTest {
     @Test
     fun hookQuestionTimesOutFailClosed() {
         val (code, body) = post(
-            "/v1/agent/hook/question",
+            "/v1/bot/hook/question",
             """{"groupId":"group-weather","question":"没人选的选项","options":["A","B"],"timeoutMs":1200}""",
         )
         assertEquals(200, code, body)
@@ -763,30 +763,30 @@ class AgentHookBridgeTest {
 
     @Test
     fun injectPoolFeedsByWsAliasAndDrainsOnPull() {
-        post("/v1/agent/hook/session", """{"event":"start","conversationId":"c-3","wsPaths":["/repo/tea"]}""")
+        post("/v1/bot/hook/session", """{"event":"start","conversationId":"c-3","wsPaths":["/repo/tea"]}""")
         val (feedCode, feedBody) = post(
-            "/v1/agent/hook/inject-feed",
+            "/v1/bot/hook/inject-feed",
             """{"wsPath":"/repo/tea","message":"顺便加一下单测"}""",
         )
         assertEquals(202, feedCode, feedBody)
-        post("/v1/agent/hook/inject-feed", """{"wsPath":"/repo/tea","message":"保持风格一致"}""")
-        val (pullCode, pullBody) = post("/v1/agent/hook/inject", """{"conversationId":"c-3"}""")
+        post("/v1/bot/hook/inject-feed", """{"wsPath":"/repo/tea","message":"保持风格一致"}""")
+        val (pullCode, pullBody) = post("/v1/bot/hook/inject", """{"conversationId":"c-3"}""")
         assertEquals(200, pullCode, pullBody)
         val payload = obj(pullBody)
         assertEquals("continue", field(payload, "decision"))
         val steps = payload["injectSteps"].toString()
         assertTrue(steps.contains("顺便加一下单测") && steps.contains("保持风格一致"), "两条都按 RFC §4 契约返回：$steps")
         // 拉取即清空：第二次是空的。
-        val (_, second) = post("/v1/agent/hook/inject", """{"conversationId":"c-3"}""")
+        val (_, second) = post("/v1/bot/hook/inject", """{"conversationId":"c-3"}""")
         assertEquals("[]", obj(second)["injectSteps"].toString(), "拉取即清空（同一条注入绝不重复喂给模型）")
     }
 
     @Test
     fun hookCardLandsInTheSessionLedgerAndRefusesTheBadShapes() {
-        post("/v1/agent/hook/session", """{"event":"start","conversationId":"c-4","wsPaths":["/repo/tea"]}""")
+        post("/v1/bot/hook/session", """{"event":"start","conversationId":"c-4","wsPaths":["/repo/tea"]}""")
         val card = "{\"cardId\":\"k-1\",\"rev\":1,\"type\":\"status\",\"title\":\"编译完成\"}"
         val (code, body) = post(
-            "/v1/agent/hook/card",
+            "/v1/bot/hook/card",
             "{\"conversationId\":\"c-4\",\"card\":\"" + card.replace("\"", "\\\"") + "\"}",
         )
         assertEquals(200, code, body)
@@ -796,14 +796,14 @@ class AgentHookBridgeTest {
         assertTrue(cardEvents.single().body!!.contains("编译完成"))
         // 没有宣告的会话 → 404，不替它造会话。
         val (missCode, missBody) = post(
-            "/v1/agent/hook/card",
+            "/v1/bot/hook/card",
             """{"conversationId":"c-missing","card":"{}"}""",
         )
         assertEquals(404, missCode, missBody)
         // 预算：超限拒绝不截断（§6.12 同一把尺子）。
         val oversized = "x".repeat(com.kapp.tenon.core.protocol.Limits.CARD_BYTES + 10)
         val (tooBigCode, tooBigBody) = post(
-            "/v1/agent/hook/card",
+            "/v1/bot/hook/card",
             """{"conversationId":"c-4","card":"{\"cardId\":\"k-2\",\"pad\":\"$oversized\"}"}""",
         )
         assertEquals(400, tooBigCode, tooBigBody.take(120))
@@ -812,7 +812,7 @@ class AgentHookBridgeTest {
 
     @Test
     fun injectFeedWithoutALiveSessionIsRejectedLoudly() {
-        val (code, body) = post("/v1/agent/hook/inject-feed", """{"wsPath":"/no/such/ws","message":"hello"}""")
+        val (code, body) = post("/v1/bot/hook/inject-feed", """{"wsPath":"/no/such/ws","message":"hello"}""")
         assertEquals(404, code, body)
         assertTrue(field(obj(body), "error")!!.contains("no-session"))
     }

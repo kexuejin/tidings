@@ -66,10 +66,9 @@ fun handleAddScanRange(rawCidr: String) {
         addedAt = nowMillis(),
         source = "self",
     )
-    val nextSettings = currentSettings.copy(
-        scanRanges = currentSettings.scanRanges + newEntry,
-    )
-    host.handlePersist(nextSettings)
+    // P1-3：上面的重复检查只是早退优化；真正的读-改-落盘用原子 transform，
+    // 以锁内最新的 scanRanges 为底，避免和远端网段同步互相盖掉。
+    host.handlePersist { it.copy(scanRanges = it.scanRanges + newEntry) }
     host.info(BannerMessage.ScanRangeAdded(normalized))
     host.publish()
 
@@ -79,14 +78,8 @@ fun handleAddScanRange(rawCidr: String) {
 
 
 fun handleRemoveScanRange(cidr: String) {
-    val currentSettings = host.state.value.settings
-    val nextSettings = currentSettings.copy(
-        scanRanges = currentSettings.scanRanges.filterNot { it.cidr == cidr },
-    )
-    if (nextSettings != currentSettings) {
-        host.handlePersist(nextSettings)
-        host.publish()
-    }
+    host.handlePersist { it.copy(scanRanges = it.scanRanges.filterNot { range -> range.cidr == cidr }) }
+    host.publish()
 }
 
 /**
@@ -103,29 +96,30 @@ fun handleOnScanRangesReceived(envelope: Envelope) {
     val peer = host.state.value.peers.firstOrNull { it.nodeId == fromNodeId }
     val peerNick = peer?.nick ?: fromNodeId.take(8)
 
-    val currentSettings = host.state.value.settings
-    val existingCidrs = currentSettings.scanRanges.map { it.cidr }.toSet()
-    val additions = mutableListOf<ScanRangeEntry>()
+    // P1-3：对端网段同步与本机增删可能并发；去重和追加都必须在锁内基于最新表算。
+    host.handlePersist { currentSettings ->
+        val existingCidrs = currentSettings.scanRanges.map { it.cidr }.toSet()
+        val additions = mutableListOf<ScanRangeEntry>()
 
-    for (summary in decodedRanges) {
-        val cidr = CidrUtils.normalizeCidr(summary.cidr) ?: continue
-        if (cidr in existingCidrs || additions.any { it.cidr == cidr }) continue
-        additions += ScanRangeEntry(
-            cidr = cidr,
-            addedAt = if (summary.addedAt > 0) summary.addedAt else nowMillis(),
-            source = "peer",
-            sourceNodeId = fromNodeId,
-            sourceNick = peerNick,
-        )
-    }
+        for (summary in decodedRanges) {
+            val cidr = CidrUtils.normalizeCidr(summary.cidr) ?: continue
+            if (cidr in existingCidrs || additions.any { it.cidr == cidr }) continue
+            additions += ScanRangeEntry(
+                cidr = cidr,
+                addedAt = if (summary.addedAt > 0) summary.addedAt else nowMillis(),
+                source = "peer",
+                sourceNodeId = fromNodeId,
+                sourceNick = peerNick,
+            )
+        }
 
-    if (additions.isNotEmpty()) {
-        val nextSettings = currentSettings.copy(
-            scanRanges = currentSettings.scanRanges + additions,
-        )
-        host.handlePersist(nextSettings)
-        host.publish()
+        if (additions.isEmpty()) {
+            currentSettings
+        } else {
+            currentSettings.copy(scanRanges = currentSettings.scanRanges + additions)
+        }
     }
+    host.publish()
 }
 
 /**
@@ -264,19 +258,20 @@ fun handleTriggerCidrScan(targetCidr: String?) {
  * 网段在扫描途中被用户删掉时直接跳过 —— 不往一个已经不存在的条目上写。
  */
 internal fun recordScanResult(cidr: String) {
-    val current = host.state.value.settings
-    if (current.scanRanges.none { it.cidr == cidr }) return
     val found = countPeersInRange(
         peerIps = host.state.value.peers.filter { it.online }.map { it.ip },
         cidr = cidr,
     )
-    val next = current.copy(
-        scanRanges = applyScanResultToRanges(current.scanRanges, cidr, nowMillis(), found),
-    )
-    if (next != current) {
-        host.handlePersist(next)
-        host.publish()
+    host.handlePersist { current ->
+        if (current.scanRanges.none { it.cidr == cidr }) {
+            current
+        } else {
+            current.copy(
+                scanRanges = applyScanResultToRanges(current.scanRanges, cidr, nowMillis(), found),
+            )
+        }
     }
+    host.publish()
 }
 
 /**

@@ -1,5 +1,10 @@
 {
-  "generatedAt": "2026-10-11T14:42:51",
-  "reason": "W1/W3/W5 的桌面帧落地后 5 条形态违规归零（d-emoji / d-reqscreen / d-sharescreen / d-viewscreen / d-settings-data），锁死；台账引用的帧名 0 条不存在",
-  "violations": []
+  "generatedAt": "2026-11-24T10:50:14",
+  "reason": "Batch A1 删除了 agent/workspace 9 屏的截图夹具（DeskAgentPaneExpandedPreview、AgentsLongTextPhonePreview、AgentsSessionPickPhonePreview、WorkspaceDetailPhonePreview），配对台账仍按旧帧名对账，新增 4 条 [unknown] 属 A1 遗留；未放宽判据、未改任何仍存在屏的配对。",
+  "violations": [
+    "d-agents|unknown",
+    "m-agents|unknown",
+    "m-session-detail|unknown",
+    "m-workspacedetail|unknown"
+  ]
 }

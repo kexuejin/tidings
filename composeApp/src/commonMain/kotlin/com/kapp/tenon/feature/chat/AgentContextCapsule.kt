@@ -30,7 +30,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.kapp.tenon.generated.resources.Res
 import com.kapp.tenon.generated.resources.capsule_default_ws
 import com.kapp.tenon.generated.resources.capsule_dismiss
-import com.kapp.tenon.generated.resources.capsule_entity_team
 import com.kapp.tenon.generated.resources.capsule_expand_hint
 import com.kapp.tenon.generated.resources.capsule_new_task
 import com.kapp.tenon.generated.resources.capsule_sheet_empty
@@ -89,7 +88,6 @@ data class CapsuleAgentInfo(
     /** 装进 `agentIntent.agentId` 的协议 id（声明里的 `agentId`，不是显示名）。 */
     val agentId: String,
     val hostNodeId: String,
-    val isTeam: Boolean,
     val workspaces: List<CapsuleWorkspaceOption>,
     val defaultWsId: String?,
 )
@@ -296,9 +294,6 @@ fun AgentContextCapsule(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (agent.isTeam) {
-                CapsuleBadge(stringResource(Res.string.capsule_entity_team))
-            }
             agent.workspaces.firstOrNull { it.wsId == (selection?.wsId ?: agent.defaultWsId) }?.let { ws ->
                 Text(text = "·", style = MaterialTheme.typography.labelLarge)
                 Text(

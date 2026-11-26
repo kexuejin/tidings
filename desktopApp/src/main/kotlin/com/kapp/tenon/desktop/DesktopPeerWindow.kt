@@ -239,13 +239,14 @@ private fun DesktopPeerWindow(
                             transferSlice = transferSlice,
                             avatarSlice = avatarSlice,
                             controller = controller,
+                            pluginCatalog = controller.pluginCatalog,
                             desktopBadges = remember(chatSlice, agentSlice) {
                                 desktopNavBadges(chatSlice, agentSlice)
                             },
                             windowWidthDp = windowSize.width,
                             windowHeightDp = windowSize.height,
                             darkTheme = effectiveDark,
-                            controlPlanePort = host.extension.controlPlanePort,
+                            controlPlanePort = host.hosting.controlPlanePort,
                             actions = actions,
                             initialPeerId = peerId,
                             stagedFilesByConv = host.stagedFilesByConv,

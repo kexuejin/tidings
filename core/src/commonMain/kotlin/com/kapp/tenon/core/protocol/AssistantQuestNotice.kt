@@ -21,16 +21,20 @@ enum class QuestStatus {
 }
 
 /** [toProtocolAgentState] 的「进行中」档（RUNNING / PENDING_DISPATCH）——消费方按常量取值，不许抄字面量。 */
-const val QUEST_AGENT_STATE_ACTIVE: String = "accept"
+const val QUEST_AGENT_STATE_ACTIVE: String = GroupAgentStates.ACCEPT
 
 /**
- * 支线任务状态转协议 [CodecMsg.GROUP_AGENT_STATES] 四态闭集 (accept / blocked / completed / failed)。
+ * 支线任务状态转协议 [GroupAgentStates] 四态闭集。
+ *
+ * 四态的字面量只在 [GroupAgentStates] 里定义一次，校验端（[CodecMsg.validateMsg]）与
+ * 这里的生产端共引用；此前生产端另写三份字面量，取值域漂移不会被编译期发现。
  */
 fun QuestStatus.toProtocolAgentState(): String = when (this) {
     QuestStatus.RUNNING, QuestStatus.PENDING_DISPATCH -> QUEST_AGENT_STATE_ACTIVE
-    QuestStatus.WAITING_INPUT, QuestStatus.PAUSED, QuestStatus.INTERRUPTED, QuestStatus.CONFLICT -> "blocked"
-    QuestStatus.COMPLETED -> "completed"
-    QuestStatus.FAILED, QuestStatus.CANCELLED -> "failed"
+    QuestStatus.WAITING_INPUT, QuestStatus.PAUSED, QuestStatus.INTERRUPTED, QuestStatus.CONFLICT ->
+        GroupAgentStates.BLOCKED
+    QuestStatus.COMPLETED -> GroupAgentStates.COMPLETED
+    QuestStatus.FAILED, QuestStatus.CANCELLED -> GroupAgentStates.FAILED
 }
 
 /**

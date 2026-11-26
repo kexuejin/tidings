@@ -17,7 +17,7 @@ class ProjectDirectoryResolverTest {
 
     private val selfNodeId = "host-1"
 
-    private fun resolver(vararg records: AgentWorkspaceRegistry.WorkspaceRecord) =
+    private fun resolver(vararg records: BotWorkspaceRegistry.WorkspaceRecord) =
         ProjectDirectoryResolver(selfNodeId) { records.toList() }
 
     private fun record(
@@ -26,7 +26,7 @@ class ProjectDirectoryResolverTest {
         wsId: String,
         wsPath: String?,
         wsTitle: String? = null,
-    ) = AgentWorkspaceRegistry.WorkspaceRecord(
+    ) = BotWorkspaceRegistry.WorkspaceRecord(
         nodeId = nodeId,
         agentKey = agentKey,
         wsId = wsId,

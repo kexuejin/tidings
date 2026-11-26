@@ -415,40 +415,41 @@ class EmployeeProfileWritePathTest {
             "前置不成立：这条用例测不到注销",
         )
 
-        controller.forgetEmployeeProfileEntry("emp-test")
+        val result = controller.applyEmployeeProfile(
+            EmployeeProfileCommand.Forget("emp-test", actor = DeclarationActor.Human(self)),
+        )
+        assertTrue(result is EmployeeProfileResult.Applied, "注销命令该成功：$result")
 
         val seat = assertNotNull(longIdSeat(controller), "注销不许把那条实例 id 席位删掉")
         assertNull(seat.employeeId, "注销必须摘掉实例 id 席位上的引用，否则档案没了、席位还指着它")
         assertNull(seat.employeeName, "快照也要摘掉，否则手机端一直显示一个已经不存在的员工")
-        val banner = assertNotNull(controller.state.value.banner)
-        assertEquals(BannerTone.Info, banner.tone, "全摘干净了就不该报「有群没摘掉」")
+        assertTrue(result.failedGroupIds.isEmpty(), "全摘干净了就不该有失败群")
     }
 
-    // ------------------------------------------------------------ 界面入口：注销
+    // ------------------------------------------------------------ 注销命令的结果
 
-    /** 注销走界面入口：档案真的没了，横幅说出是谁 —— 删除是个需要确认的动作，不能默默成功。 */
+    /** 注销命令：档案真的没了 —— 删除是个需要确认的动作，写路径不能默默半成功。 */
     @Test
-    fun forgettingFromTheUiRemovesTheProfileAndNamesItInTheBanner() {
+    fun forgettingRemovesTheProfile() {
         val controller = controller().also { seed(it) }
         controller.applyEmployeeProfile(createCommand(groupIds = listOf("g1", "g2")))
 
-        controller.forgetEmployeeProfileEntry("emp-test")
-
+        val result = controller.applyEmployeeProfile(
+            EmployeeProfileCommand.Forget("emp-test", actor = DeclarationActor.Human(self)),
+        )
+        assertTrue(result is EmployeeProfileResult.Applied, "注销命令该成功：$result")
         assertTrue(controller.state.value.settings.employeeProfiles.isEmpty(), "档案该没了")
-        val banner = assertNotNull(controller.state.value.banner)
-        assertEquals(BannerTone.Info, banner.tone)
-        assertEquals(BannerMessage.EmployeeProfileForgotten("老王"), banner.message)
+        assertTrue(result.failedGroupIds.isEmpty(), "两个群都该摘干净")
     }
 
     @Test
-    fun forgettingAnUnknownEmployeeIsReportedAsAWarning() {
+    fun forgettingAnUnknownEmployeeIsRejected() {
         val controller = controller().also { seed(it) }
 
-        controller.forgetEmployeeProfileEntry("emp-nope")
-
-        val banner = assertNotNull(controller.state.value.banner)
-        assertEquals(BannerTone.Warn, banner.tone)
-        assertEquals(BannerMessage.EmployeeProfileRejected, banner.message)
+        val result = controller.applyEmployeeProfile(
+            EmployeeProfileCommand.Forget("emp-nope", actor = DeclarationActor.Human(self)),
+        )
+        assertTrue(result is EmployeeProfileResult.Rejected, "不存在的人不该被当成注销成功：$result")
     }
 
     /**
@@ -484,14 +485,11 @@ class EmployeeProfileWritePathTest {
             ),
         )
 
-        controller.forgetEmployeeProfileEntry("emp-test")
-
-        val banner = assertNotNull(controller.state.value.banner)
-        assertEquals(BannerTone.Warn, banner.tone, "有一个群没摘掉，就不能走信息位")
-        assertEquals(
-            BannerMessage.EmployeeProfileForgotten("老王", failedGroupCount = 1),
-            banner.message,
+        val result = controller.applyEmployeeProfile(
+            EmployeeProfileCommand.Forget("emp-test", actor = DeclarationActor.Human(self)),
         )
+        assertTrue(result is EmployeeProfileResult.Applied, "本机能摘，只有对端那群摘不到：$result")
+        assertEquals(1, result.failedGroupIds.size, "有一个群没摘掉，就得逐群报数，不许全绿")
     }
 
     // ------------------------------------------------------------ 入驻也要带上档案

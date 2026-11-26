@@ -224,75 +224,9 @@ sealed interface BannerMessage {
     data object GroupMetaUpdated : BannerMessage
 
     /**
-     * 团队编制已保存并广播（团队创建方案 §4.3）。
-     *
-     * 与 [GroupMetaUpdated] 分开：那个说的是「公告/简介」，团队保存有自己的成功语义
-     * （「全群会看到你的团队编制」），共用一条会让用户对着错误的话确认成功。
-     */
-    data object TeamRosterSaved : BannerMessage
-
-    /** 保存团队编制时，目标席位已经不在声明表里（授权面板取消暴露 / 并发变化）。 */
-    data object TeamSeatMissing : BannerMessage
-
-    /**
-     * 团队编制没过校验（组员名与群内 @ token 冲突 / 超预算 / 重复）。
-     *
-     * 正常路径由对话框就地拦截并指出行号 —— 这条是领域层防线（UI 漏拦、或从别的
-     * 入口写进来）时的兜底反馈，不承诺指出具体行。
-     */
-    data object TeamRosterInvalid : BannerMessage
-
-    /**
-     * 这条席位属于一份**团队档案**（`teamId != null`）：名册归档案，群内不能整表替换。
-     *
-     * 必须给可读反馈：「改了没反应」是这套系统里最贵的故障形态（用户会以为保存成功）。
-     * 正确出口是团队档案的改名 / 换名册（一次改动对所有引用群生效）。
-     */
-    data object TeamProfileManaged : BannerMessage
-
-    /**
-     * 团队档案已保存（新建 / 改名 / 换名册 / 加进更多群）。
-     *
-     * @param name 团队自己的名字（不是群名）。
-     * @param groupCount 这次真的写成功的群数；0 = 只建档、还没进任何群。
-     * @param failedGroupCount 预校验通过但席位写入失败的群数；>0 时文案必须说出来
-     *   ——「改了没反应」正是本仓最贵的故障形态。
-     * @param aliasedGroupCount 组员名在本群已被别人占掉、因而取了**本群别名**的群数。
-     *   与 [failedGroupCount] 分开：别名不是失败，但用户必须知道「我在 A 群要 @coder-2」
-     *   —— 否则他会按档案里的名字去 @，然后以为团队坏了。
-     */
-    data class TeamProfileSaved(
-        val name: String,
-        val groupCount: Int,
-        val failedGroupCount: Int = 0,
-        val aliasedGroupCount: Int = 0,
-    ) : BannerMessage
-
-    /** 团队档案没保存（名字非法 / 名册为空 / 目标群不存在 / 落盘被拒）。 */
-    data object TeamProfileRejected : BannerMessage
-
-    /**
-     * 团队已解散（档案删除，各群席位退回单兵）。
-     *
-     * 与 [TeamProfileRejected] 分开：一个是「做成了」，一个是「没做成」。与
-     * [TeamProfileSaved] 也分开：解散之后档案不存在了，拿「已保存」去确认会让用户
-     * 以为它还在。
-     *
-     * @param name 团队自己的名字（用户点的是「这支队」，横幅要说出是哪一支）。
-     * @param groupCount 真的摘干净的群数。
-     * @param failedGroupCount 没能摘干净的群数；>0 时文案必须说出来 —— 那些群的席位
-     *   仍挂着 `teamId` 而档案已经没了（悬空引用），用户得去那一群手工移除。
-     */
-    data class TeamProfileDissolved(
-        val name: String,
-        val groupCount: Int,
-        val failedGroupCount: Int = 0,
-    ) : BannerMessage
-
-    /**
      * 员工档案已保存（登记 / 改名 / 改职责）。
      *
-     * 与 [TeamRosterSaved] 分开：一个是「这是谁」，一个是「这支队有谁」，
+     * 与 [GroupMetaUpdated] 分开：一个是「这是谁」，一个是「群公告/简介」，
      * 共用一条会让用户在错误的语义上确认成功。
      *
      * @param aliasedGroups 席位名与档案 token 不一致的群名（本群撞名 ⇒ 别名）。
@@ -316,8 +250,7 @@ sealed interface BannerMessage {
      * 员工档案已注销（下编）：档案删了，**群里的席位没动**。
      *
      * 与 [EmployeeProfileSaved] 分开：注销之后档案不存在了，拿「已保存」去确认会让用户
-     * 以为它还在；与 [TeamProfileDissolved] 也分开：团队解散是「这支队没了」，
-     * 员工注销是「这个人只是不再登记为员工」—— 它还在群里、还能被 `@`。
+     * 以为它还在 —— 员工注销是「这个人只是不再登记为员工」，它还在群里、还能被 `@`。
      *
      * @param name 档案名（用户点的是「这个人」，横幅要说出是谁）。
      * @param failedGroupCount 没能摘掉引用的群数；>0 时文案必须说出来 ——
@@ -341,9 +274,9 @@ sealed interface BannerMessage {
     /**
      * 元数据没过发送侧预算校验（`CodecGroup.validateGroupMeta`）。
      *
-     * 这是 bug 防线不是业务分支：写路径在构造元数据时就该保证预算（对话框先过
-     * [TeamRosterInvalid] 的那套校验）。拒收发生在**落库之前** —— 存进去只会让
-     * 下一次广播变成毒帧（framing peer-closed + 队列重放）。
+     * 这是 bug 防线不是业务分支：写路径在构造元数据时就该保证预算。
+     * 拒收发生在**落库之前** —— 存进去只会让下一次广播变成毒帧
+     * （framing peer-closed + 队列重放）。
      */
     data object GroupMetaRejected : BannerMessage
 
@@ -435,6 +368,16 @@ sealed interface BannerMessage {
      * 那个槽位属于**整张目录列表**（浏览失败），一次下载被拒不该把列表顶成错误态。
      */
     data object CabinetDownloadDenied : BannerMessage
+
+    /**
+     * 本地台账 / 消息 / 恢复批次**读取失败**，本次恢复没有完成。
+     *
+     * 为什么必须报出来：读失败曾被 `getOrNull().orEmpty()` / `?: return` 伪装成
+     * 「本来就没有数据」，界面画出空态，游标/标志还提前推进，用户既看不到恢复
+     * 失败、也没有下次重试的机会（批4 P1-2）。这一条只说事实：读失败、未完成、
+     * 可重试；具体是哪一类失败走诊断面，不把内部表名塞进用户文案。
+     */
+    data object RestoreReadFailed : BannerMessage
 
     /**
      * 加密传输**没能装配起来**：平台没接线宿主，或原生库没加载成功。

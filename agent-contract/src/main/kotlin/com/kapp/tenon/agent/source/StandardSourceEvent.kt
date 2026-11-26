@@ -4,6 +4,12 @@ package com.kapp.tenon.agent.source
 
 import kotlinx.serialization.Serializable
 
+/** 必填字段归一化：Kotlin 权威，规则与剥离前逐字相同。 */
+private fun checkedField(raw: String?, field: String): String {
+    require(!raw.isNullOrBlank()) { "$field must not be blank" }
+    return raw.trim()
+}
+
 /**
  * Standardized 6-field event model for external ingress sources (§3.3).
  */
@@ -28,14 +34,14 @@ data class StandardSourceEvent(
             detail: String,
             link: String? = null,
         ): StandardSourceEvent {
-            require(id.isNotBlank()) { "id must not be blank" }
-            require(type.isNotBlank()) { "type must not be blank" }
-            require(subject.isNotBlank()) { "subject must not be blank" }
+            val cleanId = checkedField(id, "id")
+            val cleanType = checkedField(type, "type")
+            val cleanSubject = checkedField(subject, "subject")
 
             return StandardSourceEvent(
-                id = id.trim(),
-                type = type.trim(),
-                subject = subject.trim(),
+                id = cleanId,
+                type = cleanType,
+                subject = cleanSubject,
                 summary = summary.trim().take(MAX_SUMMARY_CHARS),
                 detail = detail.trim().take(MAX_DETAIL_CHARS),
                 link = link?.trim()?.ifBlank { null },

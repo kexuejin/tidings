@@ -1,0 +1,357 @@
+{"fn":"encodeHeader","args":[-1,100,100],"ok":"ff006400000064"}
+{"fn":"encodeHeader","args":[42,100,9223372036854775807],"ok":"2a0064ffffffff"}
+{"fn":"encodeHeader","args":[1,100,7],"ok":"01006400000007"}
+{"fn":"encodeHeader","args":[0,255,9223372036854775807],"ok":"0000ffffffffff"}
+{"fn":"encodeHeader","args":[-2147483648,0,7],"ok":"00000000000007"}
+{"fn":"encodeHeader","args":[2,2147483647,-2147483648],"ok":"02ffff80000000"}
+{"fn":"encodeHeader","args":[42,42,100],"ok":"2a002a00000064"}
+{"fn":"encodeHeader","args":[2,-1,2],"ok":"02ffff00000002"}
+{"fn":"encodeHeader","args":[-2147483648,7,2147483647],"ok":"0000077fffffff"}
+{"fn":"encodeHeader","args":[-100,100,100],"ok":"9c006400000064"}
+{"fn":"encodeHeader","args":[-2147483648,-2147483648,-100],"ok":"000000ffffff9c"}
+{"fn":"encodeHeader","args":[42,42,255],"ok":"2a002a000000ff"}
+{"fn":"encodeHeader","args":[100,42,0],"ok":"64002a00000000"}
+{"fn":"encodeHeader","args":[42,-2147483648,255],"ok":"2a0000000000ff"}
+{"fn":"encodeHeader","args":[0,2,2147483647],"ok":"0000027fffffff"}
+{"fn":"encodeHeader","args":[-2147483648,-2147483648,1],"ok":"00000000000001"}
+{"fn":"encodeHeader","args":[255,1,100],"ok":"ff000100000064"}
+{"fn":"encodeHeader","args":[255,2,9223372036854775807],"ok":"ff0002ffffffff"}
+{"fn":"encodeHeader","args":[0,-1,100],"ok":"00ffff00000064"}
+{"fn":"encodeHeader","args":[1,-2147483648,255],"ok":"010000000000ff"}
+{"fn":"encodeHeader","args":[-100,-2147483648,-2147483648],"ok":"9c000080000000"}
+{"fn":"encodeHeader","args":[2147483647,2,0],"ok":"ff000200000000"}
+{"fn":"encodeHeader","args":[-2147483648,100,7],"ok":"00006400000007"}
+{"fn":"encodeHeader","args":[100,-2147483648,-100],"ok":"640000ffffff9c"}
+{"fn":"encodeHeader","args":[100,2,-100],"ok":"640002ffffff9c"}
+{"fn":"encodeHeader","args":[2147483647,255,42],"ok":"ff00ff0000002a"}
+{"fn":"encodeHeader","args":[1,2,255],"ok":"010002000000ff"}
+{"fn":"encodeHeader","args":[-100,7,2],"ok":"9c000700000002"}
+{"fn":"encodeHeader","args":[255,2147483647,-2147483648],"ok":"ffffff80000000"}
+{"fn":"encodeHeader","args":[-1,0,0],"ok":"ff000000000000"}
+{"fn":"encodeHeader","args":[100,-100,-100],"ok":"64ff9cffffff9c"}
+{"fn":"encodeHeader","args":[42,100,-2147483648],"ok":"2a006480000000"}
+{"fn":"encodeHeader","args":[255,-100,2],"ok":"ffff9c00000002"}
+{"fn":"encodeHeader","args":[-2147483648,-2147483648,-2147483648],"ok":"00000080000000"}
+{"fn":"encodeHeader","args":[2,255,-2147483648],"ok":"0200ff80000000"}
+{"fn":"encodeHeader","args":[100,-100,100],"ok":"64ff9c00000064"}
+{"fn":"encodeHeader","args":[255,2,7],"ok":"ff000200000007"}
+{"fn":"encodeHeader","args":[0,2,42],"ok":"0000020000002a"}
+{"fn":"encodeHeader","args":[1,-100,7],"ok":"01ff9c00000007"}
+{"fn":"encodeHeader","args":[2,255,-100],"ok":"0200ffffffff9c"}
+{"fn":"encodeHeader","args":[-100,-1,-100],"ok":"9cffffffffff9c"}
+{"fn":"encodeHeader","args":[0,1,9223372036854775807],"ok":"000001ffffffff"}
+{"fn":"encodeHeader","args":[100,255,255],"ok":"6400ff000000ff"}
+{"fn":"encodeHeader","args":[-1,255,100],"ok":"ff00ff00000064"}
+{"fn":"encodeHeader","args":[1,1,2],"ok":"01000100000002"}
+{"fn":"encodeHeader","args":[-100,1,9223372036854775807],"ok":"9c0001ffffffff"}
+{"fn":"encodeHeader","args":[2147483647,-2147483648,1],"ok":"ff000000000001"}
+{"fn":"encodeHeader","args":[7,-2147483648,255],"ok":"070000000000ff"}
+{"fn":"encodeHeader","args":[255,1,9223372036854775807],"ok":"ff0001ffffffff"}
+{"fn":"encodeHeader","args":[255,2147483647,2147483647],"ok":"ffffff7fffffff"}
+{"fn":"encodeHeader","args":[42,2147483647,2147483647],"ok":"2affff7fffffff"}
+{"fn":"encodeHeader","args":[2147483647,1,255],"ok":"ff0001000000ff"}
+{"fn":"encodeHeader","args":[-1,7,-100],"ok":"ff0007ffffff9c"}
+{"fn":"encodeHeader","args":[-2147483648,0,-2147483648],"ok":"00000080000000"}
+{"fn":"encodeHeader","args":[-2147483648,7,7],"ok":"00000700000007"}
+{"fn":"encodeHeader","args":[2,-2147483648,-2147483648],"ok":"02000080000000"}
+{"fn":"encodeHeader","args":[7,100,-100],"ok":"070064ffffff9c"}
+{"fn":"encodeHeader","args":[2147483647,7,7],"ok":"ff000700000007"}
+{"fn":"encodeHeader","args":[2,-1,1],"ok":"02ffff00000001"}
+{"fn":"encodeHeader","args":[-2147483648,-1,2147483647],"ok":"00ffff7fffffff"}
+{"fn":"encodeHeader","args":[7,-1,-1],"ok":"07ffffffffffff"}
+{"fn":"encodeHeader","args":[-100,7,42],"ok":"9c00070000002a"}
+{"fn":"encodeHeader","args":[255,2147483647,-1],"ok":"ffffffffffffff"}
+{"fn":"encodeHeader","args":[42,100,-100],"ok":"2a0064ffffff9c"}
+{"fn":"encodeHeader","args":[42,-2147483648,7],"ok":"2a000000000007"}
+{"fn":"encodeHeader","args":[1,2,1],"ok":"01000200000001"}
+{"fn":"encodeHeader","args":[-2147483648,2,-100],"ok":"000002ffffff9c"}
+{"fn":"encodeHeader","args":[1,-100,2],"ok":"01ff9c00000002"}
+{"fn":"encodeHeader","args":[255,-2147483648,42],"ok":"ff00000000002a"}
+{"fn":"encodeHeader","args":[0,-2147483648,42],"ok":"0000000000002a"}
+{"fn":"encodeHeader","args":[1,7,-1],"ok":"010007ffffffff"}
+{"fn":"encodeHeader","args":[255,-100,100],"ok":"ffff9c00000064"}
+{"fn":"encodeHeader","args":[2147483647,2,7],"ok":"ff000200000007"}
+{"fn":"encodeHeader","args":[42,2147483647,100],"ok":"2affff00000064"}
+{"fn":"encodeHeader","args":[7,100,-2147483648],"ok":"07006480000000"}
+{"fn":"encodeHeader","args":[2147483647,100,2],"ok":"ff006400000002"}
+{"fn":"encodeHeader","args":[255,1,1],"ok":"ff000100000001"}
+{"fn":"encodeHeader","args":[1,7,42],"ok":"0100070000002a"}
+{"fn":"encodeHeader","args":[-2147483648,2,9223372036854775807],"ok":"000002ffffffff"}
+{"fn":"encodeHeader","args":[7,255,-2147483648],"ok":"0700ff80000000"}
+{"fn":"encodeHeader","args":[-100,-2147483648,255],"ok":"9c0000000000ff"}
+{"fn":"encodeHeader","args":[-100,-2147483648,2],"ok":"9c000000000002"}
+{"fn":"encodeHeader","args":[2,-2147483648,2147483647],"ok":"0200007fffffff"}
+{"fn":"encodeHeader","args":[2,2,2],"ok":"02000200000002"}
+{"fn":"encodeHeader","args":[2,-100,255],"ok":"02ff9c000000ff"}
+{"fn":"encodeHeader","args":[42,7,42],"ok":"2a00070000002a"}
+{"fn":"encodeHeader","args":[42,2147483647,-2147483648],"ok":"2affff80000000"}
+{"fn":"encodeHeader","args":[2,100,-2147483648],"ok":"02006480000000"}
+{"fn":"encodeHeader","args":[-2147483648,7,1],"ok":"00000700000001"}
+{"fn":"encodeHeader","args":[2,7,100],"ok":"02000700000064"}
+{"fn":"encodeHeader","args":[2147483647,0,1],"ok":"ff000000000001"}
+{"fn":"encodeHeader","args":[42,42,7],"ok":"2a002a00000007"}
+{"fn":"encodeHeader","args":[1,-2147483648,2],"ok":"01000000000002"}
+{"fn":"encodeHeader","args":[0,7,100],"ok":"00000700000064"}
+{"fn":"encodeHeader","args":[2147483647,-100,-2147483648],"ok":"ffff9c80000000"}
+{"fn":"encodeHeader","args":[42,7,7],"ok":"2a000700000007"}
+{"fn":"encodeHeader","args":[2,-100,9223372036854775807],"ok":"02ff9cffffffff"}
+{"fn":"encodeHeader","args":[-2147483648,2,42],"ok":"0000020000002a"}
+{"fn":"encodeHeader","args":[42,7,-100],"ok":"2a0007ffffff9c"}
+{"fn":"encodeHeader","args":[2,-2147483648,-100],"ok":"020000ffffff9c"}
+{"fn":"encodeHeader","args":[-100,2,0],"ok":"9c000200000000"}
+{"fn":"encodeHeader","args":[1,-1,-1],"ok":"01ffffffffffff"}
+{"fn":"encodeHeader","args":[2147483647,255,2],"ok":"ff00ff00000002"}
+{"fn":"encodeHeader","args":[1,-2147483648,42],"ok":"0100000000002a"}
+{"fn":"encodeHeader","args":[-1,2147483647,2147483647],"ok":"ffffff7fffffff"}
+{"fn":"encodeHeader","args":[42,-100,1],"ok":"2aff9c00000001"}
+{"fn":"encodeHeader","args":[2147483647,42,-1],"ok":"ff002affffffff"}
+{"fn":"encodeHeader","args":[100,-2147483648,255],"ok":"640000000000ff"}
+{"fn":"encodeHeader","args":[-2147483648,-100,255],"ok":"00ff9c000000ff"}
+{"fn":"encodeHeader","args":[100,100,0],"ok":"64006400000000"}
+{"fn":"encodeHeader","args":[1,-1,-100],"ok":"01ffffffffff9c"}
+{"fn":"encodeHeader","args":[-100,7,9223372036854775807],"ok":"9c0007ffffffff"}
+{"fn":"encodeHeader","args":[2,2,255],"ok":"020002000000ff"}
+{"fn":"encodeHeader","args":[42,2,100],"ok":"2a000200000064"}
+{"fn":"encodeHeader","args":[42,255,1],"ok":"2a00ff00000001"}
+{"fn":"encodeHeader","args":[2,0,255],"ok":"020000000000ff"}
+{"fn":"encodeHeader","args":[100,0,2],"ok":"64000000000002"}
+{"fn":"encodeHeader","args":[2,-1,-1],"ok":"02ffffffffffff"}
+{"fn":"encodeHeader","args":[-1,0,2147483647],"ok":"ff00007fffffff"}
+{"fn":"encodeHeader","args":[0,100,7],"ok":"00006400000007"}
+{"fn":"encodeHeader","args":[100,2147483647,7],"ok":"64ffff00000007"}
+{"fn":"encodeHeader","args":[2147483647,-2147483648,2],"ok":"ff000000000002"}
+{"fn":"encodeHeader","args":[100,-2147483648,9223372036854775807],"ok":"640000ffffffff"}
+{"fn":"encodeHeader","args":[2147483647,2,255],"ok":"ff0002000000ff"}
+{"fn":"encodeHeader","args":[-2147483648,42,1],"ok":"00002a00000001"}
+{"fn":"encodeHeader","args":[2,7,2147483647],"ok":"0200077fffffff"}
+{"fn":"encodeHeader","args":[-1,42,9223372036854775807],"ok":"ff002affffffff"}
+{"fn":"encodeHeader","args":[2147483647,1,1],"ok":"ff000100000001"}
+{"fn":"encodeHeader","args":[42,0,-2147483648],"ok":"2a000080000000"}
+{"fn":"encodeHeader","args":[42,42,1],"ok":"2a002a00000001"}
+{"fn":"encodeHeader","args":[2147483647,-2147483648,255],"ok":"ff0000000000ff"}
+{"fn":"encodeHeader","args":[255,0,-2147483648],"ok":"ff000080000000"}
+{"fn":"encodeHeader","args":[-1,0,100],"ok":"ff000000000064"}
+{"fn":"encodeHeader","args":[7,2,1],"ok":"07000200000001"}
+{"fn":"encodeHeader","args":[-2147483648,-1,0],"ok":"00ffff00000000"}
+{"fn":"encodeHeader","args":[1,2147483647,7],"ok":"01ffff00000007"}
+{"fn":"encodeHeader","args":[0,0,-2147483648],"ok":"00000080000000"}
+{"fn":"encodeHeader","args":[100,42,7],"ok":"64002a00000007"}
+{"fn":"encodeHeader","args":[7,7,1],"ok":"07000700000001"}
+{"fn":"encodeHeader","args":[42,0,-1],"ok":"2a0000ffffffff"}
+{"fn":"encodeHeader","args":[255,42,-1],"ok":"ff002affffffff"}
+{"fn":"encodeHeader","args":[-1,100,1],"ok":"ff006400000001"}
+{"fn":"encodeHeader","args":[0,-100,42],"ok":"00ff9c0000002a"}
+{"fn":"encodeHeader","args":[7,0,-2147483648],"ok":"07000080000000"}
+{"fn":"encodeHeader","args":[2,1,1],"ok":"02000100000001"}
+{"fn":"encodeHeader","args":[1,42,2],"ok":"01002a00000002"}
+{"fn":"encodeHeader","args":[255,1,255],"ok":"ff0001000000ff"}
+{"fn":"encodeHeader","args":[2,2147483647,-100],"ok":"02ffffffffff9c"}
+{"fn":"encodeHeader","args":[42,255,-100],"ok":"2a00ffffffff9c"}
+{"fn":"encodeHeader","args":[-2147483648,-1,-1],"ok":"00ffffffffffff"}
+{"fn":"encodeHeader","args":[100,255,100],"ok":"6400ff00000064"}
+{"fn":"encodeHeader","args":[100,255,-1],"ok":"6400ffffffffff"}
+{"fn":"encodeHeader","args":[-1,-2147483648,2],"ok":"ff000000000002"}
+{"fn":"encodeHeader","args":[100,100,2147483647],"ok":"6400647fffffff"}
+{"fn":"encodeHeader","args":[0,-2147483648,-2147483648],"ok":"00000080000000"}
+{"fn":"encodeHeader","args":[-1,1,255],"ok":"ff0001000000ff"}
+{"fn":"encodeHeader","args":[7,0,255],"ok":"070000000000ff"}
+{"fn":"encodeHeader","args":[-100,7,100],"ok":"9c000700000064"}
+{"fn":"encodeHeader","args":[7,1,0],"ok":"07000100000000"}
+{"fn":"encodeHeader","args":[2,255,255],"ok":"0200ff000000ff"}
+{"fn":"encodeHeader","args":[-100,255,2],"ok":"9c00ff00000002"}
+{"fn":"encodeHeader","args":[-1,2,-100],"ok":"ff0002ffffff9c"}
+{"fn":"encodeHeader","args":[1,0,7],"ok":"01000000000007"}
+{"fn":"encodeHeader","args":[-1,255,2],"ok":"ff00ff00000002"}
+{"fn":"encodeHeader","args":[42,-1,-1],"ok":"2affffffffffff"}
+{"fn":"encodeHeader","args":[-1,100,9223372036854775807],"ok":"ff0064ffffffff"}
+{"fn":"encodeHeader","args":[255,0,2],"ok":"ff000000000002"}
+{"fn":"encodeHeader","args":[-1,-2147483648,-2147483648],"ok":"ff000080000000"}
+{"fn":"encodeHeader","args":[7,1,255],"ok":"070001000000ff"}
+{"fn":"encodeHeader","args":[-2147483648,2147483647,-1],"ok":"00ffffffffffff"}
+{"fn":"encodeHeader","args":[2147483647,-2147483648,2147483647],"ok":"ff00007fffffff"}
+{"fn":"encodeHeader","args":[-2147483648,0,-1],"ok":"000000ffffffff"}
+{"fn":"encodeHeader","args":[255,-100,255],"ok":"ffff9c000000ff"}
+{"fn":"encodeHeader","args":[2,-2147483648,7],"ok":"02000000000007"}
+{"fn":"encodeHeader","args":[-100,1,100],"ok":"9c000100000064"}
+{"fn":"encodeHeader","args":[100,-1,-100],"ok":"64ffffffffff9c"}
+{"fn":"encodeHeader","args":[-2147483648,1,7],"ok":"00000100000007"}
+{"fn":"encodeHeader","args":[2147483647,-100,-100],"ok":"ffff9cffffff9c"}
+{"fn":"encodeHeader","args":[2147483647,1,7],"ok":"ff000100000007"}
+{"fn":"encodeHeader","args":[-7,100,100],"ok":"f9006400000064"}
+{"fn":"encodeHeader","args":[0,100,100],"ok":"00006400000064"}
+{"fn":"encodeHeader","args":[-1,-7,100],"ok":"fffff900000064"}
+{"fn":"encodeHeader","args":[-1,-1,100],"ok":"ffffff00000064"}
+{"fn":"encodeHeader","args":[-1,100,-7],"ok":"ff0064fffffff9"}
+{"fn":"encodeHeader","args":[-1,100,-1],"ok":"ff0064ffffffff"}
+{"fn":"encodeHeader","args":[-1,100,0],"ok":"ff006400000000"}
+{"fn":"encodeHeader","args":[-1,100,2147483648],"ok":"ff006480000000"}
+{"fn":"encodeHeader","args":[-1,100,-2147483649],"ok":"ff00647fffffff"}
+{"fn":"encodeHeader","args":[-1,100,9007199254740993],"ok":"ff006400000001"}
+{"fn":"encodeHeader","args":[-1,100,-9223372036854775808],"ok":"ff006400000000"}
+{"fn":"decodeHeader","args":[[]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[1]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[0,7,255]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[2147483647]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[0]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[42]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[100]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[1,255,255]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[-1]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[2147483647,0]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[0,0,100]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[100,100,-100]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[255,0,0]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[7]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[-2147483648,2147483647,0]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[42,2147483647,100]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[-100]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[1,255]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[2]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[0,-2147483648]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[2,2147483647]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[1,-100,2147483647]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[42,1,-100]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[7,0,-2147483648]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[42,255,2147483647]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[2147483647,7,42]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[-1,1,2]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[42,100]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[255,42]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[0,7,42]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[1,-100]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[42,42,-1]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[100,7]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[-100,100]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[2147483647,2147483647,-100]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[7,-2147483648,1]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[7,0]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[255,42,7]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[-100,7]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[7,0,-1]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[0,1]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[-1,-100]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[2,-100]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[-1,2147483647]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[-2147483648,1,100]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[-100,-2147483648]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[-100,0,255]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[-1,-100,42]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[-2147483648,42]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[2,2]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[255,0]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[-1,42,1]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[-1,0]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[-2147483648]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[2,42]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[7,-1,42]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[7,42]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[255,0,2147483647]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[-2147483648,100]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[7,2147483647]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[100,-1]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[0,255]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[255,100,2147483647]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[100,42]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[7,-2147483648]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[-1,-2147483648]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[2147483647,1,-2147483648]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[1,1]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[255]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[42,2]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[-100,-1,42]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[-2147483648,-2147483648,100]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[42,255]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[1,2,2]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[100,2147483647]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[-1,42]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[100,0,255]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[2147483647,2]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[255,100,255]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[1,0]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[-1,42,2147483647]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[2,2,7]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[0,2]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[-100,255,-2147483648]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[255,255,255]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[-2147483648,-2147483648,0]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[1,1,2]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[7,1]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[255,7,2]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[255,0,255]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[255,7]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[255,7,1]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[2147483647,-1,7]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[2147483647,1]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[255,-100,2]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[-1,1,-100]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[-100,1,100]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[0,0]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[-1,2]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[-100,-100,0]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[7,255,-1]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[-1,-2147483648,100]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[2,1]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[-2147483648,2]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[-100,2147483647]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[-100,7,1]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[2,7,2]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[255,1]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[7,2147483647,255]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[-100,100,2]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[100,7,7]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[100,-100,-1]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[-2147483648,-2147483648,-1]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[2147483647,-1]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[2,1,-1]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[7,42,2147483647]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[255,1,-100]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[-1,0,100]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[-1,100]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[0,100,7]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[1,-100,2]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[-100,7,2147483647]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[255,2,1]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[42,0]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[2,2147483647,255]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[42,2147483647,-2147483648]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[42,1,-2147483648]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[255,7,-100]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[-2147483648,-2147483648,255]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[42,-1,-2147483648]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[1,100]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[100,2]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[42,7,1]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[1,1,-100]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[0,-100,1]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[100,2147483647,100]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[-1,7,42]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[0,2147483647,2]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[0,42]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[-100,255,0]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[255,255]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[2147483647,2147483647,-1]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[42,-1]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[255,7,-2147483648]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[-2147483648,100,-1]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[42,0,100]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[-2147483648,100,0]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[-2147483648,-2147483648]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[42,7]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[-1,42,42]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[1,0,2147483647]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[-2147483648,255,0]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[42,-1,1]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[7,2,7]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[255,1,-1]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[255,255,1]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[2,-2147483648]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[-100,2147483647,255]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[2,1,0]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[255,-2147483648,1]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[-2147483648,1,7]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[7,-100]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"decodeHeader","args":[[2147483647,7]],"error":"truncated header","error_type":"IllegalArgumentException"}
+{"fn":"encodeHeader","args":[1,2,3],"ok":"01000200000003"}
+{"fn":"encodeHeader","args":[255,65535,4294967295],"ok":"ffffffffffffff"}
+{"fn":"decodeHeader","args":[[1,0,2,0,0,0,3]],"ok":"1,2,3"}
+{"fn":"decodeHeader","args":[[255,255,255,255,255,255,255]],"ok":"255,65535,4294967295"}

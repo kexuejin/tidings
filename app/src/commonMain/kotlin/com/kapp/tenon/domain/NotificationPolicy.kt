@@ -2,6 +2,8 @@
 
 package com.kapp.tenon.domain
 
+import com.kapp.tenon.core.protocol.AgentRunStates
+
 /**
  * 静默时段的边界（用户当地时间，小时制）：`22:00` 起（含）到 `08:00` 止（不含）。
  *
@@ -73,3 +75,36 @@ internal fun isQuietHour(localHour: Int): Boolean =
  */
 internal fun shouldNotifyNudge(settings: RelaySettings, localHour: Int): Boolean =
     !(settings.notifyQuietHours && isQuietHour(localHour))
+
+
+/**
+ * 卡片/agent 事件的推送策略（P0-3）。四档免打扰**不在这里重算**：
+ * 本函数只加两条卡专属门槛，然后完整委托 [shouldNotify]。
+ *
+ * - `pushOn = TERMINAL_ONLY`（默认）：只有终态卡才推送。progress tick 是同一张卡的
+ *   常态更新，推它等于刷屏（WALKTHROUGH-GAPS P0-6）。终态取值域复用
+ *   [AgentRunStates.TERMINAL]，不另立清单。
+ * - `targetIsAgent && fromAgent`：bot 消息不唤醒 bot，防环。
+ */
+internal enum class CardPushMode { ALL, TERMINAL_ONLY }
+
+internal fun shouldPushCard(
+    settings: RelaySettings,
+    fromAgent: Boolean,
+    convId: String?,
+    state: String,
+    localHour: Int,
+    targetIsAgent: Boolean = false,
+    pushOn: CardPushMode = CardPushMode.TERMINAL_ONLY,
+): Boolean {
+    if (targetIsAgent && fromAgent) return false
+    if (pushOn == CardPushMode.TERMINAL_ONLY && state !in AgentRunStates.TERMINAL) return false
+    return shouldNotify(
+        settings = settings,
+        fromAgent = fromAgent,
+        isGroup = convId?.startsWith("group:") == true,
+        mentioned = false,
+        localHour = localHour,
+        convId = convId,
+    )
+}

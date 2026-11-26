@@ -70,7 +70,9 @@ class CarrierHoldTest {
 
     @Test
     fun runBlockingLivesOnlyInTheCarrierHoldHelper() {
-        val offenders = GuardSourceScan.kotlinFiles("agentNode/src/main")
+        val files = GuardSourceScan.kotlinFiles("agentNode/src/main")
+        assertTrue(files.isNotEmpty(), "控制面守卫一个 .kt 都没扫到 —— 空清单会让本用例恒真")
+        val offenders = files
             .filterNot { it.endsWith("/CarrierHold.kt") }
             .filter { path -> "runBlocking" in GuardSourceScan.stripComments(GuardSourceScan.read(path)) }
         assertTrue(

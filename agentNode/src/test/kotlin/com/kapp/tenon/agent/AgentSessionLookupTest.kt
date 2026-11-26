@@ -20,7 +20,7 @@ class AgentSessionLookupTest {
 
     @Test
     fun theStrictLookupSeparatesTwoDevicesWithTheSameSessionId() {
-        val registry = AgentSessionRegistry()
+        val registry = BotSessionRegistry()
         registry.recordSession(
             nodeId = "phone-a",
             sessionId = "s-1",
@@ -48,7 +48,7 @@ class AgentSessionLookupTest {
 
     @Test
     fun theStrictLookupPrefersTheRecordThatCarriesAWorkspacePath() {
-        val registry = AgentSessionRegistry()
+        val registry = BotSessionRegistry()
         // 同一 (node, session) 先来一条不带 wsPath 的，再来一条带的 —— 查找要拿到更全的那条。
         registry.recordSession(nodeId = "host", sessionId = "s-2", outbound = false, at = 1L)
         registry.recordSession(

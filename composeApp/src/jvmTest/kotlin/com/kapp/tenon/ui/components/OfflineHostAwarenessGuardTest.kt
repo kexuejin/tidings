@@ -33,6 +33,10 @@ class OfflineHostAwarenessGuardTest {
 
     private val composerPath = "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/components/MessageComposer.kt"
     private val chatPath = "composeApp/src/commonMain/kotlin/com/kapp/tenon/feature/chat/ChatScreen.kt"
+    // 桌面侧必须进扫描根：此前只扫手机侧，桌面把候选行抄成内联副本、整块不读 isHostOffline
+    // 时守卫照样绿 —— 用户可见的漂移就是这样漏过去的。
+    private val desktopComposerPath = "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopComposer.kt"
+    private val desktopPanePath = "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopChatPane.kt"
     private val zhPath = "composeApp/src/commonMain/composeResources/values/strings.xml"
     private val enPath = "composeApp/src/commonMain/composeResources/values-en/strings.xml"
 
@@ -53,8 +57,22 @@ class OfflineHostAwarenessGuardTest {
 
     private val keys = listOf("chat_mention_host_offline", "chat_offline_host_send_hint")
 
-    /** 实现必须同时满足的四组事实；任何一组摘掉都得判红。 */
-    private fun wired(composer: String, chat: String, zh: String, en: String): Boolean {
+    /**
+     * 实现必须同时满足的六组事实；任何一组摘掉都得判红。
+     *
+     * 桌面那一组是本次补的：数据（`MentionTarget.isHostOffline`）经 `ChatScreen` →
+     * `DesktopChatPane` → `DesktopComposer` 传到，但**渲染此前整块丢失**。所以这里不只
+     * 看数据有没有传，还看桌面是否真的调用共享渲染、是否把过滤后的 `visibleTargets`
+     * 交了进去 —— 只检查「文件里出现过 isHostOffline」会假绿。
+     */
+    private fun wired(
+        composer: String,
+        chat: String,
+        desktop: String,
+        desktopPane: String,
+        zh: String,
+        en: String,
+    ): Boolean {
         val zhValues = values(zh)
         val enValues = values(en)
         if (zhValues.isEmpty() || enValues.isEmpty()) return false
@@ -62,8 +80,10 @@ class OfflineHostAwarenessGuardTest {
         return listOf(
             // ① 候选模型带离线位，默认 false（漏传的调用点不会凭空标红）。
             "val isHostOffline: Boolean = false,",
-            // ② `@` 下拉里真的按这个位画了徽标，不是只在模型里留了个字段。
-            "if (target.isHostOffline) {",
+            // ② 共享纯投影把这个位翻成「置灰 + 徽标」，渲染只认投影。
+            "internal fun mentionItemVisual(",
+            "offlineBadge = target.isHostOffline,",
+            "if (visual.offlineBadge) {",
             "Res.string.chat_mention_host_offline",
             // ③ 匹配助手必须存在（调用方在聊天屏，那里另有判据）。
             "internal fun offlineMentionTokenIn(",
@@ -77,14 +97,35 @@ class OfflineHostAwarenessGuardTest {
             "offlineHostName = null",
             // ⑥ 提示真的画在输入区上方，用资源文案而不是硬编码中文。
             "Res.string.chat_offline_host_send_hint",
-        ).all { chat.contains(it) }
+        ).all { chat.contains(it) } && listOf(
+            // ⑦ 桌面数据入口仍是同一个模型（isHostOffline 随对象一起过来）。
+            "mentionTargets: List<MentionTarget> = emptyList(),",
+            // ⑧ 桌面真的调用共享渲染，而不是自己内联一份候选行。
+            "MentionDropdownItems(",
+            "visibleTargets = visibleTargets,",
+            // ⑨ 插文本 / 移光标留在桌面回调里（外壳接缝，不塞进共享组件）。
+            "onSelectMention = { token ->",
+        ).all { desktop.contains(it) } && listOf(
+            // ⑩ ChatScreen 的候选（含离线位）确实透传到了桌面壳。
+            "mentionTargets = args.mentionTargets,",
+        ).all { desktopPane.contains(it) }
     }
+
+    private fun liveSources() = listOf(
+        live(composerPath),
+        live(chatPath),
+        live(desktopComposerPath),
+        live(desktopPanePath),
+        GuardSourceScan.read(zhPath),
+        GuardSourceScan.read(enPath),
+    )
 
     @Test
     fun offlineAwarenessIsWiredEndToEnd() {
+        val s = liveSources()
         assertTrue(
-            wired(live(composerPath), live(chatPath), GuardSourceScan.read(zhPath), GuardSourceScan.read(enPath)),
-            "§2.4 的候选徽标 / 离线位派生 / 发送侧提示没有全链路接线",
+            wired(s[0], s[1], s[2], s[3], s[4], s[5]),
+            "§2.4 的候选徽标 / 离线位派生 / 桌面共享渲染 / 发送侧提示没有全链路接线",
         )
     }
 
@@ -107,15 +148,16 @@ class OfflineHostAwarenessGuardTest {
 
     @Test
     fun everyCriticalFragmentIsRemovalSensitive() {
-        val composer = live(composerPath)
-        val chat = live(chatPath)
-        val zh = GuardSourceScan.read(zhPath)
-        val en = GuardSourceScan.read(enPath)
-        assertTrue(wired(composer, chat, zh, en), "变异自检的起点必须是绿")
+        val s = liveSources()
+        val composer = s[0]; val chat = s[1]; val desktop = s[2]
+        val desktopPane = s[3]; val zh = s[4]; val en = s[5]
+        assertTrue(wired(composer, chat, desktop, desktopPane, zh, en), "变异自检的起点必须是绿")
 
         val composerFragments = listOf(
             "val isHostOffline: Boolean = false,",
-            "if (target.isHostOffline) {",
+            "internal fun mentionItemVisual(",
+            "offlineBadge = target.isHostOffline,",
+            "if (visual.offlineBadge) {",
             "Res.string.chat_mention_host_offline",
             "internal fun offlineMentionTokenIn(",
         )
@@ -127,27 +169,51 @@ class OfflineHostAwarenessGuardTest {
             "offlineHostName = null",
             "Res.string.chat_offline_host_send_hint",
         )
+        // 桌面三段各自都能单独把判据弄红：只留数据不调共享渲染、或调了渲染却传全量
+        // 候选，都不算接线。
+        val desktopFragments = listOf(
+            "mentionTargets: List<MentionTarget> = emptyList(),",
+            "MentionDropdownItems(",
+            "visibleTargets = visibleTargets,",
+            "onSelectMention = { token ->",
+        )
+        val desktopPaneFragments = listOf("mentionTargets = args.mentionTargets,")
         composerFragments.forEach { why ->
             assertFalse(
-                wired(composer.replace(why, ""), chat, zh, en),
+                wired(composer.replace(why, ""), chat, desktop, desktopPane, zh, en),
                 "摘掉「$why」后判据仍为真 ⇒ 这段是摆设",
             )
         }
         chatFragments.forEach { why ->
             assertFalse(
-                wired(composer, chat.replace(why, ""), zh, en),
+                wired(composer, chat.replace(why, ""), desktop, desktopPane, zh, en),
                 "摘掉「$why」后判据仍为真 ⇒ 这段是摆设",
+            )
+        }
+        desktopFragments.forEach { why ->
+            assertFalse(
+                wired(composer, chat, desktop.replace(why, ""), desktopPane, zh, en),
+                "摘掉桌面「$why」后判据仍为真 ⇒ 桌面这一半是摆设",
+            )
+        }
+        desktopPaneFragments.forEach { why ->
+            assertFalse(
+                wired(composer, chat, desktop, desktopPane.replace(why, ""), zh, en),
+                "摘掉透传「$why」后判据仍为真 ⇒ 离线位没真正到桌面",
             )
         }
         keys.forEach { key ->
             listOf(zhPath to zh, enPath to en).forEach { (path, xml) ->
                 val mutated = xml.replace(Regex("""<string name="$key">[\s\S]*?</string>"""), "")
-                assertFalse(wired(composer, chat, if (path == zhPath) mutated else zh, if (path == enPath) mutated else en), "$key 在 $path 里被摘掉后判据仍为真")
+                assertFalse(
+                    wired(composer, chat, desktop, desktopPane, if (path == zhPath) mutated else zh, if (path == enPath) mutated else en),
+                    "$key 在 $path 里被摘掉后判据仍为真",
+                )
             }
         }
         // 反向对照：换掉一段无关文本不该把判据弄红（防止「任何改动都判红」的假绿）。
         assertTrue(
-            wired(composer.replace("chat_mention_all", "chat_mention_all_placeholder"), chat, zh, en),
+            wired(composer.replace("chat_mention_all", "chat_mention_all_placeholder"), chat, desktop, desktopPane, zh, en),
             "无关文本替换不该影响判据",
         )
     }
@@ -156,11 +222,13 @@ class OfflineHostAwarenessGuardTest {
     fun guardIsNotFooledByCommentsOrEmptySources() {
         val zh = GuardSourceScan.read(zhPath)
         val en = GuardSourceScan.read(enPath)
-        assertFalse(wired("", "", zh, en), "空源码必须判红，不能恒真")
+        assertFalse(wired("", "", "", "", zh, en), "空源码必须判红，不能恒真")
         assertFalse(
             wired(
                 "// val isHostOffline: Boolean = false,\n/* Res.string.chat_mention_host_offline */",
                 "/* Res.string.chat_offline_host_send_hint */",
+                "// MentionDropdownItems(",
+                "/* mentionTargets = args.mentionTargets, */",
                 zh,
                 en,
             ),
@@ -190,5 +258,51 @@ class OfflineHostAwarenessGuardTest {
         assertEquals(null, offlineMentionTokenIn("   ", setOf("@DSH")))
         // 在线态未知 / 全体在线时不该凭空弹提示。
         assertEquals(null, offlineMentionTokenIn("@DSH 开始", emptySet()))
+    }
+
+    /* ===== 候选行展示投影的行为判据（手机与桌面共用同一份） =====
+     *
+     * 没有 Compose UI 测试基建，所以「徽标到底画没画」靠共享纯投影 + 源码守卫：
+     * 投影判错 ⇒ 这里红；投影对了但渲染没用它 ⇒ wired() 的「if (visual.offlineBadge)」红。
+     */
+
+    @Test
+    fun offlineHostIsDimmedAndBadgedInTheSharedProjection() {
+        val visual = mentionItemVisual(
+            MentionTarget(
+                token = "@DSH",
+                label = "DSH",
+                note = "资料未到",
+                isAgent = true,
+                isHostOffline = true,
+            ),
+        )
+        assertTrue(visual.titleMuted, "离线宿主的 token 必须置灰")
+        assertTrue(visual.offlineBadge, "离线宿主必须前置「休眠/离线」徽标")
+        assertEquals("资料未到", visual.note, "副文不能因为离线而丢失")
+        assertTrue(visual.botBadge, "agent 的 BOT 徽标与离线徽标同槽共存")
+    }
+
+    @Test
+    fun onlineHostHasNoOfflinePresentation() {
+        val visual = mentionItemVisual(
+            MentionTarget(token = "@DSH", label = "DSH", isAgent = true, isHostOffline = false),
+        )
+        assertFalse(visual.titleMuted, "在线宿主不许置灰")
+        assertFalse(visual.offlineBadge, "在线宿主不许画离线徽标")
+        assertEquals(null, visual.note, "没有副文就不画")
+        assertTrue(visual.botBadge, "在线 agent 仍有 BOT 徽标")
+    }
+
+    @Test
+    fun filteringCandidatesKeepsTheOfflineFlag() {
+        val targets = listOf(
+            MentionTarget("@DSH", "DSH", isAgent = true, isHostOffline = true),
+            MentionTarget("@panda", "panda", isAgent = true),
+        )
+        val filtered = filterMentionTargets(targets, "dsh")
+        // 桌面把过滤后的列表交给共享渲染；若过滤把离线位抹掉，徽标仍然到不了用户。
+        assertTrue(filtered.any { it.token == "@DSH" && it.isHostOffline }, "前缀过滤丢了离线位")
+        assertTrue(filtered.none { it.token == "@panda" }, "前缀过滤没生效")
     }
 }

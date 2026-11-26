@@ -3,13 +3,10 @@
 package com.kapp.tenon.desktop
 
 import androidx.compose.ui.window.application
-import com.kapp.tenon.agent.ControlPlane
+import com.kapp.tenon.desktop.hosting.DesktopMinimalHosting
 import com.kapp.tenon.domain.RelayController
-import com.kapp.tenon.feature.agents.AgentLiveLog
-import com.kapp.tenon.orchestration.DesktopExtension
 import com.kapp.tenon.domain.createAgentStore
 import com.kapp.tenon.domain.createMessageStore
-import com.kapp.tenon.domain.createSchedulerStore
 import com.kapp.tenon.domain.createSettingsStore
 import com.kapp.tenon.core.protocol.DEFAULT_TIMINGS
 import com.kapp.tenon.core.protocol.ScreenPhase
@@ -28,9 +25,9 @@ import kotlinx.coroutines.runBlocking
  * ## 装配顺序是有讲究的
  * 1. 先建平台实现与两个存储（设置 `settings.json`、消息 `messages.json`，都落在
  *    [DesktopAppPlatform] 给的持久目录里，不是工作目录）。
- * 2. 再建 [DesktopExtension] 并 `start()`，**最后**才 `controller.start()`。
- *    原因见 [DesktopExtension.start]：控制面靠轮询 `controller.activeRuntime()` 跟随，
- *    运行时是异步创建的，先挂扩展才不会错过创建时机。
+ * 2. 再建 [DesktopMinimalHosting] 并 `start()`，**最后**才 `controller.start()`。
+ *    原因见 [DesktopMinimalHosting.start]：控制面靠轮询 `controller.activeRuntime()` 跟随，
+ *    运行时是异步创建的，先挂最小装配才不会错过创建时机。
  * 3. 退出时先把控制面摘掉、再停控制器 —— 顺序反了会在控制面还读着运行时时把端口抽走。
  *
  * ## 为什么用 [SupervisorJob]
@@ -121,33 +118,25 @@ fun main(args: Array<String>) {
     // 直接读文本；读不了（未接收/路径失效）如实给 null，界面画空态。
     controller.questPatchReader = { path -> runCatching { java.io.File(path).readText() }.getOrNull() }
 
-    // 传 `ControlPlane.DEFAULT_HTTP_PORT` 而不是字面量 8788 —— 单一定义点。
-    val extension = DesktopExtension(
+    // 插件管理屏的只读数据源：桌面才有本机控制面，端口与它实际监听的同一个。
+    // 移动端保持控制器的默认实现（本机无控制面），界面据此给原因与出路，不画假列表。
+    controller.pluginCatalog = ControlPlanePluginCatalog(flavor.controlPlanePort)
+
+    // 最小装配：运行时的 IM + bot + 插件面全部由它持有（编排主体已移除）。
+    // pluginCatalog 仍保留（插件管理屏的只读数据源于 controller）。
+    val hosting = DesktopMinimalHosting(
         controller = controller,
         scope = scope,
         httpPort = flavor.controlPlanePort,
-        // 诊断端口由壳注入：编排层不依赖 composeApp，实时缓冲的所有权留在 UI 层。
-        liveEventSink = { sessionId, line -> AgentLiveLog.append(sessionId, line) },
-        // 调度中枢的持久化台账（与消息/Agent 库共用同一条驱动）——触发式编排
-        // 的 Owner 是桌面常驻宿主，移动端不装配（提案 §2.2）。
-        schedulerStore = createSchedulerStore(platform),
-        // 「登记项目目录」的系统选目录窗：原生窗属于壳，编排层只收一个挂起回调。
-        // headless（CI / 无图形环境）**弹不出窗**，必须如实报「没有这条能力」——
-        // 否则界面画出那颗图标，点下去是 HeadlessException。
-        directoryPicker = if (HeadlessMode.requested(args.asList())) {
-            null
-        } else {
-            { platform.saveDirectoryPicker.pickDirectory() }
-        },
     )
 
     // 单进程单实例：桌面端不会存在第二个 application，所以文件级引用是安全的。
-    // 有了它，Composable 里的退出回调不必把 controller/extension 层层往下传。
+    // 有了它，Composable 里的退出回调不必把 controller/hosting 层层往下传。
     controllerRef = controller
-    extensionRef = extension
+    hostingRef = hosting
 
     // 必须早于 controller.start()，见上面的说明。
-    extension.start()
+    hosting.start()
     controller.start()
     startScreenViewProbeIfRequested(controller, scope)
     startScreenAutoAcceptIfRequested(controller, scope)
@@ -155,7 +144,7 @@ fun main(args: Array<String>) {
     val host = DesktopHost(
         controller = controller,
         scope = scope,
-        extension = extension,
+        hosting = hosting,
         screenCaptureService = screenCaptureService,
         // 登录自启（launchd / autostart / Run 注册项）带 --background：只驻留托盘。
         // 用户手点图标时不带这个参数，主窗照常出现。
@@ -246,15 +235,16 @@ private fun shutdown() {
     shutDown = true
     // stop() 是 suspend，而退出路径本来就是阻塞式的（退完就结束进程），
     // 所以这里 runBlocking 是对的：让 UDP/TCP 端口和定时器真正释放，而不是丢进一个将被取消的 scope。
-    runCatching { runBlocking { extensionRef?.stop() } }
+    // 先摘最小装配持有的控制面，再停运行时。
+    runCatching { runBlocking { hostingRef?.stop() } }
     runCatching { runBlocking { controllerRef?.stop() } }
 }
 
 /**
- * [application] 里的回调需要拿到装配好的扩展与控制器，而它们是在 main 里就地构造的。
- * 用两个文件级引用把它们暴露给 [shutdown]，避免把回调塞进 Composable 的参数列表里绕圈。
+ * [application] 里的回调需要拿到装配好的装配对象与控制器，而它们是在 main 里就地构造的。
+ * 用文件级引用把它们暴露给 [shutdown]，避免把回调塞进 Composable 的参数列表里绕圈。
  */
-private var extensionRef: DesktopExtension? = null
+private var hostingRef: DesktopMinimalHosting? = null
 private var controllerRef: RelayController? = null
 private var hostRef: DesktopHost? = null
 

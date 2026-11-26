@@ -10,6 +10,13 @@ import com.kapp.tenon.core.protocol.sameAgent
 import com.kapp.tenon.core.protocol.sameEmployee
 import kotlin.random.Random
 
+/** 本机台账里这个 agent 的 kind（只用于新席位派生默认名；认不出就给 null，不猜）。 */
+internal fun RelayController.agentKindOf(self: String, agentId: String): String? =
+    _state.value.agentWorkspaces.values.firstOrNull {
+        it.peerId == self && it.agentId.equals(agentId.trim(), ignoreCase = true)
+    }?.agentKind
+
+
 /**
  * 员工档案的**唯一写路径**（员工先创建、群只负责添加）。
  *
@@ -377,121 +384,6 @@ private fun RelayController.forgetEmployee(
     return EmployeeProfileResult.Applied(profile.employeeId, profile.name, profile.token, applied, failed)
 }
 
-/**
- * 界面入口：登记或编辑一名员工，结果用**横幅**回报（不许沉默）。
- *
- * ## 为什么登记时要带上「它已经在的群」
- *
- * 详情页点「登记为员工」时，这个 agent 通常已经入驻了若干群。只写档案、不动席位的话，
- * 宿主本机因为投影直接读档案而立刻显示新名字，**手机上却还是旧 token** ——
- * 两端不一致，且没有任何报错。所以这里把「本机该 agent 已有席位的群」一并交给写路径
- * 重建快照；没进过群就传空表（只建档，符合「先建员工、再决定进哪个群」）。
- *
- * @param employeeId null = 登记；非 null = 编辑该档案（按键定位，不按名字）。
- */
-public fun RelayController.saveEmployeeProfileEntry(
-    agentId: String,
-    employeeId: String?,
-    name: String,
-    duty: String,
-    origin: DeclarationOrigin = DeclarationOrigin.AGENT_HUB,
-    source: EmployeeCreationSource = EmployeeCreationSource.REGISTER_EXISTING,
-    driverKey: String? = null,
-    model: String? = null,
-) {
-    val state = _state.value
-    val self = state.selfNodeId
-    val actor = DeclarationActor.Human(self)
-    val result = if (employeeId == null) {
-        val existingGroups = state.settings.groups
-            .filter { group ->
-                group.virtualAgents.orEmpty().any {
-                    it.hostNodeId == self && it.agentId.equals(agentId.trim(), ignoreCase = true)
-                }
-            }
-            .map { it.groupId }
-        applyEmployeeProfile(
-            EmployeeProfileCommand.Create(
-                name = name,
-                agentId = agentId,
-                duty = duty,
-                groupIds = existingGroups,
-                agentKind = agentKindOf(self, agentId),
-                driverKey = driverKey.orEmpty(),
-                model = model,
-                source = source,
-                actor = actor,
-                origin = origin,
-            ),
-        )
-    } else {
-        applyEmployeeProfile(
-            EmployeeProfileCommand.Update(
-                employeeId = employeeId,
-                name = name,
-                duty = duty,
-                driverKey = driverKey,
-                model = model,
-                clearModel = model != null && model.isBlank(),
-                actor = actor,
-                origin = origin,
-            ),
-        )
-    }
-    when (result) {
-        is EmployeeProfileResult.Applied -> {
-            // 别名必须点名：用户在 A 群看到的是 `@dsh-coder-2`，而他刚才设的名字不是它 ——
-            // 不说出来就会被当成「档案没生效」（其实落了，只是那一群早有人占了这个 token）。
-            val aliasedNames = state.settings.groups
-                .filter { it.groupId in result.aliasedGroupIds }
-                .map { it.name }
-            info(BannerMessage.EmployeeProfileSaved(result.name, aliasedNames))
-        }
-        is EmployeeProfileResult.Rejected -> warn(BannerMessage.EmployeeProfileRejected)
-    }
-}
-
-/**
- * 界面入口：**注销**一名员工的档案（下编）。
- *
- * ## 它只做两件事，顺序不能反
- *
- * 1. 逐群摘掉席位上的员工引用与名字快照（`DetachEmployee`）；
- * 2. 删档案。
- *
- * 反过来（先删档案）的中间态是「席位指着一份不存在的档案」：宿主本机按 `agentId` 查不到
- * 档案、回落席位名，手机却还读着快照 —— 两端两个名字，且不会自愈。
- *
- * ## 注销不是踢人
- *
- * 席位与它的 `@` 名字都留着：用户想清掉一个人，走的是撤回入驻（`removeGroupAgent`）。
- * 这两件事分开，是因为「这个人不在这台机器上干活了」与「这个群里没有这个人了」不同 ——
- * 混成一个动作，注销一个人的档案会顺手把他从所有群里踢出去。
- *
- * 结果用横幅回报：全摘干净走 info，有群没摘干净走 warn 并报数（那些群还挂着旧名）。
- */
-public fun RelayController.forgetEmployeeProfileEntry(
-    employeeId: String,
-    origin: DeclarationOrigin = DeclarationOrigin.AGENT_HUB,
-) {
-    val result = applyEmployeeProfile(
-        EmployeeProfileCommand.Forget(
-            employeeId = employeeId,
-            actor = DeclarationActor.Human(_state.value.selfNodeId),
-            origin = origin,
-        ),
-    )
-    when (result) {
-        is EmployeeProfileResult.Applied ->
-            if (result.failedGroupIds.isEmpty()) {
-                info(BannerMessage.EmployeeProfileForgotten(result.name))
-            } else {
-                warn(BannerMessage.EmployeeProfileForgotten(result.name, result.failedGroupIds.size))
-            }
-        is EmployeeProfileResult.Rejected -> warn(BannerMessage.EmployeeProfileRejected)
-    }
-}
-
 // ------------------------------------------------------------------ 内部工具
 
 /**
@@ -627,7 +519,7 @@ private fun RelayController.seatAgentIdFor(groupId: String, profile: EmployeePro
 
 /** 档案落盘：设置里只此一处写 `employeeProfiles`（守卫 `EmployeeProfileWriteGuardTest` 钉住）。 */
 private fun RelayController.persistEmployeeProfiles(next: List<EmployeeProfile>) {
-    handlePersist(_state.value.settings.copy(employeeProfiles = next))
+    handlePersist { it.copy(employeeProfiles = next) }
     publish()
 }
 

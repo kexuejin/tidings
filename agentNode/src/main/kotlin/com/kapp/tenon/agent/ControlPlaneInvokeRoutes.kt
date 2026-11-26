@@ -19,139 +19,14 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
 /**
- * 跨端派单（invoke / chain / channel）。
+ * Channel 委派的 HTTP 入口，以及 agent 帧共用的目标解析与投递。
  *
- * 三条「派一棒给别的节点」的 HTTP 入口，以及它们共用的目标解析与投递。
- *
- * 三种粒度刻意分成三条路由：`invoke` 一棒、`chain` 一条责任链、`channel` 一次 Channel 委派。
- * 三者都要经过同一段「解析目标 → 自检帧 → 发出」，那段在 `deliverAgentFrame` 与
- * `resolveAgentTarget` 里 —— 复制一份迟早会漂。
+ * `channel` 是这里的唯一对外路由；目标解析与自检投递收敛在 `resolveAgentTarget` 与
+ * `deliverAgentFrame` 里，其余 agent 帧路由也复用它们 —— 复制一份迟早会漂。
  */
 
 /**
- * `POST /v1/agent/invoke` —— 跨端派单的 HTTP 入口（M4，规格 §6.2）。
- *
- * 职责对账结论（追踪器 M4 裁决）：现有 /v1/agent/ 下的全部路由都是 PPE-1 单向宣告帧发送器，
- * 「带租约的任务派发 RPC」是独立职责 ⇒ 新开路由；`/v1/agent/run` 原语义不动。
- * 这里只做解包与**如实**的失败面：域层没装配（agentNode 单进程）= 503，
- * 群里没有这个 agent = 404 —— 都不假装接了单。
- */
-internal fun ControlPlane.agentInvoke(exchange: HttpExchange) {
-    val obj = readJsonObject(exchange) ?: return
-    val groupId = obj["groupId"]?.jsonPrimitiveOrNull()?.contentOrNull?.trim().orEmpty()
-    val agentId = obj["agentId"]?.jsonPrimitiveOrNull()?.contentOrNull?.trim().orEmpty()
-    val prompt = obj["prompt"]?.jsonPrimitiveOrNull()?.contentOrNull.orEmpty()
-    if (groupId.isEmpty() || agentId.isEmpty() || prompt.isEmpty()) {
-        respond(exchange, 400, errorJson("bad-request", "groupId / agentId / prompt are all required"))
-        return
-    }
-    val wsId = obj["wsId"]?.jsonPrimitiveOrNull()?.contentOrNull
-    val deadlineMs = obj["deadlineMs"]?.let { Codec.intOf(it) } ?: ControlPlane.DEFAULT_INVOKE_DEADLINE_MS
-    if (deadlineMs <= 0) {
-        respond(exchange, 400, errorJson("bad-request", "deadlineMs must be positive (a lease without a deadline waits forever)"))
-        return
-    }
-    val dispatcher = invokeDispatcher
-    if (dispatcher == null) {
-        respond(
-            exchange,
-            503,
-            errorJson("invoke-not-wired", "no domain layer in this process; cross-host dispatch lives in the desktop shell"),
-        )
-        return
-    }
-    // fold 而不是 onFailure+getOrNull：两条路径都只许回**一次**响应 ——
-    // 域层抛了异常再补一个 404，第二条 respond 会砸在同一个 exchange 上。
-    // 预算直接用调用方给的租约 deadlineMs：它就是这条路由**约定**的最长占用时间，
-    // 在它之内按多久都是按契约办事，超过它才值得打一行读数。
-    runCatching {
-        CarrierHold.hold("agentChannel.invoke", budgetMs = deadlineMs) {
-            dispatcher.dispatch(groupId, agentId, prompt, wsId, deadlineMs)
-        }
-    }.fold(
-        onSuccess = { invokeId ->
-            if (invokeId == null) {
-                respond(
-                    exchange,
-                    404,
-                    errorJson("agent-not-found", "no virtual agent \"" + agentId + "\" declared in group " + groupId),
-                )
-                return
-            }
-            respond(
-                exchange,
-                200,
-                buildJsonObject {
-                    put("ok", true)
-                    put("invokeId", invokeId)
-                    put("note", "dispatched over the P2P mesh; the group sees only the leader's board card (zero cross-host text)")
-                },
-            )
-        },
-        onFailure = { t ->
-            respond(exchange, 500, errorJson("invoke-failed", t.message ?: (t::class.simpleName ?: "unknown")))
-        },
-    )
-}
-
-/**
- * `POST /v1/agent/chain` —— 一次受理、后台跑完整条责任链。
- *
- * 载荷 `{groupId?, repoPath?, title?, stages:[{role, agentKey, instruction}]}`；
- * 回执 `{chainId, stages}`。回执只代表**受理**：进度与结论都在群里的那张链卡上
- * （一链一卡、rev 递增），这条路由不返回产物 —— 产物在宿主仓的提交里。
- *
- * 三处入口校验，都是「宁可 400 也不要开跑」：没装执行器 ⇒ 503；stages 空了或
- * 某棒缺 role/agentKey/instruction ⇒ 400；执行器拒绝（读不到 HEAD 之类）⇒ 409。
- */
-
-internal fun ControlPlane.agentChain(exchange: HttpExchange) {
-    val dispatcher = chainDispatcher
-    if (dispatcher == null) {
-        respond(exchange, 503, errorJson("no-chain-executor", "本机没有链执行器（需要壳层装配 chainDispatcher）"))
-        return
-    }
-    val obj = readJsonObject(exchange) ?: return
-    val stages = (obj["stages"] as? JsonArray).orEmpty().mapNotNull { el ->
-        val o = el as? JsonObject ?: return@mapNotNull null
-        val role = o["role"]?.jsonPrimitiveOrNull()?.contentOrNull?.trim().orEmpty()
-        val key = o["agentKey"]?.jsonPrimitiveOrNull()?.contentOrNull?.trim().orEmpty()
-        val instruction = o["instruction"]?.jsonPrimitiveOrNull()?.contentOrNull?.trim().orEmpty()
-        // 缺一样就整棒作废：拿默认值凑出来的棒等于替调用方编了一份任务书。
-        if (role.isEmpty() || key.isEmpty() || instruction.isEmpty()) return@mapNotNull null
-        ChainStage(role = role, agentKey = key, instruction = instruction)
-    }
-    if (stages.isEmpty()) {
-        respond(
-            exchange,
-            400,
-            errorJson("bad-request", "stages 至少要有一棒，且每棒都要 role/agentKey/instruction"),
-        )
-        return
-    }
-    val groupId = obj["groupId"]?.jsonPrimitiveOrNull()?.contentOrNull?.takeIf { it.isNotBlank() }
-    val repoPath = obj["repoPath"]?.jsonPrimitiveOrNull()?.contentOrNull?.takeIf { it.isNotBlank() }
-    val title = obj["title"]?.jsonPrimitiveOrNull()?.contentOrNull?.takeIf { it.isNotBlank() } ?: "责任链"
-    // 只等"登记完一条链"（起 worktree / 落首棒），不等整条链跑完 —— 整条链是后台的事。
-    val chainId = CarrierHold.hold("stageChain.start", CarrierHold.PLUGIN_MS) {
-        dispatcher.start(groupId, repoPath, title, stages)
-    }
-    if (chainId == null) {
-        respond(exchange, 409, errorJson("chain-rejected", "链执行器拒绝了这次请求（原因见宿主日志）"))
-        return
-    }
-    respond(
-        exchange,
-        200,
-        buildJsonObject {
-            put("chainId", chainId)
-            put("stages", stages.size)
-        },
-    )
-}
-
-/**
- * `POST /v1/agent/channel` —— Channel 委派的 HTTP 发起入口（M7-T2，决策包 §1.6）。
+ * `POST /v1/bot/channel` —— Channel 委派的 HTTP 发起入口（M7-T2，决策包 §1.6）。
  *
  * 形状：`{"to":"<IP 或 nodeId>","channelId":"…","op":"assign|transfer","fromAgent":"…","task":"…",""" +
     """"toAgent"/"targetTag" 恰一, "expectedResult"/"resources"/"sourceMessageIds"/"deadlineMs"/"sessionId"/"groupId"/"groupRev" 可选}`。
@@ -324,8 +199,8 @@ internal fun ControlPlane.resolveAgentTarget(
                     // 不说这件事，人会去改一台好设备的授权，而问题在这台宿主的文件上。
                     (snap.loadError?.let { "注意：本宿主这次启动没能读回授权台账（$it），因此按最严档运行。" } ?: "") +
                     // 申请是 PPE-1 的 **协议帧**（agent-grant-request，设备 → 宿主），
-                    // 不是 HTTP 路由 —— 控制面只对外开 GET/PUT /v1/agent/grants 两条。
-                    // 从前这里写"经 POST /v1/agent/grant-request 申请"，那条路由不存在。
+                    // 不是 HTTP 路由 —— 控制面只对外开 GET/PUT /v1/bot/grants 两条。
+                    // 从前这里写"经 POST 一条 grant-request 路由申请"，那条路由不存在。
                     "在桌面端「榫卯 → 授权」里批准，或让对方重发一次 agent-grant-request 申请" +
                     "（申请走 PPE-1 协议帧，控制面没有对应的 HTTP 路由）。",
             ),

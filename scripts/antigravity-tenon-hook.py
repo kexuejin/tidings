@@ -6,10 +6,10 @@ Antigravity 接入设计（形态 B，RFC §3.2/§4）的宿主侧脚本：挂�
 `~/.gemini/config/hooks.json`（或工作区 `.agents/hooks.json`）上，把四类生命周期
 事件转发给本机 Tenon 控制面的回环 HTTP API：
 
-- SessionStart / Stop  →  POST /v1/agent/hook/session   （手机看板「正在运行」）
-- PreToolUse           →  POST /v1/agent/hook/approval  （免批表短路 + 手机双行审批；
+- SessionStart / Stop  →  POST /v1/bot/hook/session   （手机看板「正在运行」）
+- PreToolUse           →  POST /v1/bot/hook/approval  （免批表短路 + 手机双行审批；
                                                           fail-closed：超时/不可达 = deny）
-- PreInvocation        →  POST /v1/agent/hook/inject    （拉走手机端注入池 → injectSteps）
+- PreInvocation        →  POST /v1/bot/hook/inject    （拉走手机端注入池 → injectSteps）
 
 ## 安装（一次性）
 
@@ -19,7 +19,7 @@ Antigravity 接入设计（形态 B，RFC §3.2/§4）的宿主侧脚本：挂�
 3. 凭证（二选一）：环境变量 `TENON_PLUGIN_TOKEN`，或与插件同一条 0600 受控文件
    （宿主数据目录 `plugins/plugin-token`）。
 4. 手机端配对在线。PreToolUse 的审批卡会推到手机；PreInvocation 的注入池由
-   `POST /v1/agent/hook/inject-feed` 投喂（conversationId 或 wsPath 寻池）。
+   `POST /v1/bot/hook/inject-feed` 投喂（conversationId 或 wsPath 寻池）。
 
 ## 失败语义（与宿主同一哲学：fail-closed）
 
@@ -104,7 +104,7 @@ def handle_session_start(stdin_obj: dict) -> dict:
     ws_paths = stdin_obj.get("workspace_paths") or stdin_obj.get("workspacePaths") or []
     if isinstance(ws_paths, str):
         ws_paths = [ws_paths]
-    ok, _ = post("/v1/agent/hook/session", {
+    ok, _ = post("/v1/bot/hook/session", {
         "event": "start",
         "conversationId": conversation_id(stdin_obj),
         "wsPaths": ws_paths,
@@ -115,7 +115,7 @@ def handle_session_start(stdin_obj: dict) -> dict:
 
 
 def handle_session_stop(stdin_obj: dict) -> dict:
-    post("/v1/agent/hook/session", {
+    post("/v1/bot/hook/session", {
         "event": "stop",
         "conversationId": conversation_id(stdin_obj),
     })
@@ -136,7 +136,7 @@ def handle_pre_tool_use(stdin_obj: dict) -> dict:
     hook_session = hook_session_id()
     if hook_session:
         approval_payload["sessionId"] = hook_session
-    ok, payload = post("/v1/agent/hook/approval", approval_payload)
+    ok, payload = post("/v1/bot/hook/approval", approval_payload)
     if not ok or not isinstance(payload, dict):
         # fail-closed：审不过就拒 —— 宿主不可达不是放行的理由。
         return {"decision": "deny", "reason": "tenon host unreachable (fail-closed)"}
@@ -144,7 +144,7 @@ def handle_pre_tool_use(stdin_obj: dict) -> dict:
 
 
 def handle_pre_invocation(stdin_obj: dict) -> dict:
-    ok, payload = post("/v1/agent/hook/inject", {"conversationId": conversation_id(stdin_obj)})
+    ok, payload = post("/v1/bot/hook/inject", {"conversationId": conversation_id(stdin_obj)})
     if ok and isinstance(payload, dict) and payload.get("injectSteps"):
         return {"decision": "continue", "injectSteps": payload["injectSteps"]}
     # 池子空 / 宿主不可达：空注入，Antigravity 照常跑。

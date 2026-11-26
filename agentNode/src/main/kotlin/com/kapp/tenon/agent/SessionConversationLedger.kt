@@ -20,13 +20,13 @@ import kotlinx.serialization.json.longOrNull
  *
  * ## 为什么必须有它
  *
- * [AgentSessionRegistry.bindConversation] 是**内存有界映射**（会淘汰、重启即失）：
+ * [BotSessionRegistry.bindConversation] 是**内存有界映射**（会淘汰、重启即失）：
  * 同一 agent + 同一项目目录在两个群都有席位时，派单候选不按群过滤就会**两个群共用
  * 同一条 CLI 会话** —— 在 A 群派的单、上下文里全是 B 群说过的话。裁决（更严档，
  * 无兼容分支）：候选会话必须归属本群；归属未知 ⇒ 不进候选（fail-closed），
  * 不回退「全 agent 候选」。
  *
- * 落盘纪律与 [HostDirectoryStore] / [AgentToolApprovalStore] 同一套：写锁内同锁落盘、
+ * 落盘纪律与 [HostDirectoryStore] / [BotToolApprovalStore] 同一套：写锁内同锁落盘、
  * 0600 + tmp rename、文件缺失 = 空、损坏 / schemaVersion 未知 = 整份按空（fail-closed）。
  * 读失败 = 空表 = 候选为空，不猜、不派单。
  *

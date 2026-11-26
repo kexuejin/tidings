@@ -1,0 +1,17 @@
+{"name":"utun5","expected":"true"}
+{"name":"feth2730","expected":"true"}
+{"name":"tailscale0","expected":"true"}
+{"name":"tun0","expected":"true"}
+{"name":"UTUN5","expected":"true"}
+{"name":"  Tun9 ","expected":"true"}
+{"name":"en1","expected":"false"}
+{"name":"wlan0","expected":"false"}
+{"name":"eth0","expected":"false"}
+{"name":"","expected":"false"}
+{"name":"bridge0","expected":"false"}
+{"name":"awdl0","expected":"false"}
+{"name":"llw0","expected":"false"}
+{"name":"  tailScale-2  ","expected":"true"}
+{"name":"TUN","expected":"true"}
+{"name":"feth","expected":"true"}
+{"name":"not-a-tunnel","expected":"false"}

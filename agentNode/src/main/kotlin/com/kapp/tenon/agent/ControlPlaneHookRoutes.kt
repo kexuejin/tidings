@@ -68,7 +68,7 @@ private fun ControlPlane.resolveHookPeer(exchange: HttpExchange, obj: JsonObject
 }
 
 /**
- * `POST /v1/agent/hook/session` —— SessionStart / Stop 宣告。
+ * `POST /v1/bot/hook/session` —— SessionStart / Stop 宣告。
  * 本机台账 + 送达给 hook 收件人对端（手机看板「正在运行」的来源）。
  */
 internal fun ControlPlane.agentHookSession(exchange: HttpExchange) {
@@ -87,6 +87,11 @@ internal fun ControlPlane.agentHookSession(exchange: HttpExchange) {
     val sessionId = hookKeyOf(conversationId)
     val state = if (event == "start") AgentSessionStates.BUSY else AgentSessionStates.DONE
     val title = obj["title"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: "Antigravity 会话"
+    // §14.4 工作区感知两键：hook 请求体里带了就透传给手机看板，没带就是 null。
+    // 仓库内的 antigravity-tenon-hook.py 目前不发这两个键 —— 不在这里猜分支名
+    // （从 wsPath 猜等于编造事实）；真机要显示分支行得由 hook 脚本带上真实值。
+    val gitBranch = obj["gitBranch"]?.jsonPrimitive?.contentOrNull
+    val segmentId = obj["segmentId"]?.jsonPrimitive?.contentOrNull
     sessions.recordSession(
         nodeId = runtime.nodeId,
         sessionId = sessionId,
@@ -111,6 +116,7 @@ internal fun ControlPlane.agentHookSession(exchange: HttpExchange) {
                 runtime.sendAgentSession(
                     peerId = peer, sessionId = sessionId, agentKind = "antigravity", state = state,
                     title = title, wsPath = wsPaths.firstOrNull(), updatedAt = System.currentTimeMillis(),
+                    gitBranch = gitBranch, segmentId = segmentId,
                 )
             }
         }.onSuccess { announcedTo = peer }
@@ -124,7 +130,7 @@ internal fun ControlPlane.agentHookSession(exchange: HttpExchange) {
 }
 
 /**
- * `POST /v1/agent/hook/approval` —— PreToolUse 审批（**长轮询**）。
+ * `POST /v1/bot/hook/approval` —— PreToolUse 审批（**长轮询**）。
  * 顺序：只读通道否决（硬约束）→ 免批表短路（不打扰）→ 手机审批卡 → 阻塞等 ack → 决定。
  * fail-closed：没有可收审批的对端 / 送达失败 / 超时，一律 `deny`。
  */
@@ -257,7 +263,7 @@ internal fun ControlPlane.agentHookApproval(exchange: HttpExchange) {
     })
 }
 
-/** `POST /v1/agent/hook/inject` —— PreInvocation 拉取并清空注入池（RFC §4 契约原样返回）。 */
+/** `POST /v1/bot/hook/inject` —— PreInvocation 拉取并清空注入池（RFC §4 契约原样返回）。 */
 internal fun ControlPlane.agentHookInject(exchange: HttpExchange) {
     val obj = readJsonObject(exchange) ?: return
     val conversationId = obj["conversationId"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
@@ -266,9 +272,18 @@ internal fun ControlPlane.agentHookInject(exchange: HttpExchange) {
         return
     }
     val key = hookKeyOf(conversationId)
-    val messages = synchronized(hookInjectPool) { hookInjectPool[key]?.toList().orEmpty() }
-    if (messages.isNotEmpty()) {
-        synchronized(hookInjectPool) { hookInjectPool[key]?.clear() }
+    // 一次 synchronized 内 take+clear：拷贝与清空之间不留窗口。旧写法先拷贝、释放锁、再
+    // 另起 synchronized 清空 —— feed 侧若在这两段之间 add（它拿到 202），那条消息会被这次
+    // clear 抹掉：发送侧一切正常、接收侧什么都没有的并发版静默丢失。同锁内取走即清空后，
+    // 晚到的 add 只会留在池里等下一次拉取，绝不丢。
+    val messages = synchronized(hookInjectPool) {
+        val bucket = hookInjectPool[key]
+        val snapshot = bucket?.messages?.toList().orEmpty()
+        bucket?.messages?.clear()
+        bucket?.lastTouchNanos = System.nanoTime()
+        // 顺带做空闲淘汰（同一把锁内，避免「查空闲→删键」又是一次 check-then-act）。
+        evictIdleInjectPoolsLocked()
+        snapshot
     }
     respond(exchange, 200, buildJsonObject {
         put("decision", "continue")
@@ -280,7 +295,7 @@ internal fun ControlPlane.agentHookInject(exchange: HttpExchange) {
     })
 }
 
-/** `POST /v1/agent/hook/inject-feed` —— 手机侧桥接投递（按 conversationId 或 wsPath 寻池）。 */
+/** `POST /v1/bot/hook/inject-feed` —— 手机侧桥接投递（按 conversationId 或 wsPath 寻池）。 */
 internal fun ControlPlane.agentHookInjectFeed(exchange: HttpExchange) {
     val obj = readJsonObject(exchange) ?: return
     val message = obj["message"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
@@ -297,10 +312,12 @@ internal fun ControlPlane.agentHookInjectFeed(exchange: HttpExchange) {
         return
     }
     val queued = synchronized(hookInjectPool) {
-        val list = hookInjectPool.getOrPut(key) { mutableListOf() }
-        list.add(message)
-        while (list.size > 50) list.removeAt(0)
-        list.size
+        val bucket = hookInjectPool.getOrPut(key) { HookInjectBucket() }
+        bucket.lastTouchNanos = System.nanoTime()
+        bucket.messages.add(message)
+        while (bucket.messages.size > 50) bucket.messages.removeAt(0)
+        evictIdleInjectPoolsLocked()
+        bucket.messages.size
     }
     respond(exchange, 202, buildJsonObject { put("queued", queued); put("key", key) })
 }
@@ -351,7 +368,7 @@ fun ControlPlane.latestPatchRefForCard(cardId: String): SandboxPatchRef? {
 }
 
 /**
- * `POST /v1/agent/hook/card` —— MCP `tenon_send_group_card` 的宿主落点：
+ * `POST /v1/bot/hook/card` —— MCP `tenon_send_group_card` 的宿主落点：
  * 卡片 JSON 落 hook 会话的台账（type=card，与插件卡片同一渲染管线），随
  * 会话分页到手机。**归属即会话**：没有活跃 hook 会话 = 404，不替它造一个
  * （卡片挂错会话比发不出去更难排查）。
@@ -376,6 +393,7 @@ internal fun ControlPlane.agentHookCard(exchange: HttpExchange) {
         return
     }
     val cursor = hookCardCursors.computeIfAbsent(key) { java.util.concurrent.atomic.AtomicLong(0) }
+    evictStaleSessionCursor(hookCardCursors)
     sessions.recordEvent(
         nodeId = runtime.nodeId,
         sessionId = key,
@@ -388,7 +406,7 @@ internal fun ControlPlane.agentHookCard(exchange: HttpExchange) {
 }
 
 /**
- * `POST /v1/agent/hook/dispatch` —— E2E 指挥入口（T-G 装置）：直驱 [executeCliTask]
+ * `POST /v1/bot/hook/dispatch` —— E2E 指挥入口（T-G 装置）：直驱 [executeCliTask]
  * （agentKey 别名解析 → CLI 驱动 → 沙箱）。绕过群座席（席位由 UI/工作区宣告形成，
  * 脚本场景没有 UI）—— 台账/实时流/产物回调与群路径**同一套**。
  */
@@ -414,10 +432,10 @@ internal fun ControlPlane.agentHookDispatch(exchange: HttpExchange) {
 }
 
 /**
- * `POST /v1/agent/hook/question` —— `ask_question` 多选决策（长轮询）。
+ * `POST /v1/bot/hook/question` —— `ask_question` 多选决策（长轮询）。
  *
  * 构造标准 `type: "ask_question"` 卡片，广播至协同群（或落进会话台账）。
- * 机主在手机或桌面点击选项，推进 [AgentSessionRegistry.recordCardAction]，
+ * 机主在手机或桌面点击选项，推进 [BotSessionRegistry.recordCardAction]，
  * 本路由等待信号唤醒返回用户选定的文本；超时 = timeout（fail-closed 语义）。
  */
 internal fun ControlPlane.agentHookQuestion(exchange: HttpExchange) {
@@ -484,6 +502,7 @@ internal fun ControlPlane.agentHookQuestion(exchange: HttpExchange) {
         val key = hookKeyOf(conversationId)
         if (sessions.sessionOrNull(runtime.nodeId, key) != null) {
             val cursor = hookCardCursors.computeIfAbsent(key) { java.util.concurrent.atomic.AtomicLong(0) }
+            evictStaleSessionCursor(hookCardCursors)
             sessions.recordEvent(
                 nodeId = runtime.nodeId,
                 sessionId = key,

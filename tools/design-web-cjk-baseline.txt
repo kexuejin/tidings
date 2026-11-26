@@ -1,0 +1,8 @@
+# N4c Web UI 硬编码中文基线（棘轮：只允许减少，不允许增加）
+#
+# 新源入场理由：U1.5 i18n 完成：视图源码零硬编码中文，i18n.ts 字典为允许源，基线自然归零
+0	desktop-native/ui/src/a2ui-container.ts
+0	desktop-native/ui/src/main.ts
+0	desktop-native/ui/src/plugin-page.ts
+0	desktop-native/ui/src/relay-catalog.ts
+0	desktop-native/ui/src/screens.ts

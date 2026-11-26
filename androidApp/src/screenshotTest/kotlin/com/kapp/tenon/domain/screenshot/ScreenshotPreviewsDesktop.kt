@@ -91,7 +91,6 @@ private fun Desk(
     filesView: Boolean = false,
     nodesView: Boolean = false,
     cabinetView: Boolean = false,
-    agentsView: Boolean = false,
     draft: String = "",
     query: String = "",
     transferId: String? = null,
@@ -132,7 +131,6 @@ private fun Desk(
                 filesView -> DesktopView.Files
                 nodesView -> DesktopView.Nodes
                 cabinetView -> DesktopView.Cabinet
-                agentsView -> DesktopView.Agents
                 else -> DesktopView.Conversations
             },
             initialPeerId = initialPeerId,
@@ -192,26 +190,6 @@ private fun DeskFilesExpandedPreview() {
 @Composable
 private fun DeskNodesExpandedPreview() {
     Desk(1100, 720, nodesView = true)
-}
-
-/** 「工作区」平级视图：左侧竖导第五格，内容是工作区看板。 */
-@PreviewTest
-@Preview(name = "desk-agents-expanded", widthDp = 1100, heightDp = 720, showBackground = true, locale = "zh-rCN")
-@Composable
-private fun DeskAgentsExpandedPreview() {
-    Desk(1100, 720, agentsView = true)
-}
-
-/**
- * Wide 三栏·工作区视图（1280×800）：审批队列 + 免批表入口常驻第三栏（A5 ——
- * 原来埋在工作区看板 → 详情两层下钻里的审批面升为常驻）。
- * 原型锚：D-019 边界声明（见 DesktopInspectorPane KDoc），偏差登记延期补。
- */
-@PreviewTest
-@Preview(name = "desk-agents-wide", widthDp = 1280, heightDp = 800, showBackground = true, locale = "zh-rCN")
-@Composable
-private fun DeskAgentsWidePreview() {
-    Desk(1280, 800, agentsView = true)
 }
 
 /** Wide 三栏·会话视图（1280×800）：侧栏 + 聊天 + 会话信息第三栏。 */
@@ -333,14 +311,6 @@ private fun DeskNodesMediumPreview() {
     Desk(760, 720, nodesView = true)
 }
 
-/** Medium 的工作区视图：左侧 64px 竖导 + 单栏工作区看板。 */
-@PreviewTest
-@Preview(name = "desk-agents-medium", widthDp = 760, heightDp = 720, showBackground = true, locale = "zh-rCN")
-@Composable
-private fun DeskAgentsMediumPreview() {
-    Desk(760, 720, agentsView = true)
-}
-
 // ── Compact：560×620，窄窗 ────────────────────────────────────────────────
 
 /**
@@ -370,14 +340,6 @@ private fun DeskNoSelectionCompactPreview() {
 @Composable
 private fun DeskConversationsCompactDarkPreview() {
     Desk(560, 620, darkTheme = true)
-}
-
-/** Compact 的工作区视图：最挤的一档，底导 + 单栏看板。 */
-@PreviewTest
-@Preview(name = "desk-agents-compact", widthDp = 560, heightDp = 620, showBackground = true, locale = "zh-rCN")
-@Composable
-private fun DeskAgentsCompactPreview() {
-    Desk(560, 620, agentsView = true)
 }
 
 // ── Wide：1440×900，原型 wide 档 ──────────────────────────────────────────

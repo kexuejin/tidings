@@ -1,0 +1,6 @@
+N2 pure-Rust transport (server waiting for TOFU) pid=12173
+Physical footprint:         1456K
+MALLOC_SMALL                      8192K     176K     176K       0K       0K       0K       0K        2         see MALLOC ZONE table below
+VM_ALLOCATE                        224K       0K       0K       0K       0K       0K       0K       14 
+VM_ALLOCATE (reserved)            1664K       0K       0K       0K       0K       0K       0K       13         reserved VM address space (unallocated)
+  2432

@@ -79,8 +79,8 @@ DEFAULT_ROOTS = (
     "cli/src/test",
     # 驱动契约层（:agent-contract）：契约 KDoc 里引用别的文件时同样只许写符号名。
     "agent-contract/src/main",
-    # 编排层（:orchestration）：从桌面壳下沉后，注释里的行号引用同样会随重构腐坏。
-    "orchestration/src/main",
+    # bot→IM 投影桥（:bot-im）：同样只许在注释里写符号名，不许写会腐坏的行号。
+    "bot-im/src/main",
 )
 
 

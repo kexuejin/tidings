@@ -2,6 +2,7 @@
 
 package com.kapp.tenon.agent
 
+import com.kapp.tenon.core.qr.QrEncodeAuthority
 import com.kapp.tenon.core.qr.QrEncoder
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
@@ -90,7 +91,7 @@ internal fun ControlPlane.pairingQr(exchange: HttpExchange) {
     }
     val text = payload.toString()
     val code = try {
-        QrEncoder.encode(text)
+        QrEncodeAuthority.encode(text)
     } catch (t: IllegalArgumentException) {
         // 容量不够：把原文交回去让面板走「载荷原文 + 手动填」，绝不降级画半截码。
         respond(
@@ -218,34 +219,34 @@ internal fun ControlPlane.helpJson(): JsonObject = buildJsonObject {
         )
         add(
             JsonPrimitive(
-                "POST /v1/agent/session   {\"to\":\"…\",\"sessionId\":\"s-1\",\"alias\":\"…\"," +
+                "POST /v1/bot/session   {\"to\":\"…\",\"sessionId\":\"s-1\",\"alias\":\"…\"," +
                     "\"agentKind\":\"codex\",\"state\":\"busy\",\"title\":\"…\"}",
             ),
         )
         add(
             JsonPrimitive(
-                "POST /v1/agent/event   {\"to\":\"…\",\"sessionId\":\"s-1\",\"cursor\":42," +
+                "POST /v1/bot/event   {\"to\":\"…\",\"sessionId\":\"s-1\",\"cursor\":42," +
                     "\"eventType\":\"tool.started\",\"summary\":\"…\"}",
             ),
         )
         add(JsonPrimitive("GET  /v1/inbox?since=<epochMillis>&limit=<n>"))
         add(
             JsonPrimitive(
-                "GET  /v1/agent/sessions   本节点 agent 会话台账（可加 &sessionId=<id> 取该会话事件明细）" +
+                "GET  /v1/bot/sessions   本节点 agent 会话台账（可加 &sessionId=<id> 取该会话事件明细）" +
                     "；出站不写 messageStore、也不进 /v1/inbox，故单列一条只读路由",
             ),
         )
         add(
             JsonPrimitive(
-                "POST /v1/agent/workspace   {\"to\":\"…\",\"wsId\":\"ws-…\",\"wsTitle\":\"…\",\"wsPath\":\"…\"}" +
+                "POST /v1/bot/workspace   {\"to\":\"…\",\"wsId\":\"ws-…\",\"wsTitle\":\"…\",\"wsPath\":\"…\"}" +
                     "   工作区宣告（增补 D3，可靠投递；台账与送达无关）",
             ),
         )
-        add(JsonPrimitive("GET  /v1/agent/workspaces   工作区台账（可加 &nodeId=<id>；面板「第三面」）"))
-        add(JsonPrimitive("GET  /v1/agent/grants   授权策略与白名单 + 待办申请（增补 D7，桌面端授权页）"))
+        add(JsonPrimitive("GET  /v1/bot/workspaces   工作区台账（可加 &nodeId=<id>；面板「第三面」）"))
+        add(JsonPrimitive("GET  /v1/bot/grants   授权策略与白名单 + 待办申请（增补 D7，桌面端授权页）"))
         add(
             JsonPrimitive(
-                "PUT  /v1/agent/grants   {\"policy\":\"auto|byDevice|request\"} 或 " +
+                "PUT  /v1/bot/grants   {\"policy\":\"auto|byDevice|request\"} 或 " +
                     "{\"grant\":{\"nodeId\":\"…\",\"scope\":\"all|agent\",\"agentKey\":\"…\"}} 或 " +
                     "{\"revoke\":…} 或 {\"grantReply\":…}（决定回给设备）",
             ),
@@ -258,6 +259,12 @@ internal fun ControlPlane.helpJson(): JsonObject = buildJsonObject {
             ),
         )
         add(JsonPrimitive("POST /v1/plugin/unregister   {\"pluginId\":\"…\"}   插件注销（同 token 门）"))
+        add(
+            JsonPrimitive(
+                "POST /v1/plugin/port-invoke   {\"schemaVersion\":1,\"callId\":\"…\",\"port\":\"…\"," +
+                    "\"args\":{…},\"timeoutMs\":<ms>}   token-gated host port proxy (test ports only; default-off)",
+            ),
+        )
         add(JsonPrimitive("GET  /v1/plugins   已注册插件台账（状态/端口/能力声明/healthz 探测结果）"))
         if (devRoutesEnabled) {
             add(JsonPrimitive("POST /v1/dev/pair      仅开发：向已扫码的对端发起配对自证"))
@@ -310,7 +317,7 @@ internal fun ControlPlane.helpJson(): JsonObject = buildJsonObject {
         )
         add(
             JsonPrimitive(
-                "curl -s -X POST http://127.0.0.1:$boundPort/v1/agent/event " +
+                "curl -s -X POST http://127.0.0.1:$boundPort/v1/bot/event " +
                     "-d '{\"to\":\"192.168.1.5\",\"sessionId\":\"s-1\",\"cursor\":1," +
                     "\"eventType\":\"session.started\"}'",
             ),

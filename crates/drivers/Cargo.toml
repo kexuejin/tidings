@@ -1,0 +1,10 @@
+[package]
+name = "tenon-drivers"
+description = "S10: generic CLI driver engine that runs kind=driver plugins (no per-CLI host code)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+tenon-plugins = { path = "../plugins" }
+serde_json = "1"

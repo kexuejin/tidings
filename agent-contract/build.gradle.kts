@@ -12,10 +12,10 @@
 // ## 为什么从 :agentNode 抽出来
 //
 // 契约原先住在 :agentNode 的 drivers 包里，与「谁来实现它」绑在一起。抽出来的效果是：
-// 编排层（:orchestration）与验收物（:cli 的假驱动测试）可以只依赖契约，不必把整个
+// bot 桥（:bot-im）与验收物（:cli 的假驱动测试）可以只依赖契约，不必把整个
 // 控制面（Ktor 控制面、子进程发现、插件宿主）拖进依赖图。
 //
-// 依赖方向是单向的：:agent-contract ← :agentNode ← :orchestration / :desktopApp。
+// 依赖方向是单向的：:agent-contract ← :agentNode / :bot-im ← :desktopApp。
 // 本模块**不许**反向依赖任何上游模块，也不许引入 Compose / Ktor / 进程与文件系统。
 //
 // ## 包名为什么仍是 com.kapp.tenon.agent.drivers
@@ -31,6 +31,21 @@ plugins {
 
 kotlin {
     jvmToolchain(21)
+}
+
+// driver-specs.json 是驱动行为的运行期唯一真源：直接把模块根的这一份作为 classpath
+// 资源打包，不复制到 src/main/resources（复制会产生第二份会漂移的真相）。
+tasks.named<org.gradle.language.jvm.tasks.ProcessResources>("processResources") {
+    from("driver-specs.json")
+    // bot 插件↔宿主 typed 契约的**运行期**唯一真源（与 driver-specs.json 同一纪律）：
+    // 直接打包模块根这一份，不复制到 src/main/resources（复制会造出第二份会漂移的真相）。
+    // BotMessageBridge 从 classpath 读它做字段集/取值域校验，不硬编任何第二份清单。
+    from("bot-contract-spec.json")
+    // P3-FOUNDATION port-invoke：请求/响应信封、错误码、超时上限与高危端口名的运行期唯一真源。
+    // 与 driver-specs.json 同一纪律——直接打包模块根这一份，不复制到 src/main/resources。
+    from("plugin-port-invoke-spec.json")
+    // P3-FOUNDATION 第 4 步：插件写范围声明的运行期唯一真源（与上面同一纪律）。
+    from("plugin-write-scope-spec.json")
 }
 
 dependencies {

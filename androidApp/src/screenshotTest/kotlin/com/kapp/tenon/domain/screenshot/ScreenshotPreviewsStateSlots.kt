@@ -2,14 +2,10 @@
 
 package com.kapp.tenon.domain.screenshot
 
-import com.kapp.tenon.core.protocol.AgentSessionStates
 import com.kapp.tenon.domain.conversations
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
-import com.kapp.tenon.domain.model.AgentEventUi
-import com.kapp.tenon.domain.model.AgentSessionKey
-import com.kapp.tenon.domain.model.AgentSessionUi
 import com.kapp.tenon.domain.model.CabinetUiState
 import com.kapp.tenon.domain.model.DeliveryState
 import com.kapp.tenon.domain.model.FileCardUi
@@ -21,7 +17,6 @@ import com.kapp.tenon.domain.RelaySettings
 import com.kapp.tenon.domain.RelayUiState
 import com.kapp.tenon.domain.model.TransferState
 import com.kapp.tenon.domain.navBadges
-import com.kapp.tenon.feature.agents.AgentConsoleScreen
 import com.kapp.tenon.feature.cabinet.CabinetScreen
 import com.kapp.tenon.feature.chat.ChatScreen
 import com.kapp.tenon.feature.chat.ChatScreenChrome
@@ -157,143 +152,6 @@ private val codexAgent = PeerUi(
     online = true,
     lastSeenAt = at(3),
 )
-
-/**
- * 状态槽：Agent 控制台里**会话状态是 `error`** 的那一支。
- *
- * 覆盖的分支：`WorkspaceUnitCard.kt:370-377`（`SessionStateLabel`）的
- * `"error" -> stringResource(Res.string.agent_session_state_error) to MaterialTheme.colorScheme.error`。
- *
- * 为什么这一支此前一张图都没有：`SessionStateLabel` 的四个已知状态里，`idle`/`busy`/`done`
- * 都被既有帧覆盖过（`agents-sessions` 钉的是 `busy` 与 `done`），**只有 `error` 没有**。
- * 也就是说这一支整段删掉、或者被误改成 `onSurfaceVariant`，参考图不会有任何反应 ——
- * 而它恰恰是四个状态里唯一用 `colorScheme.error` 上色的那一个，改错了肉眼最该看得见。
- *
- * 造假数据踩的坑：
- * - **坑一：`state` 必须写协议里的 `"error"`。** 自己编一个（如 `"failed"`）会走
- *   `else -> state to onSurfaceVariant` 那半，画出来是灰色的原文，**不是**这一支。
- *   两个分支都"有字"，参考图上看不出区别，只有颜色能分辨 —— 这正是它需要一张图的原因。
- * - **坑二：`selectedAgentId` 必须显式指到这个 Agent。** `:151` 的兜底是
- *   `agents.firstOrNull { it.nodeId == selectedAgentId } ?: agents.firstOrNull()`，
- *   传 null 会**默默选列表第一个**。这里只有一个 Agent，但显式传值仍然必要 ——
- *   将来有人往这个 fixture 里加第二个 Agent 时，兜底会静默改变这张图的含义。
- * - **坑三：会话卡只在 `agentSessionsOf(peerId)` 非空时画。** 会话必须挂在
- *   `codexAgent.nodeId` 上（`AgentSessionUi.peerId`），挂错节点名会话卡不出现。
- * - **坑四：`announced` 留默认 `true`。** 这张图钉的是"状态标签的颜色"，不是
- *   "只收到事件没收到宣告"那条红字（那一条由 `agents-sessions` 里的 `s-77c1` 负责）。
- *   把两者混进一帧，出问题时不知道是哪一条断了。
- * - **坑五：`cursor` 不是时间戳。** 事件行的时间取 [AgentEventUi.at]；`cursor` 另画一行。
- */
-@PreviewTest
-@Preview(name = "agents-session-error", widthDp = 393, heightDp = 852, showBackground = true, locale = "zh-rCN")
-@Composable
-private fun AgentsSessionErrorPhonePreview() {
-    val state = RelayUiState(
-        settings = selfSettings,
-        network = runningNetwork,
-        peers = listOf(codexAgent),
-        messages = mapOf(
-            codexAgent.nodeId to listOf(
-                MessageUi(
-                    id = "e1",
-                    peerId = codexAgent.nodeId,
-                    mine = true,
-                    text = "把这次改动的门禁跑一遍。",
-                    at = at(5),
-                    delivery = DeliveryState.Sent,
-                ),
-                MessageUi(
-                    id = "e2",
-                    peerId = codexAgent.nodeId,
-                    mine = false,
-                    text = "门禁跑挂了，截图参考图对不上，我把控制台贴在上面了。",
-                    at = at(23),
-                ),
-            ),
-        ),
-        agentSessions = mapOf(
-            AgentSessionKey(codexAgent.nodeId, "s-error01") to AgentSessionUi(
-                peerId = codexAgent.nodeId,
-                sessionId = "s-error01",
-                alias = "gate runner",
-                agentKind = "codex",
-                // 就是这一支：协议取值里的 error。
-                // EXT-7：状态串钉住生产词表 —— 改 AgentSessionStates.ERROR 会在这里编译红，
-                // 参考图也跟着变（不再手写第二份词）。
-                state = AgentSessionStates.ERROR,
-                title = "跑 :androidApp:validateDebugScreenshotTest",
-                startedAt = at(4),
-                updatedAt = at(23),
-            ),
-        ),
-        agentEvents = mapOf(
-            AgentSessionKey(codexAgent.nodeId, "s-error01") to listOf(
-                AgentEventUi(
-                    sessionId = "s-error01",
-                    peerId = codexAgent.nodeId,
-                    cursor = 40,
-                    eventType = "session.started",
-                    summary = "开始跑门禁",
-                    at = at(4),
-                ),
-                AgentEventUi(
-                    sessionId = "s-error01",
-                    peerId = codexAgent.nodeId,
-                    cursor = 41,
-                    eventType = "tool.started",
-                    summary = ":androidApp:validateDebugScreenshotTest",
-                    at = at(18),
-                ),
-                AgentEventUi(
-                    sessionId = "s-error01",
-                    peerId = codexAgent.nodeId,
-                    cursor = 42,
-                    eventType = "tool.failed",
-                    summary = "截图参考图对不上",
-                    body = "3 张参考图与当前渲染不一致，需要确认是有意改动还是回归。",
-                    at = at(23),
-                ),
-            ),
-        ),
-    )
-    AppTheme(darkTheme = false) {
-        StateSlotScreen(AppRoutes.AGENTS, badges = navBadges(previewSlicesOf(state).chat, previewSlicesOf(state).agent, previewSlicesOf(state).node, previewSlicesOf(state).settings)) { inner ->
-            AgentConsoleScreen(
-            // 逐参武装补账（029e174a 引入 execDevicesOf 时漏了这一批）：手机壳 = 生产接线
-            // （App.kt 不传 execDevicesOf —— 逐设备勾选是宿主本机的配置，手机连别人的机器
-            // 没得配），显式 null 把「这一支本来就不该进图」写成一句话，而不是让它看起来
-            // 像漏武装（designPreviewPairingGate 的欠武装判据）。
-            execDevicesOf = null,
-            // 逐参武装（手机壳 = 生产接线：App.kt 传非 null 工厂 + 拉快照出口）——
-            // 夹具不传 = 免批规则那一支不进图，截图证据里就没有它。
-            toolApprovalsSourceOf = { fakeToolApprovalsSource() },
-            onRequestToolRules = {},
-            chatSlice = previewSlicesOf(state).chat,settingsSlice = previewSlicesOf(state).settings,nodeSlice = previewSlicesOf(state).node,agentSlice = previewSlicesOf(state).agent,
-                                // 状态槽要拍的是**会话详情**的错误态：不传 detailSessionId 会落在看板上，
-                // 与 AgentsLongTextPhonePreview 逐字节相同（重复帧门禁红）。
-                inDetail = true,
-                detailSessionId = "s-error01",
-selectedAgentId = codexAgent.nodeId,
-                onSelectAgent = {},
-                onOpenChat = { _, _ -> },
-                onFindNodes = {},
-                onRefresh = {},
-                onRespondApproval = { _, _ -> },
-                onCancelTask = {},
-                onOpenSessionDetail = null,
-                onBackToBoard = null,
-                // 按生产调用点（App.kt 的 AgentConsoleScreen 调用）逐参武装：这五个可空出口在生产侧都是
-                // 非 null 闭包，夹具不传就等于依赖它的那一支根本不渲染 —— 截图证据里也就没有它。
-                onOpenWorkspaceDetail = { _, _ -> },
-                onLeaveWorkspaceDetail = {},
-                onLeaveSessionDetail = {},
-                onLoadWorkspaceSessions = { _, _ -> },
-                onCreateWorkspaceGroup = {},
-                modifier = inner,
-                now = PREVIEW_NOW)
-        }
-    }
-}
 
 /**
  * 状态槽：设置第二屏「版本与更新」卡的**检查更新失败**那一支。

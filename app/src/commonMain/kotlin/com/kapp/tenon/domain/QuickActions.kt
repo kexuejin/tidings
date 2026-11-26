@@ -28,7 +28,7 @@ fun parseQuickAction(raw: String): QuickAction? = when (raw.trim().lowercase()) 
 
 /**
  * 快捷指令的执行端口：`:app` 只见接口（`:domainComposeFreeGate`），实现落
- * `:orchestration` / `:desktopApp`。身份取 `groupId` —— 与编排器同一取值域
+ * 宿主装配层 / `:desktopApp`。身份取 `groupId` —— 与原编排器同一取值域
  * （§16.1：派单面手里没有 wsId）；工作区绑定在实现里解析。
  */
 interface QuickActionPort {
@@ -79,11 +79,12 @@ data class StopAck(
  * 判定一条群文本是否为宿主发出的快捷指令机器回执（方案 A：纯客户端特征识别）。
  *
  * 命中时聊天流将其提升为居中系统行（.notice），避免渲染成普通文本气泡。
- * 格式与 DesktopExtension 快捷指令桥及模板配置广播一致：
+ * 格式与历史快捷指令桥（DesktopExtension，已删除，见 b1-orchestration-removed.md）一致：
  * 1. status 回执：`branch=... changed=...` 或 `no git workspace bound to this group`
  * 2. diff 回执：`files=...`
  * 3. test 回执：`ticket ... (card follows in this group)` 或 `no worker available on this host`
- * 4. 团队配置回执：`team config saved for this group: ...`
+ *
+ * 团队配置回执随团队概念退场 —— 那条固定句式不再由任何写路径产出。
  */
 fun isQuickActionReceipt(text: String): Boolean {
     val trimmed = text.trim()
@@ -92,7 +93,6 @@ fun isQuickActionReceipt(text: String): Boolean {
         (trimmed.startsWith("files=") && (trimmed.contains(" +") || trimmed.contains(" -") || trimmed.contains("+0 -0"))) ||
         (trimmed.startsWith("ticket ") && trimmed.contains("(card follows in this group)")) ||
         trimmed == "no git workspace bound to this group" ||
-        trimmed == "no worker available on this host" ||
-        trimmed.startsWith("team config saved for this group: ")
+        trimmed == "no worker available on this host"
 }
 

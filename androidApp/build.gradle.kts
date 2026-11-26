@@ -124,6 +124,8 @@ android {
 
 dependencies {
     implementation(project(":composeApp"))
+    // :core 是协议/会话/存储跨平台内核，app 与 composeApp 都通过它复用（不向外暴露）。
+    implementation(project(":core"))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core.ktx)
 
@@ -201,3 +203,5 @@ afterEvaluate {
     android.sourceSets.findByName("screenshotTest")
         ?.kotlin?.srcDir("src/previewFixtures/kotlin")
 }
+
+

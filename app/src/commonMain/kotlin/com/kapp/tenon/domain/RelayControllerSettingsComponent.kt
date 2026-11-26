@@ -6,12 +6,13 @@ import com.kapp.tenon.domain.model.DeliveryState
 import com.kapp.tenon.domain.model.MessageUi
 import com.kapp.tenon.domain.model.PeerUi
 import com.kapp.tenon.core.nowMillis
+import com.kapp.tenon.core.protocol.Codec
 import com.kapp.tenon.core.protocol.CronValidation
+import com.kapp.tenon.core.protocol.DecodeResult
+import com.kapp.tenon.core.protocol.Protocol
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * 设置项的写入：把 UI 的开关与输入落到 store，再刷新能力声明与远程中继。
@@ -35,16 +36,14 @@ fun handleUpdatePersistMessages(enabled: Boolean) {
     // persistMessagesDecided 必须一起写：它是"用户显式做过选择"的唯一记录，
     // 也是 migrateRelaySettings 唯一认的判据。只写值不写这一位的话，用户关掉之后
     // 下次启动仍会被当成"从没设过"而补回开启 —— 开关就又骗人了。
-    host.handlePersist(
-        host.state.value.settings.copy(persistMessages = enabled, persistMessagesDecided = true),
-    )
+    host.handlePersist { it.copy(persistMessages = enabled, persistMessagesDecided = true) }
     if (enabled) host.handlePersistThreads()
 }
 
 
 fun handleUpdateThemeMode(wire: String) {
     if (host.themeMode == wire) return
-    host.handlePersist(host.state.value.settings.copy(themeMode = wire))
+    host.handlePersist { it.copy(themeMode = wire) }
 }
 
 
@@ -58,10 +57,14 @@ fun handleUpdateRecordMessageCapability(enabled: Boolean) {
 }
 
 private fun updateCapability(transform: (RelaySettings) -> RelaySettings) {
+    // P1-3：先在锁外做一次"没变化就早退"的判断（纯读、不改变事务语义）；
+    // 真正的读-改-落盘放进 handlePersist 的原子 transform，profileRev 基于**锁内**那份值。
     val current = host.state.value.settings
-    val next = transform(current)
-    if (next == current) return
-    host.handlePersist(next.copy(profileRev = current.profileRev + 1))
+    if (transform(current) == current) return
+    host.handlePersist { current ->
+        val next = transform(current)
+        if (next == current) current else next.copy(profileRev = current.profileRev + 1)
+    }
     host.updateNodeState { it.copy(settingsNote = BannerMessage.CapabilitiesSaved) }
     host.scope.launch { host.restart() }
 }
@@ -94,47 +97,38 @@ fun handleUpdateNotifyQuietHours(enabled: Boolean) {
  * 资源当通知文案），而这里在 UI 的事件回调里，不能挂起。
  */
 fun handleUpdateKeepConnectionAlive(enabled: Boolean) {
-    val current = host.state.value.settings
-    if (current.keepConnectionAlive == enabled) return
-    host.handlePersist(current.copy(keepConnectionAlive = enabled))
+    if (host.state.value.settings.keepConnectionAlive == enabled) return
+    host.handlePersist { it.copy(keepConnectionAlive = enabled) }
     host.scope.launch { host.platform.backgroundConnection?.setEnabled(enabled) }
 }
 
 fun handleUpdateAssistantEnabled(enabled: Boolean) {
-    val current = host.state.value.settings
-    if (current.assistantEnabled == enabled) return
-    host.handlePersist(current.copy(assistantEnabled = enabled))
+    if (host.state.value.settings.assistantEnabled == enabled) return
+    host.handlePersist { it.copy(assistantEnabled = enabled) }
 }
 
 fun handleUpdateAllowExternalPrivateChat(enabled: Boolean) {
-    val current = host.state.value.settings
-    if (current.allowExternalPrivateChat == enabled) return
-    host.handlePersist(current.copy(allowExternalPrivateChat = enabled))
+    if (host.state.value.settings.allowExternalPrivateChat == enabled) return
+    host.handlePersist { it.copy(allowExternalPrivateChat = enabled) }
 }
 
 fun handleUpdateAssistantCustomName(name: String?) {
-    val current = host.state.value.settings
     val clean = name?.takeIf { it.isNotEmpty() }
-    if (current.assistantCustomName == clean) return
-    host.handlePersist(current.copy(assistantCustomName = clean))
+    if (host.state.value.settings.assistantCustomName == clean) return
+    host.handlePersist { it.copy(assistantCustomName = clean) }
 }
 
 fun handleUpdateAssistantRoleKey(roleKey: String?) {
-    val current = host.state.value.settings
     val clean = roleKey?.takeIf { it.isNotEmpty() }
-    if (current.assistantRoleKey == clean) return
-    host.handlePersist(current.copy(assistantRoleKey = clean))
+    if (host.state.value.settings.assistantRoleKey == clean) return
+    host.handlePersist { it.copy(assistantRoleKey = clean) }
 }
 
 fun handleToggleQuestPair(nodeId: String, enabled: Boolean) {
-    val current = host.state.value.settings
-    val updated = if (enabled) {
-        current.questPairNodes + nodeId
-    } else {
-        current.questPairNodes - nodeId
+    host.handlePersist { current ->
+        val updated = if (enabled) current.questPairNodes + nodeId else current.questPairNodes - nodeId
+        current.copy(questPairNodes = updated.distinct())
     }
-    if (updated == current.questPairNodes) return
-    host.handlePersist(current.copy(questPairNodes = updated.distinct()))
 }
 
 fun handleSaveAutomationTask(task: AutomationTask) {
@@ -142,29 +136,46 @@ fun handleSaveAutomationTask(task: AutomationTask) {
         val err = CronValidation.validate(task.cron)
         require(err == null) { "Invalid cron expression: $err" }
     }
-    val current = host.state.value.settings
-    val existingIndex = current.automationTasks.indexOfFirst { it.id == task.id }
-    val updatedList = if (existingIndex >= 0) {
-        current.automationTasks.toMutableList().apply { set(existingIndex, task) }
-    } else {
-        current.automationTasks + task
+    host.handlePersist { current ->
+        val existingIndex = current.automationTasks.indexOfFirst { it.id == task.id }
+        val updatedList = if (existingIndex >= 0) {
+            current.automationTasks.toMutableList().apply { set(existingIndex, task) }
+        } else {
+            current.automationTasks + task
+        }
+        current.copy(automationTasks = updatedList)
     }
-    host.handlePersist(current.copy(automationTasks = updatedList))
 }
 
 fun handleDeleteAutomationTask(taskId: String) {
-    val current = host.state.value.settings
-    val updatedList = current.automationTasks.filterNot { it.id == taskId }
-    if (updatedList.size == current.automationTasks.size) return
-    host.handlePersist(current.copy(automationTasks = updatedList))
+    host.handlePersist { current ->
+        current.copy(automationTasks = current.automationTasks.filterNot { it.id == taskId })
+    }
 }
 
 fun handleToggleAutomationTask(taskId: String, enabled: Boolean) {
-    val current = host.state.value.settings
-    val updatedList = current.automationTasks.map {
-        if (it.id == taskId) it.copy(enabled = enabled) else it
+    host.handlePersist { current ->
+        current.copy(
+            automationTasks = current.automationTasks.map {
+                if (it.id == taskId) it.copy(enabled = enabled) else it
+            },
+        )
     }
-    host.handlePersist(current.copy(automationTasks = updatedList))
+}
+
+fun handleReplaceDiscoverySuggestions(suggestions: List<DiscoverySuggestion>) {
+    if (host.state.value.settings.discoverySuggestions == suggestions) return
+    host.handlePersist { it.copy(discoverySuggestions = suggestions) }
+}
+
+fun handleUpdateDiscoverySuggestionState(id: String, state: DiscoverySuggestionState) {
+    host.handlePersist { current ->
+        current.copy(
+            discoverySuggestions = current.discoverySuggestions.map {
+                if (it.id == id) it.copy(state = state) else it
+            },
+        )
+    }
 }
 
 /** 置顶 / 取消置顶一个会话。纯本机偏好，不进 wire。 */
@@ -218,9 +229,9 @@ fun handleDeleteConversation(convId: String) {
 
 private fun updateNotificationPreference(transform: (RelaySettings) -> RelaySettings) {
     val current = host.state.value.settings
-    val next = transform(current)
-    if (next == current) return
-    host.handlePersist(next)
+    if (transform(current) == current) return
+    // P1-3：transform 是纯函数，直接交给原子入口在锁内对**最新** settings 重算一遍。
+    host.handlePersist(transform)
 }
 
 
@@ -236,17 +247,20 @@ fun handleSaveProfile(
         host.warn(BannerMessage.NickEmpty)
         return
     }
-    val settings = host.state.value.settings
-    val next = settings.copy(
-        nick = trimmedNick.take(RelaySettings.LIMIT_NICK),
-        company = company.trim().take(RelaySettings.LIMIT_COMPANY),
-        dept = dept.trim().take(RelaySettings.LIMIT_DEPT),
-        team = team.trim().take(RelaySettings.LIMIT_TEAM),
-        avatar = avatar.coerceIn(-1, 209),
-        profileRev = settings.profileRev + 1,
-    )
-    host.handlePersist(next)
-    host.updateNodeState { it.copy(settingsNote = BannerMessage.ProfileSaved(next.profileRev)) }
+    var savedRev = 0
+    host.handlePersist { settings ->
+        val next = settings.copy(
+            nick = trimmedNick.take(RelaySettings.LIMIT_NICK),
+            company = company.trim().take(RelaySettings.LIMIT_COMPANY),
+            dept = dept.trim().take(RelaySettings.LIMIT_DEPT),
+            team = team.trim().take(RelaySettings.LIMIT_TEAM),
+            avatar = avatar.coerceIn(-1, 209),
+            profileRev = settings.profileRev + 1,
+        )
+        savedRev = next.profileRev
+        next
+    }
+    host.updateNodeState { it.copy(settingsNote = BannerMessage.ProfileSaved(savedRev)) }
     host.scope.launch { host.restart() }
 }
 
@@ -298,14 +312,13 @@ fun handleSetPeerRemark(nodeId: String, remark: String) {
     // 与茶话间 `maxlength=32` 对齐（`ProfileCard.vue:141`），也与 `LIMIT_NICK` 同量级：
     // 备注是拿来在列表里认人的，32 个字符足够，再长只会把行撑坏。
     val trimmed = remark.trim().take(RelaySettings.LIMIT_REMARK)
-    val current = host.state.value.settings
-    val next = if (trimmed.isEmpty()) {
-        current.copy(peerRemarks = current.peerRemarks - id)
-    } else {
-        current.copy(peerRemarks = current.peerRemarks + (id to trimmed))
+    host.handlePersist { current ->
+        if (trimmed.isEmpty()) {
+            current.copy(peerRemarks = current.peerRemarks - id)
+        } else {
+            current.copy(peerRemarks = current.peerRemarks + (id to trimmed))
+        }
     }
-    if (next == current) return
-    host.handlePersist(next)
     host.refreshPeers()
 }
 
@@ -321,9 +334,9 @@ fun handleSavePorts(rawUdp: String, rawTcp: String) {
         host.warn(BannerMessage.InvalidPort)
         return
     }
-    val settings = host.state.value.settings
-    val next = settings.copy(udpPort = udp, tcpPort = tcp, profileRev = settings.profileRev + 1)
-    host.handlePersist(next)
+    host.handlePersist { settings ->
+        settings.copy(udpPort = udp, tcpPort = tcp, profileRev = settings.profileRev + 1)
+    }
     host.updateNodeState { it.copy(settingsNote = BannerMessage.PortsSaved(udp, tcp)) }
     host.scope.launch { host.restart() }
 }
@@ -342,8 +355,7 @@ fun handleSetRemoteRelay(
         nick = nick?.trim()?.ifEmpty { null },
         enabled = true,
     )
-    val next = host.state.value.settings.copy(remoteRelay = config)
-    host.handlePersist(next)
+    host.handlePersist { it.copy(remoteRelay = config) }
     val displayName = config.nick ?: config.url
     host.updateNodeState { it.copy(banner = BannerUi(BannerMessage.RemoteRelayConfigured(displayName), BannerTone.Info)) }
     if (host.runtime != null) {
@@ -355,8 +367,7 @@ fun handleSetRemoteRelay(
 
 
 fun handleClearRemoteRelay() {
-    val next = host.state.value.settings.copy(remoteRelay = null)
-    host.handlePersist(next)
+    host.handlePersist { it.copy(remoteRelay = null) }
     handleStopRemoteRelay()
     host.updateNodeState { it.copy(banner = BannerUi(BannerMessage.RemoteRelayCleared, BannerTone.Info)) }
 }
@@ -379,9 +390,8 @@ fun handleStartRemoteRelay(config: RemoteRelayConfig) {
                 tick++
                 val items = client.fetchInbox(since = host.lastRemoteSeq)
                 for (item in items) {
-                    if (item.seq > host.lastRemoteSeq) {
-                        host.lastRemoteSeq = item.seq
-                    }
+                    // 游标只在 handleRemoteInboxItem 内部处理成功后前推（见它的 KDoc）。
+                    // 放在调用前推是 P0-1 的原病因：解析失败的消息既没进会话，又被 since 跳过，永不重取。
                     handleRemoteInboxItem(item, config)
                 }
             }
@@ -401,14 +411,25 @@ fun handleStopRemoteRelay() {
 }
 
 
-fun handleRemoteInboxItem(item: RelayInboxItem, config: RemoteRelayConfig) {
-    if (item.direction != "in") return
+/**
+ * 处理一条中继收件箱行；只有真正落进会话才算成功。
+ *
+ * agentNode 的 `/v1/inbox` 写的是 `Codec.encode(envelope)` 解析后的完整 Envelope
+ * （顶层 `v/type/id/from/ts/payload`），正文在 `payload.text` —— 不是顶层的
+ * `text`/`body`/`content`。走 [Codec] 的现成入站解码（与线上收帧同一条校验），
+ * 再用 `RelayController.textOf` 取正文，不另造一套键读取。
+ *
+ * 游标 [NodeDomainHost.lastRemoteSeq] 只在这里、**处理成功之后**前推：
+ * 处理失败时必须在下一轮 `since` 窗口里留着这条，否则一次解析失败就是永久丢。
+ *
+ * @return 是否真的落成了一条消息。
+ */
+fun handleRemoteInboxItem(item: RelayInboxItem, config: RemoteRelayConfig): Boolean {
+    if (item.direction != "in") return false
+    val decoded = Codec.decodeEnvelopeObject(item.envelope, Protocol.TEXT_TCP_LIMIT) as? DecodeResult.Ok
+        ?: return false
+    val text = RelayController.textOf(decoded.env)?.takeIf { it.isNotEmpty() } ?: return false
     val targetPeerId = item.peerId.ifEmpty { config.nodeId ?: "remote-relay" }
-    val text = item.envelope?.get("text")?.jsonPrimitive?.contentOrNull
-        ?: item.envelope?.get("body")?.jsonPrimitive?.contentOrNull
-        ?: item.envelope?.get("content")?.jsonPrimitive?.contentOrNull
-        ?: ""
-    if (text.isEmpty()) return
     val msgId = "remote-${item.seq}"
     host.handleAppendMessage(
         MessageUi(
@@ -421,5 +442,7 @@ fun handleRemoteInboxItem(item: RelayInboxItem, config: RemoteRelayConfig) {
         ),
         incoming = true,
     )
+    if (item.seq > host.lastRemoteSeq) host.lastRemoteSeq = item.seq
+    return true
 }
 }

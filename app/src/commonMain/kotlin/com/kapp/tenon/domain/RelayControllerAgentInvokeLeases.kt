@@ -117,12 +117,15 @@ internal class RelayControllerAgentInvokeLeases(
         val summary = p.strField("summary")
         val error = p.strField("error")
         val workerCard = p["card"] as? JsonObject
+        // 来源校验必须在翻终态**之前**：transition 只从 RUNNING 迁终态且不可逆，
+        // 先翻终态再验 from 等于让任何同 invokeId 的冒名/重放帧吃掉真结果
+        // （真承接节点后报的结果会因租约已终态被幂等丢弃，看板卡永不出）。
+        val pending = leases.snapshot().firstOrNull { it.invokeId == invokeId } ?: return
+        if (envelope.from != pending.targetNode) return
         val lease = when {
             ok -> leases.markDone(invokeId, summary, error)
             else -> leases.markFailed(invokeId, status, summary, error)
         } ?: return
-        // 结果必须来自当初的承接节点：别的节点（或重放）冒名报结果，直接忽略。
-        if (envelope.from != lease.targetNode) return
         mirrorLeases()
         host.scope.launch {
             // 1:1 直派（groupId == null）没有群卡落点：结果翻租约镜像即可。

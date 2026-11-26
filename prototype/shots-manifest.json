@@ -1,5 +1,5 @@
 {
-  "frame_count": 117,
+  "frame_count": 115,
   "frames": {
     "d01-chat": {
       "png_sha": "56c11bab8648df6030783f86d9745c4918bb57c970dd78b7a379175d96d77339",
@@ -344,13 +344,6 @@
       "source_sha": "d337d2999a7c49179054841c5a443c19ed358b63d78fd73e1c69bcccac53509a",
       "theme": "light"
     },
-    "m01d-team-folder": {
-      "png_sha": "761e08303b64b800390be674b1d6cc921a1bd740d18cf08ff36c64b100254ce5",
-      "screen": "m-home-team-folder-open",
-      "size": "phone",
-      "source_sha": "d337d2999a7c49179054841c5a443c19ed358b63d78fd73e1c69bcccac53509a",
-      "theme": "light"
-    },
     "m01e-gsearch": {
       "png_sha": "e46f3dcd56168c57107a08636877247d16e3ad8cd9d3c01686baded850fc6593",
       "screen": "m-gsearch",
@@ -549,13 +542,6 @@
     },
     "m11h-agents-offline": {
       "png_sha": "b2e343fab7f07f1a5597b51ea00ccce3d302f88327c40115e2959032d54d7c80",
-      "screen": "m-agents",
-      "size": "phone",
-      "source_sha": "d337d2999a7c49179054841c5a443c19ed358b63d78fd73e1c69bcccac53509a",
-      "theme": "light"
-    },
-    "m11i-agents-solo": {
-      "png_sha": "70e6892b30932f86817b2f3c6136c3a10b4291d13b2aaa401d1a44bfd8ad583a",
       "screen": "m-agents",
       "size": "phone",
       "source_sha": "d337d2999a7c49179054841c5a443c19ed358b63d78fd73e1c69bcccac53509a",

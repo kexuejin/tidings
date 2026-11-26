@@ -354,20 +354,6 @@ class LuciolaTransportFactory(
         persist()
     }
 
-    /** 撤销一个地址的配对(公钥账本按公钥去重,别处的同一设备条目不受影响)。 */
-    fun unpair(host: String, port: Int) = stateLock.withLock {
-        val key = endpointKey(host, port)
-        val removed = endpoints.remove(key) ?: return
-        pairingSecrets.remove(key)
-        val fingerprint = identityFingerprint(removed)
-        if (endpoints.values().none { identityFingerprint(it) == fingerprint }) {
-            rustTrustStore.remove(fingerprint)
-            // 撤销必须两侧一起撤:只删 pin 表、留着入站指纹信任,等于没撤。
-            trustedFingerprints.remove(fingerprint)
-        }
-        persist()
-    }
-
     fun isPaired(host: String, port: Int): Boolean =
         stateLock.withLock { endpoints.containsKey(endpointKey(host, port)) }
 

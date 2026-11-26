@@ -85,7 +85,7 @@ T_RECOVERY_REQ, T_RECOVERY_DATA = "recovery-req", "recovery-data"
 
 # MsgTypes.RELIABLE：**必须回 ACK 的帧类型**（ENTRY/ALIVE/EXIT/PRESENCE/PROFILE/ACK 不在内）。
 # 漏掉一种的后果不是报错，是对方按 ackRetrySchedule 重传到队列剪枝 —— 看起来只是"慢"。
-# 这份名单与 Kotlin MsgTypes.RELIABLE 逐项相等，由 tools/protocol-fixture-parity.py 钉住。
+# 这份名单与 Kotlin MsgTypes.RELIABLE 逐项相等，由 Kotlin 侧 golden 测试钉住。
 RELIABLE_TYPES = frozenset([
     T_MSG, T_FILE_CTL, T_GROUP, T_AVATAR, T_UPDATE, T_SHARE, T_SCREEN,
     T_AGENT_SESSION, T_AGENT_EVENT, T_AGENT_QUEUE, T_AGENT_RUN,

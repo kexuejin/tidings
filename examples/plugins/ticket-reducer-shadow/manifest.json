@@ -1,0 +1,16 @@
+{
+  "pluginId": "ticket-reducer-shadow",
+  "name": "Ticket Reducer Shadow Decider",
+  "version": "0.1.0",
+  "type": "single",
+  "entrypoint": "python3 main.py",
+  "leader": {
+    "agentId": "ticket-shadow",
+    "name": "Ticket Shadow",
+    "role": "Shadow-only prompt-branch decider"
+  },
+  "members": [],
+  "capabilities": ["ticket-reducer-shadow", "task-execution", "progress-stream", "card"]
+,
+  "writeScope": { "worktreeOnly": true, "allowedRoots": ["quest-worktree"] }
+}

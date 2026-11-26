@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "note": "0 即失败输入完备账。每项都是某个门禁/阶段的前置输入：count=0 必须 error，不许被当作『0 张互异』空过。截图按 AGENTS §6 不入库，因此这里只登记仓库内必须存在的文字/设计源；截图类由 render-preview.py --dup 自己的 0 即失败守卫负责。",
+  "inputs": [
+    {
+      "id": "design-draft",
+      "path": "prototype/relay.html",
+      "kind": "file",
+      "why": "界面判据的设计稿；缺了就没有『照稿核对』的基准，设计门禁全绿也没意义"
+    },
+    {
+      "id": "design-spec",
+      "path": "design/design-spec.json",
+      "kind": "file",
+      "why": "token/字号/状态槽的单一权威源；缺了 WCAG 与 token 门禁的输入就是空集"
+    },
+    {
+      "id": "fidelity-ledger",
+      "path": "design/ui-parity-audit-2026-11-07.md",
+      "kind": "file",
+      "why": "设计保真台账；缺了『逐条有归宿』的分母，配对门禁只是在空集上相等"
+    },
+    {
+      "id": "driver-single-source",
+      "path": "agent-contract/driver-specs.json",
+      "kind": "file",
+      "why": "驱动行为唯一真源；缺了 driver/driverSpec 门禁就没有可校验的输入"
+    }
+  ]
+}

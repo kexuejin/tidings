@@ -71,6 +71,9 @@ internal interface TransferDomainHost {
 
     /** 横切：设置落盘 + 推状态。 */
     fun handlePersist(settings: RelaySettings)
+
+    /** P1-3：原子读-改-落盘（调用方把计算搬进 lambda）。 */
+    fun handlePersist(transform: (RelaySettings) -> RelaySettings)
 }
 
 /**
@@ -136,4 +139,6 @@ internal class TransferDomainService(
     override fun handlePersistThreads() = host.handlePersistThreads()
 
     override fun handlePersist(settings: RelaySettings) = host.handlePersist(settings)
+
+    override fun handlePersist(transform: (RelaySettings) -> RelaySettings) = host.handlePersist(transform)
 }

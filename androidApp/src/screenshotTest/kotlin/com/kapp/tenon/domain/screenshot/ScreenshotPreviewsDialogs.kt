@@ -157,7 +157,6 @@ private fun GroupInfoPagePhonePreview() {
         onReparseSeats = {},
         onRemoveGroupAgent = {},
         onSetProjectDirectory = {},
-        onSetTeamRoster = { _, _ -> },
         modifier = Modifier.fillMaxSize(),
     )
 }

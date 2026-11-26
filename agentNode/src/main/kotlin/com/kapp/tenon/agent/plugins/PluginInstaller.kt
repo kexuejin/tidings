@@ -6,6 +6,12 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
+import java.nio.file.FileVisitResult
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.attribute.BasicFileAttributes
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 
@@ -66,9 +72,10 @@ object PluginInstaller {
                 pluginsDir.mkdirs()
             }
             val targetDir = File(pluginsDir, manifest.pluginId)
-            if (targetDir.exists()) {
-                targetDir.deleteRecursively()
-            }
+            // 重装删旧目录：旧目录来自不可信插件，可能含指向宿主 HOME 的软链。
+            // 不先看 exists()：断链软链 exists() 为 false，但 copyRecursively 仍会撞上它；
+            // deleteSafely 自己用 NOFOLLOW 判存并删断链本体。
+            deleteSafely(targetDir)
 
             val moved = copyRecursively(sourcePluginDir, targetDir)
             if (!moved) {
@@ -81,7 +88,9 @@ object PluginInstaller {
         } catch (e: Exception) {
             return PluginInstallResult.Failure("io-error", e.message ?: "Extraction failed")
         } finally {
-            tempExtractDir.deleteRecursively()
+            // 临时解压目录同样按禁令清理：它虽由本方法创建，内容却来自不可信 ZIP。
+            // 不寄希望于「这里不会有软链」——递归删除一律不跟随链接，三处同一个范式。
+            deleteSafely(tempExtractDir)
         }
     }
 
@@ -93,7 +102,7 @@ object PluginInstaller {
         if (!targetDir.isDirectory) {
             return false
         }
-        return targetDir.deleteRecursively()
+        return deleteSafely(targetDir)
     }
 
     fun listInstalled(pluginsDir: File): List<PluginManifest> {
@@ -107,6 +116,53 @@ object PluginInstaller {
             }
             ?.sortedBy { it.pluginId }
             ?: emptyList()
+    }
+
+    /**
+     * AGENTS §2.8 血泪禁令的同款安全删除：插件目录与临时目录都来自不可信产物，
+     * 标准库 deleteRecursively() 会沿目录软链下钻、逐个 unlink 宿主真实 HOME 的文件。
+     *
+     * 范式与 WorktreeSandboxExecutor.deleteArtifactsSafely() 一致：
+     * - 不传 FOLLOW_LINKS 的 walkFileTree 扫**整棵树**（不是只摘顶层软链的白名单）；
+     * - 链接本体当文件在 visitFile 里 deleteIfExists，遍历不下钻；
+     * - visitFileFailed 尽力删、不中断；postVisitDirectory 逐层删空目录；
+     * - 末尾只对**根**再做一次 deleteIfExists，绝不退回递归删除。
+     *
+     * 为什么就地复用而不是提共享工具：范式住在 WorktreeSandboxExecutor 的
+     * companion object 里，绑定沙箱语境且由它自己的反向测试直接调用；提到公共 util
+     * 要同时改沙箱生产码与那两条反向钉，波及面大于本次修复。这里三处清理共用
+     * 同一个 helper，反向测试直接打这个 helper，等于三处同钉。
+     */
+    internal fun deleteSafely(target: File): Boolean {
+        val root = target.toPath()
+        if (!Files.exists(root, LinkOption.NOFOLLOW_LINKS)) return false
+        try {
+            Files.walkFileTree(
+                root,
+                object : SimpleFileVisitor<Path>() {
+                    override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                        runCatching { Files.deleteIfExists(file) }
+                        return FileVisitResult.CONTINUE
+                    }
+
+                    override fun visitFileFailed(file: Path, exc: IOException): FileVisitResult {
+                        // 读不了（权限/竞态）也要尽力删；删不掉继续，不中断整棵树。
+                        runCatching { Files.deleteIfExists(file) }
+                        return FileVisitResult.CONTINUE
+                    }
+
+                    override fun postVisitDirectory(dir: Path, exc: IOException?): FileVisitResult {
+                        runCatching { Files.deleteIfExists(dir) }
+                        return FileVisitResult.CONTINUE
+                    }
+                },
+            )
+        } catch (_: IOException) {
+            // 遍历半途失败：下面只对根做一次 NOFOLLOW 删除，不重试递归。
+        }
+        runCatching { Files.deleteIfExists(root) }
+        // 删干净才算成功；根仍在（有删不掉的残留）就如实报失败，不假绿。
+        return !Files.exists(root, LinkOption.NOFOLLOW_LINKS)
     }
 
     private fun safeExtractZip(zipFile: File, destinationDir: File) {

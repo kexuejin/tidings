@@ -1,0 +1,84 @@
+{
+  "schemaVersion": 1,
+  "note": "WCAG 文字对比度账。颜色值只在 design/design-spec.json 里定义一次；这里只声明『哪个 token 在什么字号/字重、压在什么底上』。小字 (<24sp，粗体 <18sp) 门槛 4.5:1；大字 3:1。regressions 是必须判红的回归用例——量具若不再报红，门禁本身失效。",
+  "threshold": {
+    "small": 4.5,
+    "large": 3.0,
+    "largeRegularMinSp": 24,
+    "largeBoldMinSp": 18
+  },
+  "tokenAliases": {
+    "RelaySuccess": "online",
+    "RelayError": "error",
+    "RelayInfo": "tertiary"
+  },
+  "usages": [
+    {
+      "id": "light-body-small",
+      "foregroundToken": "onSurface",
+      "backgroundToken": "surface",
+      "theme": "light",
+      "sizeSp": 12,
+      "weight": "normal",
+      "where": "浅色正文小字（bodySmall）"
+    },
+    {
+      "id": "light-secondary-small",
+      "foregroundToken": "onSurfaceVariant",
+      "backgroundToken": "background",
+      "theme": "light",
+      "sizeSp": 12,
+      "weight": "normal",
+      "where": "浅色次级文字（ConversationRow 静音预览，靠字重弱化而非透明度）"
+    },
+    {
+      "id": "light-agent-accent-text",
+      "foregroundToken": "agentAccentText",
+      "backgroundToken": "surface",
+      "theme": "light",
+      "sizeSp": 11,
+      "weight": "medium",
+      "where": "浅色 agent 小字（Accents.onAgentAccent 的前景色）"
+    },
+    {
+      "id": "dark-body-small",
+      "foregroundToken": "onSurface",
+      "backgroundToken": "surface",
+      "theme": "dark",
+      "sizeSp": 12,
+      "weight": "normal",
+      "where": "深色正文小字"
+    },
+    {
+      "id": "dark-secondary-small",
+      "foregroundToken": "onSurfaceVariant",
+      "backgroundToken": "background",
+      "theme": "dark",
+      "sizeSp": 12,
+      "weight": "normal",
+      "where": "深色次级文字"
+    },
+    {
+      "id": "dark-agent-accent-text",
+      "foregroundToken": "agentAccentText",
+      "backgroundToken": "surfaceContainerHigh",
+      "theme": "dark",
+      "sizeSp": 11,
+      "weight": "medium",
+      "where": "深色 agent 小字"
+    }
+  ],
+  "regressions": [
+    {
+      "id": "relay-success-12sp-on-white",
+      "foreground": "#2E9E5B",
+      "background": "#FFFFFF",
+      "sizeSp": 12,
+      "weight": "normal",
+      "expectFail": true,
+      "minRatio": 3.40,
+      "maxRatio": 3.42,
+      "why": "历史缺陷：状态文字用 RelaySuccess(#2E9E5B) 当 12sp 小字压白底，实算 3.41:1 < 4.5:1。门必须判红；若哪天门放行了它，说明量具被改钝。"
+    }
+  ]
+}

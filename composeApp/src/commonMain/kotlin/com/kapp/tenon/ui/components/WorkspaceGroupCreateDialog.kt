@@ -482,7 +482,7 @@ private fun WorkspaceItemCard(
                 Text(
                     // 末尾的「N 个会话」复用既有资源：同一句话在别处已经译过，
                     // 再写死一份中文就是第二个真源。
-                    text = "🤖 ${workspace.agentKind ?: "Agent"} · ${workspace.wsPath ?: workspace.wsId} · " +
+                    text = "🤖 ${workspace.agentKind ?: "Bot"} · ${workspace.wsPath ?: workspace.wsId} · " +
                         stringResource(
                             Res.string.workspace_agent_section_sessions,
                             workspace.sessionCount ?: 0,

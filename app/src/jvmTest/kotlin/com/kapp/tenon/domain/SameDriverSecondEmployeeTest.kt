@@ -16,15 +16,14 @@ import kotlinx.coroutines.cancel
  *
  * 终案：身份锚是 `employeeId`（本机分配、天然唯一），`agentId` 只是路由线索。
  * 所以撞名检查必须按 `employeeId`，不能按 `agentId` 的 [sameAgent] 前缀归一 ——
- * 后者把同底座的第二个人判成 `EMPLOYEE_EXISTS`，也让两张同底座会话卡并进第一份档案。
+ * 后者把同底座的第二个人判成 `EMPLOYEE_EXISTS`。
  *
- * 这两条**用现有 API 构造、编译通过，只红在断言**：
- *  - [aSecondEmployeeOnTheSameDriverCanBeCreated]：现状 `createEmployee` 撞名检查用
- *    `sameAgent(档案.agentId, agentId)`，第二个 `dsh` 撞第一个 ⇒ Rejected。
- *  - [twoSameDriverCardsGoToTheirOwnProfiles]：现状 `employeeProfileOf` 用 `firstOrNull`
- *    + `sameAgent`，两张同底座卡都归第一份档案。
+ * 这条**用现有 API 构造、编译通过，只红在断言**：现状 `createEmployee` 撞名检查用
+ * `sameAgent(档案.agentId, agentId)`，第二个 `dsh` 撞第一个 ⇒ Rejected；
+ * 按 `employeeId` 精确匹配后转绿。
  *
- * 四段改造（employeeId 入帧 + 配对按 employeeId 精确）落地后，两条自动转绿。
+ * 曾经另有一条从 hub 卡投影出发的同名判据探针，随该死概念一并移除；写路径的这条
+ * 判据仍由下面这条活测试钉着。
  */
 class SameDriverSecondEmployeeTest {
 
@@ -82,47 +81,4 @@ class SameDriverSecondEmployeeTest {
         )
         assertEquals(2, controller.state.value.settings.employeeProfiles.size, "两个员工是两份独立档案")
     }
-
-    @Test
-    fun twoSameDriverCardsGoToTheirOwnProfiles() {
-        val profiles = listOf(
-            AgentEmployeeProfileUi(
-                employeeId = "emp-a", agentId = "dsh", name = "老王", token = "wang",
-                duty = "coder", groupNames = emptyList(),
-            ),
-            AgentEmployeeProfileUi(
-                employeeId = "emp-b", agentId = "dsh", name = "老李", token = "li",
-                duty = "coder", groupNames = emptyList(),
-            ),
-        )
-        val cardA = card(agentKey = "dsh", employeeId = "emp-a")
-        val cardB = card(agentKey = "dsh", employeeId = "emp-b")
-
-        assertEquals("emp-a", employeeProfileOf(cardA, profiles, self)?.employeeId)
-        assertEquals(
-            "emp-b",
-            employeeProfileOf(cardB, profiles, self)?.employeeId,
-            "两张同底座卡必须各归各档；现状 firstOrNull + sameAgent 把两张都归第一份 emp-a",
-        )
-    }
-
-    /** 卡由 [AgentHubUi] 现成字段直接构造（employeeId 字段已存在，终案只是把它的来源从反查改成透传）。 */
-    private fun card(agentKey: String?, employeeId: String?) = AgentHubUi(
-        hostNodeId = self,
-        hostName = "本机",
-        agentKey = agentKey,
-        displayName = agentKey,
-        employeeId = employeeId,
-        employeeName = null,
-        isTeam = false,
-        teamSize = 0,
-        groupCount = 0,
-        workspaceCount = 0,
-        online = true,
-        pendingCount = 0,
-        rows = emptyList(),
-        primaryWsId = null,
-        primaryWsTitle = null,
-        lastActivityAt = 0,
-    )
 }

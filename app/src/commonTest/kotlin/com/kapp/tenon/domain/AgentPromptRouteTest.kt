@@ -36,7 +36,7 @@ class AgentPromptRouteTest {
         remote: Boolean = true,
         kinds: Set<String> = setOf("dsh"),
     ): AgentPromptRoute = RelayController.agentPromptRoute(
-        text = text,
+        hasAgentIntent = true, text = text,
         groupId = groupId,
         isWorkspaceGroup = isWorkspaceGroup,
         repliedToIsAgent = repliedToIsAgent,

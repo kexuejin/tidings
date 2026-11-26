@@ -206,9 +206,9 @@ private fun CustomCodeBlock(
  *
  * ## 为什么还需要 [senderId]
  *
- * 只看「解析出来的发送者是不是 agent」在群里**判不出来**：群消息的 agent 发送者形如
- * `agent:<kind>`（[AGENT_SENDER_PREFIX]，见 [com.kapp.tenon.core.protocol.agentSenderIdFor]），
- * 而界面的对端表是按 nodeId 建索引的 —— 拿 `agent:dsh` 去查必然查不到，于是
+ * 只看「解析出来的发送者是不是 bot」在群里**判不出来**：群消息的 bot 发送者形如
+ * `bot:<hostNodeId>:<agentId>`（[AGENT_SENDER_PREFIX]，写侧由 [BotSenderId] 统一产出），
+ * 而界面的对端表是按 nodeId 建索引的 —— 拿 `bot:` 开头的 id 去查必然查不到，于是
  * `senderIsAgent` 恒为 false，agent 的回复在群里永远按纯文本显示（用户看到
  * `**加粗**` 的字面量，这就是「富文本没生效」的真正原因）。私聊里对端本身就是那个
  * agent，所以那条路一直是好的。
@@ -225,10 +225,10 @@ internal fun shouldRenderMarkdown(
     mine: Boolean,
     senderIsAgent: Boolean,
     senderId: String? = null,
-): Boolean = !mine && (senderIsAgent || isAgentSenderId(senderId))
+): Boolean = !mine && (senderIsAgent || isBotSenderId(senderId))
 
-/** [senderId] 是不是协议里的 agent 发送者（`agent:<kind>`）。null/空串一律 false。 */
-internal fun isAgentSenderId(senderId: String?): Boolean =
+/** [senderId] 是不是协议里的 bot 发送者（`bot:` 前缀）。null/空串一律 false。 */
+internal fun isBotSenderId(senderId: String?): Boolean =
     senderId != null && senderId.startsWith(AGENT_SENDER_PREFIX)
 
 /**

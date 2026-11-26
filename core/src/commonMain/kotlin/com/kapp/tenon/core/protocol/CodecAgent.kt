@@ -42,6 +42,11 @@ object CodecAgent {
         "agentId", "wsId", "wsTitle", "wsPath", "updatedAt",
         // 可见性两键（与 DSH 的 sessionVisible() 同口径）：追加在尾部。
         "origin", "blank",
+        // §14.4 工作区感知：分支/分段两键。必须与 Payloads.kt 的声明序一致，
+        // 且必须在这里声明为 known —— 否则 tolerantKeys 把它们算进「未知键预算」，
+        // 连续几帧就把 ≤8 键 / ≤1024 B 的额度吃满，agent-session 整帧拒收，
+        // 手机端整条会话消失（AGENTS §3-#1 的同型缺陷）。
+        "gitBranch", "segmentId",
     )
 
     private val AGENT_EVENT_EXPECTED_KEYS = setOf(
@@ -109,6 +114,10 @@ object CodecAgent {
         // 那是对端把布尔写成了字符串，正是我们要在线上拦下来的形状。
         if (o.containsKey("origin") && !isStr(o["origin"], Limits.AGENT_KIND)) return false
         if (o.containsKey("blank") && boolOf(o["blank"]) == null) return false
+        // §14.4 两键：形状按界卡死（空串/超长整帧拒）。发送侧控制面自检复用这段校验，
+        // 所以超限的分支名在发出前就被 400 挡下，不会走到对端变成一条静默丢失的帧。
+        if (o.containsKey("gitBranch") && !isStr(o["gitBranch"], Limits.AGENT_GIT_BRANCH)) return false
+        if (o.containsKey("segmentId") && !isStr(o["segmentId"], Limits.AGENT_SEGMENT_ID)) return false
         // 父稿 §2.1 的归组纪律：`wsId` 与 `wsTitle` 双缺时不得只发 `wsPath`
         // （无 id 无法归组）—— 接收端**忽略该键并计数**而不是丢帧。这里照做：
         // 忽略 = 从校验视图里去掉它；计数在台账侧（recordInbound / 控制面各自透传）。
@@ -401,7 +410,10 @@ object CodecAgent {
         // M7-T3（cap agf1）：端到端完整性凭据。sha256 必须恰好 64 个**小写** hex
         // （大写 / 63 位都拒，负向量钉住）；summary 与 agent-event.summary 同角色同界
         // （AGENT_SUMMARY=200，是卡片标题槽的量，不是正文槽）。
-        if (o.containsKey("sha256") && !isSha256Hex((o["sha256"] as? JsonPrimitive)?.contentOrNull)) return false
+        if (o.containsKey("sha256")) {
+            val declared = (o["sha256"] as? JsonPrimitive)?.contentOrNull
+            if (!isSha256Hex(declared)) return false
+        }
         if (o.containsKey("summary") && !isStrAllowEmpty(o["summary"], Limits.AGENT_SUMMARY)) return false
         return hasOnlyKeys(o, AGENT_ARTIFACT_EXPECTED_KEYS)
     }

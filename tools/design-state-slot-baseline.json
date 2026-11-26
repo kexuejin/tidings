@@ -1,9 +1,10 @@
 {
   "note": "状态槽覆盖棘轮基线：覆盖集合只许扩大；缺口分档只许升级（unimplemented → implemented，反向必须显式重记基线）。缩小时必须带 --reason，理由记在 shrunkReason。",
-  "generatedAt": "2026-10-11",
+  "generatedAt": "2026-11-24",
   "units": [
     "(跨屏)|compact|cross-cutting|1",
     "(跨屏)|dark|cross-cutting|1",
+    "(跨屏)|dense|cross-cutting|1",
     "(跨屏)|dialog|cross-cutting|1",
     "(跨屏)|expanded|cross-cutting|1",
     "(跨屏)|host_800x580|cross-cutting|1",
@@ -16,12 +17,6 @@
     "(跨屏)|shell|cross-cutting|1",
     "(跨屏)|two_pane_min|cross-cutting|1",
     "(跨屏)|wide|cross-cutting|1",
-    "agents|agent_offline|screen|1",
-    "agents|empty|screen|1",
-    "agents|error|screen|1",
-    "agents|loading|screen|0",
-    "agents|long_text|screen|1",
-    "agents|normal|screen|1",
     "cabinet|cabinet_peer|screen|1",
     "cabinet|cabinet_unset|screen|1",
     "cabinet|empty|screen|1",
@@ -57,7 +52,7 @@
     "nodes|scanning|screen|1",
     "nodes|sheet_open|screen|1",
     "remote-view|consent|screen|1",
-    "remote-view|error|screen|0",
+    "remote-view|error|screen|1",
     "remote-view|normal|screen|1",
     "remote-view|sharing|screen|1",
     "remote-view|viewing|screen|1",
@@ -70,9 +65,14 @@
     "settings|long_text|screen|1",
     "settings|normal|screen|1"
   ],
-  "tiers": [
-    "agents|loading|unimplemented",
-    "remote-view|error|unimplemented"
-  ],
-  "previewCount": 145
+  "tiers": [],
+  "previewCount": 339,
+  "shrunkReason": "Batch A1 移除了 agents 顶屏（AppNavItems 五变四、AgentConsoleScreen.kt 等 9 屏实现已删），design-spec.json 的 screens/perScreen/screenPrefixes/renderTargets/vocabulary 与两条 implementationAnchors 已同步退休；被移除的 5 个 agents|* 覆盖单元属于已不存在屏，非放宽断言、IM 核心屏覆盖全部保留。",
+  "shrunkUnits": [
+    "agents|agent_offline|screen",
+    "agents|empty|screen",
+    "agents|error|screen",
+    "agents|long_text|screen",
+    "agents|normal|screen"
+  ]
 }

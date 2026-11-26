@@ -21,11 +21,25 @@ class ConvIdAssistantGuardTest {
     @Test
     fun externalAgentConvIdFormattingAndRecognition() {
         val externalId = ConvId.externalAgent("node-12345678", "coder")
-        assertEquals("agent:node-12345678/coder", externalId)
+        assertEquals("bot:node-12345678/coder", externalId)
         assertTrue(ConvId.isExternalAgent(externalId))
         assertFalse(ConvId.isGroup(externalId))
         assertFalse(ConvId.isAssistant(externalId))
         assertFalse(ConvId.isQuest(externalId))
+    }
+
+    @Test
+    fun agentSessionKeyPrefixIsHardCutAndLegacyKeysAreInvalid() {
+        assertEquals("bot:", ConvId.AGENT_PREFIX, "会话键前缀必须与协议身份前缀同为 bot:")
+        val legacyKey = "agent:node-12345678/coder"
+        assertFalse(
+            ConvId.isExternalAgent(legacyKey),
+            "历史 agent: 会话键已失效：按旧端处理，不再识别为外部 Agent 会话",
+        )
+        assertFalse(ConvId.isExternalAgent("agent:dsh"), "历史两段式 agent: 键同样不识别")
+        val current = ConvId.externalAgent("node-12345678", "coder")
+        assertTrue(current.startsWith("bot:"), "只产 bot: 新键：$current")
+        assertTrue(ConvId.isExternalAgent(current))
     }
 
     @Test

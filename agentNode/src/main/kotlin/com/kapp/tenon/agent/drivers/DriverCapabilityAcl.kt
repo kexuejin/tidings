@@ -22,7 +22,7 @@ package com.kapp.tenon.agent.drivers
  * 某个驱动没有任何覆盖记录时 [allows] 放行它声明的一切 —— 这与收编前各驱动
  * 自带默认名单的行为一致（native 声明的四个能力默认可用）。治理动作只会**收紧**
  * （update 传入的集合就是全部允许项，不在集合里的一律拒绝）。这与
- * AgentExecPolicyStore 的「缺省 = 最严」不冲突：那条管的是「谁能让 agent 干活」
+ * BotExecPolicyStore 的「缺省 = 最严」不冲突：那条管的是「谁能让 agent 干活」
  * （执行范围），这条管的是「agent 干活时能用哪些能力」，覆盖缺席时以驱动声明为准。
  */
 class DriverCapabilityAcl {

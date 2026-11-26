@@ -37,7 +37,6 @@ class DirectoryPickerWiringGuardTest {
     private val helper =
         "composeApp/src/commonMain/kotlin/com/kapp/tenon/feature/conversations/WorkspaceGroupCreation.kt"
     private val app = "composeApp/src/commonMain/kotlin/com/kapp/tenon/App.kt"
-    private val deskShell = "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopShell.kt"
     private val deskConversations =
         "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopConversationsPane.kt"
 
@@ -82,10 +81,10 @@ class DirectoryPickerWiringGuardTest {
             helperJudgesTheCapability(live(helper)),
             "系统选目录回调没有按 canPickDirectory 求值 —— 无头宿主会画出一颗点不动的图标",
         )
-        for (path in listOf(app, deskShell, deskConversations)) {
+        for (path in listOf(app, deskConversations)) {
             assertTrue(
                 live(path).contains("onPickDirectory = controller.systemDirectoryPicker()"),
-                "$path 没有把系统选目录回调传给建群弹窗（三处入口各写一份判据必然漂移，必须走同一个 helper）",
+                "$path 没有把系统选目录回调传给建群弹窗（两处入口各写一份判据必然漂移，必须走同一个 helper）",
             )
         }
     }

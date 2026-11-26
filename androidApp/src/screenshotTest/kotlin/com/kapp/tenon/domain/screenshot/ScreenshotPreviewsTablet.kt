@@ -54,7 +54,6 @@ private fun Tablet(
     filesView: Boolean = false,
     nodesView: Boolean = false,
     cabinetView: Boolean = false,
-    agentsView: Boolean = false,
 ) {
     AppTheme(darkTheme = darkTheme) {
         DesktopShell(avatarSlice = previewSlicesOf(state).avatar,transferSlice = previewSlicesOf(state).transfer,chromeSlice = previewSlicesOf(state).chrome,settingsSlice = previewSlicesOf(state).settings,nodeSlice = previewSlicesOf(state).node,agentSlice = previewSlicesOf(state).agent,chatSlice = previewSlicesOf(state).chat,
@@ -69,7 +68,6 @@ private fun Tablet(
                 filesView -> DesktopView.Files
                 nodesView -> DesktopView.Nodes
                 cabinetView -> DesktopView.Cabinet
-                agentsView -> DesktopView.Agents
                 else -> DesktopView.Conversations
             },
             initialPeerId = initialPeerId,
@@ -213,49 +211,6 @@ private fun TabletNodesLandscapePreview() {
 @Composable
 private fun TabletFailedLandscapePreview() {
     Tablet(1280, 800, state = desktopPreviewFailedState(), initialPeerId = linPeer().nodeId)
-}
-
-/**
- * 平板横屏上的工作区视图。
- *
- * 这一对帧替换了原来的 `agents-tablet-land` / `agents-tablet-land-dark`：那两张走的是
- * `CompactScaffold` + `AppRoutes.AGENTS`，而 1280×800 在生产只会渲染 [DesktopShell]。
- * 2026-10-14 起工作区在壳里是**第五个平级视图**（`DesktopView.Agents`），平板宿主没有
- * 菜单栏，入口是工具栏溢出菜单那一项（→ 与竖导/底导同一格）。所以这一对帧走
- * `initialView = DesktopView.Agents`，等价于点开溢出菜单。
- *
- * `initialPeerId` 预选那个已离线的 Agent（否则看板兜底会挑中在线的那个，图就名不副实）。
- * 浅色守布局、暗色守暗色 token（`RelayDarkAccents` 的 `agentAccent`/`agentAccentContainer`
- * 在暗面上的对比度、离线状态卡会不会发糊）；两张用同一个 fixture，除颜色外的任何差异都是布局漂移。
- *
- * 手机上的 Agent 页仍由 `ScreenshotPreviewsExtra.kt` 的 `agents-*` 帧守着 ——
- * 那边 `CompactScaffold` 是真的。
- */
-@PreviewTest
-@Preview(name = "tablet-agents-land", widthDp = 1280, heightDp = 800, showBackground = true, locale = "zh-rCN")
-@Composable
-private fun TabletAgentsLandscapePreview() {
-    Tablet(
-        1280,
-        800,
-        state = agentWithOfflineSelectedState,
-        initialPeerId = offlineAgent.nodeId,
-        agentsView = true,
-    )
-}
-
-@PreviewTest
-@Preview(name = "tablet-agents-land-dark", widthDp = 1280, heightDp = 800, showBackground = true, locale = "zh-rCN")
-@Composable
-private fun TabletAgentsLandscapeDarkPreview() {
-    Tablet(
-        1280,
-        800,
-        darkTheme = true,
-        state = agentWithOfflineSelectedState,
-        initialPeerId = offlineAgent.nodeId,
-        agentsView = true,
-    )
 }
 
 /**

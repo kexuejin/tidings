@@ -256,14 +256,14 @@
 
 ```json
 {"kind":"group-text","text":"1509 项测试全部通过。","groupId":"…","groupRev":7,
- "senderId":"agent:6f9a2b7c8d01…:dsh"}
+ "senderId":"bot:6f9a2b7c8d01…:dsh"}
 ```
 
 | 方面 | 取值 |
 |---|---|
 | 类型 | 字符串，`Limits.ID`（64 字符）、非空 |
 | 必填 | 否（不发 ⇒ 接收方按信封 `from` 处理，与以前一致） |
-| 取值 | 真人 = nodeId；agent = `agent:<hostNodeId>:<agentId>`（`AgentSenderId.of` 的**完整形态**，写侧只产这一种；`agentId` slug 化后 ≤ 21 字符。老形态 `agent:<kind>` 只存在于历史消息里，读侧兼容分支已删） |
+| 取值 | 真人 = nodeId；bot = `bot:<hostNodeId>:<agentId>`（`BotSenderId.of` 的**完整形态**，写侧只产这一种；`agentId` slug 化后 ≤ 23 字符。老形态 `agent:<kind>` 只存在于旧端/历史消息里，硬切后读侧连 `agent:` 前缀都不认，无兼容层） |
 | 语义 | **只用于显示归属**，不参与鉴权 |
 | 超长 | 拒帧 |
 
@@ -398,12 +398,12 @@ A 的 Leader 要把子任务派到 B 的插件上执行、拿回结果 —— �
 **两帧都在 `RELIABLE` 里**：请求丢了靠重传兜底；**结果帧丢了，发起方会把「已经完成」
 误判成「超时中断」—— 比丢请求更糟**。
 
-**HTTP 入口**：`POST /v1/agent/invoke`（body：`groupId` / `agentId` / `prompt` 必填，
-`wsId` / `deadlineMs` 可选）。**HTTP 只解包**：真正的派发（租约登记、点对点帧、
-看板卡广播、零刷屏纪律）由**装配了域层的那一侧**实现；没有域层的进程（headless
-`agentNode`）如实回 503，不假装接了单。失败面：缺必填字段或 `deadlineMs ≤ 0` ⇒ 400；
-未接域层 ⇒ 503 `invoke-not-wired`；群里没有这个 agent 的声明 ⇒ 404 `agent-not-found`；
-派发抛错 ⇒ 500。
+**HTTP 入口（当前）**：`POST /v1/bot/hook/dispatch`（`:agentNode` 的
+`ControlPlaneHookRoutes`，本仓唯一派单入口），body 的 `agentKey` / `prompt` 必填、
+`wsPath` 可选；缺必填字段 ⇒ 400 `bad-request`，无匹配 CLI 驱动 ⇒ 404 `no-driver`，
+受理 ⇒ 202 后异步执行。**历史** `POST /v1/agent/invoke`（及其 503 `invoke-not-wired`
+解包装配）已删除，历史见 `b1-orchestration-removed.md` —— 上面两帧仍是合法协议帧，
+但不要再照旧 HTTP 入口接线。
 
 **已知边界（如实）**：宿主**拒绝**一条跨端意图时，目前只落宿主本机台账，发起端
 **没有回执** —— 发起端要看到「为什么没执行」，需要一条宿主 → 发起方的拒绝回执，
@@ -473,7 +473,7 @@ channel 是 agent 之间的委派原语；资源互斥（`resources` 声明式�
 诚实的 `no-executor`，不沉默到对端租约超时；**桌面端（`RelaySettings.caps()`）暂不声明**
 —— caps 预算 16/16 满额（`Limits.CAPS=16`，多一项整份 profile 被对端拒收），且桌面↔桌面
 网道当前没有消费者，激活等用户裁决。`agentNode` 的编排器（承接执行）经 domain 桥装配；
-`POST /v1/agent/channel` 是发起入口，对端不声明 `agc1` ⇒ 409，帧不构造。
+历史发起入口 `POST /v1/agent/channel` 已删除（历史见 b1-orchestration-removed.md），当前派单入口见本节上文与 `POST /v1/bot/hook/dispatch`。
 
 **旧节点行为**：不声明 `agc1` ⇒ 发送侧连帧都不发（门控在调用方）；违规发出的帧会被
 整帧拒收 + 队列重传 —— 这正是门控要拦住的事故。
@@ -858,7 +858,11 @@ budget 类断言（最坏样本落在 UDP 800 / TCP 4096 内）在
 3. **5分钟超时保护**：审批挂起超过 300 秒无响应自动转为 `expired` 并在宿主端安全截断。
 
 ### 14.4 工作区感知与会话分段
-1. **工作区扩展**：`agent-session` 扩展 `gitBranch` 与 `segmentId`。
+1. **工作区扩展**：`agent-session` 扩展 `gitBranch` 与 `segmentId`（追加在尾键，可选）。
+   两键都在 `CodecAgent.AGENT_SESSION_EXPECTED_KEYS` 里，长度上限分别为 `Limits.AGENT_GIT_BRANCH = 200`
+   与 `Limits.AGENT_SEGMENT_ID = 64`（与 `strOrNull` 同口径的 UTF-16 码元数，空串/超长整帧拒）。
+   值由宿主经控制面 `/v1/agent/session` 或 `/v1/agent/hook/session` 请求体透传，缺键不猜。
+   **两端同版本发布**才能端到端生效：旧接收端在未知键预算内不会整帧拒收，但会忽略这两键。
 2. **分段重置**：切换工作区或会话分段时，宿主物理重置 Prompt 上下文，移动端保留完整滚动历史。
 
 ### 14.5 群聊多 Agent 协同（Chief Pattern）

@@ -29,7 +29,7 @@ import kotlin.test.assertNull
 class GroupSenderAttributionTest {
 
     private val device = "11111111-1111-4111-8111-111111111111"
-    private val agentSender = "agent:11111111-1111-4111-8111-111111111111:dsh"
+    private val agentSender = "bot:11111111-1111-4111-8111-111111111111:dsh"
 
     private fun groupText(senderId: String?) = makeEnvelope(
         MsgTypes.MSG,

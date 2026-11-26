@@ -55,9 +55,8 @@ import com.kapp.tenon.domain.NodeSlice
 import com.kapp.tenon.domain.SettingsSlice
 import com.kapp.tenon.domain.ChromeSlice
 import com.kapp.tenon.domain.TransferSlice
+import com.kapp.tenon.desktop.hosting.DesktopMinimalHosting
 import com.kapp.tenon.domain.conversations
-import com.kapp.tenon.orchestration.DesktopExtension
-import com.kapp.tenon.orchestration.RelayLog
 import com.kapp.tenon.ui.theme.AppTheme
 import kotlinx.coroutines.CoroutineScope
 import java.io.File
@@ -73,7 +72,8 @@ import java.util.Collections
 internal class DesktopHost(
     val controller: RelayController,
     val scope: CoroutineScope,
-    val extension: DesktopExtension,
+    /** 最小装配：UI 读取的控制面事实（端口/台账/授权出口）唯一来源。 */
+    val hosting: DesktopMinimalHosting,
     val screenCaptureService: com.kapp.tenon.desktop.capture.DesktopScreenCaptureService? = null,
     /**
      * 启动时是否直接收进托盘（登录自启带 `--background` 时是 true）。
@@ -261,7 +261,6 @@ internal class DesktopHost(
      * 消费方各自 `LaunchedEffect`。
      */
     var shellNavTicks by mutableStateOf(0)
-    var shellAgentsTicks by mutableStateOf(0)
     var shellSearchTicks by mutableStateOf(0)
 
     /** 帮助组「输入法自检」：直达设置窗诊断域里的观测页（ImeSmokePane）。 */
@@ -445,7 +444,7 @@ internal fun DesktopApp(
      * 申请发得出、台账记得下、面板也批得了，但没人看得见有个东西在等 ——
      * 那正是真机上这条死路的最后一环。
      */
-    val grantStore = host.extension.grantStore
+    val grantStore = host.hosting.grantStore
     var pendingGrantTotal by remember(grantStore) {
         mutableIntStateOf(grantStore?.snapshot()?.requests?.size ?: 0)
     }
@@ -727,7 +726,6 @@ private fun DesktopMainWindow(
                         DesktopShortcut.ViewConversations -> host.shellNavTicks++
                         DesktopShortcut.ViewFiles -> host.requestFilesView()
                         DesktopShortcut.ViewNodes -> host.requestNodesView()
-                        DesktopShortcut.ViewAgents -> host.shellAgentsTicks++
                         else -> Unit
                     }
                 },
@@ -760,19 +758,19 @@ private fun DesktopMainWindow(
                             transferSlice = transferSlice,
                             avatarSlice = avatarSlice,
                             controller = controller,
+                            pluginCatalog = controller.pluginCatalog,
                             desktopBadges = remember(chatSlice, agentSlice) {
                                 desktopNavBadges(chatSlice, agentSlice)
                             },
                             windowWidthDp = windowSize.width,
                             windowHeightDp = windowSize.height,
                             darkTheme = effectiveDark,
-                            controlPlanePort = host.extension.controlPlanePort,
+                            controlPlanePort = host.hosting.controlPlanePort,
                             actions = actions,
                             externalNodesRequest = host.nodesViewTicks,
                             externalAddNodeRequest = host.addNodeTicks,
                             externalFilesRequest = host.filesViewTicks,
                             externalConversationsRequest = host.shellNavTicks,
-                            externalAgentsRequest = host.shellAgentsTicks,
                             externalSearchRequest = host.shellSearchTicks,
                             focusPeerId = chromeSlice.focusRequest,
                             stagedFilesByConv = host.stagedFilesByConv,
@@ -891,7 +889,7 @@ private fun DesktopTrayChrome(
         receivedBytes = received.second,
         // 「本机 Agent」= 本机控制面（菜单里的「Agent 控制台」）有没有真的在监听。
         // 端口 0 表示还没绑上，这时说「运行中」就是假的。
-        agentRunning = host.extension.controlPlanePort > 0,
+        agentRunning = host.hosting.controlPlanePort > 0,
         // 待批准的授权申请：只在真的有时才让托盘头条与直达条目出现。
         pendingGrants = pendingGrantTotal,
     ).resolve()
@@ -1039,16 +1037,16 @@ internal fun exportDiagnostics(host: DesktopHost) {
             desktopFormat(diag.failure, state.network.failure?.let { it::class.simpleName } ?: diag.noFailure),
             desktopFormat(
                 diag.controlPlane,
-                host.extension.controlPlanePort.takeIf { it > 0 } ?: diag.controlPlaneOff,
+                host.hosting.controlPlanePort.takeIf { it > 0 } ?: diag.controlPlaneOff,
             ),
         ),
         peerLines = state.peers.map {
             val presence = if (it.online) diag.online else diag.offline
             "${it.displayName} (${it.nodeId.take(8)}) · $presence · UDP ${it.udpPort}/TCP ${it.tcpPort}"
         },
-        // 过程节：编排水面下最近发生的事（ARP-8）。取的是当前环里**已发生**的行，
-        // 所以导出与「用户点按钮」之间没有延迟窗口，也不会为了凑内容去阻塞控制面。
-        recentLogLines = RelayLog.lines(),
+        // 过程节：编排层的实时日志环已随编排主体移除；A1 移除日志屏后它也没有消费者。
+        // 不伪造内容 —— 如实给空，DiagnosticReport 的其余节仍写真实发生过的行。
+        recentLogLines = emptyList(),
     )
     DesktopNotifications.show(
         DesktopCopy.value.appTitle,

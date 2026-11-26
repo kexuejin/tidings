@@ -24,7 +24,7 @@ import com.kapp.tenon.domain.PeerCandidateTypes
 import com.kapp.tenon.domain.pairingPayload
 import com.kapp.tenon.domain.qrCandidatesFor
 import com.kapp.tenon.domain.qrPairingPayloadForAddresses
-import com.kapp.tenon.core.qr.QrEncoder
+import com.kapp.tenon.core.qr.QrEncodeAuthority
 import com.kapp.tenon.generated.resources.Res
 import com.kapp.tenon.generated.resources.common_close
 import com.kapp.tenon.generated.resources.workspace_qr_btn
@@ -103,7 +103,7 @@ public fun WorkspaceQrDialog(
         }
     }
     val hasPublicV6 = candidates.any { it.type == PeerCandidateTypes.PUBLIC_V6 }
-    val qrCode = payload?.let { runCatching { QrEncoder.encode(it) }.getOrNull() }
+    val qrCode = payload?.let { runCatching { QrEncodeAuthority.encode(it) }.getOrNull() }
 
     RelayDialog(
         onDismissRequest = onDismiss,

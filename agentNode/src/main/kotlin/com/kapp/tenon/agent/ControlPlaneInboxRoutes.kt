@@ -22,7 +22,7 @@ import kotlinx.serialization.json.putJsonObject
  * 把散在协议帧里的事实拼成「一条会话现在长什么样」：会话行 + 未读 + 队列状态 +
  * 运行时执行面。宿主面板的一次轮询就读这一条。
  *
- * 拼装用 `AgentInboxEnricher` 注入的取值器，没有注入就如实缺省。
+ * 拼装用 `BotInboxEnricher` 注入的取值器，没有注入就如实缺省。
  *
  * 这条路由会往 [ControlPlane.inboxTrace] 里写两件事：**桥来取过件**（每次请求都记）与
  * 每条的**注入判定**。「接入与通道」页只读那份台账 —— 它是宿主侧唯一能证明「桥在不在干活」
@@ -53,7 +53,7 @@ internal fun ControlPlane.inbox(exchange: HttpExchange) {
                             json.parseToJsonElement(row.envelopeJson)
                         }.getOrElse { JsonNull }
                         put("envelope", envelopeElement)
-                        // **注入判定随消息一起给出**（见 [AgentInboxEnricher] 的 KDoc）。
+                        // **注入判定随消息一起给出**（见 [BotInboxEnricher] 的 KDoc）。
                         // 只在 enricher 非空且真的判出「这是给 agent 的」时才写这个键 ——
                         // 不写比写 null 更有信息量：旧桥接侧看到的是「没有这个键」，
                         // 与「有键但为 null」区分得开。
@@ -105,7 +105,7 @@ internal fun ControlPlane.inbox(exchange: HttpExchange) {
                                         ?.let { hit -> hit.agentId.ifBlank { hit.name } }
                                 }
                             }.getOrNull()
-                            val hint = resolveAgentInboxHint(
+                            val hint = resolveBotInboxHint(
                                 meta = meta,
                                 senderId = senderId,
                                 text = view.text.orEmpty(),

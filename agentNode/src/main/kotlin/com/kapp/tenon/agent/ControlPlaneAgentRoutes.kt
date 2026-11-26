@@ -24,13 +24,13 @@ import kotlinx.serialization.json.putJsonArray
  * 设备侧提交会话与事件、宿主侧读清单：这张台账是面板读数的唯一来源。
  *
  * 「谁记了什么」只有这一处 —— 消费者（桌面面板、手机列表、编排层）都读
- * `AgentSessionRegistry` 与 `AgentWorkspaceRegistry`，没有第二条写入路径。
+ * `BotSessionRegistry` 与 `BotWorkspaceRegistry`，没有第二条写入路径。
  *
  * 两条 agent 路由受 §4 约束：**对方没声明 `agn1` 就不发**，返回 409 并建议改用 `/v1/send`；
  * 返回 409 而不是排进重传队列，是因为后者会表现成「对方离线」，从日志里查不出来。
  */
 
-/** `POST /v1/agent/session` —— 宣告一个会话，或它的状态变更。 */
+/** `POST /v1/bot/session` —— 宣告一个会话，或它的状态变更。 */
 internal fun ControlPlane.agentSession(exchange: HttpExchange) {
     val obj = readJsonObject(exchange) ?: return
     val nodeId = resolveAgentTarget(exchange, obj, MsgTypes.CAP_AGENT_SESSION) ?: return
@@ -69,13 +69,18 @@ internal fun ControlPlane.agentSession(exchange: HttpExchange) {
     val wsPath = obj["wsPath"]?.jsonPrimitive?.contentOrNull
     // 会话的**活动时刻**（epoch 毫秒）= max(createdAt, lastPromptAt)，DSH 自己的会话
     // 列表就是用它排序的。它属于**会话**、不属于工作区身份，所以和 startedAt 同一档
-    // （不像那四个 D1/D6 键那样受 aws1 门控）。台账**不落**它：AgentSessionRegistry 的
+    // （不像那四个 D1/D6 键那样受 aws1 门控）。台账**不落**它：BotSessionRegistry 的
     // updatedAt 是"本节点记账时刻"、是淘汰的唯一依据，混进来会让淘汰判错。
     val updatedAt = numberOrNull(obj["updatedAt"])
     // 可见性两键（PPE-1 增补）：`origin` 缺省 undefined、`blank` 三态。控制面是转发方，
     // 不做取值收紧 —— 取值不封闭，由 codec 按形状校验（见 AgentSessionPayload 的 KDoc）。
     val origin = obj["origin"]?.jsonPrimitive?.contentOrNull
     val blank = boolOrNull(obj["blank"])
+    // §14.4 工作区感知两键：控制面是**转发方**，请求体里有就原样透传，没有就是 null
+    // （缺键不猜）。不在生产侧编造分支名 —— DSH/hook 请求体里没有这两个值时，手机
+    // 端就应当保持原样（不显示分支行），这是纪律不是缺陷。codec 自检按长度上限把关。
+    val gitBranch = obj["gitBranch"]?.jsonPrimitive?.contentOrNull
+    val segmentId = obj["segmentId"]?.jsonPrimitive?.contentOrNull
     deliverAgentFrame(
         exchange = exchange,
         nodeId = nodeId,
@@ -83,11 +88,13 @@ internal fun ControlPlane.agentSession(exchange: HttpExchange) {
         payload = Codec.agentSessionPayload(
             sessionId, alias, agentKind, state, title, startedAt,
             agentId, wsId, wsTitle, wsPath, updatedAt, origin, blank,
+            gitBranch, segmentId,
         ),
         send = {
             runtime.sendAgentSession(
                 nodeId, sessionId, alias, agentKind, state, title, startedAt,
                 agentId, wsId, wsTitle, wsPath, updatedAt, origin, blank,
+                gitBranch, segmentId,
             )
         },
         // 只在这一帧真的投出去之后才记账：`deliverAgentFrame` 的 `onSent` 是成功回调，
@@ -112,7 +119,7 @@ internal fun ControlPlane.agentSession(exchange: HttpExchange) {
 }
 
 /**
- * `POST /v1/agent/workspace` —— 宣告**一个**工作区（PPE-1 增补 D3，cap `aws1`）。
+ * `POST /v1/bot/workspace` —— 宣告**一个**工作区（PPE-1 增补 D3，cap `aws1`）。
  *
  * 与 session/event 两条路由的差别：这帧**尽力而为**（不在 RELIABLE），所以回执里没有
  * sent/queued 之分 —— 返回 `delivered`（已交给传输层）并如实注明"无送达回执"。
@@ -221,7 +228,7 @@ internal fun ControlPlane.agentWorkspace(exchange: HttpExchange) {
     )
 }
 
-/** `GET /v1/agent/workspaces` —— 本宿主的工作区清单（面板「第三面」的读数）。 */
+/** `GET /v1/bot/workspaces` —— 本宿主的工作区清单（面板「第三面」的读数）。 */
 internal fun ControlPlane.agentWorkspaces(exchange: HttpExchange) {
     val query = parseQuery(exchange.requestURI.rawQuery)
     val wantedNode = query["nodeId"]?.trim().orEmpty()
@@ -254,9 +261,9 @@ internal fun ControlPlane.agentWorkspaces(exchange: HttpExchange) {
 /**
  * 待回答的会话分页请求（宿主读）。
  *
- * 只读；宿主读完用 `POST /v1/agent/session` 把那一页会话逐条回填，再调
- * `/v1/agent/session-pages/resolve` 销掉这条。销不掉也不会重复答 —— 队列里同一
- * `(nodeId, wsId)` 只有最新一条（见 AgentSessionPageStore.record）。
+ * 只读；宿主读完用 `POST /v1/bot/session` 把那一页会话逐条回填，再调
+ * `/v1/bot/session-pages/resolve` 销掉这条。销不掉也不会重复答 —— 队列里同一
+ * `(nodeId, wsId)` 只有最新一条（见 BotSessionPageStore.record）。
  */
 internal fun ControlPlane.agentSessionPages(exchange: HttpExchange) {
     val rows = sessionPages.snapshot()
@@ -338,7 +345,7 @@ fun ControlPlane.recordSessionPage(nodeId: String, wsId: String, offset: Long, l
     sessionPages.record(nodeId, wsId, offset, limit, System.currentTimeMillis())
 }
 
-/** `POST /v1/agent/event` —— 追加一条事件（游标由调用方给，本端不代生成）。 */
+/** `POST /v1/bot/event` —— 追加一条事件（游标由调用方给，本端不代生成）。 */
 internal fun ControlPlane.agentEvent(exchange: HttpExchange) {
     val obj = readJsonObject(exchange) ?: return
     val nodeId = resolveAgentTarget(exchange, obj, MsgTypes.CAP_AGENT_SESSION) ?: return
@@ -410,11 +417,11 @@ internal fun ControlPlane.agentEvent(exchange: HttpExchange) {
 }
 
 /**
- * `GET /v1/agent/sessions` —— 本节点的 agent 会话台账（面板的数据源）。
+ * `GET /v1/bot/sessions` —— 本节点的 agent 会话台账（面板的数据源）。
  *
  * 存在的理由：agent 帧出站不写 `messageStore`、也不进 `/v1/inbox`，所以「本机有哪些
  * agent 会话」在控制面上原本**问不到**，面板只能画一个空列表。这个只读路由把
- * [AgentSessionRegistry] 暴露出来。
+ * [BotSessionRegistry] 暴露出来。
  *
  * 可选 `sessionId` 查询参数：带上时额外返回该会话的事件明细（面板点进会话要看的事件流）；
  * 不带时只回会话列表，事件条数用 `eventCount` 给一个数（列表页够用，且避免一次拉全部事件）。
@@ -462,7 +469,7 @@ internal fun ControlPlane.agentSessions(exchange: HttpExchange) {
                         put("announcedOut", s.announcedOut)
                         put("announcedIn", s.announcedIn)
                         // true = 这条会话是**推断**出来的占位（两侧都没宣告过，见
-                        // `AgentSessionRegistry.ensureSession`）。它的 state 一般为 null，
+                        // `BotSessionRegistry.ensureSession`）。它的 state 一般为 null，
                         // 面板应降级显示，而不是当成一个正常会话。
                         put("synthesized", s.synthesized)
                         put("updatedAt", s.updatedAt)

@@ -227,10 +227,10 @@ We will acknowledge receipt within 48 hours and work with you on validation and 
 | | 边界 |
 |---|---|
 | 能 | 收到宿主派发的 prompt（`/v1/plugin/task`）；按事件契约回写思考/正文/工具/卡片事件进**本机**会话台账；被点查进度 |
-| 不能 | 自己发群帧（群投递全部由宿主中介，插件碰不到传输层）；读消息库；触达任何对端节点；把 agentId 拼成 `agent:` 前缀（发送者标签唯一来源是注册时算好的 `AgentSenderId`） |
+| 不能 | 自己发群帧（群投递全部由宿主中介，插件碰不到传输层）；读消息库；触达任何对端节点；把 agentId 拼成 `bot:` 前缀（发送者标签唯一来源是注册时算好的 `BotSenderId`） |
 
 注册时的清单校验同时是攻击面收口：`pluginId` 只许目录安全字符集（它同时是数据
-目录下的目录名 —— 路径穿越进不来）；`agentId` 必须过 slug 字符集与 21 字符长度预算
+目录下的目录名 —— 路径穿越进不来）；`agentId` 必须过 slug 字符集与 23 字符长度预算
 （超预算的 senderId 会被接收端整帧拒收，在入驻这一刻拒绝掉）；同一回环端口不许
 两个插件认领（409）。卡片进台账受 `Limits.CARD_BYTES` 预算约束，与群帧预算同源。
 

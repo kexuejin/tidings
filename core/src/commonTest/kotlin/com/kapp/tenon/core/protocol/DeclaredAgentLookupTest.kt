@@ -10,7 +10,7 @@ import kotlin.test.assertNull
  * 「这一行 agent 对应哪条 `virtualAgents` 声明」—— 决定移除按钮画不画。
  *
  * 真机症状：列表里能看到 `dsh-teahouse-mobile`，但它旁边**没有移除按钮**。
- * 原因是匹配时拿 `name` 去比 `SenderIdentity.id`，而 id 的形态是 `agent:<host>:<kind>`。
+ * 原因是匹配时拿 `name` 去比 `SenderIdentity.id`，而 id 的形态是 `bot:<host>:<kind>`。
  */
 class DeclaredAgentLookupTest {
 
@@ -24,13 +24,13 @@ class DeclaredAgentLookupTest {
         defaultWsId: String? = ws,
     ) = VirtualAgentMember(agentId = agentId, hostNodeId = host, name = name, defaultWsId = defaultWsId)
 
-    /** **真机那一对必须对上** —— id 是 `agent:<host>:dsh`，声明是 host + `DSH`。 */
+    /** **真机那一对必须对上** —— id 是 `bot:<host>:dsh`，声明是 host + `DSH`。 */
     @Test
     fun aDeclaredAgentIsFoundFromItsSenderId() {
         assertEquals(
             ws,
             declaredWorkspaceOfSender(
-                senderId = "agent:$self:dsh",
+                senderId = "bot:$self:dsh",
                 declaredAgents = listOf(declared()),
                 hostNodeId = self,
             ),
@@ -42,7 +42,7 @@ class DeclaredAgentLookupTest {
     fun anotherHostsDeclarationDoesNotMatch() {
         assertNull(
             declaredWorkspaceOfSender(
-                senderId = "agent:$self:dsh",
+                senderId = "bot:$self:dsh",
                 declaredAgents = listOf(declared(host = "node-other")),
                 hostNodeId = self,
             ),
@@ -54,7 +54,7 @@ class DeclaredAgentLookupTest {
     fun aDeclarationWithoutWorkspaceYieldsNull() {
         assertNull(
             declaredWorkspaceOfSender(
-                senderId = "agent:$self:dsh",
+                senderId = "bot:$self:dsh",
                 declaredAgents = listOf(declared(defaultWsId = null)),
                 hostNodeId = self,
             ),
@@ -70,8 +70,8 @@ class DeclaredAgentLookupTest {
     /** 没有声明 ⇒ null。 */
     @Test
     fun noDeclarationsYieldNull() {
-        assertNull(declaredWorkspaceOfSender("agent:$self:dsh", null, self))
-        assertNull(declaredWorkspaceOfSender("agent:$self:dsh", emptyList(), self))
+        assertNull(declaredWorkspaceOfSender("bot:$self:dsh", null, self))
+        assertNull(declaredWorkspaceOfSender("bot:$self:dsh", emptyList(), self))
     }
 
     /** 不同的 agent 不串（codex 的声明不该匹配 dsh 的行）。 */
@@ -79,7 +79,7 @@ class DeclaredAgentLookupTest {
     fun aDifferentAgentDoesNotMatch() {
         assertNull(
             declaredWorkspaceOfSender(
-                senderId = "agent:$self:codex",
+                senderId = "bot:$self:codex",
                 declaredAgents = listOf(declared(agentId = "DSH", name = "dsh-teahouse-mobile")),
                 hostNodeId = self,
             ),

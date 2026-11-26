@@ -1,0 +1,16 @@
+{
+  "pluginId": "quest-lifecycle-shadow",
+  "name": "Quest Lifecycle Trace Shadow",
+  "version": "0.1.0",
+  "type": "single",
+  "entrypoint": "python3 main.py",
+  "leader": {
+    "agentId": "quest-shadow",
+    "name": "Quest Lifecycle Shadow",
+    "role": "Shadow-only quest lifecycle trace oracle"
+  },
+  "members": [],
+  "capabilities": ["quest-lifecycle-shadow", "task-execution", "progress-stream", "card"]
+,
+  "writeScope": { "worktreeOnly": true, "allowedRoots": ["quest-worktree"] }
+}

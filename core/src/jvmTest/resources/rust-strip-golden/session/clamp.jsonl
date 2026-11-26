@@ -1,0 +1,627 @@
+{"fn":"clampUtf8","args":["ab",2147483647],"ok":"ab"}
+{"fn":"clampUtf8","args":[{"$undefined":true},-100],"ok":null}
+{"fn":"clampUtf8","args":[{"$undefined":true},255],"ok":null}
+{"fn":"clampUtf8","args":["",-2147483648],"ok":"…"}
+{"fn":"clampUtf8","args":["{name} has {count} items",1],"ok":"…"}
+{"fn":"clampUtf8","args":["a",100],"ok":"a"}
+{"fn":"clampUtf8","args":[{"$undefined":true},-2147483648],"ok":null}
+{"fn":"clampUtf8","args":["HELLO",2147483647],"ok":"HELLO"}
+{"fn":"clampUtf8","args":["a..b",2],"ok":"…"}
+{"fn":"clampUtf8","args":["hello world",0],"ok":"…"}
+{"fn":"clampUtf8","args":["日本語のテキスト",100],"ok":"日本語のテキスト"}
+{"fn":"clampUtf8","args":["line1\nline2",-2147483648],"ok":"line1\nline2…"}
+{"fn":"clampUtf8","args":["emoji \ud83d\udc4d\ud83c\udffd mix",7],"ok":"emoj…"}
+{"fn":"clampUtf8","args":[{"$undefined":true},2147483647],"ok":null}
+{"fn":"clampUtf8","args":[{"$undefined":true},100],"ok":null}
+{"fn":"clampUtf8","args":["a..bhello",-100],"ok":"…"}
+{"fn":"clampUtf8","args":["a",2147483647],"ok":"a"}
+{"fn":"clampUtf8","args":["éa..b",42],"ok":"éa..b"}
+{"fn":"clampUtf8","args":["line1\nline2",-100],"ok":"…"}
+{"fn":"clampUtf8","args":["é",2147483647],"ok":"é"}
+{"fn":"clampUtf8","args":["HELLOΣΊΣΥΦΟΣ",-1],"ok":"…"}
+{"fn":"clampUtf8","args":["İstanbul",-2147483648],"ok":"İstanbul…"}
+{"fn":"clampUtf8","args":["./x/**/*.jsoné",-2147483648],"ok":"./x/**/*.jsoné…"}
+{"fn":"clampUtf8","args":["a.b.c",-100],"ok":"…"}
+{"fn":"clampUtf8","args":[{"$undefined":true},0],"ok":null}
+{"fn":"clampUtf8","args":["﻿bom",1],"ok":"…"}
+{"fn":"clampUtf8","args":[{"$undefined":true},42],"ok":null}
+{"fn":"clampUtf8","args":[{"$undefined":true},7],"ok":null}
+{"fn":"clampUtf8","args":["\ud83d\ude00",1],"ok":"…"}
+{"fn":"clampUtf8","args":["a\ud83d\ude00b\ud83d\ude00c\ud83d\ude00",-100],"ok":"…"}
+{"fn":"clampUtf8","args":["ünïcödé",2],"ok":"…"}
+{"fn":"clampUtf8","args":["abc",2147483647],"ok":"abc"}
+{"fn":"clampUtf8","args":["hello",42],"ok":"hello"}
+{"fn":"clampUtf8","args":["a..b",42],"ok":"a..b"}
+{"fn":"clampUtf8","args":["src/a/b.ts  padded  ",42],"ok":"src/a/b.ts  padded  "}
+{"fn":"clampUtf8","args":["straßea.b.c",255],"ok":"straßea.b.c"}
+{"fn":"clampUtf8","args":[".leading",100],"ok":".leading"}
+{"fn":"clampUtf8","args":["a\ud83d\ude00b\ud83d\ude00c",1],"ok":"…"}
+{"fn":"clampUtf8","args":["hello world.leading",1],"ok":"…"}
+{"fn":"clampUtf8","args":["HELLO",100],"ok":"HELLO"}
+{"fn":"clampUtf8","args":["src/a/b.ts",-1],"ok":"…"}
+{"fn":"clampUtf8","args":["İstanbul",2147483647],"ok":"İstanbul"}
+{"fn":"clampUtf8","args":["straße",42],"ok":"straße"}
+{"fn":"clampUtf8","args":["a\ud83d\ude00b\ud83d\ude00c",2],"ok":"…"}
+{"fn":"clampUtf8","args":["é",2],"ok":"…"}
+{"fn":"clampUtf8","args":["a:b:c",42],"ok":"a:b:c"}
+{"fn":"clampUtf8","args":["./x/**/*.json",2147483647],"ok":"./x/**/*.json"}
+{"fn":"clampUtf8","args":["hello world:",-2147483648],"ok":"hello world:…"}
+{"fn":"clampUtf8","args":["tab\tseparated",100],"ok":"tab\tseparated"}
+{"fn":"clampUtf8","args":["Hello World",2],"ok":"…"}
+{"fn":"clampUtf8","args":["日本語のテキストa.b.c",0],"ok":"…"}
+{"fn":"clampUtf8","args":["HELLO",42],"ok":"HELLO"}
+{"fn":"clampUtf8","args":["key_name-1",-2147483648],"ok":"key_name-1…"}
+{"fn":"clampUtf8","args":["日本語のテキストa..b",-2147483648],"ok":"日本語のテキストa..b…"}
+{"fn":"clampUtf8","args":["trailing.",2],"ok":"…"}
+{"fn":"clampUtf8","args":["src/a/b.tssrc/a/b.ts",-100],"ok":"…"}
+{"fn":"clampUtf8","args":["ünïcödétab\tseparated",100],"ok":"ünïcödétab\tseparated"}
+{"fn":"clampUtf8","args":["ab",-1],"ok":"…"}
+{"fn":"clampUtf8","args":["ns:key.path",-1],"ok":"…"}
+{"fn":"clampUtf8","args":["İstanbulünïcödé",0],"ok":"…"}
+{"fn":"clampUtf8","args":["src/a/b.ts",2],"ok":"…"}
+{"fn":"clampUtf8","args":["tab\tseparated",7],"ok":"tab\t…"}
+{"fn":"clampUtf8","args":["hello",0],"ok":"…"}
+{"fn":"clampUtf8","args":["Hello World",0],"ok":"…"}
+{"fn":"clampUtf8","args":["abc",100],"ok":"abc"}
+{"fn":"clampUtf8","args":["key_name-1",7],"ok":"key_…"}
+{"fn":"clampUtf8","args":["Hello World",2147483647],"ok":"Hello World"}
+{"fn":"clampUtf8","args":["tab\tseparated",255],"ok":"tab\tseparated"}
+{"fn":"clampUtf8","args":["",2147483647],"ok":""}
+{"fn":"clampUtf8","args":["ünïcödéa.b.c",1],"ok":"…"}
+{"fn":"clampUtf8","args":["hello",7],"ok":"hello"}
+{"fn":"clampUtf8","args":["abc",2],"ok":"…"}
+{"fn":"clampUtf8","args":["{name} has {count} items",-1],"ok":"…"}
+{"fn":"clampUtf8","args":["hello world",-1],"ok":"…"}
+{"fn":"clampUtf8","args":["a.b.c",2],"ok":"…"}
+{"fn":"clampUtf8","args":["trailing.",-2147483648],"ok":"trailing.…"}
+{"fn":"clampUtf8","args":["hello worldé",-2147483648],"ok":"hello worldé…"}
+{"fn":"clampUtf8","args":[{"$undefined":true},1],"ok":null}
+{"fn":"clampUtf8","args":[{"$undefined":true},-1],"ok":null}
+{"fn":"clampUtf8","args":[{"$undefined":true},2],"ok":null}
+{"fn":"clampUtf8","args":["{name} has {count} items",42],"ok":"{name} has {count} items"}
+{"fn":"clampUtf8","args":["hello world",42],"ok":"hello world"}
+{"fn":"clampUtf8","args":["./x/**/*.json",100],"ok":"./x/**/*.json"}
+{"fn":"clampUtf8","args":["ns:key.path日本語のテキスト",1],"ok":"…"}
+{"fn":"clampUtf8","args":["日本語のテキスト",-2147483648],"ok":"日本語のテキスト…"}
+{"fn":"clampUtf8","args":[":",0],"ok":"…"}
+{"fn":"clampUtf8","args":["ab",-2147483648],"ok":"ab…"}
+{"fn":"clampUtf8","args":["hello world",2],"ok":"…"}
+{"fn":"clampUtf8","args":["emoji \ud83d\udc4d\ud83c\udffd mix",2],"ok":"…"}
+{"fn":"clampUtf8","args":["ab",42],"ok":"ab"}
+{"fn":"clampUtf8","args":["﻿bom",-2147483648],"ok":"﻿bom…"}
+{"fn":"clampUtf8","args":["a.b.ca..b",42],"ok":"a.b.ca..b"}
+{"fn":"clampUtf8","args":["key_name-1",2],"ok":"…"}
+{"fn":"clampUtf8","args":["a:b:c",255],"ok":"a:b:c"}
+{"fn":"clampUtf8","args":["hello",1],"ok":"…"}
+{"fn":"clampUtf8","args":["ns:key.path",0],"ok":"…"}
+{"fn":"clampUtf8","args":["trailing.:",7],"ok":"trai…"}
+{"fn":"clampUtf8","args":["a\ud83d\ude00b\ud83d\ude00c",-100],"ok":"…"}
+{"fn":"clampUtf8","args":["line1\nline2",7],"ok":"line…"}
+{"fn":"clampUtf8","args":["abc",-2147483648],"ok":"abc…"}
+{"fn":"clampUtf8","args":["a",-2147483648],"ok":"a…"}
+{"fn":"clampUtf8","args":["ns:key.path",7],"ok":"ns:k…"}
+{"fn":"clampUtf8","args":["hello",-100],"ok":"…"}
+{"fn":"clampUtf8","args":["ns:key.path",100],"ok":"ns:key.path"}
+{"fn":"clampUtf8","args":["a.b.c",2147483647],"ok":"a.b.c"}
+{"fn":"clampUtf8","args":["trailing.",100],"ok":"trailing."}
+{"fn":"clampUtf8","args":["hello",100],"ok":"hello"}
+{"fn":"clampUtf8","args":["a..b",2147483647],"ok":"a..b"}
+{"fn":"clampUtf8","args":["İstanbul",100],"ok":"İstanbul"}
+{"fn":"clampUtf8","args":["éstraße",0],"ok":"…"}
+{"fn":"clampUtf8","args":["key_name-1",255],"ok":"key_name-1"}
+{"fn":"clampUtf8","args":["a.b.cstraße",255],"ok":"a.b.cstraße"}
+{"fn":"clampUtf8","args":["a",7],"ok":"a"}
+{"fn":"clampUtf8","args":[".leading",255],"ok":".leading"}
+{"fn":"clampUtf8","args":["ab",255],"ok":"ab"}
+{"fn":"clampUtf8","args":["trailing.",2147483647],"ok":"trailing."}
+{"fn":"clampUtf8","args":["a:b:c",-2147483648],"ok":"a:b:c…"}
+{"fn":"clampUtf8","args":["HELLO",2],"ok":"…"}
+{"fn":"clampUtf8","args":["İstanbul",0],"ok":"…"}
+{"fn":"clampUtf8","args":["./x/**/*.json",1],"ok":"…"}
+{"fn":"clampUtf8","args":["a",1],"ok":"a"}
+{"fn":"clampUtf8","args":["trailing.",7],"ok":"trai…"}
+{"fn":"clampUtf8","args":["hellons:key.path",-100],"ok":"…"}
+{"fn":"clampUtf8","args":["a:b:c",-100],"ok":"…"}
+{"fn":"clampUtf8","args":["a..b",0],"ok":"…"}
+{"fn":"clampUtf8","args":["src/a/b.ts",-2147483648],"ok":"src/a/b.ts…"}
+{"fn":"clampUtf8","args":["hello world",-2147483648],"ok":"hello world…"}
+{"fn":"clampUtf8","args":[":trailing.",2147483647],"ok":":trailing."}
+{"fn":"clampUtf8","args":["日本語のテキスト",2147483647],"ok":"日本語のテキスト"}
+{"fn":"clampUtf8","args":["a.b.c",42],"ok":"a.b.c"}
+{"fn":"clampUtf8","args":["Hello World",100],"ok":"Hello World"}
+{"fn":"clampUtf8","args":["ΣΊΣΥΦΟΣ",-100],"ok":"…"}
+{"fn":"clampUtf8","args":["ΣΊΣΥΦΟΣ",-1],"ok":"…"}
+{"fn":"clampUtf8","args":["a.b.c\ud83d\ude00",2],"ok":"…"}
+{"fn":"clampUtf8","args":["ns:key.pathabc",255],"ok":"ns:key.pathabc"}
+{"fn":"clampUtf8","args":["éİstanbul",2],"ok":"…"}
+{"fn":"clampUtf8","args":["trailing.",255],"ok":"trailing."}
+{"fn":"clampUtf8","args":["line1\nline2a:b:c",255],"ok":"line1\nline2a:b:c"}
+{"fn":"clampUtf8","args":["{name} has {count} items",100],"ok":"{name} has {count} items"}
+{"fn":"clampUtf8","args":["{name} has {count} items",2],"ok":"…"}
+{"fn":"clampUtf8","args":["éa:b:c",7],"ok":"éa…"}
+{"fn":"clampUtf8","args":["a:b:c",2],"ok":"…"}
+{"fn":"clampUtf8","args":["ns:key.pathünïcödé",2],"ok":"…"}
+{"fn":"clampUtf8","args":["a\ud83d\ude00b\ud83d\ude00c",255],"ok":"a\ud83d\ude00b\ud83d\ude00c"}
+{"fn":"clampUtf8","args":["日本語のテキスト",1],"ok":"…"}
+{"fn":"clampUtf8","args":["İstanbul",-1],"ok":"…"}
+{"fn":"clampUtf8","args":["日本語のテキスト",0],"ok":"…"}
+{"fn":"clampUtf8","args":["key_name-1",0],"ok":"…"}
+{"fn":"clampUtf8","args":["tab\tseparatedtab\tseparated",255],"ok":"tab\tseparatedtab\tseparated"}
+{"fn":"clampUtf8","args":["ünïcödé",42],"ok":"ünïcödé"}
+{"fn":"clampUtf8","args":["abc",1],"ok":"…"}
+{"fn":"clampUtf8","args":[":straße",-1],"ok":"…"}
+{"fn":"clampUtf8","args":["line1\nline2tab\tseparated",42],"ok":"line1\nline2tab\tseparated"}
+{"fn":"clampUtf8","args":["./x/**/*.json",0],"ok":"…"}
+{"fn":"clampUtf8","args":["日本語のテキスト",2],"ok":"…"}
+{"fn":"clampUtf8","args":["a\ud83d\ude00b\ud83d\ude00c",0],"ok":"…"}
+{"fn":"clampUtf8","args":["atrailing.",255],"ok":"atrailing."}
+{"fn":"clampUtf8","args":[":",2],"ok":":"}
+{"fn":"clampUtf8","args":["é",-100],"ok":"…"}
+{"fn":"clampUtf8","args":["a:b:c",7],"ok":"a:b:c"}
+{"fn":"clampUtf8","args":[":",-100],"ok":"…"}
+{"fn":"clampUtf8","args":["a\ud83d\ude00b\ud83d\ude00c",7],"ok":"a…"}
+{"fn":"clampUtf8","args":["Hello World",-2147483648],"ok":"Hello World…"}
+{"fn":"clampUtf8","args":["HELLOünïcödé",2147483647],"ok":"HELLOünïcödé"}
+{"fn":"clampUtf8","args":["  padded  ",-2147483648],"ok":"  padded  …"}
+{"fn":"clampUtf8","args":["a.b.c",255],"ok":"a.b.c"}
+{"fn":"clampUtf8","args":["\ud83d\ude00",-1],"ok":"…"}
+{"fn":"clampUtf8","args":["line1\nline2",0],"ok":"…"}
+{"fn":"clampUtf8","args":["é",255],"ok":"é"}
+{"fn":"clampUtf8","args":["emoji \ud83d\udc4d\ud83c\udffd mix",-1],"ok":"…"}
+{"fn":"clampUtf8","args":["  padded  ",2],"ok":"…"}
+{"fn":"clampUtf8","args":["hello world{name} has {count} items",-100],"ok":"…"}
+{"fn":"clampUtf8","args":["ns:key.path",-100],"ok":"…"}
+{"fn":"clampUtf8","args":["key_name-1",42],"ok":"key_name-1"}
+{"fn":"clampUtf8","args":["abc",7],"ok":"abc"}
+{"fn":"clampUtf8","args":["abc",-100],"ok":"…"}
+{"fn":"clampUtf8","args":["line1\nline2",2147483647],"ok":"line1\nline2"}
+{"fn":"clampUtf8","args":["Hello Worldİstanbul",2147483647],"ok":"Hello Worldİstanbul"}
+{"fn":"clampUtf8","args":["tab\tseparated",2147483647],"ok":"tab\tseparated"}
+{"fn":"clampUtf8","args":["emoji \ud83d\udc4d\ud83c\udffd mix",0],"ok":"…"}
+{"fn":"clampUtf8","args":["ΣΊΣΥΦΟΣtrailing.",-2147483648],"ok":"ΣΊΣΥΦΟΣtrailing.…"}
+{"fn":"clampUtf8","args":["héllo wörld",2147483647],"ok":"héllo wörld"}
+{"fn":"clampUtf8","args":["\ud83d\udc4d\ud83c\udffd thumbs",2147483647],"ok":"\ud83d\udc4d\ud83c\udffd thumbs"}
+{"fn":"clampUtf8","args":["日本語",2147483647],"ok":"日本語"}
+{"fn":"clampUtf8","args":["straße",2147483647],"ok":"straße"}
+{"fn":"clampUtf8","args":["ılık ırmak",2147483647],"ok":"ılık ırmak"}
+{"fn":"clampUtf8","args":["\ud83d\udc68‍\ud83d\udc69‍\ud83d\udc67 family",2147483647],"ok":"\ud83d\udc68‍\ud83d\udc69‍\ud83d\udc67 family"}
+{"fn":"clampUtf8","args":["a b",2147483647],"ok":"a b"}
+{"fn":"clampUtf8","args":["ΣΊΣΥΦΟΣ",2147483647],"ok":"ΣΊΣΥΦΟΣ"}
+{"fn":"clampUtf8","args":["a\ud83d\ude00b",2147483647],"ok":"a\ud83d\ude00b"}
+{"fn":"clampUtf8","args":["﻿bom",2147483647],"ok":"﻿bom"}
+{"fn":"clampUtf8","args":["a²b x½ y①",2147483647],"ok":"a²b x½ y①"}
+{"fn":"clampUtf8","args":["aⅠb Ⅻ",2147483647],"ok":"aⅠb Ⅻ"}
+{"fn":"clampUtf8","args":["a\ud801\udc00b \ud835\udc00bc",2147483647],"ok":"a\ud801\udc00b \ud835\udc00bc"}
+{"fn":"clampUtf8","args":["कि ٣٤",2147483647],"ok":"कि ٣٤"}
+{"fn":"clampUtf8","args":["ab",-7],"ok":"…"}
+{"fn":"clampUtf8","args":["ab",0],"ok":"…"}
+{"fn":"clampGroupText","args":["line1\nline2"],"ok":"line1\nline2"}
+{"fn":"clampGroupText","args":["a\ud83d\ude00b\ud83d\ude00c"],"ok":"a\ud83d\ude00b\ud83d\ude00c"}
+{"fn":"clampGroupText","args":["tab\tseparated"],"ok":"tab\tseparated"}
+{"fn":"clampGroupText","args":["straße"],"ok":"straße"}
+{"fn":"clampGroupText","args":["{name} has {count} items"],"ok":"{name} has {count} items"}
+{"fn":"clampGroupText","args":["trailing."],"ok":"trailing."}
+{"fn":"clampGroupText","args":["ab"],"ok":"ab"}
+{"fn":"clampGroupText","args":["HELLO"],"ok":"HELLO"}
+{"fn":"clampGroupText","args":["﻿bom"],"ok":"﻿bom"}
+{"fn":"clampGroupText","args":["a..bé"],"ok":"a..bé"}
+{"fn":"clampGroupText","args":["\ud83d\ude00﻿bom"],"ok":"\ud83d\ude00﻿bom"}
+{"fn":"clampGroupText","args":[""],"ok":""}
+{"fn":"clampGroupText","args":["ΣΊΣΥΦΟΣ"],"ok":"ΣΊΣΥΦΟΣ"}
+{"fn":"clampGroupText","args":["a.b.c"],"ok":"a.b.c"}
+{"fn":"clampGroupText","args":["a"],"ok":"a"}
+{"fn":"clampGroupText","args":["src/a/b.ts\ud83d\ude00"],"ok":"src/a/b.ts\ud83d\ude00"}
+{"fn":"clampGroupText","args":["a..b"],"ok":"a..b"}
+{"fn":"clampGroupText","args":["hello"],"ok":"hello"}
+{"fn":"clampGroupText","args":["é"],"ok":"é"}
+{"fn":"clampGroupText","args":["\ud83d\ude00"],"ok":"\ud83d\ude00"}
+{"fn":"clampGroupText","args":["ns:key.path"],"ok":"ns:key.path"}
+{"fn":"clampGroupText","args":["emoji \ud83d\udc4d\ud83c\udffd mixİstanbul"],"ok":"emoji \ud83d\udc4d\ud83c\udffd mixİstanbul"}
+{"fn":"clampGroupText","args":["İstanbul"],"ok":"İstanbul"}
+{"fn":"clampGroupText","args":["abc"],"ok":"abc"}
+{"fn":"clampGroupText","args":["ünïcödé"],"ok":"ünïcödé"}
+{"fn":"clampGroupText","args":[":"],"ok":":"}
+{"fn":"clampGroupText","args":["key_name-1"],"ok":"key_name-1"}
+{"fn":"clampGroupText","args":["src/a/b.ts"],"ok":"src/a/b.ts"}
+{"fn":"clampGroupText","args":["a:b:c"],"ok":"a:b:c"}
+{"fn":"clampGroupText","args":["éa\ud83d\ude00b\ud83d\ude00c"],"ok":"éa\ud83d\ude00b\ud83d\ude00c"}
+{"fn":"clampGroupText","args":["  padded  "],"ok":"  padded  "}
+{"fn":"clampGroupText","args":["ünïcödésrc/a/b.ts"],"ok":"ünïcödésrc/a/b.ts"}
+{"fn":"clampGroupText","args":[".leading"],"ok":".leading"}
+{"fn":"clampGroupText","args":["Hello World"],"ok":"Hello World"}
+{"fn":"clampGroupText","args":["日本語のテキスト"],"ok":"日本語のテキスト"}
+{"fn":"clampGroupText","args":["hello world"],"ok":"hello world"}
+{"fn":"clampGroupText","args":["a:b:c.leading"],"ok":"a:b:c.leading"}
+{"fn":"clampGroupText","args":["emoji \ud83d\udc4d\ud83c\udffd mix"],"ok":"emoji \ud83d\udc4d\ud83c\udffd mix"}
+{"fn":"clampGroupText","args":[".leading:"],"ok":".leading:"}
+{"fn":"clampGroupText","args":["./x/**/*.json"],"ok":"./x/**/*.json"}
+{"fn":"clampGroupText","args":["trailing.key_name-1"],"ok":"trailing.key_name-1"}
+{"fn":"clampGroupText","args":["éa..b"],"ok":"éa..b"}
+{"fn":"clampGroupText","args":["ünïcödéa..b"],"ok":"ünïcödéa..b"}
+{"fn":"clampGroupText","args":["a\ud83d\ude00b\ud83d\ude00ca.b.c"],"ok":"a\ud83d\ude00b\ud83d\ude00ca.b.c"}
+{"fn":"clampGroupText","args":["﻿bomns:key.path"],"ok":"﻿bomns:key.path"}
+{"fn":"clampGroupText","args":["abc./x/**/*.json"],"ok":"abc./x/**/*.json"}
+{"fn":"clampGroupText","args":["ΣΊΣΥΦΟΣemoji \ud83d\udc4d\ud83c\udffd mix"],"ok":"ΣΊΣΥΦΟΣemoji \ud83d\udc4d\ud83c\udffd mix"}
+{"fn":"clampGroupText","args":["tab\tseparatedhello"],"ok":"tab\tseparatedhello"}
+{"fn":"clampGroupText","args":["hello worlda:b:c"],"ok":"hello worlda:b:c"}
+{"fn":"clampGroupText","args":["a./x/**/*.json"],"ok":"a./x/**/*.json"}
+{"fn":"clampGroupText","args":["key_name-1emoji \ud83d\udc4d\ud83c\udffd mix"],"ok":"key_name-1emoji \ud83d\udc4d\ud83c\udffd mix"}
+{"fn":"clampGroupText","args":["key_name-1é"],"ok":"key_name-1é"}
+{"fn":"clampGroupText","args":["{name} has {count} itemshello world"],"ok":"{name} has {count} itemshello world"}
+{"fn":"clampGroupText","args":["日本語のテキストsrc/a/b.ts"],"ok":"日本語のテキストsrc/a/b.ts"}
+{"fn":"clampGroupText","args":["  padded  a..b"],"ok":"  padded  a..b"}
+{"fn":"clampGroupText","args":["ababc"],"ok":"ababc"}
+{"fn":"clampGroupText","args":[".leadingünïcödé"],"ok":".leadingünïcödé"}
+{"fn":"clampGroupText","args":["key_name-1tab\tseparated"],"ok":"key_name-1tab\tseparated"}
+{"fn":"clampGroupText","args":["a.b.ca"],"ok":"a.b.ca"}
+{"fn":"clampGroupText","args":["key_name-1ΣΊΣΥΦΟΣ"],"ok":"key_name-1ΣΊΣΥΦΟΣ"}
+{"fn":"clampGroupText","args":["aab"],"ok":"aab"}
+{"fn":"clampGroupText","args":["tab\tseparated日本語のテキスト"],"ok":"tab\tseparated日本語のテキスト"}
+{"fn":"clampGroupText","args":["abcsrc/a/b.ts"],"ok":"abcsrc/a/b.ts"}
+{"fn":"clampGroupText","args":["a.b.cünïcödé"],"ok":"a.b.cünïcödé"}
+{"fn":"clampGroupText","args":["  padded  hello"],"ok":"  padded  hello"}
+{"fn":"clampGroupText","args":["ünïcödéHello World"],"ok":"ünïcödéHello World"}
+{"fn":"clampGroupText","args":["hellons:key.path"],"ok":"hellons:key.path"}
+{"fn":"clampGroupText","args":[".leadingstraße"],"ok":".leadingstraße"}
+{"fn":"clampGroupText","args":["{name} has {count} itemsa:b:c"],"ok":"{name} has {count} itemsa:b:c"}
+{"fn":"clampGroupText","args":["\ud83d\ude00  padded  "],"ok":"\ud83d\ude00  padded  "}
+{"fn":"clampGroupText","args":["key_name-1a:b:c"],"ok":"key_name-1a:b:c"}
+{"fn":"clampGroupText","args":["straßestraße"],"ok":"straßestraße"}
+{"fn":"clampGroupText","args":["src/a/b.tstrailing."],"ok":"src/a/b.tstrailing."}
+{"fn":"clampGroupText","args":["ünïcödékey_name-1"],"ok":"ünïcödékey_name-1"}
+{"fn":"clampGroupText","args":["key_name-1HELLO"],"ok":"key_name-1HELLO"}
+{"fn":"clampGroupText","args":["ab{name} has {count} items"],"ok":"ab{name} has {count} items"}
+{"fn":"clampGroupText","args":["src/a/b.ts日本語のテキスト"],"ok":"src/a/b.ts日本語のテキスト"}
+{"fn":"clampGroupText","args":["tab\tseparatedline1\nline2"],"ok":"tab\tseparatedline1\nline2"}
+{"fn":"clampGroupText","args":["helloa.b.c"],"ok":"helloa.b.c"}
+{"fn":"clampGroupText","args":["a..b﻿bom"],"ok":"a..b﻿bom"}
+{"fn":"clampGroupText","args":["HELLOstraße"],"ok":"HELLOstraße"}
+{"fn":"clampGroupText","args":["aHello World"],"ok":"aHello World"}
+{"fn":"clampGroupText","args":["a..bemoji \ud83d\udc4d\ud83c\udffd mix"],"ok":"a..bemoji \ud83d\udc4d\ud83c\udffd mix"}
+{"fn":"clampGroupText","args":["HELLOünïcödé"],"ok":"HELLOünïcödé"}
+{"fn":"clampGroupText","args":["src/a/b.tsa..b"],"ok":"src/a/b.tsa..b"}
+{"fn":"clampGroupText","args":["ünïcödéa\ud83d\ude00b\ud83d\ude00c"],"ok":"ünïcödéa\ud83d\ude00b\ud83d\ude00c"}
+{"fn":"clampGroupText","args":["ΣΊΣΥΦΟΣns:key.path"],"ok":"ΣΊΣΥΦΟΣns:key.path"}
+{"fn":"clampGroupText","args":["trailing.hello world"],"ok":"trailing.hello world"}
+{"fn":"clampGroupText","args":["straßea"],"ok":"straßea"}
+{"fn":"clampGroupText","args":["line1\nline2a"],"ok":"line1\nline2a"}
+{"fn":"clampGroupText","args":["HELLOa:b:c"],"ok":"HELLOa:b:c"}
+{"fn":"clampGroupText","args":["Hello World﻿bom"],"ok":"Hello World﻿bom"}
+{"fn":"clampGroupText","args":["hello worldHELLO"],"ok":"hello worldHELLO"}
+{"fn":"clampGroupText","args":["tab\tseparatedkey_name-1"],"ok":"tab\tseparatedkey_name-1"}
+{"fn":"clampGroupText","args":["./x/**/*.jsonns:key.path"],"ok":"./x/**/*.jsonns:key.path"}
+{"fn":"clampGroupText","args":["ns:key.pathabc"],"ok":"ns:key.pathabc"}
+{"fn":"clampGroupText","args":["tab\tseparated./x/**/*.json"],"ok":"tab\tseparated./x/**/*.json"}
+{"fn":"clampGroupText","args":["Hello Worldab"],"ok":"Hello Worldab"}
+{"fn":"clampGroupText","args":["line1\nline2İstanbul"],"ok":"line1\nline2İstanbul"}
+{"fn":"clampGroupText","args":["a:b:cline1\nline2"],"ok":"a:b:cline1\nline2"}
+{"fn":"clampGroupText","args":["a.b.ckey_name-1"],"ok":"a.b.ckey_name-1"}
+{"fn":"clampGroupText","args":["HELLO  padded  "],"ok":"HELLO  padded  "}
+{"fn":"clampGroupText","args":["{name} has {count} items./x/**/*.json"],"ok":"{name} has {count} items./x/**/*.json"}
+{"fn":"clampGroupText","args":["trailing.a.b.c"],"ok":"trailing.a.b.c"}
+{"fn":"clampGroupText","args":["line1\nline2ünïcödé"],"ok":"line1\nline2ünïcödé"}
+{"fn":"clampGroupText","args":["emoji \ud83d\udc4d\ud83c\udffd mixns:key.path"],"ok":"emoji \ud83d\udc4d\ud83c\udffd mixns:key.path"}
+{"fn":"clampGroupText","args":["\ud83d\ude00tab\tseparated"],"ok":"\ud83d\ude00tab\tseparated"}
+{"fn":"clampGroupText","args":["a\ud83d\ude00b\ud83d\ude00c:"],"ok":"a\ud83d\ude00b\ud83d\ude00c:"}
+{"fn":"clampGroupText","args":["﻿bom{name} has {count} items"],"ok":"﻿bom{name} has {count} items"}
+{"fn":"clampGroupText","args":["emoji \ud83d\udc4d\ud83c\udffd mixab"],"ok":"emoji \ud83d\udc4d\ud83c\udffd mixab"}
+{"fn":"clampGroupText","args":["a\ud83d\ude00b\ud83d\ude00ctrailing."],"ok":"a\ud83d\ude00b\ud83d\ude00ctrailing."}
+{"fn":"clampGroupText","args":["ΣΊΣΥΦΟΣline1\nline2"],"ok":"ΣΊΣΥΦΟΣline1\nline2"}
+{"fn":"clampGroupText","args":[".leadingHELLO"],"ok":".leadingHELLO"}
+{"fn":"clampGroupText","args":[":tab\tseparated"],"ok":":tab\tseparated"}
+{"fn":"clampGroupText","args":[".leadingemoji \ud83d\udc4d\ud83c\udffd mix"],"ok":".leadingemoji \ud83d\udc4d\ud83c\udffd mix"}
+{"fn":"clampGroupText","args":["\ud83d\ude00a..b"],"ok":"\ud83d\ude00a..b"}
+{"fn":"clampGroupText","args":["straße{name} has {count} items"],"ok":"straße{name} has {count} items"}
+{"fn":"clampGroupText","args":["straßea.b.c"],"ok":"straßea.b.c"}
+{"fn":"clampGroupText","args":["hello world\ud83d\ude00"],"ok":"hello world\ud83d\ude00"}
+{"fn":"clampGroupText","args":["ΣΊΣΥΦΟΣ﻿bom"],"ok":"ΣΊΣΥΦΟΣ﻿bom"}
+{"fn":"clampGroupText","args":["ünïcödéünïcödé"],"ok":"ünïcödéünïcödé"}
+{"fn":"clampGroupText","args":["{name} has {count} itemssrc/a/b.ts"],"ok":"{name} has {count} itemssrc/a/b.ts"}
+{"fn":"clampGroupText","args":["ab./x/**/*.json"],"ok":"ab./x/**/*.json"}
+{"fn":"clampGroupText","args":["straßetab\tseparated"],"ok":"straßetab\tseparated"}
+{"fn":"clampGroupText","args":["étrailing."],"ok":"étrailing."}
+{"fn":"clampGroupText","args":["  padded  ﻿bom"],"ok":"  padded  ﻿bom"}
+{"fn":"clampGroupText","args":["ΣΊΣΥΦΟΣ:"],"ok":"ΣΊΣΥΦΟΣ:"}
+{"fn":"clampGroupText","args":["hello worlda\ud83d\ude00b\ud83d\ude00c"],"ok":"hello worlda\ud83d\ude00b\ud83d\ude00c"}
+{"fn":"clampGroupText","args":["a:b:c\ud83d\ude00"],"ok":"a:b:c\ud83d\ude00"}
+{"fn":"clampGroupText","args":["HELLOa.b.c"],"ok":"HELLOa.b.c"}
+{"fn":"clampGroupText","args":["a\ud83d\ude00b\ud83d\ude00cünïcödé"],"ok":"a\ud83d\ude00b\ud83d\ude00cünïcödé"}
+{"fn":"clampGroupText","args":["İstanbulHello World"],"ok":"İstanbulHello World"}
+{"fn":"clampGroupText","args":["ab:"],"ok":"ab:"}
+{"fn":"clampGroupText","args":["a:b:ca.b.c"],"ok":"a:b:ca.b.c"}
+{"fn":"clampGroupText","args":["a\ud83d\ude00b\ud83d\ude00cHello World"],"ok":"a\ud83d\ude00b\ud83d\ude00cHello World"}
+{"fn":"clampGroupText","args":["日本語のテキストab"],"ok":"日本語のテキストab"}
+{"fn":"clampGroupText","args":["Hello Worlda"],"ok":"Hello Worlda"}
+{"fn":"clampGroupText","args":["a.b.csrc/a/b.ts"],"ok":"a.b.csrc/a/b.ts"}
+{"fn":"clampGroupText","args":["./x/**/*.json{name} has {count} items"],"ok":"./x/**/*.json{name} has {count} items"}
+{"fn":"clampGroupText","args":["日本語のテキスト:"],"ok":"日本語のテキスト:"}
+{"fn":"clampGroupText","args":["ns:key.patha"],"ok":"ns:key.patha"}
+{"fn":"clampGroupText","args":["İstanbulns:key.path"],"ok":"İstanbulns:key.path"}
+{"fn":"clampGroupText","args":["{name} has {count} itemskey_name-1"],"ok":"{name} has {count} itemskey_name-1"}
+{"fn":"clampGroupText","args":["abca.b.c"],"ok":"abca.b.c"}
+{"fn":"clampGroupText","args":["hello worldtrailing."],"ok":"hello worldtrailing."}
+{"fn":"clampGroupText","args":["aİstanbul"],"ok":"aİstanbul"}
+{"fn":"clampGroupText","args":["éΣΊΣΥΦΟΣ"],"ok":"éΣΊΣΥΦΟΣ"}
+{"fn":"clampGroupText","args":["straßeemoji \ud83d\udc4d\ud83c\udffd mix"],"ok":"straßeemoji \ud83d\udc4d\ud83c\udffd mix"}
+{"fn":"clampGroupText","args":["  padded  emoji \ud83d\udc4d\ud83c\udffd mix"],"ok":"  padded  emoji \ud83d\udc4d\ud83c\udffd mix"}
+{"fn":"clampGroupText","args":["tab\tseparatedtab\tseparated"],"ok":"tab\tseparatedtab\tseparated"}
+{"fn":"clampGroupText","args":["helloabc"],"ok":"helloabc"}
+{"fn":"clampGroupText","args":["straßens:key.path"],"ok":"straßens:key.path"}
+{"fn":"clampGroupText","args":["hello world日本語のテキスト"],"ok":"hello world日本語のテキスト"}
+{"fn":"clampGroupText","args":["key_name-1a\ud83d\ude00b\ud83d\ude00c"],"ok":"key_name-1a\ud83d\ude00b\ud83d\ude00c"}
+{"fn":"clampGroupText","args":["tab\tseparatedtrailing."],"ok":"tab\tseparatedtrailing."}
+{"fn":"clampGroupText","args":["hello worldtab\tseparated"],"ok":"hello worldtab\tseparated"}
+{"fn":"clampGroupText","args":["  padded  trailing."],"ok":"  padded  trailing."}
+{"fn":"clampGroupText","args":["ΣΊΣΥΦΟΣab"],"ok":"ΣΊΣΥΦΟΣab"}
+{"fn":"clampGroupText","args":["ΣΊΣΥΦΟΣ{name} has {count} items"],"ok":"ΣΊΣΥΦΟΣ{name} has {count} items"}
+{"fn":"clampGroupText","args":["HELLOns:key.path"],"ok":"HELLOns:key.path"}
+{"fn":"clampGroupText","args":["line1\nline2a\ud83d\ude00b\ud83d\ude00c"],"ok":"line1\nline2a\ud83d\ude00b\ud83d\ude00c"}
+{"fn":"clampGroupText","args":["İstanbul  padded  "],"ok":"İstanbul  padded  "}
+{"fn":"clampGroupText","args":["aemoji \ud83d\udc4d\ud83c\udffd mix"],"ok":"aemoji \ud83d\udc4d\ud83c\udffd mix"}
+{"fn":"clampGroupText","args":["a..babc"],"ok":"a..babc"}
+{"fn":"clampGroupText","args":["a:b:chello"],"ok":"a:b:chello"}
+{"fn":"clampGroupText","args":["trailing.:"],"ok":"trailing.:"}
+{"fn":"clampGroupText","args":[":trailing."],"ok":":trailing."}
+{"fn":"clampGroupText","args":["{name} has {count} itemsHELLO"],"ok":"{name} has {count} itemsHELLO"}
+{"fn":"clampGroupText","args":["aba..b"],"ok":"aba..b"}
+{"fn":"clampGroupText","args":["ns:key.pathab"],"ok":"ns:key.pathab"}
+{"fn":"clampGroupText","args":["hello.leading"],"ok":"hello.leading"}
+{"fn":"clampGroupText","args":["日本語のテキストé"],"ok":"日本語のテキストé"}
+{"fn":"clampGroupText","args":["a.b.cline1\nline2"],"ok":"a.b.cline1\nline2"}
+{"fn":"clampGroupText","args":["{name} has {count} items:"],"ok":"{name} has {count} items:"}
+{"fn":"clampGroupText","args":["emoji \ud83d\udc4d\ud83c\udffd mix.leading"],"ok":"emoji \ud83d\udc4d\ud83c\udffd mix.leading"}
+{"fn":"clampGroupText","args":["a..btrailing."],"ok":"a..btrailing."}
+{"fn":"clampGroupText","args":["ünïcödé:"],"ok":"ünïcödé:"}
+{"fn":"clampGroupText","args":["hellohello"],"ok":"hellohello"}
+{"fn":"clampGroupText","args":["abcns:key.path"],"ok":"abcns:key.path"}
+{"fn":"clampGroupText","args":["hello worldé"],"ok":"hello worldé"}
+{"fn":"clampGroupText","args":["abchello world"],"ok":"abchello world"}
+{"fn":"clampGroupText","args":["{name} has {count} itemsΣΊΣΥΦΟΣ"],"ok":"{name} has {count} itemsΣΊΣΥΦΟΣ"}
+{"fn":"clampGroupText","args":[".leading{name} has {count} items"],"ok":".leading{name} has {count} items"}
+{"fn":"clampGroupText","args":["{name} has {count} itemshello"],"ok":"{name} has {count} itemshello"}
+{"fn":"clampGroupText","args":["Hello Worldkey_name-1"],"ok":"Hello Worldkey_name-1"}
+{"fn":"clampGroupText","args":["hello  padded  "],"ok":"hello  padded  "}
+{"fn":"clampGroupText","args":["\ud83d\ude00ab"],"ok":"\ud83d\ude00ab"}
+{"fn":"clampGroupText","args":["HELLOHello World"],"ok":"HELLOHello World"}
+{"fn":"clampGroupText","args":["trailing.hello"],"ok":"trailing.hello"}
+{"fn":"clampGroupText","args":["hello worlda"],"ok":"hello worlda"}
+{"fn":"clampGroupText","args":["trailing.\ud83d\ude00"],"ok":"trailing.\ud83d\ude00"}
+{"fn":"clampGroupText","args":["a..bΣΊΣΥΦΟΣ"],"ok":"a..bΣΊΣΥΦΟΣ"}
+{"fn":"clampGroupText","args":["ns:key.patha\ud83d\ude00b\ud83d\ude00c"],"ok":"ns:key.patha\ud83d\ude00b\ud83d\ude00c"}
+{"fn":"clampGroupText","args":["a.b.cİstanbul"],"ok":"a.b.cİstanbul"}
+{"fn":"clampGroupText","args":["  padded  ns:key.path"],"ok":"  padded  ns:key.path"}
+{"fn":"clampGroupText","args":["ΣΊΣΥΦΟΣ\ud83d\ude00"],"ok":"ΣΊΣΥΦΟΣ\ud83d\ude00"}
+{"fn":"clampGroupText","args":["key_name-1.leading"],"ok":"key_name-1.leading"}
+{"fn":"clampGroupText","args":["a\ud83d\ude00b\ud83d\ude00cab"],"ok":"a\ud83d\ude00b\ud83d\ude00cab"}
+{"fn":"clampGroupText","args":["  padded  \ud83d\ude00"],"ok":"  padded  \ud83d\ude00"}
+{"fn":"clampGroupText","args":[".leadingtab\tseparated"],"ok":".leadingtab\tseparated"}
+{"fn":"clampGroupText","args":["héllo wörld"],"ok":"héllo wörld"}
+{"fn":"clampGroupText","args":["\ud83d\udc4d\ud83c\udffd thumbs"],"ok":"\ud83d\udc4d\ud83c\udffd thumbs"}
+{"fn":"clampGroupText","args":["日本語"],"ok":"日本語"}
+{"fn":"clampGroupText","args":["ılık ırmak"],"ok":"ılık ırmak"}
+{"fn":"clampGroupText","args":["\ud83d\udc68‍\ud83d\udc69‍\ud83d\udc67 family"],"ok":"\ud83d\udc68‍\ud83d\udc69‍\ud83d\udc67 family"}
+{"fn":"clampGroupText","args":["a b"],"ok":"a b"}
+{"fn":"clampGroupText","args":["a\ud83d\ude00b"],"ok":"a\ud83d\ude00b"}
+{"fn":"clampGroupText","args":["a²b x½ y①"],"ok":"a²b x½ y①"}
+{"fn":"clampGroupText","args":["aⅠb Ⅻ"],"ok":"aⅠb Ⅻ"}
+{"fn":"clampGroupText","args":["a\ud801\udc00b \ud835\udc00bc"],"ok":"a\ud801\udc00b \ud835\udc00bc"}
+{"fn":"clampGroupText","args":["कि ٣٤"],"ok":"कि ٣٤"}
+{"fn":"clampDirectText","args":["emoji \ud83d\udc4d\ud83c\udffd mix"],"ok":"emoji \ud83d\udc4d\ud83c\udffd mix"}
+{"fn":"clampDirectText","args":["ab"],"ok":"ab"}
+{"fn":"clampDirectText","args":["ünïcödé"],"ok":"ünïcödé"}
+{"fn":"clampDirectText","args":["﻿bom"],"ok":"﻿bom"}
+{"fn":"clampDirectText","args":["ΣΊΣΥΦΟΣ"],"ok":"ΣΊΣΥΦΟΣ"}
+{"fn":"clampDirectText","args":["src/a/b.tsemoji \ud83d\udc4d\ud83c\udffd mix"],"ok":"src/a/b.tsemoji \ud83d\udc4d\ud83c\udffd mix"}
+{"fn":"clampDirectText","args":["hello world"],"ok":"hello world"}
+{"fn":"clampDirectText","args":[".leading"],"ok":".leading"}
+{"fn":"clampDirectText","args":["  padded  "],"ok":"  padded  "}
+{"fn":"clampDirectText","args":["helloİstanbul"],"ok":"helloİstanbul"}
+{"fn":"clampDirectText","args":["Hello World"],"ok":"Hello World"}
+{"fn":"clampDirectText","args":["a:b:c"],"ok":"a:b:c"}
+{"fn":"clampDirectText","args":["\ud83d\ude00"],"ok":"\ud83d\ude00"}
+{"fn":"clampDirectText","args":["é"],"ok":"é"}
+{"fn":"clampDirectText","args":["a.b.c"],"ok":"a.b.c"}
+{"fn":"clampDirectText","args":["abc"],"ok":"abc"}
+{"fn":"clampDirectText","args":["İstanbula"],"ok":"İstanbula"}
+{"fn":"clampDirectText","args":["tab\tseparated"],"ok":"tab\tseparated"}
+{"fn":"clampDirectText","args":["日本語のテキスト"],"ok":"日本語のテキスト"}
+{"fn":"clampDirectText","args":["a"],"ok":"a"}
+{"fn":"clampDirectText","args":["HELLO"],"ok":"HELLO"}
+{"fn":"clampDirectText","args":["straßeHello World"],"ok":"straßeHello World"}
+{"fn":"clampDirectText","args":["line1\nline2"],"ok":"line1\nline2"}
+{"fn":"clampDirectText","args":["tab\tseparated{name} has {count} items"],"ok":"tab\tseparated{name} has {count} items"}
+{"fn":"clampDirectText","args":["İstanbul"],"ok":"İstanbul"}
+{"fn":"clampDirectText","args":["emoji \ud83d\udc4d\ud83c\udffd mixünïcödé"],"ok":"emoji \ud83d\udc4d\ud83c\udffd mixünïcödé"}
+{"fn":"clampDirectText","args":["./x/**/*.json"],"ok":"./x/**/*.json"}
+{"fn":"clampDirectText","args":["key_name-1"],"ok":"key_name-1"}
+{"fn":"clampDirectText","args":["hello"],"ok":"hello"}
+{"fn":"clampDirectText","args":[":  padded  "],"ok":":  padded  "}
+{"fn":"clampDirectText","args":["a..b"],"ok":"a..b"}
+{"fn":"clampDirectText","args":["trailing."],"ok":"trailing."}
+{"fn":"clampDirectText","args":["ns:key.path"],"ok":"ns:key.path"}
+{"fn":"clampDirectText","args":["tab\tseparatedsrc/a/b.ts"],"ok":"tab\tseparatedsrc/a/b.ts"}
+{"fn":"clampDirectText","args":["HELLO{name} has {count} items"],"ok":"HELLO{name} has {count} items"}
+{"fn":"clampDirectText","args":["İstanbulHELLO"],"ok":"İstanbulHELLO"}
+{"fn":"clampDirectText","args":["src/a/b.ts"],"ok":"src/a/b.ts"}
+{"fn":"clampDirectText","args":["a\ud83d\ude00b\ud83d\ude00c"],"ok":"a\ud83d\ude00b\ud83d\ude00c"}
+{"fn":"clampDirectText","args":["src/a/b.tstrailing."],"ok":"src/a/b.tstrailing."}
+{"fn":"clampDirectText","args":["hello world{name} has {count} items"],"ok":"hello world{name} has {count} items"}
+{"fn":"clampDirectText","args":["helloHELLO"],"ok":"helloHELLO"}
+{"fn":"clampDirectText","args":["line1\nline2ns:key.path"],"ok":"line1\nline2ns:key.path"}
+{"fn":"clampDirectText","args":["  padded  hello world"],"ok":"  padded  hello world"}
+{"fn":"clampDirectText","args":["Hello Worlda.b.c"],"ok":"Hello Worlda.b.c"}
+{"fn":"clampDirectText","args":[".leadingab"],"ok":".leadingab"}
+{"fn":"clampDirectText","args":["straßeΣΊΣΥΦΟΣ"],"ok":"straßeΣΊΣΥΦΟΣ"}
+{"fn":"clampDirectText","args":["abHello World"],"ok":"abHello World"}
+{"fn":"clampDirectText","args":["﻿bomHELLO"],"ok":"﻿bomHELLO"}
+{"fn":"clampDirectText","args":[""],"ok":""}
+{"fn":"clampDirectText","args":[":"],"ok":":"}
+{"fn":"clampDirectText","args":["{name} has {count} itemsa:b:c"],"ok":"{name} has {count} itemsa:b:c"}
+{"fn":"clampDirectText","args":["emoji \ud83d\udc4d\ud83c\udffd mixline1\nline2"],"ok":"emoji \ud83d\udc4d\ud83c\udffd mixline1\nline2"}
+{"fn":"clampDirectText","args":["straße"],"ok":"straße"}
+{"fn":"clampDirectText","args":["trailing.hello"],"ok":"trailing.hello"}
+{"fn":"clampDirectText","args":["./x/**/*.json.leading"],"ok":"./x/**/*.json.leading"}
+{"fn":"clampDirectText","args":["HELLOünïcödé"],"ok":"HELLOünïcödé"}
+{"fn":"clampDirectText","args":["hello worldtrailing."],"ok":"hello worldtrailing."}
+{"fn":"clampDirectText","args":["  padded  tab\tseparated"],"ok":"  padded  tab\tseparated"}
+{"fn":"clampDirectText","args":["tab\tseparatedünïcödé"],"ok":"tab\tseparatedünïcödé"}
+{"fn":"clampDirectText","args":["helloé"],"ok":"helloé"}
+{"fn":"clampDirectText","args":["ans:key.path"],"ok":"ans:key.path"}
+{"fn":"clampDirectText","args":["a..ba"],"ok":"a..ba"}
+{"fn":"clampDirectText","args":["aabc"],"ok":"aabc"}
+{"fn":"clampDirectText","args":["a:"],"ok":"a:"}
+{"fn":"clampDirectText","args":["HELLOsrc/a/b.ts"],"ok":"HELLOsrc/a/b.ts"}
+{"fn":"clampDirectText","args":["{name} has {count} items"],"ok":"{name} has {count} items"}
+{"fn":"clampDirectText","args":[".leading  padded  "],"ok":".leading  padded  "}
+{"fn":"clampDirectText","args":["src/a/b.ts  padded  "],"ok":"src/a/b.ts  padded  "}
+{"fn":"clampDirectText","args":["a{name} has {count} items"],"ok":"a{name} has {count} items"}
+{"fn":"clampDirectText","args":["{name} has {count} itemshello world"],"ok":"{name} has {count} itemshello world"}
+{"fn":"clampDirectText","args":["﻿bomstraße"],"ok":"﻿bomstraße"}
+{"fn":"clampDirectText","args":[".leadingtrailing."],"ok":".leadingtrailing."}
+{"fn":"clampDirectText","args":["Hello Worlda"],"ok":"Hello Worlda"}
+{"fn":"clampDirectText","args":["straßea..b"],"ok":"straßea..b"}
+{"fn":"clampDirectText","args":["line1\nline2a.b.c"],"ok":"line1\nline2a.b.c"}
+{"fn":"clampDirectText","args":["abc.leading"],"ok":"abc.leading"}
+{"fn":"clampDirectText","args":["tab\tseparateda.b.c"],"ok":"tab\tseparateda.b.c"}
+{"fn":"clampDirectText","args":["emoji \ud83d\udc4d\ud83c\udffd mixtab\tseparated"],"ok":"emoji \ud83d\udc4d\ud83c\udffd mixtab\tseparated"}
+{"fn":"clampDirectText","args":["src/a/b.tshello"],"ok":"src/a/b.tshello"}
+{"fn":"clampDirectText","args":["\ud83d\ude00hello"],"ok":"\ud83d\ude00hello"}
+{"fn":"clampDirectText","args":["İstanbul.leading"],"ok":"İstanbul.leading"}
+{"fn":"clampDirectText","args":["trailing.ΣΊΣΥΦΟΣ"],"ok":"trailing.ΣΊΣΥΦΟΣ"}
+{"fn":"clampDirectText","args":["line1\nline2  padded  "],"ok":"line1\nline2  padded  "}
+{"fn":"clampDirectText","args":["hello world./x/**/*.json"],"ok":"hello world./x/**/*.json"}
+{"fn":"clampDirectText","args":["a..b./x/**/*.json"],"ok":"a..b./x/**/*.json"}
+{"fn":"clampDirectText","args":["hello worldünïcödé"],"ok":"hello worldünïcödé"}
+{"fn":"clampDirectText","args":["\ud83d\ude00:"],"ok":"\ud83d\ude00:"}
+{"fn":"clampDirectText","args":[":src/a/b.ts"],"ok":":src/a/b.ts"}
+{"fn":"clampDirectText","args":[":a.b.c"],"ok":":a.b.c"}
+{"fn":"clampDirectText","args":["key_name-1emoji \ud83d\udc4d\ud83c\udffd mix"],"ok":"key_name-1emoji \ud83d\udc4d\ud83c\udffd mix"}
+{"fn":"clampDirectText","args":["a..babc"],"ok":"a..babc"}
+{"fn":"clampDirectText","args":["aline1\nline2"],"ok":"aline1\nline2"}
+{"fn":"clampDirectText","args":["é\ud83d\ude00"],"ok":"é\ud83d\ude00"}
+{"fn":"clampDirectText","args":["Hello World日本語のテキスト"],"ok":"Hello World日本語のテキスト"}
+{"fn":"clampDirectText","args":[".leadingline1\nline2"],"ok":".leadingline1\nline2"}
+{"fn":"clampDirectText","args":["a..b日本語のテキスト"],"ok":"a..b日本語のテキスト"}
+{"fn":"clampDirectText","args":["日本語のテキストHello World"],"ok":"日本語のテキストHello World"}
+{"fn":"clampDirectText","args":["./x/**/*.jsontrailing."],"ok":"./x/**/*.jsontrailing."}
+{"fn":"clampDirectText","args":["trailing.HELLO"],"ok":"trailing.HELLO"}
+{"fn":"clampDirectText","args":["HELLO./x/**/*.json"],"ok":"HELLO./x/**/*.json"}
+{"fn":"clampDirectText","args":["straßetrailing."],"ok":"straßetrailing."}
+{"fn":"clampDirectText","args":["﻿bomé"],"ok":"﻿bomé"}
+{"fn":"clampDirectText","args":["a:b:chello world"],"ok":"a:b:chello world"}
+{"fn":"clampDirectText","args":["ΣΊΣΥΦΟΣline1\nline2"],"ok":"ΣΊΣΥΦΟΣline1\nline2"}
+{"fn":"clampDirectText","args":["{name} has {count} items{name} has {count} items"],"ok":"{name} has {count} items{name} has {count} items"}
+{"fn":"clampDirectText","args":[":﻿bom"],"ok":":﻿bom"}
+{"fn":"clampDirectText","args":["é.leading"],"ok":"é.leading"}
+{"fn":"clampDirectText","args":["Hello WorldHELLO"],"ok":"Hello WorldHELLO"}
+{"fn":"clampDirectText","args":["﻿bomΣΊΣΥΦΟΣ"],"ok":"﻿bomΣΊΣΥΦΟΣ"}
+{"fn":"clampDirectText","args":["\ud83d\ude00trailing."],"ok":"\ud83d\ude00trailing."}
+{"fn":"clampDirectText","args":["./x/**/*.jsonünïcödé"],"ok":"./x/**/*.jsonünïcödé"}
+{"fn":"clampDirectText","args":["hellotab\tseparated"],"ok":"hellotab\tseparated"}
+{"fn":"clampDirectText","args":["trailing.abc"],"ok":"trailing.abc"}
+{"fn":"clampDirectText","args":["ns:key.path.leading"],"ok":"ns:key.path.leading"}
+{"fn":"clampDirectText","args":["abcsrc/a/b.ts"],"ok":"abcsrc/a/b.ts"}
+{"fn":"clampDirectText","args":["a\ud83d\ude00b\ud83d\ude00cHello World"],"ok":"a\ud83d\ude00b\ud83d\ude00cHello World"}
+{"fn":"clampDirectText","args":["aa..b"],"ok":"aa..b"}
+{"fn":"clampDirectText","args":["key_name-1a:b:c"],"ok":"key_name-1a:b:c"}
+{"fn":"clampDirectText","args":["HELLO:"],"ok":"HELLO:"}
+{"fn":"clampDirectText","args":["日本語のテキストa.b.c"],"ok":"日本語のテキストa.b.c"}
+{"fn":"clampDirectText","args":["{name} has {count} itemsns:key.path"],"ok":"{name} has {count} itemsns:key.path"}
+{"fn":"clampDirectText","args":["tab\tseparated  padded  "],"ok":"tab\tseparated  padded  "}
+{"fn":"clampDirectText","args":["hello{name} has {count} items"],"ok":"hello{name} has {count} items"}
+{"fn":"clampDirectText","args":["src/a/b.ts{name} has {count} items"],"ok":"src/a/b.ts{name} has {count} items"}
+{"fn":"clampDirectText","args":["Hello Worldünïcödé"],"ok":"Hello Worldünïcödé"}
+{"fn":"clampDirectText","args":["  padded  é"],"ok":"  padded  é"}
+{"fn":"clampDirectText","args":["ΣΊΣΥΦΟΣhello world"],"ok":"ΣΊΣΥΦΟΣhello world"}
+{"fn":"clampDirectText","args":["a..bemoji \ud83d\udc4d\ud83c\udffd mix"],"ok":"a..bemoji \ud83d\udc4d\ud83c\udffd mix"}
+{"fn":"clampDirectText","args":["hello worldHello World"],"ok":"hello worldHello World"}
+{"fn":"clampDirectText","args":["ΣΊΣΥΦΟΣhello"],"ok":"ΣΊΣΥΦΟΣhello"}
+{"fn":"clampDirectText","args":[":{name} has {count} items"],"ok":":{name} has {count} items"}
+{"fn":"clampDirectText","args":["ns:key.patha..b"],"ok":"ns:key.patha..b"}
+{"fn":"clampDirectText","args":["{name} has {count} itemsa\ud83d\ude00b\ud83d\ude00c"],"ok":"{name} has {count} itemsa\ud83d\ude00b\ud83d\ude00c"}
+{"fn":"clampDirectText","args":[":ns:key.path"],"ok":":ns:key.path"}
+{"fn":"clampDirectText","args":["hello日本語のテキスト"],"ok":"hello日本語のテキスト"}
+{"fn":"clampDirectText","args":["ns:key.pathsrc/a/b.ts"],"ok":"ns:key.pathsrc/a/b.ts"}
+{"fn":"clampDirectText","args":["./x/**/*.jsonabc"],"ok":"./x/**/*.jsonabc"}
+{"fn":"clampDirectText","args":["key_name-1tab\tseparated"],"ok":"key_name-1tab\tseparated"}
+{"fn":"clampDirectText","args":["ünïcödéa.b.c"],"ok":"ünïcödéa.b.c"}
+{"fn":"clampDirectText","args":["tab\tseparatedkey_name-1"],"ok":"tab\tseparatedkey_name-1"}
+{"fn":"clampDirectText","args":["tab\tseparatedHello World"],"ok":"tab\tseparatedHello World"}
+{"fn":"clampDirectText","args":["straßeé"],"ok":"straßeé"}
+{"fn":"clampDirectText","args":["src/a/b.ts.leading"],"ok":"src/a/b.ts.leading"}
+{"fn":"clampDirectText","args":["ns:key.pathns:key.path"],"ok":"ns:key.pathns:key.path"}
+{"fn":"clampDirectText","args":[".leadingabc"],"ok":".leadingabc"}
+{"fn":"clampDirectText","args":["ésrc/a/b.ts"],"ok":"ésrc/a/b.ts"}
+{"fn":"clampDirectText","args":["emoji \ud83d\udc4d\ud83c\udffd mixhello"],"ok":"emoji \ud83d\udc4d\ud83c\udffd mixhello"}
+{"fn":"clampDirectText","args":["ababc"],"ok":"ababc"}
+{"fn":"clampDirectText","args":["éhello world"],"ok":"éhello world"}
+{"fn":"clampDirectText","args":["éΣΊΣΥΦΟΣ"],"ok":"éΣΊΣΥΦΟΣ"}
+{"fn":"clampDirectText","args":["abline1\nline2"],"ok":"abline1\nline2"}
+{"fn":"clampDirectText","args":["﻿bomünïcödé"],"ok":"﻿bomünïcödé"}
+{"fn":"clampDirectText","args":["a..bHELLO"],"ok":"a..bHELLO"}
+{"fn":"clampDirectText","args":["line1\nline2abc"],"ok":"line1\nline2abc"}
+{"fn":"clampDirectText","args":["./x/**/*.jsonİstanbul"],"ok":"./x/**/*.jsonİstanbul"}
+{"fn":"clampDirectText","args":["ns:key.pathkey_name-1"],"ok":"ns:key.pathkey_name-1"}
+{"fn":"clampDirectText","args":["HELLOline1\nline2"],"ok":"HELLOline1\nline2"}
+{"fn":"clampDirectText","args":[".leadinghello"],"ok":".leadinghello"}
+{"fn":"clampDirectText","args":["hellokey_name-1"],"ok":"hellokey_name-1"}
+{"fn":"clampDirectText","args":["\ud83d\ude00Hello World"],"ok":"\ud83d\ude00Hello World"}
+{"fn":"clampDirectText","args":["éemoji \ud83d\udc4d\ud83c\udffd mix"],"ok":"éemoji \ud83d\udc4d\ud83c\udffd mix"}
+{"fn":"clampDirectText","args":["./x/**/*.json\ud83d\ude00"],"ok":"./x/**/*.json\ud83d\ude00"}
+{"fn":"clampDirectText","args":["line1\nline2ab"],"ok":"line1\nline2ab"}
+{"fn":"clampDirectText","args":["aHello World"],"ok":"aHello World"}
+{"fn":"clampDirectText","args":["helloa\ud83d\ude00b\ud83d\ude00c"],"ok":"helloa\ud83d\ude00b\ud83d\ude00c"}
+{"fn":"clampDirectText","args":["日本語のテキストé"],"ok":"日本語のテキストé"}
+{"fn":"clampDirectText","args":["\ud83d\ude00İstanbul"],"ok":"\ud83d\ude00İstanbul"}
+{"fn":"clampDirectText","args":["abab"],"ok":"abab"}
+{"fn":"clampDirectText","args":["abc﻿bom"],"ok":"abc﻿bom"}
+{"fn":"clampDirectText","args":["tab\tseparatedΣΊΣΥΦΟΣ"],"ok":"tab\tseparatedΣΊΣΥΦΟΣ"}
+{"fn":"clampDirectText","args":["HELLOΣΊΣΥΦΟΣ"],"ok":"HELLOΣΊΣΥΦΟΣ"}
+{"fn":"clampDirectText","args":["ünïcödékey_name-1"],"ok":"ünïcödékey_name-1"}
+{"fn":"clampDirectText","args":["./x/**/*.json:"],"ok":"./x/**/*.json:"}
+{"fn":"clampDirectText","args":["﻿bom日本語のテキスト"],"ok":"﻿bom日本語のテキスト"}
+{"fn":"clampDirectText","args":["éabc"],"ok":"éabc"}
+{"fn":"clampDirectText","args":["{name} has {count} items.leading"],"ok":"{name} has {count} items.leading"}
+{"fn":"clampDirectText","args":["line1\nline2é"],"ok":"line1\nline2é"}
+{"fn":"clampDirectText","args":["a:b:cHello World"],"ok":"a:b:cHello World"}
+{"fn":"clampDirectText","args":["﻿bomİstanbul"],"ok":"﻿bomİstanbul"}
+{"fn":"clampDirectText","args":["Hello World:"],"ok":"Hello World:"}
+{"fn":"clampDirectText","args":["src/a/b.tsa"],"ok":"src/a/b.tsa"}
+{"fn":"clampDirectText","args":["  padded  日本語のテキスト"],"ok":"  padded  日本語のテキスト"}
+{"fn":"clampDirectText","args":["hello worlda.b.c"],"ok":"hello worlda.b.c"}
+{"fn":"clampDirectText","args":["src/a/b.tsab"],"ok":"src/a/b.tsab"}
+{"fn":"clampDirectText","args":["ΣΊΣΥΦΟΣstraße"],"ok":"ΣΊΣΥΦΟΣstraße"}
+{"fn":"clampDirectText","args":["emoji \ud83d\udc4d\ud83c\udffd mixab"],"ok":"emoji \ud83d\udc4d\ud83c\udffd mixab"}
+{"fn":"clampDirectText","args":["helloline1\nline2"],"ok":"helloline1\nline2"}
+{"fn":"clampDirectText","args":["abctab\tseparated"],"ok":"abctab\tseparated"}
+{"fn":"clampDirectText","args":["\ud83d\ude00ünïcödé"],"ok":"\ud83d\ude00ünïcödé"}
+{"fn":"clampDirectText","args":["line1\nline2hello"],"ok":"line1\nline2hello"}
+{"fn":"clampDirectText","args":["a.b.ckey_name-1"],"ok":"a.b.ckey_name-1"}
+{"fn":"clampDirectText","args":["./x/**/*.jsonΣΊΣΥΦΟΣ"],"ok":"./x/**/*.jsonΣΊΣΥΦΟΣ"}
+{"fn":"clampDirectText","args":["HELLOa.b.c"],"ok":"HELLOa.b.c"}
+{"fn":"clampDirectText","args":["Hello Worldstraße"],"ok":"Hello Worldstraße"}
+{"fn":"clampDirectText","args":[".leadingsrc/a/b.ts"],"ok":".leadingsrc/a/b.ts"}
+{"fn":"clampDirectText","args":["ns:key.pathhello"],"ok":"ns:key.pathhello"}
+{"fn":"clampDirectText","args":["日本語のテキストline1\nline2"],"ok":"日本語のテキストline1\nline2"}
+{"fn":"clampDirectText","args":["\ud83d\ude00line1\nline2"],"ok":"\ud83d\ude00line1\nline2"}
+{"fn":"clampDirectText","args":["hello worldtab\tseparated"],"ok":"hello worldtab\tseparated"}
+{"fn":"clampDirectText","args":["ünïcödé日本語のテキスト"],"ok":"ünïcödé日本語のテキスト"}
+{"fn":"clampDirectText","args":["héllo wörld"],"ok":"héllo wörld"}
+{"fn":"clampDirectText","args":["\ud83d\udc4d\ud83c\udffd thumbs"],"ok":"\ud83d\udc4d\ud83c\udffd thumbs"}
+{"fn":"clampDirectText","args":["日本語"],"ok":"日本語"}
+{"fn":"clampDirectText","args":["ılık ırmak"],"ok":"ılık ırmak"}
+{"fn":"clampDirectText","args":["\ud83d\udc68‍\ud83d\udc69‍\ud83d\udc67 family"],"ok":"\ud83d\udc68‍\ud83d\udc69‍\ud83d\udc67 family"}
+{"fn":"clampDirectText","args":["a b"],"ok":"a b"}
+{"fn":"clampDirectText","args":["a\ud83d\ude00b"],"ok":"a\ud83d\ude00b"}
+{"fn":"clampDirectText","args":["a²b x½ y①"],"ok":"a²b x½ y①"}
+{"fn":"clampDirectText","args":["aⅠb Ⅻ"],"ok":"aⅠb Ⅻ"}
+{"fn":"clampDirectText","args":["a\ud801\udc00b \ud835\udc00bc"],"ok":"a\ud801\udc00b \ud835\udc00bc"}
+{"fn":"clampDirectText","args":["कि ٣٤"],"ok":"कि ٣٤"}
+{"fn":"clampUtf8","args":["hello",10],"ok":"hello"}
+{"fn":"clampUtf8","args":["中文测试中文测试",20],"ok":"中文测试中…"}
+{"fn":"clampUtf8","args":["\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00",10],"ok":"\ud83d\ude00…"}
+{"fn":"clampUtf8","args":["ascii",0],"ok":"…"}
+{"fn":"clampUtf8","args":["x",1],"ok":"x"}
+{"fn":"clampUtf8","args":["mixed 中文\ud83d\ude00 text",25],"ok":"mixed 中文\ud83d\ude00 text"}
+{"fn":"clampGroupText","args":["short"],"ok":"short"}
+{"fn":"clampDirectText","args":["short"],"ok":"short"}

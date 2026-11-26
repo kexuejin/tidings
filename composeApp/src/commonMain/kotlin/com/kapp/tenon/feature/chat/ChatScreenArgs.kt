@@ -3,7 +3,6 @@
 package com.kapp.tenon.feature.chat
 
 import kotlinx.serialization.json.JsonObject
-import com.kapp.tenon.core.protocol.TeamMemberDraft
 import com.kapp.tenon.domain.QuestStreamState
 import com.kapp.tenon.domain.QuestStreamUnavailableReason
 import com.kapp.tenon.domain.HistorySearchFilter
@@ -348,28 +347,6 @@ data class ChatScreenGroupActions(
      * 设 / 清本群项目目录指针（D5，仅宿主）：`(groupId, dirId)`。dirId null = 清除。
      */
     val onSetProjectDirectory: ((groupId: String, dirId: String?) -> Unit)? = null,
-    /**
-     * 团队编制的保存通路（团队创建方案 §4.3）：`(groupId, agentId, roster)`。
-     *
-     * 定位键 = 席位身份 `(groupId, hostNodeId, agentId)`（D4）。roster 为 null =
-     * 关闭团队。null = 这个壳没有保存通路，群信息里不画「团队编制」按钮。
-     */
-    val onSetTeamRoster: ((groupId: String, agentId: String, roster: List<TeamMemberDraft>?) -> Unit)? = null,
-    /**
-     * 「把一整支团队加进本群」：`(groupId, teamId)`。
-     *
-     * 与 [onStationAgent] 并列而不是取代：那个入驻**一个人**（逐个加），这个入驻
-     * **一支队**（领队 + 全部组员一次到位）。团队档案住本机设置，名册归档案，
-     * 群这边只产生一条指向它的席位。
-     *
-     * null = 这个壳没有档案写通路 ⇒ 授权面板里不画「添加团队」段。
-     */
-    val onAttachTeam: ((groupId: String, teamId: String) -> Unit)? = null,
-    /**
-     * 团队执行档端口（团队执行方案 §6.3）：TeamRosterDialog 执行配置段的读写通路。
-     * null = 该壳没有执行面（手机等非宿主）⇒ 只读投影（执行配置由席位宿主管理）。
-     */
-    val teamExecutionPort: com.kapp.tenon.domain.TeamExecutionPort? = null,
     /**
      * 宿主目录端口（项目目录决策稿 §5.1）：null = 本机不是宿主（手机常态）⇒
      * 群信息的「本项目目录」行只画声明投影。

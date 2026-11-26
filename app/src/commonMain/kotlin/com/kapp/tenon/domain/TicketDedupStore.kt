@@ -9,7 +9,7 @@ package com.kapp.tenon.domain
  * 与持久层 MessageEntity.client_token 索引及去重逻辑构成双层幂等防线。
  * 单进程内相同 clientToken 到达时直接返回已有 questId，消除重复沙箱开单。
  *
- * 构造公开给 :orchestration（QuestRunner 的开单闸门）：:app ← :orchestration 是
+ * 构造公开给宿主装配（QuestRunner 的开单闸门）：:app ← 宿主装配 是
  * 文档化的依赖方向；此前 internal 是因为还没有生产调用方。
  */
 class TicketDedupStore() {

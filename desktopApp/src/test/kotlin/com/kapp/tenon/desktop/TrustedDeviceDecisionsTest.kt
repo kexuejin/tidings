@@ -2,7 +2,7 @@
 
 package com.kapp.tenon.desktop
 
-import com.kapp.tenon.agent.AgentGrantStore
+import com.kapp.tenon.agent.BotGrantStore
 import com.kapp.tenon.agent.GrantReplyOutcome
 import com.kapp.tenon.core.protocol.AgentGrantAccess
 import com.kapp.tenon.core.protocol.AgentGrantScopes
@@ -10,7 +10,6 @@ import com.kapp.tenon.core.protocol.AgentGrantStates
 import com.kapp.tenon.core.protocol.MsgTypes
 import java.io.File
 import kotlin.test.AfterTest
-import com.kapp.tenon.orchestration.GrantDecision
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -20,7 +19,7 @@ import kotlinx.coroutines.runBlocking
 /**
  * 「授信设备」面板的四个决定：写台账 + 回帧。
  *
- * 守的是修之前那条真机缺陷：面板只调 AgentGrantStore（本机台账），发 agent-grant 帧的
+ * 守的是修之前那条真机缺陷：面板只调 BotGrantStore（本机台账），发 agent-grant 帧的
  * 逻辑埋在 ControlPlane.writeGrants 的 grantReply 分支里，界面够不到 —— 用户在设置里点完
  * 「设为我的设备」，手机侧四档状态纹丝不动。
  *
@@ -52,7 +51,7 @@ class TrustedDeviceDecisionsTest {
 
     @Test
     fun markAsMyDeviceWritesLedgerAndSendsApprovedFrame() = runBlocking {
-        val store = AgentGrantStore(file)
+        val store = BotGrantStore(file)
         val sender = FakeReplySender()
         val decisions = TrustedDeviceDecisions(store, sender)
 
@@ -78,7 +77,7 @@ class TrustedDeviceDecisionsTest {
 
     @Test
     fun unsupportedPeerStillWritesLedgerButDoesNotClaimSent() = runBlocking {
-        val store = AgentGrantStore(file)
+        val store = BotGrantStore(file)
         val sender = FakeReplySender { GrantReplyOutcome.Unsupported(it.nodeId, MsgTypes.CAP_AGENT_GRANT) }
         val decisions = TrustedDeviceDecisions(store, sender)
 
@@ -95,7 +94,7 @@ class TrustedDeviceDecisionsTest {
 
     @Test
     fun approveUsesRequestAccessAndSendsApprovedFrame() = runBlocking {
-        val store = AgentGrantStore(file)
+        val store = BotGrantStore(file)
         val sender = FakeReplySender()
         val decisions = TrustedDeviceDecisions(store, sender)
         store.recordRequest(
@@ -122,7 +121,7 @@ class TrustedDeviceDecisionsTest {
 
     @Test
     fun approveNormalNeverGrantsAboveRwEvenWhenTheRequestAskedForOwner() = runBlocking {
-        val store = AgentGrantStore(file)
+        val store = BotGrantStore(file)
         val sender = FakeReplySender()
         val decisions = TrustedDeviceDecisions(store, sender)
         // 对端在申请里**自己写了 owner**（AgentInbound 把帧里的 access 原样收下）。
@@ -153,7 +152,7 @@ class TrustedDeviceDecisionsTest {
 
     @Test
     fun approveAsMyDeviceGrantsOwnerRegardlessOfTheRequestedLevel() = runBlocking {
-        val store = AgentGrantStore(file)
+        val store = BotGrantStore(file)
         val sender = FakeReplySender()
         val decisions = TrustedDeviceDecisions(store, sender)
         store.recordRequest(
@@ -181,7 +180,7 @@ class TrustedDeviceDecisionsTest {
         assertEquals(AgentGrantAccess.RO, requestedAccessCode(AgentGrantAccess.RO))
         assertEquals(AgentGrantAccess.ADMIN, requestedAccessCode(AgentGrantAccess.ADMIN))
         assertEquals(AgentGrantAccess.OWNER, requestedAccessCode(AgentGrantAccess.OWNER))
-        assertEquals(AgentGrantAccess.RW, requestedAccessCode(null), "没写档位 = 与 AgentGrantStore 同口径的 rw")
+        assertEquals(AgentGrantAccess.RW, requestedAccessCode(null), "没写档位 = 与 BotGrantStore 同口径的 rw")
         assertEquals(
             AgentGrantAccess.RW,
             requestedAccessCode("root"),
@@ -209,7 +208,7 @@ class TrustedDeviceDecisionsTest {
         assertEquals(AgentGrantAccess.RW, approveCeilingCode(asMyDevice = false))
         assertEquals(AgentGrantAccess.OWNER, approveCeilingCode(asMyDevice = true))
 
-        val store = AgentGrantStore(file)
+        val store = BotGrantStore(file)
         val decisions = TrustedDeviceDecisions(store, FakeReplySender())
         store.recordRequest(
             nodeId = "phone-8",
@@ -229,7 +228,7 @@ class TrustedDeviceDecisionsTest {
 
     @Test
     fun rejectRemovesPendingRequestAndSendsDeniedFrame() = runBlocking {
-        val store = AgentGrantStore(file)
+        val store = BotGrantStore(file)
         val sender = FakeReplySender()
         val decisions = TrustedDeviceDecisions(store, sender)
         store.recordRequest(nodeId = "phone-3", agentKey = "dsh", wsId = "ws-1", access = null, reason = null, at = 1L)
@@ -246,7 +245,7 @@ class TrustedDeviceDecisionsTest {
 
     @Test
     fun revokeClearsLedgerAndSendsRevokedFrame() = runBlocking {
-        val store = AgentGrantStore(file)
+        val store = BotGrantStore(file)
         val sender = FakeReplySender()
         val decisions = TrustedDeviceDecisions(store, sender)
         store.grant(

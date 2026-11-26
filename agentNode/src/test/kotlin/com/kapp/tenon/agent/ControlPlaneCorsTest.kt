@@ -68,9 +68,9 @@ class ControlPlaneCorsTest {
         // 这条用例会拿到 401 —— 那正是浏览器侧表现为「跨域被拒」的成因。
         plane = ControlPlane(
             agent, httpPort = 0, token = "secret-token",
-            sessions = AgentSessionRegistry(), loadProbe = { null },
-            workspaces = AgentWorkspaceRegistry(),
-            grants = AgentGrantStore(java.io.File.createTempFile("relay-cors-", ".json").apply { delete() }),
+            sessions = BotSessionRegistry(), loadProbe = { null },
+            workspaces = BotWorkspaceRegistry(),
+            grants = BotGrantStore(java.io.File.createTempFile("relay-cors-", ".json").apply { delete() }),
         )
         plane.start()
     }

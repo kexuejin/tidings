@@ -114,7 +114,7 @@ class AgentPromptWiringGuardTest {
         )
         // 发送侧：发送者屏幕上那句可读提示（notice 不进协议，但它是发送侧唯一的反馈面）。
         assertEquals(
-            1, positionsOf(source, "NoticeKind.TeamMentionAmbiguous").size,
+            1, positionsOf(source, "NoticeKind.AgentMentionAmbiguous").size,
             "发送侧 Ambiguous 必须出 TeamMentionAmbiguous notice —— 「随机挑一个」比不执行更糟，" +
                 "不执行还不说明原因则更更糟",
         )

@@ -114,13 +114,10 @@ import org.jetbrains.compose.resources.stringResource
 import com.kapp.tenon.ui.components.AppIconButton
 import com.kapp.tenon.ui.components.PressableSurface
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import com.kapp.tenon.feature.chat.COMPOSER_FOCUS_REQUEST_IDLE
 import com.kapp.tenon.ui.components.MentionTarget
+import com.kapp.tenon.ui.components.MentionDropdownItems
 import com.kapp.tenon.ui.components.filterMentionTargets
-import com.kapp.tenon.generated.resources.ic_groups
-import com.kapp.tenon.generated.resources.ic_bot
-import com.kapp.tenon.generated.resources.ic_user
 import com.kapp.tenon.ui.components.insertMention
 import com.kapp.tenon.ui.components.mentionQueryBeforeCursor
 import com.kapp.tenon.domain.model.MessageUi
@@ -671,92 +668,27 @@ public fun DesktopComposer(
                         val showMentionAll = mentionAllToken.removePrefix("@")
                             .startsWith(query, ignoreCase = true)
                         val visibleTargets = filterMentionTargets(mentionTargets, query)
-                        if (showMentionAll) {
-                            DropdownMenuItem(
-                                leadingIcon = {
-                                    Icon(
-                                        painter = painterResource(Res.drawable.ic_groups),
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(IconSizes.Label),
-                                    )
-                                },
-                                text = { Text(mentionAllToken) },
-                                onClick = {
-                                    mentionMenuOpen = false
-                                    mentionQuery = null
-                                    val (nextText, nextCursor) = insertMention(
-                                        text = value.text,
-                                        start = value.selection.min,
-                                        end = value.selection.max,
-                                        token = mentionAllToken,
-                                    )
-                                    value = TextFieldValue(nextText, TextRange(nextCursor))
-                                    onDraftChange(nextText)
-                                    focusRequester.requestFocus()
-                                },
-                            )
-                        }
-                        visibleTargets.forEach { target ->
-                            DropdownMenuItem(
-                                leadingIcon = {
-                                    Icon(
-                                        painter = painterResource(if (target.isAgent) Res.drawable.ic_bot else Res.drawable.ic_user),
-                                        contentDescription = null,
-                                        tint = if (target.isAgent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(IconSizes.Label),
-                                    )
-                                },
-                                text = {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(sp.xs),
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f, fill = false)) {
-                                            Text(
-                                                text = target.token,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = if (target.isAgent) FontWeight.SemiBold else FontWeight.Normal,
-                                            )
-                                            target.note?.let { note ->
-                                                Text(
-                                                    text = note,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                )
-                                            }
-                                        }
-                                        if (target.isAgent) {
-                                            Surface(
-                                                shape = RelayShapes.extraSmall,
-                                                color = MaterialTheme.colorScheme.primaryContainer,
-                                            ) {
-                                                Text(
-                                                    text = "BOT",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.primary,
-                                                    fontWeight = FontWeight.Bold,
-                                                    modifier = Modifier.padding(horizontal = sp.xs, vertical = sp.xxs),
-                                                )
-                                            }
-                                        }
-                                    }
-                                },
-                                onClick = {
-                                    mentionMenuOpen = false
-                                    mentionQuery = null
-                                    val (nextText, nextCursor) = insertMention(
-                                        text = value.text,
-                                        start = value.selection.min,
-                                        end = value.selection.max,
-                                        token = target.token,
-                                    )
-                                    value = TextFieldValue(nextText, TextRange(nextCursor))
-                                    onDraftChange(nextText)
-                                    focusRequester.requestFocus()
-                                },
-                            )
-                        }
+                        // 候选**行**是内容，不再在桌面壳里抄一份：置灰 /「休眠/离线」徽标 /
+                        // 副文 / BOT 徽标全部由共享渲染给出。桌面只保留自己的外壳
+                        // （DropdownMenu 宿主 + 焦点意图）和「插进草稿后怎么移光标」这一件事。
+                        MentionDropdownItems(
+                            visibleTargets = visibleTargets,
+                            showMentionAll = showMentionAll,
+                            mentionAllToken = mentionAllToken,
+                            onSelectMention = { token ->
+                                mentionMenuOpen = false
+                                mentionQuery = null
+                                val (nextText, nextCursor) = insertMention(
+                                    text = value.text,
+                                    start = value.selection.min,
+                                    end = value.selection.max,
+                                    token = token,
+                                )
+                                value = TextFieldValue(nextText, TextRange(nextCursor))
+                                onDraftChange(nextText)
+                                focusRequester.requestFocus()
+                            },
+                        )
                     }
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
                         // 窄聊天栏里按顺序丢东西：先丢键盘提示，再让草稿行省略号截断。

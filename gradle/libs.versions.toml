@@ -1,17 +1,15 @@
 [versions]
-# luciola 0.11.0-local.3（local.2 → local.3）：新增 `SecureSession.closeCurrentChannel()`
-# —— 只断**当前入站连接**、accept 循环与监听端口保留。此前入站清理（陌生会话超时 /
-# 拒绝配对 / 等批准超时）错用 `disconnect()`，把宿主的监听器整条带死：一条超期配对申请
-# 就能让桌面从此 TCP 连不上，直到重启（真机实测两次）。
-# local.1 → local.2：握手消息 2 携带响应方身份公钥，发起侧开放 TOFU 连接
-# （`connect_secure_raced_tofu` / `connect(pinned=null)`）——「手填地址、什么码都没有」
-# 的配对靠它。**线格式变了，两端必须同版**。构建照旧：
-# `cd <luciola 仓库> && scripts/publish-maven-local.sh`，再带 `LUCIOLA_LOCAL=1` 跑
-#（`settings.gradle.kts` 里那面开关会把 mavenLocal() 提到最前）。
+# luciola 0.11.0（公开版，Maven Central 实测 200）。旧 local.3 只在本地私有仓（公开仓 404），
+# 与公开 0.11.0 是同一份源码（v0.11.0 tag=4401cc2 / local.3 构建点 a37693c 无 .rs/.kt 差异，
+# jar sha256 均为 67c426c…），唯一差异是版本号字符串；N0 已统一，构建不再需要本地发布前置。
+# 历史能力说明：0.11.x 的 `SecureSession.closeCurrentChannel()` 只断当前入站连接，
+# accept 循环与监听端口保留（旧 `disconnect()` 会被一条超期配对申请带死整个监听器）；
+# 握手消息 2 携带响应方身份公钥，开放 TOFU 连接（`connect_secure_raced_tofu`）——
+# 线格式变了，两端必须同版。
 # 原生库与 bindings 必须同版：`desktopApp/resources/common/native/libluciola_uniffi.dylib`
 # 由 `copyLuciolaNative` 从 `RustBuild/cargo-target/release` 复制，
 # `:desktopApp:verifyLuciolaNative` 逐项比对 UniFFI checksum（83 项 + contract 29）。
-luciola = "0.11.0-local.3"
+luciola = "0.11.0"
 agp = "9.4.1"
 android-compileSdk = "37"
 android-buildToolsVersion = "36.1.0"

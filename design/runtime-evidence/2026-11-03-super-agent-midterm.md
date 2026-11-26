@@ -6,11 +6,11 @@
 
 | 缺陷 | 闭合位置 | 判据 |
 |---|---|---|
-| D-NEW-1 宿主重启后旧卡按钮静默丢弃 | `0882ddad`（`BoardCardFlip.stale` + `DesktopExtension` 滞留翻面 + `BoardCardFlipTest` 34 行） | 宿主不再认得的卡动作 → 如实翻 `aborted`（保留标题/diff、摘按钮、横幅解释），gated on hasTicketForCard |
-| D-NEW-2 工单活跃期列表滚不上去 | `ChatScreen.kt` reverseLayout 双翻重构（f634c783 链） | 「跟随只该在本来在底部时生效」由 `shouldFollowLatest(isNearBottom, …)` 保留；「何时该滚」的三轮修补被从根上取消（索引 0 即最新） |
-| D-NEW-3 合并卡增删数展示两遍 | `0882ddad` 渲染侧 + `SandboxedCliDriver` summary 只放文件数 | 渲染层 `+N −N` 彩色等宽一处承担计数；summary 行不再追加（AgentCards 注释钉死口径） |
+| D-NEW-1 宿主重启后旧卡按钮静默丢弃 | `d109704c`（`BoardCardFlip.stale` + `DesktopExtension` 滞留翻面 + `BoardCardFlipTest` 34 行） | 宿主不再认得的卡动作 → 如实翻 `aborted`（保留标题/diff、摘按钮、横幅解释），gated on hasTicketForCard |
+| D-NEW-2 工单活跃期列表滚不上去 | `ChatScreen.kt` reverseLayout 双翻重构（99bc4e89 链） | 「跟随只该在本来在底部时生效」由 `shouldFollowLatest(isNearBottom, …)` 保留；「何时该滚」的三轮修补被从根上取消（索引 0 即最新） |
+| D-NEW-3 合并卡增删数展示两遍 | `d109704c` 渲染侧 + `SandboxedCliDriver` summary 只放文件数 | 渲染层 `+N −N` 彩色等宽一处承担计数；summary 行不再追加（AgentCards 注释钉死口径） |
 
-## 2. 包⑥ 自愈反哺最小形态（`70b113ec`）
+## 2. 包⑥ 自愈反哺最小形态（`5ef6a09f`）
 
 - 判定件 `PitfallLedger`（desktopApp）：仓库内 `.tenon/pitfalls.jsonl`，人可读可编辑；损坏行跳过；条目 {source, pattern, rule, createdAt}。
 - 匹配注入：`selectFor(标题+派单原文)` 按关键词计分；**针对性条目优先、恒匹配垫底**（万金油规约不挤精准规约）；上限注入；单条正文截断。
@@ -18,7 +18,7 @@
 - 反向验证：摘 `score > 0` 过滤 ⇒ `selectMatchesByKeywordCountAndBreaksTiesByRecency` 红；恢复全绿。6 用例；`:desktopApp:test` 281 条绿。
 - heal 成功轮的经验记录（source=heal）留待真机轮接——需要真实运行数据才有可信 pattern，不造假数据。
 
-## 3. 包③ 分级授权引擎（`27445412`）
+## 3. 包③ 分级授权引擎（`8d7b5592`）
 
 **L1 会话免审闭环**：手机 `CardSessionExemptRow` 点选 → `session-exempt|<cardId>` 单槽编码动作（与打回同款前缀契约，编码/解码纯函数单测钉死）→ 宿主按 agent 最近会话解会话键（动作帧无 sessionId，与 merge-patch 反查同纪律）→ `SessionExemptLedger` 落表（`session-exempts.json` 0600、键=(会话,agentKey)、5min 租约、坏文件=空表 fail-closed）→ `DesktopStageChain` 验收棒 `review_ready` + 免审命中 + 全棒低危（`LowRiskReviewer`：黑名单永远赢白名单，两层都不命中=拦，fail-closed）⇒ 自动 `merged`；任一棒非低危照常等 1-Click。
 
@@ -26,18 +26,18 @@
 
 **测试**：队友 35 例（编码/激活判据/台账 TTL/低危判据/租约边界/夹具开关）+ Lead 守卫 3 例；反向验证 12+ 处先红后绿；`composeApp`/`desktopApp`/`agentNode` 三模块全绿。
 
-## 4. 包② S4-4 中途死亡窗口（`27445412` 同笔）
+## 4. 包② S4-4 中途死亡窗口（`8d7b5592` 同笔）
 
 `MockExternalPlugin.hangMs` 开关（env `TENON_MOCK_PLUGIN_HANG_MS`，默认 0 行为不变，负值/乱值回落）让插件停在接单后半途；`MidExecutionDeathWindowTest` 三例：挂住期零事件（静默被钉住）、拔掉必 Error 事件 + onConnectionLost 真实触发、开关口径。等待全走 Await 轮询探针。后续真机轮用长任务真 agent 时，看门狗的 TERMINATE/FORCE_KILL 有了可注入的故障注入手段。
 
-## 5. 包⑤ P2P 大产物直投（`435339dc`）
+## 5. 包⑤ P2P 大产物直投（`aca49946`）
 
 - 预算纯函数与协议拒绝边界**同尺**（严格大于）：正好 24KiB 卡内放得下、超 1B 直投；`CARD_BYTES` 引 `Limits` 本体不抄数。
 - 投递走现成入口（`sendAgentArtifacts` purpose=artifact → TransferManager → TransferClient/FileChannelRouter），patch 本体走既有 `deliverPatchBundle` 不重发（防对端双报价）；直投只补 report.json/task.log。
 - 卡片 artifacts[] 自描述：intent 稳定键（渲染端查双语词条）、delivered 只写真实直投事实；composeApp 预览路由（md/diff/txt/json+mime 兜底，其余如实不可预览）+ 全屏窗（Diff 复用 `agentCardHunkLinesOf`）；ChatScreen 只给同会话同名+Completed 的落盘路径（无孤立路径展示）。
 - 测试 27 条；反向验证三处摘红（路由分支/阈值边界/intent 组装）。
 
-## 6. 包④ Supervisor 三权分立最小闭环（`d00c4eb8`）
+## 6. 包④ Supervisor 三权分立最小闭环（`1609fdf8`）
 
 - `ChainStage.requiresIsolation`（缺键/非布尔全回 false；老调用零翻新）+ `[iso]` 文本标记（双位识别、解析老文本一字不动）。
 - 并行：连续隔离棒成组，`Semaphore(4)` + `async(Dispatchers.Default)`（runBlocking 继承单线程退化假并行——实测修正）；全组完成按棒序串行 land（git 不并发）；组内失败整组不落盘。
@@ -54,8 +54,8 @@
 
 ## 8. 包⑧ 最终阶段验收读数
 
-- **七模块串行全量**（隔离 worktree `midterm-verify` @ `60661390`，`--rerun-tasks` 74 tasks）：
-  第一轮红 1（`pairFrameClaimingSomeoneElsesKeyIsRejected` 5s 超时，单跑恒绿）→ 预算提到 30s（`bd0ea1bd`）；
+- **七模块串行全量**（隔离 worktree `midterm-verify` @ `82cb81c1`，`--rerun-tasks` 74 tasks）：
+  第一轮红 1（`pairFrameClaimingSomeoneElsesKeyIsRejected` 5s 超时，单跑恒绿）→ 预算提到 30s（`a36294a1`）；
   第二轮红 2（`aMisaddressedChannelFrameGetsAnHonestNoExecutorBack` / `agentSessionsAndEventsArePersistedAcrossRestart`）与
   第三轮各轮换一条 —— **既有 ：app 轮换债**（出自 M7-T2 `69e13c61` 等本轮之前的提交；两轮改面不含 agent 会话注册表与通道回执），
   非本轮引入。两条各 30s 预算下仍轮换 ⇒ 不是等待窗口，是**真竞态**（`RelayControllerAgentComponent` 的注册表/回执并发形状），
@@ -73,9 +73,9 @@
 最终串行全量的红均为**既有轮换债**（非本轮改动面），已记账升级不掩盖。goal-2c6d273c 的可判定项全部达成；
 OBS-2 与 :app 轮换专项是下轮的入口。
 
-## 10. 遗留债清偿（goal-394a93a0，`38ff49a5` / `253b4005`）
+## 10. 遗留债清偿（goal-394a93a0，`49194b0b` / `17fa86ee`）
 
-### 10.1 :app 轮换族（`38ff49a5`）
+### 10.1 :app 轮换族（`49194b0b`）
 
 **根因判定**（7 轮全量 3 红的插桩证据，非猜测）：接收侧 NodeRuntime **先 ACK 后交接**——assign/回执/会话帧拿到 ACK（`acked=true in=1ms`），但 `handleOnAgentChannel` / inbound 订阅者全程未见；SharedFlow 交接在满载 JVM 下静默丢，发送侧拿到 ACK 即停重试 ⇒「发送成功 ≠ 对方收到」§3 第 8 种形态。
 
@@ -83,7 +83,7 @@ OBS-2 与 :app 轮换专项是下轮的入口。
 
 **终验**：`:testStabilityGate` 3/3 全绿（8m25s）；`:app:jvmTest` 776 例 0 失败。
 
-### 10.2 OBS-2 锁屏 FGS（`253b4005`）
+### 10.2 OBS-2 锁屏 FGS（`17fa86ee`）
 
 **定性修正**：证据日的 FATAL 对应旧构建（`RelayService` 已不存在；`efcfed69` 三层 runCatching 已把崩改成「静默缺席」）。真机实测（Pixel 6/Android 15）：HEAD 锁屏拉起 `getFgsAllowStart=DENIED` / `uidState=TPSL` / `startForegroundCount=0`——保活服务缺席，后台收消息受损。
 
@@ -97,7 +97,7 @@ OBS-2 与 :app 轮换专项是下轮的入口。
 - CME 单次现场无堆栈（7+3 轮未复现），未定位，记账。
 - NudgeNotificationTest 族不在本轮范围，未动。
 
-## 11. 传输层根治：ACK 后置（goal-dc521ac3，`1823a6b9`）
+## 11. 传输层根治：ACK 后置（goal-dc521ac3，`1e10c6a1`）
 
 **根因**：`Messenger.handleReliable` 无条件先回 ACK 再 `_incoming.tryEmit`，而 tryEmit 在交接管道满时返回 false 且被忽略。对端拿到 ACK 停止重传、本端帧被静默挤掉 —— 「拿到 ACK 但永远没投递」正是 §3 第 8 种形态的生产源（轮换族插桩证据：assign 帧 acked=true in=1ms 但 handleOnAgentChannel 全程未执行）。
 
@@ -124,13 +124,13 @@ OBS-2 与 :app 轮换专项是下轮的入口。
 
 ## 13. 推送自检（AGENTS §7.0，人审记录）
 
-- ① 隐私形态：`git diff origin/main..HEAD` 84 行命中逐条过目——全部为夹具 UUID / 毫秒时间戳 / 占位 IP（`192.168.2.22` 属 docs/privacy-scan §4 有意保留的家网段）/ 占位用户名（`/Users/someone`）/ 正则与常量。真问题 1 处已修：路径检测自测样例写了真实工作目录（`532ff0d3` 换成占位路径）。
+- ① 隐私形态：`git diff origin/main..HEAD` 84 行命中逐条过目——全部为夹具 UUID / 毫秒时间戳 / 占位 IP（`192.168.2.22` 属 docs/privacy-scan §4 有意保留的家网段）/ 占位用户名（`/Users/someone`）/ 正则与常量。真问题 1 处已修：路径检测自测样例写了真实工作目录（`b6d6cb99` 换成占位路径）。
 - ② 提交邮箱：`ke xuejin <168250+kexuejin@users.noreply.github.com>` / `kexuejin <…@users.noreply.github.com>`——全部 noreply。
 - ③ ignored-but-tracked：无。
 - ④ mavenLocal/SNAPSHOT：`settings.gradle.kts` 唯一命中是 `LUCIOLA_LOCAL=1` 门控的 luciola 本地验证块（默认关闭；公共仓坐标照常解析，不构成 mavenLocal-only 依赖）。
 
 ## 14. 推送回执（S6-4）
 
-`git push origin main` → `3325d158..31337183  main -> main`，退出码 0；推送后 `git rev-list --count origin/main..HEAD` = **0**（本地与远端一致）。自检四命令读数见 §13。
+`git push origin main` → `3325d158..46ee5f21  main -> main`，退出码 0；推送后 `git rev-list --count origin/main..HEAD` = **0**（本地与远端一致）。自检四命令读数见 §13。
 
 推送覆盖的两轮升级（本仓当日累计）：super-agent 卡片升级短期计划 Phase 0–5 + 中期 §4.2 三块 + 遗留债（轮换族、OBS-1/2）+ 传输层 ACK 后置根治。当前工作树仅剩另一会话的图标资源在途改动（未纳入本批）。

@@ -1,0 +1,85 @@
+=== vmmap summary Fri Nov 20 14:19:12 CST 2026 ===
+Process:         java [59717]
+Path:            /opt/homebrew/*/java
+Load Address:    0x102ec8000
+Identifier:      java
+Version:         21.0.8 (0)
+Code Type:       ARM64
+Platform:        macOS
+Parent Process:  bash [59716]
+Target Type:     live task
+
+Date/Time:       2026-11-20 14:19:12.838 +0800
+Launch Time:     2026-11-20 14:19:02.817 +0800
+OS Version:      macOS 26.7.2 (25G330)
+Report Version:  7
+Analysis Tool:   /usr/bin/vmmap
+
+Physical footprint:         179.2M
+Physical footprint (peak):  179.2M
+Idle exit:                  untracked
+----
+
+ReadOnly portion of Libraries: Total=1.9G resident=398.6M(20%) swapped_out_or_unallocated=1.5G(80%)
+Writable regions: Total=471.6M written=150.3M(32%) resident=161.3M(34%) swapped_out=0K(0%) unallocated=310.2M(66%)
+
+                                VIRTUAL RESIDENT    DIRTY  SWAPPED VOLATILE   NONVOL    EMPTY   REGION 
+REGION TYPE                        SIZE     SIZE     SIZE     SIZE     SIZE     SIZE     SIZE    COUNT (non-coalesced) 
+===========                     ======= ========    =====  ======= ========   ======    =====  ======= 
+Accelerate framework               256K     256K     256K       0K       0K     256K       0K        2 
+Activity Tracing                   256K      32K      32K       0K       0K      32K       0K        1 
+CG image                          4112K    4112K    4112K       0K       0K       0K       0K        1 
+ColorSync                           16K      16K      16K       0K       0K       0K       0K        1 
+CoreAnimation                      128K     128K     128K       0K       0K     128K       0K        8 
+CoreGraphics                        32K      32K      32K       0K       0K       0K       0K        2 
+Dispatch continuations            96.0M     224K     192K       0K       0K       0K       0K        1 
+Foundation                         112K     112K     112K       0K       0K       0K       0K        2 
+IOAccelerator                       64K      64K      64K       0K       0K       0K       0K        2 
+IOAccelerator (graphics)            80K      16K      16K       0K       0K      16K       0K        2 
+IOKit                               48K      48K      48K       0K       0K      16K       0K        3 
+Image IO                          1040K       0K       0K       0K       0K       0K       0K        2 
+Kernel Alloc Once                   32K      16K      16K       0K       0K       0K       0K        1 
+MALLOC guard page                 3792K       0K       0K       0K       0K       0K       0K        4 
+MALLOC metadata                   1280K    1232K    1232K       0K       0K       0K       0K        7 
+MALLOC_SMALL                     103.9M    75.8M    75.8M       0K       0K       0K       0K       54         see MALLOC ZONE table below
+MALLOC_SMALL (empty)              20.1M    7200K    7200K       0K       0K       0K       0K        8         see MALLOC ZONE table below
+MALLOC_TINY                       4096K     336K     336K       0K       0K       0K       0K        1         see MALLOC ZONE table below
+Memory Tag 22                     64.0M      16K      16K       0K       0K       0K       0K        1 
+STACK GUARD                       1568K       0K       0K       0K       0K       0K       0K       42 
+Stack                             46.2M    3184K    3184K       0K       0K       0K       0K       42 
+Stack Guard                       56.4M       0K       0K       0K       0K       0K       0K       27 
+VM_ALLOCATE                      807.4M    67.6M    67.6M       0K       0K       0K       0K      392 
+VM_ALLOCATE (reserved)              16K       0K       0K       0K       0K       0K       0K        1         reserved VM address space (unallocated)
+__AUTH                            6828K    2581K     617K       0K       0K       0K       0K      700 
+__AUTH_CONST                      96.1M    33.0M     112K       0K       0K       0K       0K     1093 
+__CTF                               824      824       0K       0K       0K       0K       0K        1 
+__DATA                            41.8M    10.2M    2307K       0K       0K       0K       0K     1086 
+__DATA_CONST                      37.5M    20.7M    1872K       0K       0K       0K       0K     1148 
+__DATA_DIRTY                      9742K    3394K    1626K       0K       0K       0K       0K      934 
+__FONT_DATA                        2352     2352       0K       0K       0K       0K       0K        1 
+__LINKEDIT                       583.4M    15.2M       0K       0K       0K       0K       0K       52 
+__OBJC_RO                         79.2M    46.5M       0K       0K       0K       0K       0K        1 
+__OBJC_RW                         2600K    2312K      56K       0K       0K       0K       0K        1 
+__TEXT                             1.3G   383.4M       0K       0K       0K       0K       0K     1171 
+__TPRO_CONST                       128K      96K      96K       0K       0K       0K       0K        2 
+dyld private memory                128K      96K      96K       0K       0K       0K       0K        1 
+mapped file                      410.1M    26.1M    10.9M       0K       0K       0K       0K       27 
+page table in kernel               897K     897K     897K       0K       0K       0K       0K        1 
+shared memory                      944K     320K     320K       0K       0K       0K       0K       19 
+unused but dirty shlib __DATA      434K     434K     434K       0K       0K       0K       0K      334 
+===========                     ======= ========    =====  ======= ========   ======    =====  ======= 
+TOTAL                              3.8G   704.9M   179.2M       0K       0K     448K       0K     7179 
+TOTAL, minus reserved VM space     3.8G   704.9M   179.2M       0K       0K     448K       0K     7179 
+
+                                          VIRTUAL   RESIDENT      DIRTY    SWAPPED ALLOCATION      BYTES DIRTY+SWAP          REGION
+MALLOC ZONE                                  SIZE       SIZE       SIZE       SIZE      COUNT  ALLOCATED  FRAG SIZE  % FRAG   COUNT
+===========                               =======  =========  =========  =========  =========  =========  =========  ======  ======
+DefaultMallocZone_0x103548000              126.6M      83.4M      83.4M         0K     138042      23.2M      60.2M     73%      49
+DefaultPurgeableMallocZone_0x10ee04000      1568K         0K         0K         0K          2      1568K         0K      0%       2
+QuartzCore_0x107e64000                       544K       432K       432K         0K        590        48K       384K     89%      12
+LSBindingEvaluator_0x127efc000                48K        48K        48K         0K          0         0K        48K    100%       2
+===========                               =======  =========  =========  =========  =========  =========  =========  ======  ======
+TOTAL                                      128.8M      83.9M      83.9M         0K     138634      24.8M      59.1M     71%      65
+
+=== ps rss ===
+273392 /opt/homebrew/opt/openjdk@21/bin/java -cp /Applications/Tenon.app/Contents/app/* -Dcompose.application.resources.dir=/Applications/Tenon.app/Contents/app/resources -Dcompose.application.configure.swing.globals=true -Dskiko.library.path=/Applications/Tenon.app/Contents/app -Xms96m -Xmx384m -XX:MaxNewSize=32m -XX:+UseSerialGC -Xss512k -XX:MaxMetaspaceSize=128m com.kapp.tenon.desktop.MainKt --headless --background

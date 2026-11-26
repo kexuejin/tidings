@@ -27,9 +27,9 @@ import kotlin.test.assertTrue
  */
 class AgentGrantChangeListenerTest {
 
-    /** 每个用例一个临时文件（与 `AgentGrantStoreTest` 同一做法）。 */
-    private fun store(): AgentGrantStore =
-        AgentGrantStore(File.createTempFile("grants-listener", ".json").apply { deleteOnExit() })
+    /** 每个用例一个临时文件（与 `BotGrantStoreTest` 同一做法）。 */
+    private fun store(): BotGrantStore =
+        BotGrantStore(File.createTempFile("grants-listener", ".json").apply { deleteOnExit() })
 
     /** 收到一条新申请 ⇒ 回调触发，且读到的是新数据。 */
     @Test

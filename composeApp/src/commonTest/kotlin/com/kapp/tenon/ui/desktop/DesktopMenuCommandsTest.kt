@@ -106,7 +106,6 @@ class DesktopMenuCommandsTest {
         assertEquals(DesktopShortcut.ViewFiles, primary("2"), "文件 ⌘2")
         assertEquals(DesktopShortcut.ViewCabinet, primary("3"), "文件柜 ⌘3")
         assertEquals(DesktopShortcut.ViewNodes, primary("4"), "节点 ⌘4")
-        assertEquals(DesktopShortcut.ViewAgents, primary("5"), "工作区 ⌘5")
         assertEquals(DesktopShortcut.RefreshNodes, primary("r"), "刷新节点 ⌘R")
         assertEquals(DesktopShortcut.FocusSearch, primary("f"), "搜索 ⌘F")
         assertEquals(DesktopShortcut.ScreenCapture, primary("a", shift = true), "截屏协助 ⌘⇧A")

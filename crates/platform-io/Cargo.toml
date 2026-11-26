@@ -1,0 +1,21 @@
+[package]
+name = "tenon-platform-io"
+description = "N3: platform network enumeration + periodic monitor via luciola NetworkDetector (no hand-written NIC scan)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+# rlib keeps the existing Rust/JNI consumers; staticlib lets Kotlin/Native
+# link the same deterministic rules on iOS.
+crate-type = ["rlib", "staticlib"]
+
+[dependencies]
+luciola = "0.11.0"
+network-interface = "2.0"
+tokio = { version = "1", features = ["full"] }
+sha2 = "0.10"
+# The C ABI uses JSON as its (ptr,len) text wire; the manual parity fixture uses
+# it from tests as well, so it is a normal dependency now (not dev-only).
+serde_json = "1"

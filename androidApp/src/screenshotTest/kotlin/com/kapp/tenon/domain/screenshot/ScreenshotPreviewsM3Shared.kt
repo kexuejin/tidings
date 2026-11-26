@@ -27,7 +27,6 @@ import com.android.tools.screenshot.PreviewTest
 import com.kapp.tenon.core.protocol.AgentRunStates
 import com.kapp.tenon.core.protocol.GroupMeta
 import com.kapp.tenon.core.protocol.GroupWorkspaceInfo
-import com.kapp.tenon.core.protocol.TeamMemberInfo
 import com.kapp.tenon.core.protocol.VirtualAgentMember
 import com.kapp.tenon.domain.HostDirectoryPort
 import com.kapp.tenon.domain.HostDirectorySnapshotUi
@@ -48,7 +47,6 @@ import com.kapp.tenon.feature.chat.cardRowOutcome
 import com.kapp.tenon.feature.chat.latestRevCardMessageIds
 import com.kapp.tenon.feature.chat.parseAgentCard
 import com.kapp.tenon.ui.components.SetGroupAgentWorkspacesDialog
-import com.kapp.tenon.ui.components.TeamRosterDialog
 import com.kapp.tenon.ui.components.WorkspaceGroupCreateDialog
 import com.kapp.tenon.ui.components.WorkspaceQrDialog
 import com.kapp.tenon.ui.theme.AppTheme
@@ -105,7 +103,6 @@ private fun previewCapsuleAgent() = CapsuleAgentInfo(
     agentName = "dev-lead",
     agentId = "dev-lead",
     hostNodeId = "preview-host",
-    isTeam = true,
     workspaces = listOf(
         CapsuleWorkspaceOption("teahouse-mobile", "Teahouse Mobile"),
         CapsuleWorkspaceOption("teahouse-backend", "Teahouse Backend"),
@@ -118,11 +115,6 @@ private fun previewPanelAgents() = listOf(
         agentId = "dev-lead",
         hostNodeId = "preview-host-self",
         name = "dev-lead",
-        entityType = "team",
-        teamMembers = listOf(
-            TeamMemberInfo("coder", "coder", "FullStack"),
-            TeamMemberInfo("tester", "tester", "QA"),
-        ),
         allowedWorkspaces = listOf(
             GroupWorkspaceInfo(wsId = "ws-a", title = "Teahouse Mobile"),
             GroupWorkspaceInfo(wsId = "ws-b", title = "Teahouse Backend"),
@@ -328,45 +320,6 @@ private fun GroupAuthDeskPreview() {
                 onRemove = {},
                 onSetDirectory = {},
                 onDismiss = {},
-            )
-        }
-    }
-}
-
-// ── 团队编制：手机帧（名册 + 宿主注解）/ 桌面帧（同一名册，外壳注解不画）─────
-
-@PreviewTest
-@Preview(name = "m3-team-roster", widthDp = 393, heightDp = 852, showBackground = true, locale = "zh-rCN")
-@Composable
-private fun TeamRosterPhonePreview() {
-    AppTheme(darkTheme = false) {
-        Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
-            TeamRosterDialog(
-                agentName = "dev-lead",
-                seats = previewPanelAgents().filter { it.hostNodeId == "preview-host-self" },
-                initialSeatAgentId = "dev-lead",
-                takenTokens = setOf("dev-lead", "remote-agent"),
-                onDismiss = {},
-                onSave = { _, _ -> },
-                showHostManagedNotice = true,
-            )
-        }
-    }
-}
-
-@PreviewTest
-@Preview(name = "desk-m3-team-roster", widthDp = 1280, heightDp = 800, showBackground = true, locale = "zh-rCN")
-@Composable
-private fun TeamRosterDeskPreview() {
-    AppTheme(darkTheme = false) {
-        Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
-            TeamRosterDialog(
-                agentName = "dev-lead",
-                seats = previewPanelAgents().filter { it.hostNodeId == "preview-host-self" },
-                initialSeatAgentId = "dev-lead",
-                takenTokens = setOf("dev-lead", "remote-agent"),
-                onDismiss = {},
-                onSave = { _, _ -> },
             )
         }
     }
@@ -868,27 +821,6 @@ private fun approvalOf(
     riskLevel = riskLevel,
 )
 
-@Composable
-private fun ApprovalFrame(approvals: List<com.kapp.tenon.domain.model.AgentApprovalUi>) {
-    com.kapp.tenon.feature.agents.AgentApprovalsSection(
-        approvals = approvals,
-        onRespond = { _, _ -> },
-        onRespondChoice = { _, _ -> },
-    )
-}
-
-/** P4 · 审批待处理：风险徽标 + 工具名 + 命令原文 + 三颗按钮。 */
-@PreviewTest
-@Preview(name = "v2-approval-p4-pending", widthDp = 393, heightDp = 852, showBackground = true, locale = "zh-rCN")
-@Composable
-private fun V2ApprovalPendingPhonePreview() {
-    AppTheme(darkTheme = false) {
-        Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
-            Box(Modifier.padding(12.dp)) { ApprovalFrame(listOf(approvalOf())) }
-        }
-    }
-}
-
 /** P5 · 乐观锁（桌面帧）：点过的那一颗已置灰，另两颗仍可点 —— 同一份 `pendingActions` 通路。 */
 @PreviewTest
 @Preview(name = "desk-v2-card-p5-locked", widthDp = 1280, heightDp = 800, showBackground = true, locale = "zh-rCN")
@@ -910,38 +842,6 @@ private fun V2CardLockedDeskPreview() {
                     pendingActions = setOf("task-89|approve"),
                     onAction = { _, _ -> },
                     modifier = Modifier.width(720.dp),
-                )
-            }
-        }
-    }
-}
-
-/** P6 · 已决：批准人上卡，按钮组换成状态胶囊。 */
-@PreviewTest
-@Preview(name = "v2-approval-p6-decided", widthDp = 393, heightDp = 852, showBackground = true, locale = "zh-rCN")
-@Composable
-private fun V2ApprovalDecidedPhonePreview() {
-    AppTheme(darkTheme = false) {
-        Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
-            Box(Modifier.padding(12.dp)) { ApprovalFrame(listOf(approvalOf(status = "approved"))) }
-        }
-    }
-}
-
-/** P7 · 过期：按钮组灰掉 + 过期标签（这一档以前根本画不出来）。 */
-@PreviewTest
-@Preview(name = "v2-approval-p7-expired", widthDp = 393, heightDp = 852, showBackground = true, locale = "zh-rCN")
-@Composable
-private fun V2ApprovalExpiredPhonePreview() {
-    AppTheme(darkTheme = false) {
-        Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
-            Box(Modifier.padding(12.dp)) {
-                com.kapp.tenon.feature.agents.AgentApprovalsSection(
-                    approvals = listOf(approvalOf(expiresAt = 1L)),
-                    onRespond = { _, _ -> },
-                    onRespondChoice = { _, _ -> },
-                    // 过期项默认不画（它是"待办"）；会话详情用这个开关把它们当历史画出来。
-                    includeExpiredPending = true,
                 )
             }
         }
@@ -1522,91 +1422,6 @@ private fun V2StateBannerDeskPreview() {
                     state = "done",
                     text = "已完成：12 个文件，3 分钟",
                     modifier = Modifier.width(DeskCardWidth),
-                )
-            }
-        }
-    }
-}
-
-// ── 审批行的桌面帧（P4/P6/P7 的 1280 形态）───────────────────────────────
-
-@PreviewTest
-@Preview(name = "desk-v2-approval-p4-pending", widthDp = 1280, heightDp = 800, showBackground = true, locale = "zh-rCN")
-@Composable
-private fun V2ApprovalPendingDeskPreview() {
-    AppTheme(darkTheme = false) {
-        Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
-            Box(Modifier.padding(16.dp).width(DeskCardWidth)) {
-                ApprovalFrame(listOf(approvalOf()))
-            }
-        }
-    }
-}
-
-@PreviewTest
-@Preview(name = "desk-v2-approval-p6-decided", widthDp = 1280, heightDp = 800, showBackground = true, locale = "zh-rCN")
-@Composable
-private fun V2ApprovalDecidedDeskPreview() {
-    AppTheme(darkTheme = false) {
-        Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
-            Box(Modifier.padding(16.dp).width(DeskCardWidth)) {
-                ApprovalFrame(listOf(approvalOf(status = "approved")))
-            }
-        }
-    }
-}
-
-@PreviewTest
-@Preview(name = "desk-v2-approval-p7-expired", widthDp = 1280, heightDp = 800, showBackground = true, locale = "zh-rCN")
-@Composable
-private fun V2ApprovalExpiredDeskPreview() {
-    AppTheme(darkTheme = false) {
-        Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
-            Box(Modifier.padding(16.dp).width(DeskCardWidth)) {
-                com.kapp.tenon.feature.agents.AgentApprovalsSection(
-                    approvals = listOf(approvalOf(expiresAt = 1L)),
-                    onRespond = { _, _ -> },
-                    onRespondChoice = { _, _ -> },
-                    includeExpiredPending = true,
-                )
-            }
-        }
-    }
-}
-
-
-// ── T-2e：待审批置顶聚焦卡 + 反向多选卡（task-20）─────────────────────────
-
-/** P4' 置顶聚焦卡（手机）：聚合事实 + 直达按钮（原型 screenAgents 置顶条 relay.html:4692-4701）。 */
-@PreviewTest
-@Preview(name = "v2-pinned-approval-phone", widthDp = 393, heightDp = 852, showBackground = true, locale = "zh-rCN")
-@Composable
-private fun PinnedApprovalFocusPhonePreview() {
-    AppTheme(darkTheme = false) {
-        Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
-            Box(Modifier.padding(12.dp)) {
-                com.kapp.tenon.feature.agents.PinnedApprovalFocusCard(
-                    pendingCount = 3,
-                    subtitle = "涉及 Git 远程推送与敏感文件修改，请及时处理",
-                    onApproveClick = {},
-                )
-            }
-        }
-    }
-}
-
-/** P4' 置顶聚焦卡（桌面）：同一份在 720 列宽。 */
-@PreviewTest
-@Preview(name = "desk-v2-pinned-approval", widthDp = 1280, heightDp = 800, showBackground = true, locale = "zh-rCN")
-@Composable
-private fun PinnedApprovalFocusDeskPreview() {
-    AppTheme(darkTheme = false) {
-        Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
-            Box(Modifier.padding(16.dp).width(DeskCardWidth)) {
-                com.kapp.tenon.feature.agents.PinnedApprovalFocusCard(
-                    pendingCount = 3,
-                    subtitle = "涉及 Git 远程推送与敏感文件修改，请及时处理",
-                    onApproveClick = {},
                 )
             }
         }

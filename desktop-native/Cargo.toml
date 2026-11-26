@@ -1,0 +1,34 @@
+[package]
+name = "tenon-desktop-native"
+version = "0.1.0"
+edition = "2021"
+description = "N4a: Tauri 2 shell skeleton linking N1-N3 Rust crates; no JVM"
+
+[workspace]
+
+[build-dependencies]
+tauri-build = { version = "2.7.4", features = [] }
+
+[dependencies]
+tauri = { version = "2.12.5", features = ["tray-icon"] }
+tauri-plugin-deep-link = "2"
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+axum = "0.8.9"
+serde_json = "1"
+dirs = "6"
+tokio = { version = "1", features = ["full"] }
+tenon-control-plane = { path = "../crates/control-plane" }
+tenon-transport = { path = "../crates/transport" }
+tenon-platform-io = { path = "../crates/platform-io" }
+tenon-plugins = { path = "../crates/plugins" }
+tenon-ui-data = { path = "../crates/ui-data" }
+# 桌面最小接通：Rust reducer + effect 执行层直接 rlib 链接，不经 JNI / 控制面转发。
+ticket-reducer = { path = "../crates/ticket-reducer" }
+effect-executor = { path = "../crates/effect-executor" }
+effect-store = { path = "../crates/effect-store" }
+sha2 = "0.10"
+
+[dev-dependencies]
+# 功能判据用独立 sqlite 连接直读 task_cards，不只信 ui-data 的 API。
+rusqlite = "0.32.1"

@@ -60,7 +60,7 @@ class QuestSyncMultiDeviceTest {
             mine = false,
             text = "",
             at = 1_700_000_000_000L,
-            senderId = "agent:" + hostNodeId + ":assistant",
+            senderId = "bot:" + hostNodeId + ":assistant",
             questId = nodeId,
             questRev = rev,
             cardPayload = payload?.let { raw ->

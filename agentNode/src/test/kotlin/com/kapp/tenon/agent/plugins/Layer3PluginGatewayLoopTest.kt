@@ -2,7 +2,7 @@
 
 package com.kapp.tenon.agent.plugins
 
-import com.kapp.tenon.agent.AgentSessionRegistry
+import com.kapp.tenon.agent.BotSessionRegistry
 import com.kapp.tenon.agent.ControlPlane
 import com.kapp.tenon.agent.testutil.Await
 import com.kapp.tenon.core.protocol.Profile
@@ -48,7 +48,7 @@ class Layer3PluginGatewayLoopTest {
     private lateinit var scope: CoroutineScope
     private lateinit var runtime: NodeRuntime
     private lateinit var plane: ControlPlane
-    private lateinit var sessions: AgentSessionRegistry
+    private lateinit var sessions: BotSessionRegistry
     private val token = "layer3-plugin-token-0123456789abcdef"
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -62,7 +62,7 @@ class Layer3PluginGatewayLoopTest {
             bindHost = ControlPlane.LOOPBACK,
         )
         runBlocking { runtime.start(scope) }
-        sessions = AgentSessionRegistry()
+        sessions = BotSessionRegistry()
         plane = ControlPlane(
             runtime, httpPort = 0, token = "",
             loadProbe = { null },
@@ -112,7 +112,7 @@ class Layer3PluginGatewayLoopTest {
                 dispatch["events"]!!.jsonArray.any { it.jsonObject["eventType"]?.jsonPrimitive?.content == "card" },
                 "派单回执的事件流里有卡片：" + dispatch,
             )
-            val ledger = getJson("/v1/agent/sessions?sessionId=" + sessionId).jsonObject
+            val ledger = getJson("/v1/bot/sessions?sessionId=" + sessionId).jsonObject
             assertEquals(1, ledger["total"]?.jsonPrimitive?.int, "会话进台账：" + ledger)
             val events = ledger["events"]!!.jsonArray.map { it.jsonObject }
             val cardRow = events.firstOrNull { it["eventType"]?.jsonPrimitive?.content == "card" }

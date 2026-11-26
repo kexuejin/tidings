@@ -1,0 +1,14 @@
+# Tool-specific configuration — config #2 (JSON-lines CLI, a different tool).
+# Only this file changed versus config #1: same adapter, same host, zero code edits.
+schemaVersion: 1
+pluginId: cli-adapter-alt
+name: Alt CLI Adapter
+provider:
+  driver: claude
+cli: alt-cli.py
+entrypointTemplate: python3 ${cli} ${modelFlag} ${model} ${prompt}
+modelFlag: --model
+defaultModel: adapter-demo
+outputFormat: jsonl
+textFields: [text, message]
+capabilities: [task-execution, progress-stream, artifact]

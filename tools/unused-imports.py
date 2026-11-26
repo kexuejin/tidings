@@ -76,7 +76,12 @@ def main() -> int:
     files = 0
     total = 0
     for path in sorted(src.rglob("*.kt")):
-        parts = path.parts
+        rel = path.relative_to(root)
+        # 只按**相对 root** 的路径段判断跳过。拿 path.parts（绝对路径）会把 root 自身的
+        # 点目录也当成要跳过的目录：本仓工作树住在 `.agents/worktrees/<branch>` 下，
+        # 于是整棵树一个 .kt 都不扫，`--check` 假绿。相对路径同时保留原来对嵌套点目录、
+        # build/ 与 luciola-src/ 的跳过语义。
+        parts = rel.parts
         # luciola-src：CI 从公共仓 checkout 出来的**另一个仓库**（本仓工作区里没有
         # 这个目录）—— 它的 import 卫生是 luciola 仓自己的门禁的事，不是本仓的。
         if any(p.startswith(".") or p in ("build", "luciola-src") for p in parts):
@@ -87,7 +92,6 @@ def main() -> int:
             continue
         files += 1
         total += len(dead)
-        rel = path.relative_to(root)
         if not args.fix:
             print(f"{rel}  {len(dead)} 条")
             for line in dead:

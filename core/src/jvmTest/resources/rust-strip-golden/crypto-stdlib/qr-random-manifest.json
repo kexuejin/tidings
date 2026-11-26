@@ -1,0 +1,46 @@
+{
+  "generator_version": 1,
+  "seed": 20261122,
+  "count": 500,
+  "caseFormat": [
+    "id",
+    "text_hex",
+    "mask",
+    "version",
+    "size",
+    "chosen_mask",
+    "matrix_hex"
+  ],
+  "ecLevel": "M",
+  "versions": [
+    1,
+    10
+  ],
+  "inputs": "core/src/jvmTest/resources/rust-strip-golden/crypto-stdlib/qr-random-inputs.jsonl",
+  "golden": "core/src/jvmTest/resources/rust-strip-golden/crypto-stdlib/qr-random-golden.jsonl",
+  "oracle": "qr-parity-oracle",
+  "by_shape": {
+    "ascii": 46,
+    "binary-utf8": 45,
+    "cjk": 46,
+    "emoji": 45,
+    "empty": 46,
+    "forced-mask": 45,
+    "long-max": 45,
+    "mixed-unicode": 45,
+    "pair-url": 45,
+    "version-cap": 46,
+    "version-over": 46
+  },
+  "by_mask": {
+    "0": 6,
+    "1": 6,
+    "2": 6,
+    "3": 6,
+    "4": 6,
+    "5": 5,
+    "6": 5,
+    "7": 5,
+    "None": 455
+  }
+}

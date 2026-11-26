@@ -3,7 +3,6 @@
 
 package com.kapp.tenon.domain
 
-import com.kapp.tenon.core.protocol.TeamMemberDraft
 import com.kapp.tenon.core.transport.SendOutcome
 import com.kapp.tenon.core.transport.LocalFile
 import com.kapp.tenon.domain.ManualPeerEntry
@@ -183,104 +182,6 @@ public interface DesktopPaneActions {
     fun removeGroupAgent(groupId: String, agentId: String): Boolean
 
     /**
-     * 保存 / 关闭某个席位的团队编制（团队创建方案 §4.3）。
-     *
-     * 一次保存 = 一次 rev+1、一次广播，没有中间态。[roster] 为 null = 关闭团队
-     * （`entityType` 回 single、组员清空）。定位键 = `(groupId, hostNodeId, agentId)`
-     * （D4 的席位身份；本机 host 由 selfNodeId 隐含），席位必须属于本机声明（机主主权）。
-     */
-    fun setGroupTeamDeclaration(groupId: String, agentId: String, roster: List<TeamMemberDraft>?)
-
-    /**
-     * 登记 / 编辑一名**员工**（员工先创建、群只负责添加）。
-     *
-     * 只写本机 `RelaySettings.employeeProfiles` + 逐群刷新席位快照；不改身份键
-     * （`agentId` 永远是那个 agent），也不改已经生效的 `@` token。
-     *
-     * @param employeeId null = 登记（这个 agent 还没有档案）；非 null = 编辑该档案。
-     *
-     * 默认空实现：手机没有宿主档案（档案只住宿主机），那一侧的详情页也不画入口 ——
-     * 空实现 + 不画按钮是同一条纪律的两半，不做「点了没反应」的按钮。
-     */
-    fun saveEmployeeProfile(
-        agentId: String,
-        employeeId: String?,
-        name: String,
-        duty: String,
-        source: EmployeeCreationSource = EmployeeCreationSource.REGISTER_EXISTING,
-        /** null = 运行时这一栏没动（不替用户选默认）。 */
-        driverKey: String? = null,
-        /** null = 模型这一栏没动；空串 = 清空（回到驱动默认）；非空 = 设成它。 */
-        model: String? = null,
-    ) = Unit
-
-    /**
-     * **注销**一名员工的档案（员工「下编」）：逐群摘掉席位上的员工引用，再删档案。
-     *
-     * 席位**不动** —— 注销不等于把人踢出群（那走 [removeGroupAgent]）。与
-     * [saveEmployeeProfile] 同一条纪律：默认空实现 = 这个壳没有宿主档案面（预览 / 手机）
-     * ⇒ 界面也不画入口。少了这条，档案只能登记与改名、**删不掉**，而档案不保证出现在
-     * 任何列表里（席位撤光、agent 下线之后它就没有卡了），用户连「有个东西该删」都看不见。
-     */
-    fun forgetEmployeeProfile(employeeId: String) = Unit
-
-    /**
-     * 新建 / 编辑一份**团队档案**（团队有名字、一份名册多群复用）。
-     *
-     * @param teamId null = 新建；非 null = 编辑该档案。
-     * @param groupIds 新建 = 要加入的群（至少一个）；编辑 = 要**新增**加入的群（可空）。
-     * @param description 团队简介；编辑态从档案回填，保存时一并写回。
-     *
-     * 与 [saveEmployeeProfile] 同一条纪律：默认空实现 = 这个壳没有宿主档案面
-     * （预览 / 手机）⇒ 界面也不画入口，不做「点了没反应」的按钮。
-     */
-    fun saveTeamProfile(
-        teamId: String?,
-        name: String,
-        leaderAgentId: String,
-        members: List<TeamMemberDraft>,
-        groupIds: List<String>,
-        description: String = "",
-    ) = Unit
-
-    /**
-     * **解散**一份团队档案：逐群把席位退回单兵（`DetachTeam`），再删档案。
-     *
-     * 与 [saveTeamProfile] 同一条纪律：默认空实现 = 这个壳没有宿主档案面（预览 / 手机）
-     * ⇒ 界面也不画入口。而「解散」比「保存」更需要这条 —— 一颗点了没反应的解散按钮，
-     * 用户会以为队伍已经没了，然后继续按旧名字去 @。
-     */
-    fun dissolveTeamProfile(teamId: String) = Unit
-
-    /**
-     * 把**整支团队**加进一个群（群信息「添加团队」的落点）：一条席位、组员随档案过来。
-     *
-     * 与 [addGroupAgent] 并列而不是取代：那个加一个人，这个加一支队。
-     */
-    fun attachTeamToGroup(teamId: String, groupId: String) = Unit
-
-    /**
-     * 「AI 建队」：按一句需求生成整份建队方案（队名 + 领队 + 名册 + 逐成员执行建议）。
-     *
-     * 实现住编排层（LLM → 过门 → 回落模板一条龙，见 [TeamScaffoldBridge]），
-     * 默认 null = 这个壳没有建队助手（手机 / 预览）⇒ 界面不画入口 ——
-     * 与 [saveTeamProfile] 同一条纪律：空实现 + 不画按钮是同一条纪律的两半。
-     * 返回非 null 的方案也只是**预览**，落盘仍走用户确认后的 [saveTeamProfile]。
-     */
-    suspend fun generateTeamScaffold(
-        need: String,
-        defaults: TeamScaffoldDefaults,
-    ): TeamScaffoldSpec? = null
-
-    /**
-     * 「AI 建队」能力位：这个壳装配了生成桥（[generateTeamScaffold] 有真实现）才为 true，
-     * UI 据此决定画不画「AI 建队」入口 —— 与端口类字段的「null = 不画」同一条纪律，
-     * 只是这里是 suspend 方法没有可空的端口对象，用显式旗标表达同一件事。
-     */
-    val teamScaffoldAvailable: Boolean
-        get() = false
-
-    /**
      * MINT 建档（方案 §3.3「新建员工」表单的落点）：拒绝枚举**回表单字段**
      * （token 被占 / 底座不在位），不横幅 —— 横幅说不出「哪个字段」。
      *
@@ -295,28 +196,10 @@ public interface DesktopPaneActions {
         get() = null
 
     /**
-     * 团队执行档端口（团队执行方案 §6.3）：TeamRosterDialog 执行配置段的读写通路。
-     * null = 该壳没有执行面（手机等非宿主）⇒ 只读投影（执行配置由席位宿主管理）。
-     * 只有桌面宿主覆写（DesktopExtension 装配 DesktopTeamExecutionPort）。
-     */
-    val teamExecutionPort: TeamExecutionPort?
-        get() = null
-
-    /**
-     * 员工工位端口：名录副行那句「用什么驱动干活」。
-     *
-     * null = 读不到本机执行绑定（手机等非宿主）⇒ 副行只写宿主名。与 [teamExecutionPort]
-     * 同一形状、**同一份执行档**：换底座只有一处写入口（群编制的执行配置），这里只读。
-     * 只有桌面宿主覆写（DesktopExtension 装配 DesktopAgentWorkstationPort）。
-     */
-    val agentWorkstationPort: AgentWorkstationPort?
-        get() = null
-
-    /**
      * 项目目录端口（项目目录决策稿 §5.1）：目录档案 / 群指针 / 白名单的读写通路。
      * null = 该壳没有宿主目录面（手机等非宿主）⇒ 只读投影（档案由目录宿主管理，
      * 手机只能看到群已指向的目录名）。只有桌面宿主覆写
-     * （DesktopExtension 装配 DesktopHostDirectoryPort）。
+     * （历史 DesktopExtension 装配，已删除；当前最小宿主不接）。
      */
     val hostDirectoryPort: HostDirectoryPort?
         get() = null
@@ -334,7 +217,7 @@ public interface DesktopPaneActions {
      * 算「谁能用这个 agent 干活」的逐设备勾选状态。
      *
      * null = 这个壳没有台账（手机连别人的机器：那是对方的主权，我配不了）。
-     * 只有桌面端实现得出 —— 它持有 `AgentGrantStore`（宿主自己的授权账面）。
+     * 只有桌面端实现得出 —— 它持有 `BotGrantStore`（宿主自己的授权账面）。
      */
     fun execDevicesOf(agentKey: String?): List<ExecDeviceRow>? = null
 
@@ -347,14 +230,11 @@ public interface DesktopPaneActions {
      */
     fun setExecDeviceAllowed(agentKey: String, nodeId: String, allowed: Boolean): Unit = Unit
 
-    /** 「添加设备」：从候选里挑一个加到名单。默认不提供（手机壳没有台账）。 */
-    fun addExecDevice(agentKey: String): Unit = Unit
-
     /**
      * 这个员工**开放到什么程度**（[com.kapp.tenon.core.protocol.AgentExecPolicies] 取值）。
      *
      * null = 这台壳读不到宿主策略（手机）⇒ UI 不画「谁能调用」那一档。
-     * 缺省未配置时也返回 `list`（最严档），与宿主侧 `AgentExecPolicyStore` 同口径 ——
+     * 缺省未配置时也返回 `list`（最严档），与宿主侧 `BotExecPolicyStore` 同口径 ——
      * 界面上要显示「仅我可用」而不是「未知」。
      */
     fun agentExecPolicyOf(agentKey: String): String? = null
@@ -595,6 +475,10 @@ public interface DesktopPaneActions {
     fun deleteAutomationTask(id: String): Unit = Unit
     fun toggleAutomationTask(id: String, enabled: Boolean): Unit = Unit
     fun triggerAutomationTaskNow(id: String): Unit = Unit
+    /** 发现器写回建议列表；只有桌面宿主会调用，手机端保持缺省空实现。 */
+    fun replaceDiscoverySuggestions(suggestions: List<DiscoverySuggestion>): Unit = Unit
+    /** 机主处理一条建议（忽略或已立项）；已处理簇不再产出。 */
+    fun updateDiscoverySuggestionState(id: String, state: DiscoverySuggestionState): Unit = Unit
     fun submitQuestIntervention(questId: String, text: String): Unit = Unit
     fun interveneSubagent(questId: String, subagentId: String, text: String): Unit = Unit
     /** 机主叫停一条支线（in-flight = 沿挂起链摘 CLI 进程树；停靠态 = 清场）。 */

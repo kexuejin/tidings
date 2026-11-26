@@ -473,8 +473,9 @@ fun handleOnTransfer(event: TransferEvent) {
                     totalSize = card.size,
                     ts = nowMillis(),
                 )
-                val curUploads = host.state.value.settings.cabinetRecentUploads
-                host.handlePersist(host.state.value.settings.copy(cabinetRecentUploads = (curUploads + recent).takeLast(20)))
+                // P1-3：上传完成回调来自传输线程；追加必须基于锁内最新的列表，
+                // 否则与设置页并发写会把彼此的记录整份盖掉。
+                host.handlePersist { it.copy(cabinetRecentUploads = (it.cabinetRecentUploads + recent).takeLast(20)) }
                 host.publish()
             }
             recordTransferLog(

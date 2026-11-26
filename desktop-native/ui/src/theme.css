@@ -1,0 +1,117 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * 唯一权威源：composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/theme/Color.kt。
+ * 禁止另立色值；每对 light/dark 值都能在 Color.kt 找到对应 val。
+ */
+:root {
+  color-scheme: light dark;
+  --relay-primary: #2D6A4F;            /* RelayPrimary */
+  --relay-primary-light: #40916C;      /* RelayPrimaryLight */
+  --relay-primary-dark: #1B4332;       /* RelayPrimaryDark */
+  --relay-accent: #D4A373;             /* RelayAccent */
+  --relay-accent-light: #E9C46A;       /* RelayAccentLight */
+  --relay-success: #2E9E5B;            /* RelaySuccess：仅图形/≥24sp 大字 */
+  --relay-error: #E63946;              /* RelayError */
+  --relay-info: #457B9D;               /* RelayInfo */
+
+  --relay-bg: #FAFAF8;                 /* RelayLightBackground */
+  --relay-surface: #FFFFFF;            /* RelayLightSurface */
+  --relay-surface-variant: #F0EFE9;    /* RelayLightSurfaceVariant */
+  --relay-on-surface: #1A1C1A;         /* RelayLightOnSurface */
+  --relay-on-surface-variant: #5C5F5C; /* RelayLightOnSurfaceVariant */
+  --relay-outline: #D4D4D0;            /* RelayLightOutline */
+
+  /* wcagContrastGate 已验证的小字组合（Color.kt 的 secondaryContainer 一对） */
+  --relay-secondary-container: #F5E6D3;
+  --relay-on-secondary-container: #5C3D1E;
+  --relay-error-container: #FFDAD6;
+  --relay-on-error-container: #93000A;
+
+  /* U2 视觉基准：层级靠派生色，不另立色值（color-mix 只引用权威变量） */
+  --relay-primary-wash: color-mix(in srgb, var(--relay-primary) 8%, var(--relay-surface));
+  --relay-primary-line: color-mix(in srgb, var(--relay-primary) 30%, var(--relay-surface));
+  --relay-info-wash: color-mix(in srgb, var(--relay-info) 8%, var(--relay-surface));
+  --relay-info-ink: var(--relay-info);
+  /* 成功态小字容器对（Color.kt 的 primaryContainer / onPrimaryContainer，
+     7.88:1）。不能用 success 色本身做小字，也不能只给 ink 不给深色覆盖：
+     旧值 --relay-success-ink=#1B4332 落在深色 wash 上只有 1.21:1。 */
+  --relay-success-wash: #B7E4C7;        /* primaryContainer (light) */
+  --relay-success-ink: #1B4332;        /* onPrimaryContainer (light) */
+  --relay-accent-line: color-mix(in srgb, var(--relay-accent) 45%, var(--relay-surface));
+}
+
+:root[data-theme="dark"] {
+  --relay-bg: #121413;                  /* RelayDarkBackground */
+  --relay-surface: #232625;             /* RelayDarkSurface */
+  --relay-surface-variant: #2A2C2B;     /* RelayDarkSurfaceVariant */
+  --relay-on-surface: #E8E8E6;          /* RelayDarkOnSurface */
+  --relay-on-surface-variant: #A0A3A0;  /* RelayDarkOnSurfaceVariant */
+  --relay-outline: #3A3C3B;             /* RelayDarkOutline */
+  --relay-secondary-container: #5C3D1E; /* dark secondaryContainer */
+  --relay-on-secondary-container: #F5E6D3;
+  --relay-error-container: #93000A;
+  --relay-on-error-container: #FFDAD6;
+  --relay-primary-wash: color-mix(in srgb, var(--relay-primary) 22%, var(--relay-surface));
+  --relay-primary-line: color-mix(in srgb, var(--relay-primary) 45%, var(--relay-surface));
+  --relay-info-wash: color-mix(in srgb, var(--relay-info) 22%, var(--relay-surface));
+  --relay-success-wash: #1B4332;        /* primaryContainer (dark) */
+  --relay-success-ink: #B7E4C7;         /* onPrimaryContainer (dark) */
+  --relay-accent-line: color-mix(in srgb, var(--relay-accent) 55%, var(--relay-surface));
+
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --relay-bg: #121413;
+    --relay-surface: #232625;
+    --relay-surface-variant: #2A2C2B;
+    --relay-on-surface: #E8E8E6;
+    --relay-on-surface-variant: #A0A3A0;
+    --relay-outline: #3A3C3B;
+    --relay-secondary-container: #5C3D1E;
+    --relay-on-secondary-container: #F5E6D3;
+    --relay-error-container: #93000A;
+    --relay-on-error-container: #FFDAD6;
+    /* 跟随系统的深色也必须覆盖成功色对，否则系统深色 + 跟随系统仍是 1.21:1 */
+    --relay-success-wash: #1B4332;
+    --relay-success-ink: #B7E4C7;
+  }
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: var(--relay-on-surface);
+  background: var(--relay-bg);
+}
+button, input {
+  font: inherit;
+  color: inherit;
+}
+button:focus-visible, input:focus-visible, [tabindex]:focus-visible {
+  outline: 2px solid var(--relay-primary);
+  outline-offset: 2px;
+}
+primary-button, .primary {
+  background: var(--relay-primary);
+  color: #FFFFFF;
+  border: 0;
+  border-radius: 8px;
+  padding: 10px 16px;
+  cursor: pointer;
+}
+.secondary {
+  background: var(--relay-surface-variant);
+  color: var(--relay-on-surface);
+  border: 1px solid var(--relay-outline);
+  border-radius: 8px;
+  padding: 10px 16px;
+  cursor: pointer;
+}
+.online-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--relay-primary); /* 图形可用主色，不用小字 success */
+}

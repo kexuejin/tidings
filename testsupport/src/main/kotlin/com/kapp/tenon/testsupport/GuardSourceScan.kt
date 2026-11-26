@@ -213,16 +213,38 @@ object GuardSourceScan {
         return files.joinToString("\n") { stripComments(read(it)) }
     }
 
-    /** 列出若干源码根下的全部 `.kt`（跳过 `build/` 产物目录），返回相对 scaffold 根的路径。 */
+    /**
+     * 列出若干源码根下的全部 `.kt`（跳过 `build/` 产物目录），返回相对 scaffold 根的路径。
+     *
+     * 与 [resolveDir] 同一条纪律：**根不存在、或一个根下一个 `.kt` 都没有，直接报错**。
+     * 旧写法对不存在的根返回 `emptyList()`，于是「没有 offender」恒真 —— 源码根改名、
+     * 模块搬家、路径写错都会静默变成绿灯，而纯反例守卫（"某符号不该出现"）恰好全靠
+     * 这份清单表态。宁可红，也不许空集合替守卫投通过票。
+     */
     fun kotlinFiles(vararg sourceRoots: String): List<String> {
         val root = scaffoldRoot()
+        if (sourceRoots.isEmpty()) {
+            throw AssertionError("kotlinFiles() 没给扫描根 —— 空清单会让纯反例守卫恒真")
+        }
         return sourceRoots.flatMap { relativeRoot ->
             val dir = File(root, relativeRoot)
-            if (!dir.isDirectory) emptyList()
-            else dir.walkTopDown()
+            if (!dir.isDirectory) {
+                throw AssertionError(
+                    "源码根读不到：" + relativeRoot + "（仓库根 " + root.absolutePath + "）。" +
+                        "遍历不存在的目录会得到空集合，守卫会静默通过 —— 所以这里直接报错。",
+                )
+            }
+            val files = dir.walkTopDown()
                 .filter { it.isFile && it.name.endsWith(".kt") && it.path.contains("${File.separator}build${File.separator}").not() }
                 .map { it.relativeTo(root).path.replace(File.separatorChar, '/') }
                 .toList()
+            if (files.isEmpty()) {
+                throw AssertionError(
+                    "源码根下没有 .kt：" + relativeRoot + " —— 空清单会让守卫恒真" +
+                        "（根写错、后缀写错、或被 build 过滤吃光都长这样）。",
+                )
+            }
+            files
         }.sorted()
     }
 }

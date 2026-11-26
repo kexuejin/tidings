@@ -58,6 +58,15 @@ internal class RelayControllerMessagesComponent(
     companion object {
         /** 活跃会话窗口上限；与既有并发测试（6×400）保持一致，LRU 只做上界。 */
         const val MAX_ACTIVE_CONVERSATIONS = 16
+
+        /**
+         * 重启时「id 还在 core 队列 ⇒ 贴回 Queued」所认的磁盘投递态。
+         *
+         * `Sent` 是群扇出路径；`Queued`/`Failed` 是 1:1 排队行经 `toRestored` 折算后的形态
+         * （core 那条路只发 QUEUED，内存里从不是 Sent）。`Recalled` 与 `null` 不在此列 ——
+         * 用户撤回的和本来没有徽标的消息不该凭空长出排队态。
+         */
+        private val RESTORABLE_TO_QUEUED = setOf(DeliveryState.Sent, DeliveryState.Queued, DeliveryState.Failed)
     }
 
     private val activeConversationLru = LinkedHashSet<String>()
@@ -188,6 +197,7 @@ fun handleSend(peerId: String, text: String) {
         val agentKinds = host.state.value.agentKindsByHost()[peerId].orEmpty()
         val route = RelayController.agentPromptRoute(
             text = body,
+            hasAgentIntent = false, // 1:1 直达派单走显式 invoke 通路，不受群派活意图门槛
             groupId = groupId,
             isWorkspaceGroup = groupId != null && host.groupHasDeclaredAgents(groupId),
             repliedToIsAgent = false,
@@ -249,8 +259,17 @@ fun handleRetryMessage(message: MessageUi) {
                     groupId = group?.groupId,
                     groupRev = group?.rev,
                     members = group?.members,
+                    // 重发是「原样重放」，不是重新发一条纯文本：core 的 groupTextVariants
+                    // 会把这些字段写回线上帧。漏传它们的症状是「文本到了、语义没到」
+                    // —— 被 @ 的人收不到提醒，卡片与 agent 状态降级消失。
+                    mentions = message.mentions,
                     replyTo = message.replyTo,
                     senderId = message.senderId,
+                    card = message.renderCard,
+                    agentState = message.agentState,
+                    // @ 快照刻意不持久化，跨进程后内存快照里就没有了；
+                    // 但内存 MessageUi 重发（本路径）必须如实带上。
+                    createdAt = message.at,
                 ),
             )
         }.onFailure {
@@ -717,7 +736,7 @@ fun handleOnInbound(envelope: Envelope) {
             // 1:1 同样要认 `senderId`：agent 以 `agent:<宿主 nodeId>:<agentId>` 署名发来的
             // 卡片，接收端靠这一格才知道「这张卡的宿主是谁」—— 卡片动作（合并/打回/审批）
             // 就是靠它决定把 `op=action` 发回哪台机器。此前 1:1 一律置 null，于是手机上
-            // 点「合并此补丁」时 `AgentSenderId.parse(null)` 直接失败，动作无处可发，
+            // 点「合并此补丁」时 `BotSenderId.parse(null)` 直接失败，动作无处可发，
             // 界面却已经乐观置成「已提交，等待宿主确认」（真机 A22 现场）。
             //
             // 信任口径与群路径同一条：`senderId` 是帧里的声明，冒充的代价在宿主侧被
@@ -764,8 +783,6 @@ fun handleOnInbound(envelope: Envelope) {
     // 气泡留档，不该再触发追问/微调，否则同一句追问会出两张卡、invoke 路还会
     // 再开一张工单（真机现场：chain-tmw8y0umu-ask 与 chain-tmw8z5229 并存）。
     if (groupId != null && host.onAgentFollowUp?.invoke(convId, envelope.from, cleanedText) == true) return
-    // §16.6 入口 A：群模板配置（固定句式的显式命令，同一条前置拦截链）。
-    if (host.onDelegationTeamConfig?.invoke(convId, cleanedText) == true) return
     // §9.2 快捷指令（显式命令不需要 @；未命中原样落回唤醒判据）。
     if (host.onQuickAction?.invoke(convId, cleanedText) == true) return
     // 单帧原子意图（方案 §4.2，M4 接执行）：目标 agent 由本机托管 ⇒ 派单执行、卡片进群。
@@ -810,31 +827,18 @@ fun handleOnInbound(envelope: Envelope) {
             remoteAgentPresent = remote,
         )
     }
-    // **先解析目标，再决定执不执行**（团队执行方案 §4.2/§4.5）：@ 的是席位还是组员？
-    // 组员 ⇒ 目标宿主就是该席位宿主；解析不出目标（宿主自报 kind / 旧发送端）⇒ null
-    // ⇒ agentPromptRoute 保持既有兜底判据。
+    // **先解析目标，再决定执不执行**：@ 的是哪个 bot 席位？
+    // team 目标随团队概念退场；席位点名与跨席位歧义判据保留（AgentPromptTarget）。
     val groupMeta = groupId?.let { host.state.value.settings.groups.firstOrNull { g -> g.groupId == it } }
-    // §4-8b：未入驻团队的档案 token 只进**路由池**（不进 @ 候选）——用户手打
-        // `@队名` 也能唤醒路由，编排层接住后出「把队加进这个群」的 blocked 卡。
-        val profileTokens = TeamProfileMention.mentionTokensOf(host.state.value.settings.teamProfiles)
-        val promptTarget = resolvePromptTarget(
-            cleanedText, groupMeta,
-            routeFacts.agentKinds + profileTokens,
-            host.state.value.settings.teamProfiles,
-        )
+    val promptTarget = resolvePromptTarget(cleanedText, groupMeta, routeFacts.agentKinds)
     val targetHostIsSelf = when (promptTarget) {
         is PromptTarget.Seat -> promptTarget.hostNodeId == host.state.value.selfNodeId
-        is PromptTarget.Member -> promptTarget.hostNodeId == host.state.value.selfNodeId
-        is PromptTarget.Team -> promptTarget.hostNodeId == host.state.value.selfNodeId
-        // 未入驻团队的档案在本机（§4-8b）：加队动作就发生在这台宿主上。
-        is PromptTarget.ProfileTeam -> true
         else -> null
     }
-    // 唤醒判定与剥 @ 同用**扩展池**（席位 token + 档案 token）：§4-8b 的手打
-    // `@队名` 不带席位也能唤醒 —— 否则编排层的「把队加进这个群」永远够不着。
-    val wakePool = routeFacts.agentKinds + profileTokens
+    val wakePool = routeFacts.agentKinds
     val route = RelayController.agentPromptRoute(
         text = cleanedText,
+        hasAgentIntent = payload?.get("agentIntent") is kotlinx.serialization.json.JsonObject,
         groupId = groupId,
         isWorkspaceGroup = groupId != null && host.groupHasDeclaredAgents(groupId),
         repliedToIsAgent = repliedToIsAgent,
@@ -1023,23 +1027,47 @@ fun handleOnNudged(envelope: Envelope) {
 }
 fun handleRestoreMessages(): Job {
     if (host.messagesRestored) return host.completedJob()
-    host.messagesRestored = true
     if (!host.persistMessages) return host.completedJob()
     return host.scope.launch {
+        // 批4 P1-2②：旧写法在 launch **之前**就把 messagesRestored 置 true，
+        // 而 loadRecent 失败走 `?: return@launch` —— 界面从此停在「还没聊过」空态，
+        // 再也不会重试。现在标志只在**读成功并合入后**置位，读失败给可见横幅 +
+        // 诊断痕迹，保留下次重试的机会。
         // 分页读：每个会话只取最近 MessageStore.MESSAGE_PAGE_SIZE 条。
         //
         // 为什么不是"只读当前打开的会话"：会话列表的预览、最后消息时间与排序，
         // 全部依赖「每个会话的最后一条」。只加载一个会话，其余的会从列表里消失、
         // 或预览变成空白 —— 那是功能回退，不是优化。
-        val loaded = withContext(ioDispatcher) {
-            runCatching { host.messageStore.loadRecent(MessageStore.MESSAGE_PAGE_SIZE) }.getOrNull()
-        } ?: return@launch
+        val loadResult = withContext(ioDispatcher) {
+            runCatching { host.messageStore.loadRecent(MessageStore.MESSAGE_PAGE_SIZE) }
+        }
+        val loaded = loadResult.getOrNull()
+        if (loaded == null) {
+            host.diagnosticLogSink?.invoke(
+                "RELAY-RESTORE",
+                "message restore read failed: " +
+                    (loadResult.exceptionOrNull()?.message ?: "unknown error"),
+            )
+            host.warn(BannerMessage.RestoreReadFailed)
+            return@launch
+        }
         if (!host.persistMessages) return@launch
         // 会话摘要基线：内存里没有消息的会话，靠它才在列表里出现。
         // 读的是 ConversationSummary 表（几十行），与消息的分页窗口无关。
-        val summaries = withContext(ioDispatcher) {
-            runCatching { host.messageStore.loadSummaries() }.getOrNull().orEmpty()
+        // 摘要表读失败不能静默当空：消息已恢复但会话列表会缺行，同样要可见 + 可重试。
+        val summariesResult = withContext(ioDispatcher) {
+            runCatching { host.messageStore.loadSummaries() }
         }
+        if (summariesResult.isFailure) {
+            host.diagnosticLogSink?.invoke(
+                "RELAY-RESTORE",
+                "summary restore read failed: " +
+                    (summariesResult.exceptionOrNull()?.message ?: "unknown error"),
+            )
+            host.warn(BannerMessage.RestoreReadFailed)
+            return@launch
+        }
+        val summaries = summariesResult.getOrNull().orEmpty()
         var changed = false
         host.stateLock.withLock {
             host.core.summaries.clear()
@@ -1060,6 +1088,8 @@ fun handleRestoreMessages(): Job {
         // 摘要非空也要 publish：消息窗口可能一条都没有（老库刚迁移），
         // 但会话列表仍要按摘要把行画出来。
         if (changed || summaries.isNotEmpty()) host.publish()
+        // 标志只在整条恢复链成功后置位：读失败时留着 false，界面就不是永久空态。
+        host.messagesRestored = true
     }
 }
 
@@ -1138,7 +1168,12 @@ suspend fun handleRestoreQueuedFrom(rt: NodeRuntime) {
         for ((peerId, thread) in host.core.threads) {
             for (i in thread.indices) {
                 val m = thread[i]
-                if (!m.mine || m.delivery != DeliveryState.Sent) continue
+                // 恢复按 Queued 语义，不按「磁盘上是 Sent」。core 的 1:1 排队路径只发 QUEUED
+                // （Messenger），1:1 排队行在内存里从来不是 Sent；Sent 只是群扇出的形态。
+                // 而 handleRestoreMessages 已把 Queued/Sending 折成 Failed，所以这里必须认
+                // Failed：id 还在 core 队列 ⇒ 那条消息确实还在等，贴回 Queued。
+                // 不在 stillQueued 的行保持 Failed（孤儿 Sending 的既有正确行为不动）。
+                if (!m.mine || m.delivery !in RESTORABLE_TO_QUEUED) continue
                 if (m.id !in stillQueued) continue
                 thread[i] = m.copy(delivery = DeliveryState.Queued)
                 changed = true

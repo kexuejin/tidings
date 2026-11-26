@@ -77,7 +77,7 @@ class AgentRelayBridge:
         if to:
             return to
         try:
-            grants_resp = self._get_json("/v1/agent/grants")
+            grants_resp = self._get_json("/v1/bot/grants")
             grants = grants_resp.get("grants", [])
             if grants:
                 # prefer an actively granted nodeId
@@ -113,7 +113,7 @@ class AgentRelayBridge:
             "online": online,
             "at": int(time.time() * 1000),
         }
-        return self._post_json("/v1/agent/workspace", payload)
+        return self._post_json("/v1/bot/workspace", payload)
 
     # 2. Announce Task Session / Thread
     def announce_session(
@@ -142,7 +142,7 @@ class AgentRelayBridge:
             "wsPath": ws_path,
             "startedAt": int(time.time() * 1000),
         }
-        return self._post_json("/v1/agent/session", payload)
+        return self._post_json("/v1/bot/session", payload)
 
     # 3. Request High-Risk Execution Approval
     def request_approval(
@@ -164,7 +164,7 @@ class AgentRelayBridge:
             "summary": summary,
             "expiresAt": int((time.time() + timeout_seconds) * 1000),
         }
-        return self._post_json("/v1/agent/approval", payload)
+        return self._post_json("/v1/bot/approval", payload)
 
     # 4. Pull Inbound Messages & Approvals
     def pull_inbox(self, since_ms: int = 0, limit: int = 50) -> List[Dict[str, Any]]:

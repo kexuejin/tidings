@@ -3,7 +3,6 @@
 package com.kapp.tenon.ui.desktop
 
 import androidx.compose.foundation.background
-import com.kapp.tenon.domain.pendingApprovalCount
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -44,13 +43,11 @@ import com.kapp.tenon.ui.theme.accents
 import com.kapp.tenon.domain.model.FileCardUi
 import com.kapp.tenon.domain.model.TransferState
 import com.kapp.tenon.generated.resources.Res
-import com.kapp.tenon.generated.resources.ic_list
 import com.kapp.tenon.generated.resources.ic_chat_bubble
 import com.kapp.tenon.generated.resources.ic_folder
 import com.kapp.tenon.generated.resources.ic_hdd
 import com.kapp.tenon.generated.resources.ic_lan_search
 import com.kapp.tenon.generated.resources.ic_settings
-import com.kapp.tenon.generated.resources.ic_terminal
 import com.kapp.tenon.generated.resources.screen_settings
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
@@ -64,14 +61,13 @@ import org.jetbrains.compose.resources.stringResource
  * 与移动端 [com.kapp.tenon.domain.navBadges] 同形状（缺失即 0，不画空徽标），但键是
  * [DesktopView] 而不是路由 id —— 桌面端的视图切换住在导航栏里。
  *
- * 为什么只给这三个视图画：这三个数都指得出「去哪儿看」。
+ * 为什么只给这两个视图画：这两个数都指得出「去哪儿看」。
  * - 未读：只有会话列表会把 `unreadByPeer` 清零，角标点进去就是能清它的那一屏。
  * - 待处置的入向邀约：文件屏把这一行标成「等我确认」并给「跳到会话」，
  *   但**接受/拒绝是在会话里按的**（`FileCardUi` 的按钮住在聊天气泡上，
  *   文件屏不重复一套）。所以这个角标是「有件事在等你」的指示，
- *   不是「在这一屏就能清掉」的待办 —— 与移动端 Agent 页的排队角标同类。
- * - 待审批：工作区屏每条审批卡上都有「批准/拒绝」，点进去就是能清它的那一屏
- *   （与移动端 Agent 页同一个数、同一条口径）。原型 `DVIEW_BADGE.agents` 也画了它。
+ *   不是「在这一屏就能清掉」的待办。
+ * 原第三档「待审批 / 工作区」角标随 agent 残留屏撤销（`DVIEW_BADGE.agents` 已不在原型）。
  * 节点屏连这样的去处都没有（节点表本身已带在线状态点），
  * 硬凑一个数字出来就是画一个点不动的红点，所以它不画。
  */
@@ -93,10 +89,6 @@ public fun desktopNavBadges(chat: ChatSlice, agent: AgentSlice, now: Long = 0L):
         }
     }
     if (awaiting > 0) put(DesktopView.Files, awaiting)
-    // O3：与移动端同一把尺子（pending 且未过期）。now=0 的缺省保持旧读数行为
-    // （expiresAt>0 && now>expiresAt 恒 false ⇒ 不剔），需要剔过期的调用方显式传 now。
-    val pendingApprovals = pendingApprovalCount(agent.agentApprovals.values, now)
-    if (pendingApprovals > 0) put(DesktopView.Agents, pendingApprovals)
 }
 
 /**
@@ -191,12 +183,13 @@ public fun RailButton(
     }
 }
 
-/** Compact（<600px）的底部三段导航，与竖导同一组视图。 */
+/** Compact（<600px）底部导航：U4 起只遍历 [MobileTab] 四项（会话/Bot/插件/设置）。
+ *  旧的 Agents/Automation 控制台入口不在这四个里——它们的能力已归插件页。 */
 @Composable
 public fun CompactNavigationBar(
-    view: DesktopView,
-    onViewChange: (DesktopView) -> Unit,
-    badges: Map<DesktopView, Int> = emptyMap(),
+    selectedTab: MobileTab,
+    onSelectTab: (MobileTab) -> Unit,
+    badges: Map<MobileTab, Int> = emptyMap(),
 ) {
     val haptics = LocalHapticFeedback.current
     Column(Modifier.fillMaxWidth()) {
@@ -206,19 +199,19 @@ public fun CompactNavigationBar(
                 Modifier
                     .fillMaxWidth()
                     .height(DesktopMetrics.COMPACT_NAV_PX.dp)
-                    // 一组互斥页签：读屏靠它报「第 2 个，共 5 个」。
+                    // 一组互斥页签：读屏靠它报「第 2 个，共 4 个」。
                     .selectableGroup(),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                DesktopView.entries.forEach { item ->
-                    val selected = item == view
+                MobileTab.entries.forEach { item ->
+                    val selected = item == selectedTab
                     val tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                    val label = stringResource(desktopViewLabel(item))
+                    val label = stringResource(item.label)
                     PressableSurface(
                         onClick = {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onViewChange(item)
+                            onSelectTab(item)
                         },
                         role = Role.Tab,
                         color = Color.Transparent,
@@ -228,7 +221,7 @@ public fun CompactNavigationBar(
                             Modifier.padding(horizontal = LocalAppSpacing.current.lg, vertical = LocalAppSpacing.current.xs),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            NavIconWithBadge(icon = desktopViewIcon(item), label = label, tint = tint, badge = badges[item] ?: 0)
+                            NavIconWithBadge(icon = mobileViewIcon(item), label = label, tint = tint, badge = badges[item] ?: 0)
                             Text(label, style = MaterialTheme.typography.labelSmall, color = tint)
                         }
                     }
@@ -267,16 +260,14 @@ public fun desktopViewLabel(view: DesktopView): StringResource = view.label
 
 @Composable
 public fun desktopViewIcon(view: DesktopView): androidx.compose.ui.graphics.painter.Painter = when (view) {
-    // 五视图图标 = 原型 DVIEWS 的 sprite symbol（chat/folder/hdd/lan/terminal，relay.html:3161-3167）
+    // 四视图图标 = 原型 DVIEWS 的 sprite symbol（chat/folder/hdd/lan/terminal，relay.html:3161-3167）
     // 经 design/icon-mapping.json 对账的 drawable（vector:ic_chat_bubble / ic_folder /
-    // ic_hdd / ic_lan_search / ic_terminal）。V4 收敛：material-icons 字形在导航层退场，
+    // ic_hdd / ic_lan_search）。V4 收敛：material-icons 字形在导航层退场，
     // 图标从「两个来源」回到「sprite 一张表」—— 改原型 sprite 这里才会跟着变。
     DesktopView.Conversations -> painterResource(Res.drawable.ic_chat_bubble)
     DesktopView.Files -> painterResource(Res.drawable.ic_folder)
     DesktopView.Cabinet -> painterResource(Res.drawable.ic_hdd)
     DesktopView.Nodes -> painterResource(Res.drawable.ic_lan_search)
-    DesktopView.Agents -> painterResource(Res.drawable.ic_terminal)
-    DesktopView.Automation -> painterResource(Res.drawable.ic_list)
 }
 
 @Composable

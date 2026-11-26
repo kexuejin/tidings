@@ -36,7 +36,7 @@ class VirtualAgentGroupTest {
         assertEquals("node-macbook", decoded.virtualAgents?.first()?.hostNodeId)
 
         assertTrue(decoded.isVirtualAgent("coder-01"))
-        assertTrue(decoded.isVirtualAgent("agent:node-macbook:coder-01"))
+        assertTrue(decoded.isVirtualAgent("bot:node-macbook:coder-01"))
         assertFalse(decoded.isVirtualAgent("node-phone"))
         assertEquals("node-macbook", decoded.hostNodeOf("coder-01"))
     }

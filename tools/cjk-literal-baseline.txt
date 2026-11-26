@@ -2,8 +2,8 @@
 #
 # 格式: <允许条数>\t<相对仓库根的路径>
 # 重新生成: ./gradlew :cjkLiteralGateBaseline
-# 生成时机: HEAD=20fa1fb4 (dirty), scope=app/src/commonMain,app/src/androidMain,app/src/iosMain,app/src/jvmMain,app/src/jvmSharedMain,composeApp/src/commonMain,composeApp/src/androidMain,composeApp/src/iosMain,composeApp/src/jvmMain,desktopApp/src/main,cli/src/main,agent-contract/src/main,orchestration/src/main
-# 命中总数: 90（文件数 19）
+# 生成时机: HEAD=20fa1fb4 (dirty), scope=app/src/commonMain,app/src/androidMain,app/src/iosMain,app/src/jvmMain,app/src/jvmSharedMain,composeApp/src/commonMain,composeApp/src/androidMain,composeApp/src/iosMain,composeApp/src/jvmMain,desktopApp/src/main,cli/src/main,agent-contract/src/main
+# 命中总数: 51（文件数 12；编排主体移除后 7 个文件 39 处命中随之消失，棘轮只降不升）
 #
 1	app/src/commonMain/kotlin/com/kapp/tenon/domain/RelayController.kt
 4	app/src/commonMain/kotlin/com/kapp/tenon/platform/PlatformContracts.kt
@@ -17,10 +17,3 @@
 2	desktopApp/src/main/kotlin/com/kapp/tenon/desktop/DesktopLoginItem.kt
 2	desktopApp/src/main/kotlin/com/kapp/tenon/desktop/DesktopPlatform.kt
 2	desktopApp/src/main/kotlin/com/kapp/tenon/desktop/Main.kt
-1	orchestration/src/main/kotlin/com/kapp/tenon/orchestration/ArtifactDelivery.kt
-1	orchestration/src/main/kotlin/com/kapp/tenon/orchestration/HostCardActions.kt
-5	orchestration/src/main/kotlin/com/kapp/tenon/orchestration/PlannerLlm.kt
-12	orchestration/src/main/kotlin/com/kapp/tenon/orchestration/StageChainGate.kt
-2	orchestration/src/main/kotlin/com/kapp/tenon/orchestration/TeamExecution.kt
-15	orchestration/src/main/kotlin/com/kapp/tenon/orchestration/TeamStepDecider.kt
-3	orchestration/src/main/kotlin/com/kapp/tenon/orchestration/TicketVerification.kt

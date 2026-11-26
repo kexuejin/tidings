@@ -90,6 +90,13 @@ interface AgentStore {
 }
 
 class InMemoryAgentStore : AgentStore {
+    /**
+     * bot 化后这份 store 从「只在单测里造」变成三端生产的默认实例：控制器在多线程
+     * `CoroutineScope` 上从收帧 / 卡片动作 / 审批回执等多条路径并发写，而普通
+     * `mutableMapOf` 一边遍历一边改会 `ConcurrentModificationException`（本仓真机崩过）。
+     * 用 commonMain 既有的 [StateLock] 把每次读改写包成原子临界区，语义与旧实现逐条不变。
+     */
+    private val lock: StateLock = createStateLock()
     private val sessions = mutableMapOf<AgentSessionKey, AgentSessionUi>()
     private val events = mutableMapOf<AgentSessionKey, MutableList<AgentEventUi>>()
     private val approvals = mutableMapOf<String, AgentApprovalUi>()
@@ -99,31 +106,32 @@ class InMemoryAgentStore : AgentStore {
     private val workspaces = mutableMapOf<WorkspaceKey, WorkspaceUi>()
     private val grants = mutableMapOf<String, GrantUi>()
 
-    override fun loadSessions(): Map<AgentSessionKey, AgentSessionUi> = sessions.toMap()
+    override fun loadSessions(): Map<AgentSessionKey, AgentSessionUi> = lock.withLock { sessions.toMap() }
+
     /**
-     * 与 SQL 实现同语义：每个会话只给最近 [limitPerSession] 条（按 cursor 取尾部）。
+     * 与旧 SQL 实现同语义：每个会话只给最近 [limitPerSession] 条（按 cursor 取尾部）。
      *
-     * 内存实现里本来是「写进来多少就留着多少」，但 saveEvent 不会裁剪，而恢复路径读到的东西
-     * 会直接进 UI 状态。两个实现的返回值形状必须一致，否则同一个测试在两份 store 上给出
-     * 两种结论 —— 那种假绿比没测更糟。
+     * saveEvent 不会裁剪，而恢复路径读到的东西会直接进 UI 状态；窗口必须包含每个会话的
+     * 最新那条（会话行的最后活动时刻、卡片主位那条活跃会话都靠它）。
      */
-    override fun loadEvents(limitPerSession: Int): Map<AgentSessionKey, List<AgentEventUi>> {
+    override fun loadEvents(limitPerSession: Int): Map<AgentSessionKey, List<AgentEventUi>> = lock.withLock {
         val limit = limitPerSession.coerceAtLeast(0)
-        return events.mapValues { (_, list) -> list.sortedBy { it.cursor }.takeLast(limit) }
+        events.mapValues { (_, list) -> list.sortedBy { it.cursor }.takeLast(limit) }
             .filterValues { it.isNotEmpty() }
     }
-    override fun loadApprovals(): Map<String, AgentApprovalUi> = approvals.toMap()
-    override fun loadTasks(): Map<String, AgentQueueTaskUi> = tasks.toMap()
-    override fun loadRuns(): Map<AgentRunKey, AgentRunUi> = runs.toMap()
-    override fun loadArtifacts(): Map<AgentArtifactKey, AgentArtifactUi> = artifacts.toMap()
-    override fun loadWorkspaces(): Map<WorkspaceKey, WorkspaceUi> = workspaces.toMap()
-    override fun loadGrants(): Map<String, GrantUi> = grants.toMap()
 
-    override fun saveSession(session: AgentSessionUi) {
+    override fun loadApprovals(): Map<String, AgentApprovalUi> = lock.withLock { approvals.toMap() }
+    override fun loadTasks(): Map<String, AgentQueueTaskUi> = lock.withLock { tasks.toMap() }
+    override fun loadRuns(): Map<AgentRunKey, AgentRunUi> = lock.withLock { runs.toMap() }
+    override fun loadArtifacts(): Map<AgentArtifactKey, AgentArtifactUi> = lock.withLock { artifacts.toMap() }
+    override fun loadWorkspaces(): Map<WorkspaceKey, WorkspaceUi> = lock.withLock { workspaces.toMap() }
+    override fun loadGrants(): Map<String, GrantUi> = lock.withLock { grants.toMap() }
+
+    override fun saveSession(session: AgentSessionUi) = lock.withLock {
         sessions[AgentSessionKey(session.peerId, session.sessionId)] = session
     }
 
-    override fun saveEvent(event: AgentEventUi) {
+    override fun saveEvent(event: AgentEventUi) = lock.withLock {
         val key = AgentSessionKey(event.peerId, event.sessionId)
         val list = events.getOrPut(key) { mutableListOf() }
         if (list.none { it.cursor == event.cursor }) {
@@ -132,46 +140,44 @@ class InMemoryAgentStore : AgentStore {
         }
     }
 
-    override fun saveApproval(approval: AgentApprovalUi) {
+    override fun saveApproval(approval: AgentApprovalUi) = lock.withLock {
         approvals[approval.approvalId] = approval
     }
 
-    override fun saveTask(task: AgentQueueTaskUi) {
+    override fun saveTask(task: AgentQueueTaskUi) = lock.withLock {
         tasks[task.taskId] = task
     }
 
-    override fun deleteTask(peerId: String, taskId: String) {
-        // 与 SQL 实现同语义：必须带 peerId 对上才删 —— 两个 peer 的 taskId 可能撞名。
+    override fun deleteTask(peerId: String, taskId: String) = lock.withLock {
+        // 必须带 peerId 对上才删 —— 两个 peer 的 taskId 可能撞名。
         if (tasks[taskId]?.peerId == peerId) tasks.remove(taskId)
     }
 
-    override fun saveRun(run: AgentRunUi) {
+    override fun saveRun(run: AgentRunUi) = lock.withLock {
         runs[AgentRunKey(run.peerId, run.runId)] = run
     }
 
-    override fun saveArtifact(artifact: AgentArtifactUi) {
+    override fun saveArtifact(artifact: AgentArtifactUi) = lock.withLock {
         artifacts[AgentArtifactKey(artifact.peerId, artifact.artifactId)] = artifact
     }
 
-    override fun saveWorkspace(workspace: WorkspaceUi) {
+    override fun saveWorkspace(workspace: WorkspaceUi) = lock.withLock {
         workspaces[WorkspaceKey(workspace.peerId, workspace.agentKey, workspace.wsId)] = workspace
     }
 
-    override fun saveGrant(grant: GrantUi) {
+    override fun saveGrant(grant: GrantUi) = lock.withLock {
         grants[grantKeyOf(grant.peerId, grant.agentKey, grant.wsId)] = grant
     }
 
-    override fun clear() {
+    override fun clear() = lock.withLock {
         sessions.clear()
         events.clear()
         approvals.clear()
         tasks.clear()
         runs.clear()
         artifacts.clear()
-        // 增补 D3/D7 的两张表同样归零：clear() 的语义是「这个设备的 agent 数据全清」，
-        // 漏掉这两张会让用户清完还看得见旧工作区与旧授权 —— 那是最像「按钮坏了」的一种残影。
+        // clear() 的语义是「这个设备的 agent 数据全清」，工作区与授权两张同样归零。
         workspaces.clear()
         grants.clear()
     }
 }
-

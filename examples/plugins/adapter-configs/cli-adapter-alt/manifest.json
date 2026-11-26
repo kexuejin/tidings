@@ -1,0 +1,17 @@
+{
+  "pluginId": "cli-adapter-alt",
+  "name": "Alt CLI Adapter",
+  "version": "0.1.0",
+  "type": "single",
+  "entrypoint": "python3 ../adapter-template/adapter.py --config plugin.yaml",
+  "leader": {
+    "agentId": "cli-adapter-alt",
+    "name": "Alt CLI Adapter",
+    "role": "Generic CLI adapter worker (jsonl tool)"
+  },
+  "members": [],
+  "capabilities": ["task-execution", "progress-stream", "artifact"],
+  "provider": { "driver": "claude" }
+,
+  "writeScope": { "worktreeOnly": true, "allowedRoots": ["quest-worktree"] }
+}

@@ -24,7 +24,7 @@ class InboxInjectionTraceTest {
         mayExecute: Boolean = true,
         boundWsId: String? = "ws-1",
         reject: String? = null,
-    ) = AgentInboxHint(
+    ) = BotInboxHint(
         addressedToAgent = true,
         boundWsId = boundWsId,
         targetSessionId = if (resolved) "sess-1" else null,

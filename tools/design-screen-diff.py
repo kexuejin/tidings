@@ -1381,6 +1381,23 @@ def code_values(slices, tokens):
 
 
 # ── 台账 ──────────────────────────────────────────────────────────
+def ledger_rows(path):
+    """台账的**全部**数据行（含已撤）。
+
+    覆盖率判据要问「这一屏是不是合法退休」，所以不能只看 `read_ledger()` 的活行 ——
+    已撤行正是签字本身。两种口径共用这一份解析，避免又长出第二种「已撤」识别法。
+    """
+    if not os.path.exists(path):
+        raise DiffError(f"台账不存在：{path}")
+    for line in open(path, encoding="utf-8"):
+        if not line.startswith("| "):
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) < 4 or not re.match(r"^[md]-[\w-]+$", cells[0]):
+            continue
+        yield cells
+
+
 def read_ledger(path):
     """台账数据行 → [{id, label, landing}]。
 
@@ -1390,19 +1407,16 @@ def read_ledger(path):
     判据：台账末列写着「已撤」的行 = 这一屏已从原型删除，两侧都无可比之物。
     （不删台账行 —— 删了就没人知道它曾经存在过、为什么没了。）
     """
-    if not os.path.exists(path):
-        raise DiffError(f"台账不存在：{path}")
-    rows = []
-    for line in open(path, encoding="utf-8"):
-        if not line.startswith("| "):
-            continue
-        cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        if len(cells) < 4 or not re.match(r"^[md]-[\w-]+$", cells[0]):
-            continue
-        if withdrawn(cells):
-            continue
-        rows.append({"id": cells[0], "label": cells[1], "landing": cells[3]})
-    return rows
+    return [
+        {"id": cells[0], "label": cells[1], "landing": cells[3]}
+        for cells in ledger_rows(path)
+        if not withdrawn(cells)
+    ]
+
+
+def withdrawn_ids(path):
+    """台账末列标「已撤」的屏 id —— 差集键消失的**显式签字**。"""
+    return {cells[0] for cells in ledger_rows(path) if withdrawn(cells)}
 
 
 def withdrawn(cells):
@@ -1607,6 +1621,64 @@ def ratchet(current, base):
     return regress, improved
 
 
+def ratchet_missing(current, base):
+    """基线有、当前没有的棘轮键。上面的 ratchet 只遍历 current，这类消失完全看不见。"""
+    old = base.get("signature") or {}
+    return sorted(set(old) - set(current))
+
+
+def _key_screen(key):
+    """`m-chat|spacing|proto` → `m-chat`（签名键的第一段永远是屏 id）。"""
+    return key.split("|", 1)[0]
+
+
+def coverage_findings(current, base, row_count, retired_screens):
+    """覆盖率判据：键消失要有签字 + 行数/键数不许塌。
+
+    `retired_screens` 是台账末列标「已撤」的屏 id —— 合法退休的显式签字：这些屏的
+    差集键消失是**正常**的（`read_ledger()` 本就把已撤行排除在差集之外），不能判红。
+    除此之外任何基线键消失、行数/键数掉到基线以下都要红：整屏从台账掉下去、扫描
+    落点空转都长这样，而旧的"只遍历 current"棘轮对它们完全无感。
+
+    返回 (findings, missing_keys, approved_keys)。
+    """
+    old = base.get("signature") or {}
+    retired_screens = set(retired_screens)
+    missing = ratchet_missing(current, base)
+    approved = [k for k in missing if _key_screen(k) in retired_screens]
+    unapproved = [k for k in missing if _key_screen(k) not in retired_screens]
+    findings = []
+    if unapproved:
+        findings.append(
+            f"{len(unapproved)} 组基线差集键从当前结果里消失，且台账没有「已撤」签字："
+            + ", ".join(unapproved[:10]) + ("…" if len(unapproved) > 10 else "")
+        )
+    base_rows = base.get("rowCount")
+    if not isinstance(base_rows, int) or base_rows <= 0:
+        findings.append("基线没有有效的 rowCount —— 覆盖率没验到，不是通过")
+    else:
+        # 老基线没有 rowIds：退而用签名键里的屏 id 推断哪些"基线在册的屏"合法退休了。
+        # 零差集的屏在签名里没有键，那种情形要重记基线登记，别在这里猜。
+        base_screens = set(base.get("rowIds") or []) or {_key_screen(k) for k in old}
+        retired_from_base = retired_screens & base_screens
+        min_rows = base_rows - len(retired_from_base)
+        if row_count < min_rows:
+            findings.append(
+                f"台账有效行数从基线 {base_rows} 掉到 {row_count}"
+                f"（已扣除 {len(retired_from_base)} 屏合法退休，下限 {min_rows}）"
+                " —— 整屏从台账掉下去不会被差集棘轮发现"
+            )
+    if not old:
+        findings.append("基线没有签名键 —— 覆盖率没有可比之物，不是通过")
+    min_keys = len(old) - len(approved)
+    if len(current) < min_keys:
+        findings.append(
+            f"有效签名键从基线 {len(old)} 掉到 {len(current)}"
+            f"（已扣除 {len(approved)} 个「已撤」签字键，下限 {min_keys}）"
+        )
+    return findings, missing, approved
+
+
 def load_baseline(path):
     if not os.path.exists(path):
         return None
@@ -1619,9 +1691,10 @@ def load_baseline(path):
 def write_baseline(path, result, reason=None):
     sig = signature(result)
     base = {
-        "note": "逐屏差集棘轮：每个键的差集只许变小。--check 报「新增的值」。",
+        "note": "逐屏差集棘轮：每个键的差集只许变小；--check 还要求键消失有签字、行数/键数不塌。",
         "generatedAt": result["meta"]["sha256"],
         "rowCount": len(result["rows"]),
+        "rowIds": [r["screen"] for r in result["rows"]],
         "signature": sig,
     }
     if reason:
@@ -1970,6 +2043,24 @@ def self_test():
     expect(not regress and improved == [("m-x|spacing|proto", ["13"])],
            "自检：差集变小必须算改进且不报红")
 
+    # 5b) 键消失与覆盖率：旧 ratchet 只遍历 current，基线有、当前无的键完全看不见，
+    #     整屏从台账掉下去照样绿。这里把两个新判据反向钉住，同时确认「已撤」放行。
+    _base2 = {"signature": {"m-x|spacing|proto": ["9"], "m-y|radius|proto": ["3"]},
+              "rowCount": 2, "rowIds": ["m-x", "m-y"]}
+    _cur2 = {"m-x|spacing|proto": ["9"]}
+    _f, _m, _a = coverage_findings(_cur2, _base2, 2, set())
+    expect(_m == ["m-y|radius|proto"] and not _a and any("消失" in x for x in _f),
+           "自检：基线有、当前无的键必须判红（键消失不许静默放行）")
+    _f, _m, _a = coverage_findings(_cur2, _base2, 2, {"m-y"})
+    expect(not _f and _a == ["m-y|radius|proto"],
+           "自检：台账末列「已撤」是合法退休签字，键消失与行数下降都不能判红")
+    _f, _, _ = coverage_findings(_base2["signature"], _base2, 1, set())
+    expect(any("有效行数" in x for x in _f),
+           "自检：台账有效行数掉到基线以下必须判红")
+    _f, _, _ = coverage_findings({}, _base2, 2, set())
+    expect(any("有效签名键" in x for x in _f),
+           "自检：有效签名键数掉到基线以下必须判红")
+
     # 9) 共享组件归属（主计划 0.7）。这条守的是"合并共享组件之后不再双报"，
     #    以及它的反面：不许借这个机制把本屏自己的取值洗掉、也不许凭空补维度。
     _cv = {d: set() for d in DIM_ORDER}
@@ -2002,7 +2093,7 @@ def self_test():
             print("FAIL — " + f)
         return 1
     print("自检通过：var 展开 / 选择器命中 / 变体层叠 / 变量作用域 / 切片边界 / 注释剥离 / "
-          "零即缺省 / 差集方向 / 棘轮 九种情形判定全部正确")
+          "零即缺省 / 差集方向 / 棘轮（含键消失签字与覆盖率下限）判定全部正确")
     return 0
 
 
@@ -2099,17 +2190,29 @@ def main(argv=None):
             print("设计源换了版本 ⇒ 差值集合整体位移，逐键比较没有意义。")
             print("先确认新稿就是权威源（人已冻结），再 `--baseline --reason \"…\"` 重投影。")
             return 1
-        regress, improved = ratchet(signature(result), base)
-        if regress:
-            print(f"FAIL — {len(regress)} 组差集比基线更大（原型有、代码没有的值变多了）：")
+        sig = signature(result)
+        regress, improved = ratchet(sig, base)
+        # 覆盖率：台账是 gitignored 工作材料，删一行无 diff 可审 —— 不能在 --check 里
+        # 只比差集值就让"整屏掉下去"照样绿。合法退休由台账末列「已撤」显式签字。
+        findings, _, approved = coverage_findings(
+            sig, base, len(result["rows"]), withdrawn_ids(ledger_path),
+        ) if only is None else ([], [], [])
+        if regress or findings:
+            print(f"FAIL — {len(regress)} 组差集比基线更大 / {len(findings)} 组键消失或覆盖率塌缩：")
             for key, vals in regress[:20]:
-                print(f"  · {key} 新增 {vals}")
-            print("差集只许变小。要么改代码/落点，要么确认原型真的新增了这一档再 --baseline。")
+                print(f"  · {key} 新增 {vals}（原型有、代码没有的值变多）")
+            for finding in findings:
+                print(f"  · {finding}")
+            print("差集只许变小；键消失/覆盖率下降必须显式签字。要么改代码/落点，"
+                  "要么确认这一屏真的退了（台账末列标「已撤」）；其它情形用 "
+                  "`--baseline --reason \"…\"` 重记基线并写明理由。")
             return 1
-        n = sum(len(v) for v in signature(result).values())
-        print(f"[screen-diff] OK — {len(signature(result))} 组差集无扩大"
+        n = sum(len(v) for v in sig.values())
+        scope = "（--screen 子集视图，不判覆盖率下限）" if only is not None else ""
+        print(f"[screen-diff] OK — {len(sig)} 组差集无扩大"
               f"（共 {n} 个对不上的值；基线 {len(base.get('signature') or {})} 组，"
-              f"本轮改进 {len(improved)} 组）")
+              f"本轮改进 {len(improved)} 组，合法退休签字 {len(approved)} 键；"
+              f"台账 {len(result['rows'])} 屏 / 基线 {base.get('rowCount')} 屏）{scope}")
         return 0
 
     # 默认：打印

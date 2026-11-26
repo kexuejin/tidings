@@ -12,6 +12,9 @@ import kotlinx.serialization.json.put
 object InvokeBoardActions {
     const val RETRY = "invoke-retry"
     const val FALLBACK_LOCAL = "invoke-fallback-local"
+    /** P0-4：转人工。取值域单一来源就在这里；U2 的 [转人工] 按钮发这个 actionId。 */
+    const val TAKEOVER = "invoke-takeover"
+    val ALL: Set<String> = setOf(RETRY, FALLBACK_LOCAL, TAKEOVER)
 }
 
 /** 标签看板卡的动作（T-G4，R3 兜底）：重试路由 / 降级本机。 */

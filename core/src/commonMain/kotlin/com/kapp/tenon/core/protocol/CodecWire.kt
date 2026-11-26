@@ -3,7 +3,6 @@
 package com.kapp.tenon.core.protocol
 
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -91,8 +90,6 @@ object CodecWire {
         return p.longOrNull
     }
 
-    fun isInt(x: JsonElement?): Boolean = intOf(x) != null
-
     /**
      * 布尔值。[JsonNull] 与字符串一律不算 —— 与 [intOf] 同纪律：对端把 `true` 写成
      * `"true"` 是要在线上拦下来的坏载荷，不是可以顺手 coerce 的输入。
@@ -144,13 +141,6 @@ object CodecWire {
             if (unknownBytes > maxUnknownBytes) return false
         }
         return true
-    }
-
-    /** 字符串数组且每项都非空、不超过 [max]；长度不超过 [maxItems]。 */
-    internal fun isStrArray(x: JsonElement?, max: Int, maxItems: Int): Boolean {
-        val arr = x as? JsonArray ?: return false
-        if (arr.size > maxItems) return false
-        return arr.all { isStr(it, max) }
     }
 
     // -------------------------------------------------------------- payload 校验
@@ -262,7 +252,9 @@ object CodecWire {
     // -------------------------------------------------------------------- encode
 
     /** 编码为线上文本。字段顺序由 data class 声明顺序决定，必须与 TS 一致。 */
-    fun encode(env: Envelope): String = wireJson.encodeToString(Envelope.serializer(), env)
+    fun encode(env: Envelope): String {
+        return wireJson.encodeToString(Envelope.serializer(), env)
+    }
 
     fun encodeToBytes(env: Envelope): ByteArray = encode(env).encodeToByteArray()
 

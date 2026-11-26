@@ -13,13 +13,15 @@ import kotlin.test.assertTrue
  * 在会话详情却是只读。现在判据本体只有 `:core` 的 `mayDecideAgentApproval` /
  * `canApproveAgentRequest` 一份；切片投影只允许**取输入并转交**，不许就地展开真值表。
  *
- * 判据：投影文件必须真的调用这两个核心判据；投影与旧入口文件里都不许出现手写的权限比较。
+ * 判据：投影文件必须真的调用这两个核心判据；投影里不许出现手写的权限比较。
+ * 旧入口 `AgentApprovalAuthority.kt` 是通篇无声明的 KDoc 空壳，已随死代码清理删除；其
+ * 有价值的判据理由已并入 AgentProjections.kt 的函数 KDoc。该文件经 stripComments 后
+ * 本就为空，守卫对它的扫描是恒真的假绿，删除后不再扫它，真正的断言一字未动。
  * 反向验证：在 AgentProjections.kt 里写 `val allow = grant?.access != "ro"`，本用例变红。
  */
 class AgentAuthoritySingleSourceGuardTest {
 
     private val projections = "app/src/commonMain/kotlin/com/kapp/tenon/domain/AgentProjections.kt"
-    private val legacy = "app/src/commonMain/kotlin/com/kapp/tenon/domain/AgentApprovalAuthority.kt"
 
     private fun live(path: String): String = GuardSourceScan.stripComments(GuardSourceScan.read(path))
 
@@ -33,7 +35,7 @@ class AgentAuthoritySingleSourceGuardTest {
     @Test
     fun noInlinedAccessTableAnywhere() {
         val forbidden = listOf("AgentGrantAccess.RO", "AgentGrantAccess.RW", "AgentGrantAccess.ADMIN", "access !=", "access ==", "delegatedApproval &&")
-        for (path in listOf(projections, legacy)) {
+        for (path in listOf(projections)) {
             val source = live(path)
             for (token in forbidden) {
                 assertTrue(

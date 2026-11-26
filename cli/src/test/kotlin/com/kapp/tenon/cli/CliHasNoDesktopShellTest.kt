@@ -11,11 +11,11 @@ import kotlin.test.assertTrue
  *
  * ## 守的是什么
  *
- * 阶段 1 的验收是「编排面下沉后，一个没有 UI 的宿主也能建链跑通」。这条结论只有在
- * **编排层不把桌面壳拖回来**时成立：
+ * 验收是「一个没有 UI 的宿主也能建链跑通」。这条结论只有在**控制面不把桌面壳拖回来**时成立：
  *
- * - :cli 的**主源集**仍然只链接 :app（Main.kt 的 KDoc 把这条写成验收条件本身）；
- * - :orchestration 只允许出现在 **testImplementation**（假驱动建链的验收测试用它）；
+ * - :cli 的**主源集**仍然只链接 :app / :core（Main.kt 的 KDoc 把这条写成验收条件本身）；
+ * - :agentNode 只允许出现在 **testImplementation**（假驱动建链的验收测试用它；编排主体
+ *   移除后不再经 :orchestration 传递进来）；
  * - 谁把 :desktopApp / :composeApp 加进主依赖，这条就红。
  *
  * 判据抽成纯函数，并用合成用例证明它「能红也能绿」—— 恒返回空列表的实现会让这条守卫
@@ -62,16 +62,16 @@ class CliHasNoDesktopShellTest {
         assertTrue(
             offenders.isEmpty(),
             "cli 主源集依赖里出现了桌面壳 / UI / 编排实现：" + offenders +
-                " —— 那样「没有 UI 的验收物」就变成自证了（编排层只能进 testImplementation）",
+                " —— 那样「没有 UI 的验收物」就变成自证了（控制面只能进 testImplementation）",
         )
     }
 
     @Test
-    fun acceptanceTestGetsOrchestrationOnTheTestClasspath() {
+    fun acceptanceTestGetsAgentControlPlaneOnTheTestClasspath() {
         val text = File(repoRoot(), "cli/build.gradle.kts").readText()
         assertTrue(
-            text.contains("testImplementation(project(\":orchestration\"))"),
-            "假驱动建链的验收测试需要 :orchestration 在测试依赖里；否则它证明不了下沉成功",
+            text.contains("testImplementation(project(\":agentNode\"))"),
+            "假驱动建链的验收测试需要 :agentNode 在测试依赖里（编排主体移除后不再经它传递）",
         )
     }
 }
@@ -80,7 +80,7 @@ class CliHasNoDesktopShellTest {
  * 判据（纯函数）：依赖声明行里出现桌面壳 / UI 栈 / 编排实现，就是 offender。
  *
  * 只看 implementation( 与 api( 两种主源集声明；testImplementation( 不在判据内 ——
- * 验收测试拿编排层是**必要**的，主程序拿它才是问题。
+ * 验收测试拿控制面执行体是**必要**的，主程序拿它才是问题。
  */
 internal fun cliShellOffenders(lines: List<String>): List<String> =
     lines.map { it.trim() }

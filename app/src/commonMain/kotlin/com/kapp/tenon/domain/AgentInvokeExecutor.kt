@@ -67,7 +67,7 @@ data class AgentInvokeExecution(
 
 /**
  * 执行器桥：desktopApp 接到 ControlPlane 的插件派单（`/v1/plugin/task` 语义）；
- * 测试接假实现。**不许**在这个桥里拼发送者 —— 身份只有 AgentSenderId 一个来源。
+ * 测试接假实现。**不许**在这个桥里拼发送者 —— 身份只有 BotSenderId 一个来源。
  */
 interface AgentInvokeExecutor {
     suspend fun execute(request: AgentInvokeTaskRequest): AgentInvokeExecution

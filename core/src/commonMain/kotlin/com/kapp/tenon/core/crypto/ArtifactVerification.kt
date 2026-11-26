@@ -52,8 +52,11 @@ object ArtifactVerification {
         if (declared.isNullOrBlank()) return Status.UNDECLARED
         // declared 不是合法形状时同样按「没有凭据」处理 —— 一条坏凭据不能拿来判失败，
         // 否则对端一个写坏的键就能把所有产物刷成「校验失败」（可见性被滥用成噪声）。
-        if (!isSha256Hex(declared)) return Status.UNDECLARED
+        if (!isSha256Hex(declared)) {
+            return Status.UNDECLARED
+        }
         if (actualHex == null) return Status.FILE_MISSING
+        // Kotlin 权威：FILE_MISSING / UNDECLARED 在到达这里之前已提前返回，两态不混判的红线不变。
         return if (declared == actualHex) Status.OK else Status.MISMATCH
     }
 }

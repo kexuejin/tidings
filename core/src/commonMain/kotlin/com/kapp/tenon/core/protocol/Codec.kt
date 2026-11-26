@@ -126,9 +126,10 @@ object Codec {
         agentIntent: JsonObject? = null,
         agentState: String? = null,
         card: JsonObject? = null,
+        topic: String? = null,
     ) = CodecMsg.groupTextPayload(
         text, groupId, groupRev, mentions, resend, replyTo, senderId,
-        agentSessionId, agentCursor, agentSessionTitle, agentIntent, agentState, card,
+        agentSessionId, agentCursor, agentSessionTitle, agentIntent, agentState, card, topic,
     )
 
     fun recallPayload(targetId: String, groupId: String? = null, groupRev: Int? = null) = CodecMsg.recallPayload(targetId, groupId, groupRev)

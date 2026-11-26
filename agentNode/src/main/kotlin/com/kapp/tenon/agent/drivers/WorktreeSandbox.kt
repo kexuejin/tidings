@@ -644,7 +644,7 @@ class WorktreeSandboxExecutor(
      * 把 patch 里**被修改**（非新建）的文件全文快照进 `<artifactsDir>/files/<相对路径>`。
      *
      * 只快照 `--- a/<path>` + `+++ b/<path>` 成对出现的修改目标：新建文件（`--- /dev/null`）
-     * 由 `StageChain.extractFileFromPatch` 从 `+` 行整份还原，不需要占磁盘。快照的前提是
+     * 由交付侧从 `+` 行整份还原，不需要占磁盘。快照的前提是
      * 工作树里该文件真实存在 —— CLI 删掉的文件不出快照（交付语义里它就是没了）。
      *
      * 防线：路径逐条过 [safeWorktreeFile]，单文件超过 [SNAPSHOT_MAX_BYTES] 跳过、

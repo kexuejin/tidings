@@ -43,6 +43,7 @@ import com.kapp.tenon.generated.resources.Res
 import com.kapp.tenon.generated.resources.ic_bell
 import com.kapp.tenon.generated.resources.ic_clock_pending
 import com.kapp.tenon.generated.resources.ic_folder
+import com.kapp.tenon.generated.resources.ic_grid
 import com.kapp.tenon.generated.resources.ic_info
 import com.kapp.tenon.generated.resources.ic_key
 import com.kapp.tenon.generated.resources.ic_link
@@ -68,6 +69,8 @@ import com.kapp.tenon.generated.resources.desk_prefs_autostart_subtitle
 import com.kapp.tenon.generated.resources.desk_prefs_autostart_title
 import com.kapp.tenon.generated.resources.desk_prefs_autostart_unsupported
 import com.kapp.tenon.generated.resources.desk_prefs_hint
+import com.kapp.tenon.generated.resources.set_automation_entry_title
+import com.kapp.tenon.generated.resources.set_plugins_title
 import com.kapp.tenon.generated.resources.desk_prefs_power_subtitle
 import com.kapp.tenon.generated.resources.desk_prefs_power_title
 import com.kapp.tenon.generated.resources.desk_retry
@@ -162,6 +165,18 @@ public enum class DesktopSettingsNav(
     Capabilities(
         "caps", Res.string.desk_nav_capabilities, GROUP_APPEAR,
         Res.string.desk_nav_group_appear, Res.drawable.ic_shield,
+    ),
+    // 插件管理与手机共用同一个二级屏（原型 m-set-plugins / d-settings-plugins）。
+    // 桌面侧栏只多一条入口，屏内容和读数的来源都由注入的端口决定。
+    Plugins(
+        "plugins", Res.string.set_plugins_title, GROUP_APPEAR,
+        Res.string.desk_nav_group_appear, Res.drawable.ic_grid,
+    ),
+    // 定时任务（定时给 bot 派活）：与手机的「外观与能力」组同组，桌面侧栏多一条入口，
+    // 屏内容与手机共用同一份实现（§2.6）；真 store+runner 由宿主注入的端口提供。
+    Automation(
+        "automation", Res.string.set_automation_entry_title, GROUP_APPEAR,
+        Res.string.desk_nav_group_appear, Res.drawable.ic_clock_pending,
     ),
     DataStorage(
         "data", Res.string.desk_nav_data, GROUP_DATA,
@@ -306,6 +321,9 @@ public fun DesktopSettingsSidebar(
                                 Text(
                                     text = stringResource(it),
                                     style = MaterialTheme.typography.labelSmall,
+                                    // 原型 `.li.ghost .t1{font-weight:500}` / `.dsg .nt{font-weight:500}`：
+                                    // 侧栏次级标注是 500 档，显式写出来供 d-settings 切片解析。
+                                    fontWeight = FontWeight.Medium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.alpha(0.7f),
                                 )

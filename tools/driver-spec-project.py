@@ -1,21 +1,23 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""driver-specs.json -> DriverSpecTable.generated.kt 投影器 + 漂移门禁。
+"""driver-specs.json 单一真源校验器（S8 后不再投影任何编译期 Kotlin 产物）。
 
-方向：JSON 是真源，代码是投影产物（与 design-spec-project.py 的「代码→JSON」相反，
-但漂移检测两头通用：重新生成一遍，与工作区不一致就判红）。
+方向：JSON 是驱动行为的运行期唯一真源。加一家驱动 = 在 drivers 数组里加一条声明，
+零 Kotlin 改动、零投影步骤。编译期投影（:driverSpecProject 与
+DriverSpecTable.generated.kt）已从工具链删除；遗留生成物由 agents-contract/drivers
+纯契约迁移负责清理，本工具不再读它、也不与它比对。
 
-为什么校验必须前移到 codegen
-----------------------------
+为什么校验必须留在真源入口
+------------------------
 身份卡原先是手写的 Kotlin 表，`Spec.init` 的两条 require 在构造期兜底。JSON 一旦成为真源，
 拼错键、缺字段、role/mechanism 写错、支持性与通道不一致，全是「编译通过、派单时才炸」甚至
-静默回落默认。所以这里在生成前就把这些判据跑一遍，任一条不过就不出包；Kotlin 侧的 require
-保留作双保险（它是公开 data class 的构造契约，别人 new 出来也要挡）。
+静默回落默认。所以这里在加载真源时就把判据跑一遍，任一条不过就非零退出；Kotlin 侧的
+require 保留作双保险（它是公开 data class 的构造契约，别人 new 出来也要挡）。
 
 用法（工作目录 = 仓库根）：
-    python3 tools/driver-spec-project.py --write --root .     # 从 JSON 重新投影 .kt
-    python3 tools/driver-spec-project.py --check --root .     # 门禁：漂移即退出码 1
-    python3 tools/driver-spec-project.py --self-test          # 量具自检，不碰工作区
+    python3 tools/driver-spec-project.py --check --root .     # 门禁：校验单一真源，非法即退出码 1
+    python3 tools/driver-spec-project.py --self-test          # 量具自检，喂已知坏规格必须逐条报红
+    python3 tools/driver-spec-project.py --driver-keys --root . # 打印 driver key 集（供 manifest 门禁消费）
 """
 import argparse
 import json
@@ -25,12 +27,11 @@ from typing import Any, Dict, List, Tuple
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SPEC_REL = "agent-contract/driver-specs.json"
-OUT_REL = "agent-contract/src/main/kotlin/com/kapp/tenon/agent/drivers/DriverSpecTable.generated.kt"
 
 TOP_KEYS = {"schemaVersion", "note", "drivers", "sandboxHomeLinks", "launch", "argvPlaceholders", "probeLimits"}
 DRIVER_KEYS = {
     "key", "displayName", "vendor", "role", "supportsPerTaskModel", "modelFlag",
-    "modelMechanism", "shortName", "workerPriority", "reviewerPriority",
+    "modelMechanism", "shortName",
     "envKeys", "networkPolicy", "sandboxMode", "discovery", "argv", "modelProbe", "authProbe",
 }
 ROLES = {"WORKER", "REVIEWER", "BOTH"}
@@ -45,7 +46,7 @@ MODEL_PROBE_KINDS = {"LIST", "CONFIG", "NONE"}
 MODEL_PROBE_KEYS = {"kind", "argv", "parser", "catalogSource", "note"}
 CATALOG_SOURCE_KEYS = {"provider", "driver", "prefix"}
 # 模型探针 parser 是「机制 id」：表里只放 id，函数实现在 DriverModelCatalog 注册。
-# codegen 钉 id 在这个集合里，守卫再钉代码侧注册表与它严格相等（新增 parser 必须两头同步）。
+# 本校验器钉 id 在这个集合里，守卫再钉代码侧注册表与它严格相等（新增 parser 必须两头同步）。
 MODEL_PARSERS = {"two-column", "codex-json", "dsh-default"}
 PROBE_LIMIT_KEYS = {"modelCatalogTtlMs", "modelProbeTimeoutMs", "note"}
 # authProbe 三形态（方案 §2.3 + agy 的 CLI_MARKER 实测形态）：
@@ -72,10 +73,10 @@ SUPPORTED_SCHEMA = 1
 
 
 class SpecError(Exception):
-    """真源不合法或投影漂移。"""
+    """driver-specs.json 真源不合法。"""
 
 
-# ── 校验（生成前跑，等价于 kotlinx `ignoreUnknownKeys = false` + Spec.init） ──
+# ── 校验（加载真源时跑，等价于 kotlinx `ignoreUnknownKeys = false` + Spec.init） ──
 def _require_keys(obj: Dict[str, Any], allowed: set, label: str) -> None:
     unknown = set(obj) - allowed
     if unknown:
@@ -89,7 +90,7 @@ def _require_keys(obj: Dict[str, Any], allowed: set, label: str) -> None:
 def validate(spec: Dict[str, Any]) -> List[Dict[str, Any]]:
     _require_keys(spec, TOP_KEYS, "driver-specs.json")
     if spec.get("schemaVersion") != SUPPORTED_SCHEMA:
-        raise SpecError(f"schemaVersion={spec.get('schemaVersion')!r}，本投影器只认 {SUPPORTED_SCHEMA}")
+        raise SpecError(f"schemaVersion={spec.get('schemaVersion')!r}，本校验器只认 {SUPPORTED_SCHEMA}")
     drivers = spec.get("drivers")
     if not isinstance(drivers, list) or not drivers:
         raise SpecError("drivers 必须是非空数组")
@@ -126,11 +127,6 @@ def validate(spec: Dict[str, Any]) -> List[Dict[str, Any]]:
         short = d["shortName"]
         if short is not None and (not isinstance(short, str) or not short.strip()):
             raise SpecError(f"{label}.shortName 必须是非空字符串或 null")
-
-        for field in ("workerPriority", "reviewerPriority"):
-            v = d[field]
-            if v is not None and (not isinstance(v, int) or isinstance(v, bool)):
-                raise SpecError(f"{label}.{field} 必须是整数或 null")
 
         # 复刻 CliDriverSpecs.Spec.init 的两条不变式（effectiveModelMechanism = mech ?: (flag ? FLAG : NONE)）
         effective = mech if mech is not None else ("FLAG" if flag is not None else "NONE")
@@ -490,7 +486,7 @@ def _validate_launch(spec: Dict[str, Any]) -> None:
 
 
 def _validate_home_links(spec: Dict[str, Any], drivers: List[Dict[str, Any]]) -> None:
-    """顶层 sandboxHomeLinks：顺序即投影顺序；owner 必须归属某家或 shared（带理由）。"""
+    """顶层 sandboxHomeLinks：顺序即声明顺序；owner 必须归属某家或 shared（带理由）。"""
     links = spec.get("sandboxHomeLinks")
     if not isinstance(links, list) or not links:
         raise SpecError("sandboxHomeLinks 必须是非空数组")
@@ -522,226 +518,12 @@ def _validate_home_links(spec: Dict[str, Any], drivers: List[Dict[str, Any]]) ->
             raise SpecError(f"{label}: shared 项必须带 note 理由（半年后没人敢改就得靠它）")
 
 
-# ── 投影 ──
-def _kt_string(s: str) -> str:
-    # 基础转义防手改引入非法字面量。$ 也必须转义：argv 模板里的 "${prompt}" 若原样投影，
-    # Kotlin 会把它当字符串插值、编译期找不叫 prompt 的标识符而红（本仓 KDoc 注释吃 */ 同类陷阱）。
-    return '"' + s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("$", "\\$") + '"'
-
-
-def _kt_string_list(items: List[str], indent: str) -> str:
-    if not items:
-        return "emptyList()"
-    return "listOf(\n" + "".join(f"{indent}    {_kt_string(x)},\n" for x in items) + f"{indent})"
-
-
-def render(drivers: List[Dict[str, Any]], spec: Dict[str, Any]) -> str:
-    header = (
-        "// SPDX-License-Identifier: GPL-3.0-only\n"
-        "\n"
-        "// DO NOT EDIT —— 由 `./gradlew :driverSpecProject` 从 agent-contract/driver-specs.json 投影生成。\n"
-        "// 手改会在 :driverSpecDrift 判红；要改规格请改 JSON 后重新投影。\n"
-        "package com.kapp.tenon.agent.drivers\n"
-        "\n"
-        "/**\n"
-        " * 内置 CLI 驱动数据行，由 JSON 真源投影。公开面 [CliDriverSpecs] 只读引用本表，\n"
-        " * 枚举与 require 在 Kotlin 侧保留作双保险。行为声明（envKeys/networkPolicy/\n"
-        " * sandboxMode/homeLinks）也在这里投影，生产代码经 [CliDriverSpecs] 的公开访问器消费。\n"
-        " */\n"
-        "internal val driverSpecRows: List<CliDriverSpecs.Spec> = listOf(\n"
-    )
-    lines = [header]
-    for d in drivers:
-        lines.append("    CliDriverSpecs.Spec(\n")
-        lines.append(f"        key = {_kt_string(d['key'])},\n")
-        lines.append(f"        displayName = {_kt_string(d['displayName'])},\n")
-        lines.append(f"        vendor = {_kt_string(d['vendor'])},\n")
-        lines.append(f"        role = CliDriverSpecs.Role.{d['role']},\n")
-        lines.append(f"        supportsPerTaskModel = {'true' if d['supportsPerTaskModel'] else 'false'},\n")
-        if d["modelFlag"] is not None:
-            lines.append(f"        modelFlag = {_kt_string(d['modelFlag'])},\n")
-        if d["modelMechanism"] is not None:
-            lines.append(f"        modelMechanism = CliDriverSpecs.ModelMechanism.{d['modelMechanism']},\n")
-        if d["shortName"] is not None:
-            lines.append(f"        shortName = {_kt_string(d['shortName'])},\n")
-        if d["workerPriority"] is not None:
-            lines.append(f"        workerPriority = {d['workerPriority']},\n")
-        if d["reviewerPriority"] is not None:
-            lines.append(f"        reviewerPriority = {d['reviewerPriority']},\n")
-        lines.append("    ),\n")
-    lines.append(")\n")
-
-    # 每家的凭证白名单（键名，永不含值）。
-    lines.append("\n/** 每家子进程凭证注入白名单的变量名（只含名字，值绝不进投影）。 */\n")
-    lines.append("internal val driverEnvKeysByKey: Map<String, List<String>> = linkedMapOf(\n")
-    for d in drivers:
-        lines.append(f"    {_kt_string(d['key'])} to {_kt_string_list(d['envKeys'], '        ')},\n")
-    lines.append(")\n")
-
-    # 每家的沙箱网络策略。
-    lines.append("\n/** 每家沙箱网络策略（全集 OPEN：模型 API 必须出网，OPEN 已含 loopback）。 */\n")
-    lines.append("internal val driverNetworkPolicyByKey: Map<String, CliDriverSpecs.NetworkPolicy> = linkedMapOf(\n")
-    for d in drivers:
-        lines.append(f"    {_kt_string(d['key'])} to CliDriverSpecs.NetworkPolicy.{d['networkPolicy']},\n")
-    lines.append(")\n")
-
-    # sandboxMode：只有声明了的对象才进表，其余家缺席（不是 null 占位）。
-    lines.append("\n/** 需要 --sandbox 取值的驱动（当前仅 codex）：env 键 / 合法值 / 默认值。 */\n")
-    lines.append("internal val driverSandboxModeByKey: Map<String, CliDriverSpecs.SandboxModeSpec> = linkedMapOf(\n")
-    for d in drivers:
-        sm = d["sandboxMode"]
-        if sm is None:
-            continue
-        allowed = _kt_string_list(sm["allowed"], "            ")
-        lines.append(f"    {_kt_string(d['key'])} to CliDriverSpecs.SandboxModeSpec(\n")
-        lines.append(f"        envVar = {_kt_string(sm['envVar'])},\n")
-        lines.append(f"        allowed = {allowed},\n")
-        lines.append(f"        default = {_kt_string(sm['default'])},\n")
-        lines.append("    ),\n")
-    lines.append(")\n")
-
-    # 每家的可执行文件发现声明。
-    lines.append("\n/** 每家可执行文件发现声明（机制在 CliDiscovery，值在这里）。 */\n")
-    lines.append("internal val driverDiscoveryByKey: Map<String, CliDriverSpecs.DiscoverySpec> = linkedMapOf(\n")
-    for d in drivers:
-        disc = d["discovery"]
-        ebr = _kt_string(disc["extraBinRelative"]) if disc["extraBinRelative"] is not None else "null"
-        epd = _kt_string_list(disc["extraPathDirs"], "            ")
-        lines.append(f"    {_kt_string(d['key'])} to CliDriverSpecs.DiscoverySpec(\n")
-        lines.append(f"        envVar = {_kt_string(disc['envVar'])},\n")
-        lines.append(f"        bin = {_kt_string(disc['bin'])},\n")
-        lines.append(f"        extraBinRelative = {ebr},\n")
-        lines.append(f"        extraPathDirs = {epd},\n")
-        lines.append("    ),\n")
-    lines.append(")\n")
-
-    # 每家的 argv 模板骨架（四份可选）。
-    lines.append("\n/** 每家 argv 模板骨架；动态 token 由 CliArgv.render 按占位符替换。 */\n")
-    lines.append("internal val driverArgvByKey: Map<String, CliDriverSpecs.ArgvSpec> = linkedMapOf(\n")
-    for d in drivers:
-        argv = d["argv"]
-        plain = _kt_string_list(argv["plain"], "            ")
-        sandbox = _kt_string_list(argv["sandbox"], "            ") if "sandbox" in argv else "null"
-        resume_plain = _kt_string_list(argv["resumePlain"], "            ") if "resumePlain" in argv else "null"
-        resume_sandbox = _kt_string_list(argv["resumeSandbox"], "            ") if "resumeSandbox" in argv else "null"
-        lines.append(f"    {_kt_string(d['key'])} to CliDriverSpecs.ArgvSpec(\n")
-        lines.append(f"        plain = {plain},\n")
-        lines.append(f"        sandbox = {sandbox},\n")
-        lines.append(f"        resumePlain = {resume_plain},\n")
-        lines.append(f"        resumeSandbox = {resume_sandbox},\n")
-        lines.append("    ),\n")
-    lines.append(")\n")
-
-    # 启动形态判定规则。
-    lines.append("\n/** 启动形态判定：node 后缀。 */\n")
-    launch_exts = _kt_string_list(spec["launch"]["nodeExtensions"], "        ")
-    lines.append("internal val driverLaunch: CliDriverSpecs.LaunchSpec = CliDriverSpecs.LaunchSpec(\n")
-    lines.append(f"    nodeExtensions = {launch_exts},\n")
-    lines.append(")\n")
-
-    # 每家的模型目录探针声明（kind/argv/parser id/catalogSource）。parser 函数实现在代码侧。
-    lines.append("\n/** 每家模型目录探针声明；parser 是机制 id，函数实现在 DriverModelCatalog 注册。 */\n")
-    lines.append("internal val driverModelProbeByKey: Map<String, CliDriverSpecs.ModelProbeSpec> = linkedMapOf(\n")
-    for d in drivers:
-        mp = d["modelProbe"]
-        argv = _kt_string_list(mp["argv"], "            ") if "argv" in mp else "emptyList()"
-        parser = _kt_string(mp["parser"]) if "parser" in mp else "null"
-        lines.append(f"    {_kt_string(d['key'])} to CliDriverSpecs.ModelProbeSpec(\n")
-        lines.append(f"        kind = CliDriverSpecs.ModelProbeKind.{mp['kind']},\n")
-        lines.append(f"        argv = {argv},\n")
-        lines.append(f"        parser = {parser},\n")
-        if "catalogSource" in mp:
-            cs = mp["catalogSource"]
-            lines.append("        catalogSource = CliDriverSpecs.CatalogSource(\n")
-            lines.append(f"            provider = {_kt_string(cs['provider'])},\n")
-            lines.append(f"            driver = {_kt_string(cs['driver'])},\n")
-            lines.append(f"            prefix = {_kt_string(cs['prefix'])},\n")
-            lines.append("        ),\n")
-        else:
-            lines.append("        catalogSource = null,\n")
-        lines.append("    ),\n")
-    lines.append(")\n")
-
-    # 探测时限（TTL / 单次超时）。
-    limits = spec["probeLimits"]
-    lines.append("\n/** 探测时限：目录缓存 TTL 与单次列表命令超时（毫秒）。 */\n")
-    lines.append("internal val driverProbeLimits: CliDriverSpecs.ProbeLimits = CliDriverSpecs.ProbeLimits(\n")
-    lines.append(f"    modelCatalogTtlMs = {limits['modelCatalogTtlMs']}L,\n")
-    lines.append(f"    modelProbeTimeoutMs = {limits['modelProbeTimeoutMs']}L,\n")
-    lines.append(")\n")
-
-    # 每家的登录态探针声明（kind/argv/signals/golden/marker）。判定机制留代码，这里只投影声明与夹具。
-    lines.append("\n/** 每家登录态探针声明：argv/正则信号/golden 夹具/marker；判定逻辑在 CliAuthProbes/AgyAuthProbe。 */\n")
-    lines.append("internal val driverAuthProbeByKey: Map<String, CliDriverSpecs.AuthProbeSpec> = linkedMapOf(\n")
-    for d in drivers:
-        ap = d["authProbe"]
-        lines.append(f"    {_kt_string(d['key'])} to CliDriverSpecs.AuthProbeSpec(\n")
-        lines.append(f"        kind = CliDriverSpecs.AuthProbeKind.{ap['kind']},\n")
-        argv = _kt_string_list(ap["argv"], "            ") if "argv" in ap else "emptyList()"
-        lines.append(f"        argv = {argv},\n")
-        lines.append(f"        authenticatedOnExitZero = {'true' if ap.get('authenticatedOn') == 'EXIT_ZERO' else 'false'},\n")
-        # signals（CLI_CMD）
-        if "signals" in ap:
-            lines.append("        signals = listOf(\n")
-            for s in ap["signals"]:
-                lines.append("            CliDriverSpecs.AuthSignal(\n")
-                lines.append(f"                verdict = CliDriverSpecs.AuthVerdict.{s['verdict']},\n")
-                regex = _kt_string(s["regex"]) if "regex" in s else "null"
-                lines.append(f"                regex = {regex},\n")
-                lines.append(f"                ignoreCase = {'true' if s.get('ignoreCase') is True else 'false'},\n")
-                lines.append(f"                blank = {'true' if s.get('blank') is True else 'false'},\n")
-                lines.append("            ),\n")
-            lines.append("        ),\n")
-        else:
-            lines.append("        signals = emptyList(),\n")
-        # CLI_MARKER 字段
-        marker = _kt_string(ap["notAuthenticatedMarker"]) if "notAuthenticatedMarker" in ap else "null"
-        lines.append(f"        notAuthenticatedMarker = {marker},\n")
-        lines.append(f"        markerIgnoreCase = {'true' if ap.get('markerIgnoreCase') is True else 'false'},\n")
-        # 「已登录信号不足以画绿灯」的声明（opencode 的 stored 只证明存过凭证）。
-        lines.append(f"        authenticatedIsHint = {'true' if ap.get('authenticatedIsHint') is True else 'false'},\n")
-        # FILE 字段
-        cks = _kt_string_list(ap["credentialKeys"], "            ") if "credentialKeys" in ap else "emptyList()"
-        lines.append(f"        credentialKeys = {cks},\n")
-        cf = _kt_string(ap["credentialFile"]) if "credentialFile" in ap else "null"
-        lines.append(f"        credentialFile = {cf},\n")
-        # golden
-        if "golden" in ap:
-            lines.append("        golden = listOf(\n")
-            for g in ap["golden"]:
-                lines.append("            CliDriverSpecs.AuthGolden(\n")
-                lines.append(f"                exitCode = {g['exitCode']},\n")
-                lines.append(f"                text = {_kt_string(g['text'])},\n")
-                lines.append(f"                verdict = CliDriverSpecs.AuthVerdict.{g['verdict']},\n")
-                lines.append("            ),\n")
-            lines.append("        ),\n")
-        else:
-            lines.append("        golden = emptyList(),\n")
-        lines.append("    ),\n")
-    lines.append(")\n")
-
-    # 沙箱 HOME 挂载清单：扁平有序，owner 仅作注释（供人/守卫读，不进投影值）。
-    lines.append("\n/** 沙箱 HOME 挂载白名单：扁平有序，顺序即投影顺序。 */\n")
-    lines.append("internal val driverSandboxHomeLinks: List<String> = listOf(\n")
-    for link in spec["sandboxHomeLinks"]:
-        owner_note = f"— {link['owner']}"
-        if link.get("note"):
-            owner_note += f": {link['note']}"
-        lines.append(f"    {_kt_string(link['path'])}, // {owner_note}\n")
-    lines.append(")\n")
-    return "".join(lines)
-
-
 def load_spec(root: str) -> Dict[str, Any]:
     path = os.path.join(root, SPEC_REL)
     if not os.path.isfile(path):
         raise SpecError(f"真源不存在：{path}")
     with open(path, encoding="utf-8") as fh:
         return json.load(fh)
-
-
-def out_path(root: str) -> str:
-    return os.path.join(root, OUT_REL)
 
 
 # ── 量具自检 ──
@@ -752,7 +534,7 @@ def self_test() -> int:
         "drivers": [{
             "key": "x", "displayName": "X", "vendor": "v", "role": "WORKER",
             "supportsPerTaskModel": True, "modelFlag": "--model", "modelMechanism": None,
-            "shortName": None, "workerPriority": 1, "reviewerPriority": None,
+            "shortName": None,
             "envKeys": ["X_API_KEY"],
             "networkPolicy": "OPEN",
             "sandboxMode": {"envVar": "TENON_X_SANDBOX", "allowed": ["a", "b"], "default": "a"},
@@ -811,6 +593,21 @@ def self_test() -> int:
     expect_bad("role 拼错", lambda s: s["drivers"][0].update({"role": "WORKR"}))
     expect_bad("schema 版本不符", lambda s: s.update({"schemaVersion": 99}))
     expect_bad("重复 key", lambda s: s["drivers"].append(copy.deepcopy(s["drivers"][0])))
+    # 「加一家驱动只写 JSON 零代码」的正向钉子：从零构造一条合法声明追加进去，校验器必须放行。
+    # 若这里需要改任何 Kotlin/工具代码才能通过，运行期单一真源就名存实亡。
+    new_driver = copy.deepcopy(base["drivers"][0])
+    new_driver["key"] = "new-vendor-cli"
+    new_driver["displayName"] = "New Vendor"
+    new_driver["vendor"] = "new-vendor"
+    new_driver["envKeys"] = ["NEW_VENDOR_API_KEY"]
+    new_driver["discovery"] = {
+        "envVar": "TENON_NEW_VENDOR_CLI", "bin": "new-vendor",
+        "extraBinRelative": None, "extraPathDirs": [],
+    }
+    with_new = copy.deepcopy(base)
+    with_new["drivers"].append(new_driver)
+    with_new["sandboxHomeLinks"].append({"path": ".new-vendor", "owner": "new-vendor-cli"})
+    expect_ok("加一家驱动只写 JSON", with_new)
     expect_bad("支持性与通道冲突", lambda s: s["drivers"][0].update({"supportsPerTaskModel": False}))
     expect_bad("flag 不属于 NONE 通道", lambda s: s["drivers"][0].update(
         {"modelMechanism": "NONE", "modelFlag": "--model", "supportsPerTaskModel": False}))
@@ -943,17 +740,14 @@ def self_test() -> int:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--write", action="store_true", help="从 JSON 重新投影 .kt")
-    ap.add_argument("--check", action="store_true", help="门禁：重新生成并与工作区 .kt 逐字节比对")
-    ap.add_argument("--self-test", action="store_true", help="量具自检")
+    ap.add_argument("--check", action="store_true", help="门禁：校验 driver-specs.json 单一真源")
+    ap.add_argument("--self-test", action="store_true", help="量具自检：已知坏规格必须逐条报红")
+    ap.add_argument("--driver-keys", action="store_true", help="打印 driver key 集（manifest 门禁消费）")
     ap.add_argument("--root", default=".", help="仓库根，默认当前目录")
     args = ap.parse_args()
 
     if args.self_test:
         return self_test()
-    if args.write == args.check:
-        print("必须且只能给 --write 或 --check 之一", file=sys.stderr)
-        return 2
 
     root = os.path.abspath(args.root)
     try:
@@ -963,30 +757,16 @@ def main() -> int:
         print(f"driver-specs.json 校验失败：{e}", file=sys.stderr)
         return 1
 
-    generated = render(drivers, spec)
-    path = out_path(root)
-    if args.write:
-        with open(path, "w", encoding="utf-8", newline="\n") as fh:
-            fh.write(generated)
-        print(f"已投影 {len(drivers)} 家 -> {path}")
+    if args.driver_keys:
+        for d in drivers:
+            print(d["key"])
         return 0
 
-    # --check
-    if not os.path.isfile(path):
-        print(f"生成物缺失：{path}（跑 :driverSpecProject）", file=sys.stderr)
-        return 1
-    with open(path, encoding="utf-8") as fh:
-        actual = fh.read()
-    if actual != generated:
-        print("driver-specs.json 与 DriverSpecTable.generated.kt 漂移：跑 :driverSpecProject 重新投影。",
-              file=sys.stderr)
-        import difflib
-        sys.stderr.writelines(difflib.unified_diff(
-            actual.splitlines(keepends=True), generated.splitlines(keepends=True),
-            fromfile="工作区", tofile="JSON 投影",
-        ))
-        return 1
-    print(f"漂移门禁通过：{len(drivers)} 家身份卡与生成物一致")
+    if not args.check:
+        print("请给 --check / --self-test / --driver-keys 之一", file=sys.stderr)
+        return 2
+
+    print(f"driver-specs.json 单一真源校验通过：{len(drivers)} 家驱动声明合法（无编译期投影产物）")
     return 0
 
 

@@ -21,7 +21,7 @@
     <string name="common_copied">已复制</string>
     <string name="common_online">在线</string>
     <string name="common_offline">离线</string>
-    <string name="common_agent">Agent</string>
+    <string name="common_agent">bot</string>
     <string name="common_human">同事</string>
     <string name="common_unknown">未知</string>
     <!-- 群成员/发送者缺名时的兜底：说「未知成员」而不是吐 nodeId 前 8 位那串十六进制。 -->
@@ -41,7 +41,7 @@
     <string name="conv_filter_all">全部</string>
     <string name="conv_filter_unread">未读</string>
     <string name="conv_filter_groups">群聊</string>
-    <string name="conv_filter_agents">智能体</string>
+    <string name="conv_filter_agents">bot</string>
     <string name="conv_filter_people">同事</string>
     <string name="conv_filter_workspaces">项目目录</string>
     <string name="conv_filter_empty_title">这个筛选下没有会话</string>
@@ -67,7 +67,7 @@
     <string name="chat_empty_message">发第一条吧。对方离线也没关系，消息会排队等它上线。</string>
     <string name="chat_first_message">写第一条消息</string>
     <string name="chat_no_selection_title">选一个会话</string>
-    <string name="chat_no_selection_message">选联系人或智能体，就能开始聊。</string>
+    <string name="chat_no_selection_message">选联系人或 bot，就能开始聊。</string>
     <string name="chat_composer_hint">说点什么…</string>
     <string name="chat_send">发送</string>
     <!-- 表情入口的无障碍朗读文本。两个壳共用一条：桌面浮层和手机托盘的布局不同，
@@ -204,7 +204,7 @@
     <string name="banner_group_no_permission">只有群主或管理员有权移出成员。</string>
     <!-- 无权限者 @ 了 agent：说明为什么没执行，并给一个申请入口。%1$s = agent 名。 -->
     <string name="chat_agent_not_authorized">%1$s 没有执行：你不在它的授权名单里</string>
-    <string name="chat_team_mention_ambiguous">一条消息只 @ 一个执行目标（领队或组员）；请拆开发送</string>
+    <string name="chat_agent_mention_ambiguous">一条消息只 @ 一个执行目标（领队或组员）；请拆开发送</string>
     <string name="chat_agent_delegated_by_tag">%1$s 本机接不了，任务已按标签 %2$s 委派给远端节点</string>
     <!-- 派单终局失败：哪一单、谁失败、为什么。%1$s = 工单标题，%2$s = agent，%3$s = 原因。 -->
     <string name="chat_agent_dispatch_failed">「%1$s」由 %2$s 执行失败：%3$s</string>
@@ -257,7 +257,7 @@
     <string name="chat_group_copy_id">复制群 ID</string>
     <string name="chat_group_id_copied">已复制</string>
     <!-- agent 成员行上的徽标：过去硬编码 "🤖 Agent Bot"。 -->
-    <string name="group_member_agent_badge">智能体</string>
+    <string name="group_member_agent_badge">bot</string>
     <string name="chat_group_members_header">成员（%1$d）</string>
     <string name="chat_group_info_hint">群元数据只在成员之间同步；邀请成员与移出成员由群内规则判定。</string>
     <string name="chat_group_add_member">邀请新成员</string>
@@ -500,12 +500,6 @@
     <string name="hub_activity_last_format">最后活动 %1$s</string>
     <string name="hub_activity_offline_format">离线 · 最后活动 %1$s</string>
     <!-- 员工详情的「任职」段（多对多，每团队一份名字/角色）。 -->
-    <string name="agent_detail_assignments_section_title">任职</string>
-    <string name="agent_detail_no_assignments">还没有入驻任何团队</string>
-    <string name="agent_detail_assignment_leader">领队</string>
-    <string name="agent_detail_assignment_member">组员</string>
-    <string name="agent_detail_default_team_mark">主团队</string>
-    <string name="agent_detail_default_team_inferred">推断</string>
     <!-- 执行配置（规范 §4.0）：一张「团队 × 员工」的矩阵。入口在智能体页目录卡上方，
          只有拿得到执行档端口（宿主本机）时才画。 -->
     <string name="exec_config_entry">执行配置</string>
@@ -527,54 +521,19 @@
     <!-- 智能体详情页（Phase B4）：点卡片的第一落点，实体视角整页。分段标题、空段与
          会话数各一条；「未暴露」复用 group_project_directory_unset，未命名目录与会话
          复用 conv_inbox_ws_row_unnamed / agent_session_untitled —— 同一个事实只有一份文案。 -->
-    <string name="agent_detail_groups_section_title">服务群</string>
-    <string name="agent_detail_workspaces_section_title">项目目录</string>
-    <string name="agent_detail_sessions_section_title">会话</string>
-    <string name="agent_detail_members_title">组员</string>
-    <string name="agent_detail_no_groups">还没有入驻任何协同群</string>
-    <string name="agent_detail_no_workspace">名下还没有项目目录</string>
     <string name="agent_detail_ws_session_count">%1$d 个会话</string>
-    <string name="agent_detail_missing_title">这个智能体已经不在列表里</string>
     <string name="agent_detail_missing_body">它的席位或项目目录可能已经撤销。返回卡片流看看别的。</string>
-    <string name="agent_employee_register">登记为员工</string>
-    <string name="agent_employee_edit">编辑员工</string>
-    <string name="agent_employee_dialog_title_register">登记为员工</string>
-    <string name="agent_employee_dialog_title_edit">编辑员工</string>
-    <string name="agent_employee_name_label">员工名</string>
-    <string name="agent_employee_name_hint">可含中文，例如「前端小王」</string>
-    <string name="agent_employee_duty_label">角色预设 / 标签</string>
-    <string name="agent_employee_token_hint">群里 @ 用的名字由员工名自动生成，不随改名变动。</string>
-    <string name="agent_employee_unavailable">这个智能体还没上报身份，暂时无法登记。等它连上宿主再试。</string>
-    <string name="agent_employee_scope_label">谁能调用</string>
-    <string name="agent_employee_scope_owner">仅我可用</string>
-    <string name="agent_employee_scope_members">群内成员都可调用</string>
-    <string name="agent_employee_scope_owner_hint">群里其他人 @ 它会被告知没有执行权；我自己的其他设备要在可信设备里批准过才能用。</string>
-    <string name="agent_employee_scope_members_hint">这个群里的任何成员 @ 它，都会真的在这台机器上跑命令。确定这个群里的成员都可信再开。</string>
     <string name="agent_employee_scope_rejected">「谁能调用」没改成：这次设置没有写进本机，这个员工仍是原来的档位。</string>
-    <string name="agent_employee_save">保存</string>
     <string name="employee_profile_saved">员工档案已保存：%1$s</string>
     <string name="employee_profile_saved_aliased">员工档案已保存：%1$s（在 %2$s 用的是本群别名）</string>
-    <string name="employee_profile_rejected">员工档案没有保存：名字不合法，或这个智能体已经有档案了。</string>
+    <string name="employee_profile_rejected">员工档案没有保存：名字不合法，或这个 bot 已经有档案了。</string>
     <!-- 注销（下编）：档案删了、席位不动。前半句说做成了什么，后半句是最容易被误读的那件事。 -->
     <string name="employee_profile_forgotten">员工档案已注销：%1$s；群里的席位还在。</string>
     <string name="employee_profile_forgotten_partial">员工档案已注销：%1$s，但有 %2$d 个群没摘掉引用 —— 那边的席位还显示旧名。</string>
     <!-- 档案管理（登记簿视角）。行上把 @ token 与职责摆出来，是这一档唯一比名录多给的信息。 -->
-    <string name="agent_profile_section_title">员工档案</string>
-    <string name="agent_profile_hint">名字与 @ 记在这里；注销不踢人。</string>
-    <string name="agent_profile_meta_groups_format">@%1$s · %2$s · %3$d 个群</string>
-    <string name="agent_profile_meta_alone_format">@%1$s · %2$s · 不在任何群</string>
-    <string name="agent_profile_empty">还没有登记过员工。给本机智能体起个名字，它就成了一名员工。</string>
-    <string name="agent_profile_new">新建档案</string>
-    <string name="agent_profile_edit">编辑档案</string>
-    <string name="agent_profile_forget">注销档案</string>
-    <string name="agent_profile_forget_body">「%1$s」的档案会被删除。</string>
-    <string name="agent_profile_forget_hint">它仍留在原来的群里，@ 名字不变；只是不再有员工名。</string>
     <string name="workspace_no_sessions">暂无会话</string>
     <!-- 工作区详情的整屏空态：工作区对象不存在且一条会话都没有时。
          此前这一屏只剩一张写着「暂无会话」的小卡，大半屏是空的 —— 空态没有"出路"。 -->
-    <string name="workspace_detail_empty_title">这个项目目录还没有任何会话</string>
-    <string name="workspace_detail_empty_body">智能体宿主还没有为它上报会话。等它跑起来、或者先回项目目录列表看看别的。</string>
-    <string name="workspace_detail_empty_back">回到项目目录列表</string>
     <!--
       声明了 N 条会话、但这一屏本地还没拉到任何一条时用的话。
 
@@ -607,22 +566,11 @@
     <string name="workspace_unassigned">未归属项目目录</string>
 <!-- 空态页头。原型 screenAgentsEmpty（relay.html:4564）写死「0 个工作区」—— 四个零是噪音，
      空屏只报这一档。 -->
-<string name="agent_empty_subtitle">%1$d 个项目目录</string>
     <!-- 空态（原型 relay.html:4563-4579 screenAgentsEmpty）：警告条 +「Agent（0）」段头 + 卡内说明 +「去看看节点」行。
          文案**不印 wire 键**：原型 relay.html:4562 注释写死「不印 `ag1` 这种 wire 键（R2）」。 -->
-    <string name="agent_empty_title">还没有智能体在运行</string>
-    <string name="agent_empty_message">接好一个底座、创建第一个员工之后，它的项目目录会出现在这里。</string>
-    <string name="agent_empty_section">智能体（0）</string>
-    <string name="agent_empty_card">这台电脑和已连上的设备上都还没有智能体在运行。接好底座、创建员工后，卡片会自动出现在这里。</string>
-    <string name="agent_empty_exit_title">去看看节点</string>
-    <string name="agent_empty_exit_body">确认设备在线，再回来看这里</string>
     <!-- 新手冷启动引导卡（UX 规范 §2.6）：已经有项目目录、但一个都还没绑群时出现。
          它**不替代空态** —— 空态成立时一个目录都没有，那颗按钮会变成死按钮
          （判据见 domain/FirstProjectOnboarding.kt）。 -->
-    <string name="agent_onboarding_device_title">发现局域网可用设备：%1$s（在线）</string>
-    <string name="agent_onboarding_device_body">该设备已就绪，随时可以为你分配数字员工团队</string>
-    <string name="agent_onboarding_bind_target">将关联目录：%1$s</string>
-    <string name="agent_onboarding_bind_cta">立即为它关联第一个项目</string>
     <string name="agent_offline_title">智能体离线</string>
     <string name="agent_offline_message">它上次在线是 %1$s。消息会排队，等它回来自动补发。</string>
     <string name="agent_messages_title">聊天消息</string>
@@ -644,10 +592,10 @@
          没有证据时整行不画 —— 见 feature/chat/AgentComposerStatus.kt。 -->
     <!-- 排队中：指令在这个会话的队列里，要等当前这一轮结束才轮到它。 -->
     <string name="chat_composer_status_queued">指令已排队，等这一轮结束就轮到它</string>
-    <string name="chat_composer_status_thinking">智能体正在思考 / 执行中…</string>
+    <string name="chat_composer_status_thinking">bot 正在思考 / 执行中…</string>
     <string name="chat_composer_status_awaiting_approval">等待你审批工具调用…</string>
-    <string name="chat_composer_status_unresponsive">智能体已停止响应（最近没有新动作）</string>
-    <string name="chat_composer_status_stopped">智能体已停止（执行出错）</string>
+    <string name="chat_composer_status_unresponsive">bot 已停止响应（最近没有新动作）</string>
+    <string name="chat_composer_status_stopped">bot 已停止（执行出错）</string>
     <string name="agent_session_meta">%1$s · %2$s</string>
     <string name="agent_session_started">开始于 %1$s</string>
     <string name="agent_session_events_count">%1$d 条事件</string>
@@ -754,7 +702,7 @@
     <string name="trusted_devices_copy_node_id">复制节点 ID</string>
     <string name="trusted_devices_copy_pairing_link">复制配对链接</string>
     <string name="device_trust_title">设备接入</string>
-    <string name="device_trust_desc">决定「没有配对码的设备」能不能连进来。与下面的 agent 授权是两回事。</string>
+    <string name="device_trust_desc">决定「没有配对码的设备」能不能连进来。与下面的 bot 授权是两回事。</string>
     <string name="device_trust_verify">需验证（推荐）</string>
     <string name="device_trust_verify_desc">陌生设备要你在这里点一次批准</string>
     <string name="device_trust_auto">自动信任</string>
@@ -769,7 +717,7 @@
     <string name="device_trust_invite_hint">让对方扫这张码：它只带本机公钥、不带配对密钥，所以对方连进来时会先出现在上面的「待处理设备申请」里，由你决定放不放。</string>
     <string name="device_trust_invite_copy">复制邀请链接</string>
     <string name="device_trust_invite_unavailable">luciola 身份还没就绪，暂时印不出邀请码。</string>
-    <string name="device_trust_note">这一档只管能不能连上；能调用哪些 agent 由下面的授权决定。</string>
+    <string name="device_trust_note">这一档只管能不能连上；能调用哪些 bot 由下面的授权决定。</string>
     <string name="trusted_devices_policy_title">设备接入信任策略</string>
     <string name="trusted_devices_policy_request">需审批（新设备发起申请后，需在此确认放行）</string>
     <string name="trusted_devices_policy_auto">自动信任（局域网内开启发现的节点自动互信）</string>
@@ -799,24 +747,14 @@
     <string name="set_host_auth_offline">离线</string>
     <string name="set_home_host_auth_count">%1$d 台宿主</string>
     <string name="tool_approvals_unavailable">控制面未运行，暂时读不到免批表。</string>
-    <string name="tool_approvals_agent">agent %1$s</string>
-    <string name="tool_approvals_all_agents">全部智能体</string>
+    <string name="tool_approvals_agent">bot %1$s</string>
+    <string name="tool_approvals_all_agents">全部 bot</string>
     <string name="tool_approvals_row_meta">%1$s · %2$s</string>
     <string name="tool_approvals_row_ws">项目目录 %1$s</string>
     <string name="tool_approvals_revoke">撤销</string>
     <string name="tool_approvals_revoked">已撤销 %1$d 条，下一次同工具请求会重新询问</string>
     <string name="tool_approvals_gone">这条规则已经不在了（可能已被撤销过）</string>
     <string name="tool_approvals_send_failed">没撤掉 —— 宿主可能不在线，稍后重试</string>
-    <string name="roster_write_title">智能体改编制的授权</string>
-    <string name="roster_write_desc">agent 改员工档案名字 / 职责、建队或换名册时，要不要先问过你。</string>
-    <string name="roster_write_ask">每次问我</string>
-    <string name="roster_write_auto">直接执行</string>
-    <string name="roster_write_current_ask">当前：每次都会弹一张审批卡，点了同意才写；超时按拒绝。</string>
-    <string name="roster_write_current_auto">当前：直接执行，不再问。只影响之后的调用，改回「每次问我」立刻生效。</string>
-    <string name="roster_write_denied">没能写进档位文件（%1$s），档位没变。</string>
-    <string name="roster_write_error">档位文件有问题，现在按「每次问我」运行：%1$s</string>
-    <string name="roster_write_note">这个开关存在本机文件里：agent 侧没有写入口，它不能给自己放行。</string>
-    <string name="roster_write_unavailable">控制面未运行，暂时读不到 / 改不了这个授权。</string>
     <string name="desk_nav_connection">连接</string>
     <string name="desk_nav_notifications">通知</string>
     <string name="desk_nav_appearance">外观</string>
@@ -868,8 +806,8 @@
     <!-- 每页有自己的副标题（原型 screenSetNotify 的 topbar 逐字）。拆分前六段共用
          set_more_subtitle，那是合并页留下的一处偏差。 -->
     <string name="set_notify_subtitle">提醒规则与静默时段</string>
-    <string name="set_more_notif_agent">智能体消息通知</string>
-    <string name="set_more_notif_agent_sub">智能体会话有新消息时提醒</string>
+    <string name="set_more_notif_agent">bot 消息通知</string>
+    <string name="set_more_notif_agent_sub">bot 会话有新消息时提醒</string>
     <string name="set_more_notif_mention">仅被 @ 时提醒</string>
     <string name="set_more_notif_mention_sub">其余消息静默进列表</string>
     <string name="set_more_notif_quiet">静默时段</string>
@@ -886,6 +824,32 @@
     <string name="set_caps_card_title">声明</string>
     <string name="set_caps_peer_visible">对端可见</string>
     <string name="set_caps_saved">改动会立即重新广播，对端下一次 presence 就能看到。</string>
+    <!-- 插件管理（原型 m-set-plugins / d-settings-plugins）。失败文案是原因 + 出路，
+         不把「读不到」说成「没安装」。 -->
+    <string name="set_plugins_title">插件管理</string>
+    <string name="set_plugins_subtitle">扩展与 bot</string>
+    <string name="set_plugins_summary">已安装 %1$d 个 · %2$d 个运行中</string>
+    <string name="set_plugins_home_summary">已启用 %1$d / 已安装 %2$d</string>
+    <string name="set_plugins_home_unavailable">—</string>
+    <string name="set_plugins_loading">正在读取插件列表…</string>
+    <string name="set_plugins_loading_short">读取中…</string>
+    <string name="set_plugins_installed_group">已安装插件（%1$d）</string>
+    <string name="set_plugins_row_sub">%1$s · %2$s · 状态：%3$s</string>
+    <string name="set_plugins_state_online">在线</string>
+    <string name="set_plugins_state_offline">离线</string>
+    <string name="set_plugins_state_installed">已安装</string>
+    <string name="set_plugins_state_disabled">已停用</string>
+    <string name="set_plugins_state_unknown">状态未知</string>
+    <string name="set_plugins_hint">本界面只读：安装与启停由桌面控制面负责。</string>
+    <string name="set_plugins_empty_title">还没有安装插件</string>
+    <string name="set_plugins_empty_body">示例插件在 examples/plugins。安装需经桌面控制面的插件安装接口；本界面只负责查看。</string>
+    <string name="set_plugins_error_no_control_plane">此设备读不到插件列表（本地控制面仅桌面可用）。</string>
+    <string name="set_plugins_error_transport">读不到插件列表：控制面没有响应。请在桌面端确认控制面已启动后重试。</string>
+    <string name="set_plugins_error_http">读不到插件列表：控制面返回了错误。请在桌面端检查控制面状态。</string>
+    <string name="set_plugins_error_bad_response">读不到插件列表：返回的数据无法识别。请确认桌面端与本端版本匹配。</string>
+    <string name="set_plugins_retry">重试</string>
+    <!-- Batch A1 误删：HostCardActions 仍调用 RelayUiTexts.revisionSupersedesCard()，
+         词条被删会让打回后的旧链卡横幅退回空串。按原措辞恢复。 -->
     <!-- 设置首页（settings-phone）各行的「值」与兜底文案。这一屏原来是硬编码中文，
          全部收进资源；能力声明那一行读真实开关（tw1 / mrec1），全关时说「未声明」
          而不是继续宣称开着。 -->
@@ -1129,10 +1093,35 @@
     <string name="desktop_view_agents">智能体</string>
     <string name="desktop_view_automation">自动化</string>
 
+    <!-- U4 移动端底导四视图与二级入口（与桌面 Web 同语义、独立文案） -->
+    <string name="mobile_tab_conversations">会话</string>
+    <string name="mobile_tab_bots">Bot</string>
+    <string name="mobile_tab_plugins">插件</string>
+    <string name="mobile_tab_settings">设置</string>
+    <string name="mobile_bots_empty_title">还没有可用的 Bot</string>
+    <string name="mobile_bots_empty_hint">在群成员里邀请 bot 插件，或到插件页安装一个。</string>
+    <string name="mobile_plugins_empty_title">还没有安装插件</string>
+    <string name="mobile_plugins_empty_hint">插件带来 bot 成员与 A2UI 卡片；可在这里管理已安装的插件。</string>
+    <string name="mobile_plugins_unavailable_title">读不到插件列表</string>
+    <string name="mobile_plugins_loading_title">正在读取插件列表</string>
+    <string name="mobile_settings_secondary_title">二级入口</string>
+
+    <!-- U4 群内 #主题（群内标签维度，不新增频道实体） -->
+    <string name="mobile_topic_all">#全部</string>
+    <string name="mobile_topic_filter_label">按 #主题筛选</string>
+
+    <!-- U4 P0：派活/聊天信号拆分与发送者过滤 -->
+    <string name="mobile_badge_dispatch">派活</string>
+    <string name="mobile_badge_chat">聊天</string>
+    <string name="mobile_sender_all">全部消息</string>
+    <string name="mobile_sender_humans">只看人</string>
+    <string name="mobile_sender_bots">只看 bot</string>
+    <string name="mobile_bot_guide_title">本群 Bot 与用法</string>
+    <string name="mobile_bot_guide_body">Bot 是群成员，@它聊天不会派活；要派活请在派活芯片开启后发送。示例：@bot #bug 修一下登录崩溃。</string>
+
     <!-- 菜单栏、工具栏 -->
     <string name="desktop_menu_new_conversation">新建会话</string>
     <string name="desktop_menu_import_files">导入文件…</string>
-    <string name="desktop_menu_agents">智能体</string>
     <string name="desktop_menu_copy_node_id">复制本机 ID</string>
     <string name="desktop_menu_refresh_nodes">刷新节点</string>
     <string name="desktop_menu_diagnostics">诊断包</string>
@@ -1178,7 +1167,7 @@
     <string name="desktop_title_tagline">局域网直连的消息与文件传输</string>
     <string name="desktop_inspector_title">详情</string>
     <string name="desktop_inspector_collapse">收起详情栏</string>
-    <string name="chat_group_agents_ready">%1$d 个智能体就绪</string>
+    <string name="chat_group_agents_ready">%1$d 个 bot 就绪</string>
     <string name="chat_caps_section">能力</string>
     <string name="desktop_more_actions">更多操作</string>
     <string name="desktop_title_files">已落盘与传输中的文件</string>
@@ -1252,7 +1241,7 @@
     <string name="r2_shell_empty_scan_sub">手机装好榫卯后扫这个码，配对就完成了</string>
     <string name="r2_shell_empty_drop_title">拖文件进来</string>
     <string name="r2_shell_empty_drop_sub">先发给自己另一台设备试一条</string>
-    <string name="r2_shell_empty_agent_title">本机已在跑智能体</string>
+    <string name="r2_shell_empty_agent_title">本机已在跑 bot</string>
     <string name="r2_shell_empty_agent_sub">这台电脑已经在收文件了，点这里看状态与日志</string>
     <string name="r2_shell_empty_footline">局域网内开启「允许被发现」的设备会自动出现在这里</string>
     <string name="r2_shell_empty_footline_warn">首次运行如果 macOS 问「允许传入连接」，请选允许</string>
@@ -1320,8 +1309,8 @@
     <string name="desktop_tray_open_main">打开主窗口</string>
     <string name="desktop_tray_received_files">收到的文件</string>
     <string name="desktop_tray_received_files_count">收到的文件（%1$d）</string>
-    <string name="desktop_tray_agent_running">本机智能体运行中</string>
-    <string name="desktop_tray_agent_stopped">本机智能体未运行</string>
+    <string name="desktop_tray_agent_running">本机 bot 运行中</string>
+    <string name="desktop_tray_agent_stopped">本机 bot 未运行</string>
     <string name="desktop_tray_open_settings">设置…</string>
     <string name="desktop_tray_quit">退出榫卯</string>
 
@@ -1408,7 +1397,7 @@
     <!-- 文件柜 Tab 2 的「智能体产物」段（UX 规范 §2.5③ 的「只做视图」档）：产物按项目
          目录分组列在这里，点一行回到产出它的会话。**不搬文件、不动任何人的磁盘** ——
          所以文案只说「点一行回到会话」，不说「打开文件」（本地没有路径可给）。 -->
-    <string name="cabinet_agent_artifacts_title">智能体产物</string>
+    <string name="cabinet_agent_artifacts_title">bot 产物</string>
     <string name="cabinet_agent_artifacts_hint">产物本体在产出它的会话里，点一行回到那条会话</string>
     <string name="cabinet_agent_artifacts_no_ws">未归入项目目录</string>
     <string name="cabinet_peer_title">%1$s的文件柜</string>
@@ -1527,8 +1516,9 @@
     <string name="banner_screen_view_ended">屏幕协助已结束 (%1$s)</string>
     <!-- agent-ack（审批回执）的两条出路。控制器只报事实，文案在这里落地。 -->
     <string name="banner_agent_ack_send_failed">审批结果没有送出，对方没有收到；这条审批仍是待审批，请稍后重试。</string>
-    <string name="banner_agent_ack_not_confirmed">对方未开启审批回执（或当前不在线），已按你的选择记录；最终以对方智能体的实际执行为准。</string>
+    <string name="banner_agent_ack_not_confirmed">对方未开启审批回执（或当前不在线），已按你的选择记录；最终以对方 bot 的实际执行为准。</string>
     <string name="banner_luciola_unavailable_platform">加密信道未能启动：本机壳未接线 luciola（构建缺平台实现），本机暂时无法与其它设备通信。</string>
+    <string name="banner_restore_read_failed">本地数据读取失败，本次恢复未完成，请稍后重试。</string>
     <string name="banner_luciola_unavailable_native">加密信道未能启动：luciola 原生库缺失或加载失败（安装不完整或版本不符），本机暂时无法与其它设备通信。</string>
     <string name="screen_reason_declined">对方已拒绝</string>
     <string name="screen_reason_busy">对方忙碌中</string>
@@ -1723,29 +1713,8 @@
     <string name="chat_pk_title">互动游戏</string>
 
     <!-- Agent 审批与控制 (Agent Approvals & Controls) -->
-    <string name="agent_approval_title">待处理审批</string>
-    <string name="agent_approval_allow">批准</string>
-    <string name="agent_approval_deny">拒绝</string>
-    <string name="agent_approval_expired">已过期</string>
-    <string name="agent_approval_status_approved">已批准</string>
-    <string name="agent_approval_status_denied">已拒绝</string>
-    <string name="agent_approval_tool_label">工具</string>
-    <string name="agent_approval_expires_label">有效至</string>
-    <string name="agent_approval_allow_session">本会话免审</string>
-    <string name="agent_approval_allow_always">此工具始终允许</string>
-    <string name="agent_approval_status_allowed_session">会话免审</string>
-    <string name="agent_approval_view_diff">查看详情</string>
-    <string name="agent_approval_diff_title">调用参数与变更详情</string>
     <!-- L3（高危）的批准不再是按了立即生效：先弹这张确认卡（issue：一键批准无确认无撤销）。 -->
-    <string name="agent_approval_confirm_l3_title">确认批准高危操作</string>
-    <string name="agent_approval_confirm_l3_body">这条请求要求执行高危操作，批准后将直接放行。</string>
-    <string name="agent_approval_confirm_always_body">确认后，这台设备上的这个智能体再调用该工具时不再询问。</string>
     <!-- 对端帧里没有声明风险等级时不猜：宁可显示「未分级」，也不替对端宣布它是安全的。 -->
-    <string name="agent_approval_risk_unrated">未分级</string>
-    <string name="agent_approval_risk_l1">L1 只读</string>
-    <string name="agent_approval_risk_l2">L2 修改</string>
-    <string name="agent_approval_risk_l3">L3 高危</string>
-    <string name="agent_approval_readonly">只读（无权审批）</string>
     <string name="workspace_host_badge">👑 本机宿主</string>
     <string name="workspace_remote_badge">🌐 远端项目目录</string>
     <string name="workspace_perm_ro">只读 (RO)</string>
@@ -1758,9 +1727,6 @@
     <string name="workspace_grant_mgr_btn">权限管理</string>
     <string name="workspace_source_label">来源: %1$s</string>
     <string name="workspace_perm_label">当前权限: %1$s</string>
-    <string name="agent_queue_title">任务队列</string>
-    <string name="agent_queue_cancel">取消任务</string>
-    <string name="agent_runs_title">执行状态</string>
     <string name="agent_run_state_running">进行中</string>
     <string name="agent_run_state_succeeded">已完成</string>
     <string name="agent_run_state_failed">失败</string>
@@ -1818,7 +1784,7 @@
     <string name="agent_host_sleeping_banner">宿主设备睡眠/离线中 · 命令已安全排队挂起，待宿主唤醒后自动断点续传</string>
     <string name="agent_interrupt_btn">⏹ 全局打断</string>
     <string name="workspace_member_section_humans">协同人类成员 (%1$d)</string>
-    <string name="workspace_member_section_agents">入驻智能体 (%1$d)</string>
+    <string name="workspace_member_section_agents">入驻 bot (%1$d)</string>
     <string name="workspace_no_title_banner">这个项目目录没有名字。对端只上报了它的标识 %1$s，没有上报名字 —— 我们不用那串标识冒充名字，等它补上。</string>
     <string name="workspace_session_warn_no_announce">只收到事件，没收到会话宣告</string>
     <string name="workspace_session_pending_count">⚠️ %1$d 项待审</string>
@@ -1909,15 +1875,6 @@
     <string name="conv_preview_draft">草稿：%1$s</string>
     <string name="nodes_mdns_row_desc">发现到的设备，尚未配对</string>
     <!-- T21 审批权限/记录/免审撤销、授权清单人话、Agent 空态分档、远程查看陈旧帧 -->
-    <string name="agent_approval_status_revoked">已撤销</string>
-    <string name="agent_approval_allow_session_hint">「本会话免审」让本会话内同类请求不再询问；要撤回请到该会话的详情页。</string>
-    <string name="agent_approval_scope_hint">「本会话免审」只管当前会话；「此工具始终允许」跨会话，只管这一个工具名。</string>
-    <string name="agent_approval_revoke_session">恢复逐条审批</string>
-    <string name="agent_approval_history_title">审批记录</string>
-    <string name="agent_empty_agents_only_title">已收到智能体</string>
-    <string name="agent_empty_agents_only_message">这台设备上的智能体还没有上报任何项目目录或会话。</string>
-    <string name="agent_empty_agents_only_card">已经收到智能体，但它还没有宣告任何项目目录或会话；它开始工作后，卡片会自动出现在这里。</string>
-    <string name="agent_empty_section_n">智能体（%1$d）</string>
     <string name="workspace_grant_unknown_peer">未知成员</string>
     <string name="workspace_grant_state_approved">已批准</string>
     <string name="workspace_grant_state_denied">已拒绝</string>
@@ -2026,11 +1983,11 @@
     <string name="capsule_sheet_title">选择目标</string>
     <string name="capsule_sheet_recent">最近任务</string>
     <string name="capsule_sheet_new_task">发起新任务</string>
-    <string name="capsule_sheet_empty">这个智能体还没有授权的项目目录，轻点「发起新任务」直接派单。</string>
+    <string name="capsule_sheet_empty">这个 bot 还没有授权的项目目录，轻点「发起新任务」直接派单。</string>
 
     <!-- 群设置 · 智能体与工作区授权面板（方案 §5.1，替换 ExposeAgentDialog） -->
-    <string name="group_auth_title">智能体与项目目录授权</string>
-    <string name="group_auth_note">入驻由机主决定：本机智能体入驻后默认继承本群项目目录；未暴露该目录的席位不可执行。</string>
+    <string name="group_auth_title">bot 与项目目录授权</string>
+    <string name="group_auth_note">入驻由机主决定：本机 bot 入驻后默认继承本群项目目录；未暴露该目录的席位不可执行。</string>
     <string name="group_auth_agents_section">群内智能体与团队</string>
     <string name="group_auth_workspaces_section">授权项目目录（白名单）</string>
     <string name="group_auth_readonly_note">本机不是这个群的项目目录宿主，面板只读。</string>
@@ -2041,8 +1998,8 @@
     <string name="group_auth_team_members">%1$d 名组员</string>
     <string name="group_auth_badge_self">本机声明</string>
     <string name="group_auth_entry">授权管理</string>
-    <string name="group_auth_stationed_section">本机智能体入驻</string>
-    <string name="group_auth_stationed_empty">本机还没有可入驻的智能体。</string>
+    <string name="group_auth_stationed_section">本机 bot 入驻</string>
+    <string name="group_auth_stationed_empty">本机还没有可入驻的 bot。</string>
     <string name="group_auth_foreign_section">其它设备声明（只读）</string>
 
     <!-- 群设置 · 本群项目目录行（项目目录决策稿 §4.1：宿主本机指针 groupId → dirId） -->
@@ -2068,29 +2025,7 @@
     <string name="seat_duty_label">职责</string>
 
     <!-- 团队编制（团队创建方案 §2.2；v1 只做声明与展示） -->
-    <string name="team_roster_button">团队分工</string>
     <string name="team_view_roster">查看团队</string>
-    <string name="team_roster_readonly_hub_notice">团队编制由智能体大厅统一管理配置，本群仅供协同调用</string>
-    <string name="team_roster_dialog_title">团队分工 · %1$s</string>
-    <string name="team_roster_dialog_title_readonly">团队名片 · %1$s</string>
-    <string name="team_roster_enable_switch">开启团队分工协作</string>
-    <string name="team_roster_enable_desc">由领队统一接收需求，拆解并协调组员流水线执行。</string>
-    <string name="team_roster_no_ws_warning">请先在群设置里选择本群的项目目录，再开启团队编制。</string>
-    <string name="team_roster_seat_label">席位</string>
-    <string name="team_roster_leader_label">👑 领队（统一出口）: %1$s</string>
-    <string name="team_roster_members_section">团队阵容（默认预设，可直接改）</string>
-    <string name="team_roster_member_index">组员 %1$d</string>
-    <string name="team_roster_member_name_label">角色名称</string>
-    <string name="team_roster_member_role_label">职责说明</string>
-    <string name="team_roster_add_member">+ 添加组员</string>
-    <string name="team_roster_quick_roles">快捷角色</string>
-    <string name="team_roster_role_code">编码</string>
-    <string name="team_roster_role_review">审查</string>
-    <string name="team_roster_role_test">测试</string>
-    <string name="team_roster_role_architect">架构</string>
-    <string name="team_roster_role_frontend">前端</string>
-    <string name="team_roster_role_backend">后端</string>
-    <string name="team_roster_role_security">安全</string>
     <string name="team_exec_config_label">分工:</string>
     <string name="team_exec_kind_worker">主力执行</string>
     <string name="team_exec_kind_reviewer">严格把关</string>
@@ -2102,7 +2037,6 @@
     <string name="team_exec_prompt_badge">人设</string>
     <string name="team_exec_custom_prompt_placeholder">自定义该成员的人设与审查重点提示词（选填）</string>
     <string name="team_exec_model_placeholder">模型 id（如 claude-opus-4-1）；留空 = 跟随驱动默认</string>
-    <string name="team_roster_apply_config">应用团队配置</string>
     <string name="team_member_detail_title">角色配置 · %1$s</string>
     <string name="team_member_role_badge">分工职责</string>
     <string name="team_member_prompt_title">个性化指令 / 人设要求</string>
@@ -2127,69 +2061,7 @@
     <string name="team_member_agent_id_format">角色代号：%1$s</string>
     <string name="team_detail_groups_empty">这支队伍还没有加入任何群聊</string>
     <string name="team_member_no_execution_host">当前设备未托管该团队的执行环境，仅供查看</string>
-    <string name="team_roster_max_members">最多 %1$d 人</string>
-    <string name="team_roster_remove_member">删除</string>
-    <string name="team_roster_alias_hint">本群已有 @%1$s，这里的组员将叫 @%2$s</string>
-    <string name="team_roster_limit_warning">不得超过 %1$d 字符</string>
-    <string name="team_roster_required_warning">不能为空</string>
-    <string name="team_roster_slug_warning">只能用小写字母、数字和连字符</string>
-    <string name="team_roster_duplicate_warning">在团队内重复，请更换</string>
-    <string name="team_roster_disable_note">关闭后，群成员将看不到这个智能体的团队组员清单；@ 仍然指向该智能体。</string>
-    <string name="team_roster_member_note">组员是团队编制的分工标签：不占群席位，也不会单独执行。</string>
-    <string name="team_roster_mobile_notice">执行驱动与模型由桌面宿主 (Desktop) 托管</string>
     <string name="team_roster_badge">团队 (%1$d)</string>
-    <string name="team_roster_saved">团队配置已保存生效</string>
-    <string name="team_roster_seat_missing">这个智能体的席位刚被撤回，请重新打开「项目目录授权」后再试。</string>
-    <string name="team_roster_invalid">团队编制没有保存：组员名字与群内 @ 名冲突或超出限制。</string>
-    <string name="team_profile_saved">团队档案已保存：%1$s（%2$d 个群）</string>
-    <string name="team_profile_saved_partial">团队档案已保存：%1$s（%2$d 个群，%3$d 个群没写进去，可以再存一次）</string>
-    <string name="team_profile_saved_orphan">团队已建档：%1$s（还没进任何群 —— 群里和手机上都看不到它，@ 也到不了；之后从群信息的「添加团队」加进去）</string>
-    <string name="team_profile_saved_aliased">其中 %1$d 个群已有同名组员，本群按别名生效（@ 要用别名）</string>
-    <string name="team_profile_rejected">团队档案没有保存：名字不合法、名册为空，或目标群不可写。</string>
-    <string name="team_profile_dissolve">解散团队</string>
-    <string name="team_profile_dissolve_hint">解散会把这支队从每个群里摘掉：席位退回单兵，人不会被移出群，领队还能被 @。</string>
-    <string name="team_profile_dissolve_confirm_body">「%1$s」的名字与名册会一并删除，且无法恢复。</string>
-    <string name="team_profile_dissolved">已解散「%1$s」，%2$d 个群的席位已退回单兵</string>
-    <string name="team_profile_dissolved_bare">已解散「%1$s」</string>
-    <string name="team_profile_dissolved_partial">已解散「%1$s」，%2$d 个群已退回单兵；%3$d 个群没摘干净，那些群的席位还指着这支队，请到群里手工移除</string>
-    <string name="team_profile_new">新建团队</string>
-    <string name="team_profile_edit">编辑团队</string>
-    <string name="agent_team_ai_new">AI 建队</string>
-    <string name="agent_team_title">AI 建队</string>
-    <string name="agent_team_need_label">想要一支什么样的团队？</string>
-    <string name="agent_team_need_hint">例如：Android 开发团队，负责开发与测试</string>
-    <string name="agent_team_generate">生成方案</string>
-    <string name="agent_team_generating">正在生成方案…</string>
-    <string name="agent_team_generate_failed">没能生成方案（没有可用的驱动对）。请检查驱动配置后重试。</string>
-    <string name="agent_team_regenerate">重新生成</string>
-    <string name="agent_team_preview_leader">领队</string>
-    <string name="agent_team_preview_members">队员</string>
-    <string name="agent_team_prompt_label">工作指导指令与人设规范</string>
-    <string name="agent_team_prompt_hint">为该成员定制执行规范与要求，留空使用标准规范</string>
-    <string name="agent_team_inspirations_title">建队灵感示例</string>
-    <string name="agent_team_template_fullstack">🚀 全栈敏捷开发组</string>
-    <string name="agent_team_template_fullstack_prompt">组建一支全栈特性开发团队，由架构师负责任务拆解与编排，配备业务编码与代码审查成员</string>
-    <string name="agent_team_template_quality">🛡️ 质量守卫与审计组</string>
-    <string name="agent_team_template_quality_prompt">组建一支质量守卫与代码审查小组，负责多轮交叉代码 review 与合规安全检查</string>
-    <string name="agent_team_template_test">🧪 自动化测试突击队</string>
-    <string name="agent_team_template_test_prompt">组建自动化测试专项团队，负责单测补齐、回归用例编写与接口健壮性验证</string>
-    <string name="team_profile_leader_focus_title">队长智能体</string>
-    <string name="team_profile_leader_focus_desc">由该领队承接外部派单，统筹协同组员分工并推进交付</string>
-    <string name="team_profile_leader_role_desc">队长接收分配给此小队的所有任务并协调团队。</string>
-    <string name="team_profile_members_sub_desc">队长可向这些协同成员委派子任务。</string>
-    <string name="team_profile_add_preset_chip">+ 添加 %1$s</string>
-    <string name="team_profile_desc_label">小队描述</string>
-    <string name="team_profile_desc_hint">描述这个小队负责什么...</string>
-    <string name="agent_team_kind_worker">执行</string>
-    <string name="agent_team_kind_reviewer">审查</string>
-    <string name="agent_team_groups_label">加入群（至少选一个）</string>
-    <string name="agent_team_confirm">确认建队</string>
-    <string name="agent_team_exec_rejected">团队已创建，但以下执行配置没有保存：</string>
-    <string name="agent_team_default_name">新团队</string>
-    <string name="agent_team_default_role">组员</string>
-    <string name="agent_team_role_coder">编码</string>
-    <string name="agent_team_role_tester">测试</string>
-    <string name="agent_team_role_reviewer">审查</string>
     <string name="agent_duty_lead">团队统筹</string>
     <string name="agent_duty_coder">业务开发</string>
     <string name="agent_duty_reviewer">代码审查</string>
@@ -2198,34 +2070,6 @@
     <string name="agent_duty_writer">技术写作</string>
     <string name="agent_duty_ops">运维部署</string>
     <string name="agent_duty_assistant">通用助手</string>
-    <string name="team_profile_dialog_title_new">创建小队</string>
-    <string name="team_profile_dialog_title_edit">编辑团队</string>
-    <string name="team_profile_name_label">名称</string>
-    <string name="team_profile_name_hint">例如：前端团队</string>
-    <string name="team_profile_leader_label">领队</string>
-    <string name="team_profile_leader_hint">任务派给领队，由它分给组员</string>
-    <string name="team_profile_leader_select_placeholder">选择一个队长智能体</string>
-    <string name="team_profile_member_select_placeholder">添加智能体或协同成员</string>
-    <string name="team_profile_members_label">附加成员（可选）</string>
-    <string name="team_profile_member_name_label">组内名</string>
-    <string name="team_profile_member_role_label">角色</string>
-    <string name="team_profile_member_add">加一名组员</string>
-    <string name="team_profile_member_remove">移除</string>
-    <string name="team_profile_member_empty">还没加组员。团队至少要有一名组员。</string>
-    <string name="team_profile_groups_label">在哪些群里</string>
-    <string name="team_profile_groups_hint">勾选即把这一整支队伍加进去（组员随档案过来，不用一个个加）。已在的群不会再重复添加。</string>
-    <string name="team_profile_groups_none">还没有群。可以先存档案，之后建了群再从「添加团队」加进去。</string>
-    <string name="team_profile_groups_in">已在</string>
-    <string name="team_profile_groups_optional">不勾也可以：先存档，之后再从群信息的「添加团队」加进去。不进群的队伍在群里和手机上都看不到，@ 也到不了它。</string>
-    <string name="team_profile_prereq_body">团队必须有一个本机领队才能执行任务。领队只能从本机已上报的智能体里选，不能手填。</string>
-    <string name="team_profile_no_leaders">这台机器还没有任何智能体上报身份。先确认宿主在线，智能体连上后会自动出现在领队候选里。</string>
-    <string name="team_profile_save_new">创建小队</string>
-    <string name="team_profile_save_edit">保存团队</string>
-    <string name="team_profile_group_section">添加团队</string>
-    <string name="team_profile_group_section_hint">把一支已经建好的团队整体加进本群。</string>
-    <string name="team_profile_group_add">加入本群</string>
-    <string name="team_profile_group_all_present">本机团队都已在群里</string>
-    <string name="team_profile_managed">这个团队的名册由团队档案管理：请在团队里改，改动会对它所在的每个群同时生效。</string>
     <string name="banner_group_meta_rejected">这次改动超出了单帧上限，没有保存。请减少组员数量或缩短名称。</string>
 
     <string name="chat_caps_label">支持特性：%1$s</string>
@@ -2243,31 +2087,6 @@
     <string name="transfer_folder_badge">文件夹</string>
 
     <string name="workspace_create_group_browse">浏览目录…</string>
-    <string name="orchestration_adjust_or_new_task">「%1$s」— 是调整这个原型，还是一个新任务？</string>
-    <string name="orchestration_send_as_adjustment">作为调整发送</string>
-    <string name="orchestration_send_as_new_task">派为新任务</string>
-    <string name="orchestration_local_assignee">%1$s（本机）</string>
-    <string name="orchestration_stage_proto_1">原型设计</string>
-    <string name="orchestration_stage_proto_2">开发实现</string>
-    <string name="orchestration_stage_proto_3">测试验收</string>
-    <string name="orchestration_stage_impl_1">编码实现</string>
-    <string name="orchestration_stage_impl_2">自愈验证</string>
-    <string name="orchestration_stage_impl_3">终审合并</string>
-    <string name="orchestration_team_ready">团队已就位：%1$s 主理，%2$d 秒后自动开工；也可立即执行或取消</string>
-    <string name="orchestration_unreviewed_notice">未经独立审查</string>
-    <string name="orchestration_picked_worker">本单由 %1$s 承办</string>
-    <string name="orchestration_chain_retry_unsupported">链式工单暂不支持一键重试：按卡上「受阻」指引处理后，重新 @ 团队派单</string>
-    <string name="orchestration_revision_supersedes_card">这一版已被打回，新链正在重跑；请以新卡为准，旧卡不再接受操作</string>
-    <string name="orchestration_diff_ready_prompt">改动已就绪，等你合并</string>
-    <string name="orchestration_diff_ready_detail">改动已就绪：%1$s（+%2$d −%3$d）</string>
-    <string name="orchestration_answered_no_changes">完成，未改动任何文件</string>
-    <string name="orchestration_answered_no_changes_detail">完成，未改动任何文件：%1$s</string>
-    <string name="orchestration_patch_hint_exists">补丁要新建的文件在项目目录里已经有了。先把它挪开或提交，再点一次合并</string>
-    <string name="orchestration_patch_hint_mismatch">补丁和当前文件对不上 —— 这些地方可能已经被改过，需要手工对一下</string>
-    <string name="orchestration_patch_hint_file_missing">补丁文件已经不在了，让执行方重跑一次</string>
-    <string name="orchestration_patch_hint_workspace_missing">项目目录找不到了，确认它还在原位置</string>
-    <string name="orchestration_patch_hint_failed">补丁没能应用：%1$s</string>
-    <string name="orchestration_stage_handoff_speech">[%1$s] 已完成实现，请 @%2$s 交叉审查。</string>
 
     <!-- 桌面壳文案（ARP-3）：AWT 对话框、自启注册、诊断包、窗口标题。
          形态与既有 desktop_* 一致；纯 JVM 侧经 DesktopStrings 装入后读取。 -->
@@ -2322,7 +2141,7 @@
     <string name="desktop_link_added_peer">已从链接添加节点 %1$s</string>
     <string name="desktop_msg_file_unsupported">榫卯消息文件：本期只打开主窗，格式尚未定义</string>
     <string name="chat_mention_host_offline">休眠/离线</string>
-    <string name="chat_offline_host_send_hint">智能体宿主（%1$s）当前休眠或离线，消息已排队，恢复连接后继续处理</string>
+    <string name="chat_offline_host_send_hint">bot 宿主（%1$s）当前休眠或离线，消息已排队，恢复连接后继续处理</string>
     <!-- 设置 · 接入与通道页（谁在跟这台机器说话） -->
     <string name="set_access_title">接入与通道</string>
     <string name="set_access_subtitle">谁在跟这台机器说话：节点、外部桥、配对</string>
@@ -2339,9 +2158,9 @@
     <string name="set_access_bridge_poll">最近一次取件 %1$s</string>
     <string name="set_access_bridge_never_poll">自本次启动起没取过件 —— 它没在跑，或者地址不对。</string>
     <string name="set_access_bridge_inject">最近一次可注入消息 %1$s</string>
-    <string name="set_access_bridge_never_inject">判定过的都没有投成：@ 到 agent 的消息没找到可投的会话，或发送者没有执行权。</string>
+    <string name="set_access_bridge_never_inject">判定过的都没有投成：@ 到 bot 的消息没找到可投的会话，或发送者没有执行权。</string>
     <string name="set_access_bridge_window">窗口最多 %1$d 条 · 已判定 %2$d 条：可注入 %3$d · 未注入 %4$d</string>
-    <string name="set_access_bridge_empty">这台机器还没有判定过任何 @ 到 agent 的消息。</string>
+    <string name="set_access_bridge_empty">这台机器还没有判定过任何 @ 到 bot 的消息。</string>
     <string name="set_access_bridge_note">这里没有在线灯：桥是外部程序，宿主只有在它来取件时才知道它还活着。上面那句如果停在很久以前，它就已经停了。</string>
     <string name="set_access_bridge_unreadable">桥跑在宿主电脑上，这一块的节点读数不受影响 —— 要看桥的状态，打开桌面端的这一页。</string>
     <string name="set_access_causes_title">未解析原因</string>
@@ -2349,8 +2168,8 @@
     <string name="set_access_cause_sender_not_permitted">发送者没有执行权</string>
     <string name="set_access_cause_requested_gone">你点的会话已经不在了</string>
     <string name="set_access_cause_requested_outside">你点的会话属于另一个项目目录</string>
-    <string name="set_access_cause_no_unbound_session">这个智能体还没有能接活的会话 —— 开一个不带项目目录的会话</string>
-    <string name="set_access_cause_no_session">这个项目目录里没有该智能体可投的会话</string>
+    <string name="set_access_cause_no_unbound_session">这个 bot 还没有能接活的会话 —— 开一个不带项目目录的会话</string>
+    <string name="set_access_cause_no_session">这个项目目录里没有该 bot 可投的会话</string>
     <string name="set_access_pairing_card">配对</string>
     <string name="set_access_pairing_trusted">信任的设备</string>
     <string name="set_access_pairing_trusted_sub">批准设备、收回权限、看整张台账</string>
@@ -2371,7 +2190,7 @@
     <!-- 私人助理、支线协同与外部单聊 -->
     <string name="conv_badge_assistant">助理</string>
     <string name="conv_active_quests_badge">%1$d 个支线</string>
-    <string name="chat_notice_external_chat_disabled">外部单聊未开启，消息未交给本机 agent</string>
+    <string name="chat_notice_external_chat_disabled">外部单聊未开启，消息未交给本机 bot</string>
     <string name="card_action_reply">回复微调</string>
     <string name="card_action_resume">恢复执行</string>
     <string name="card_action_merge">合入主分支</string>
@@ -2382,7 +2201,7 @@
     <string name="quest_input_dialog_title">回复支线提问</string>
     <string name="quest_input_dialog_confirm">发送回复</string>
     <string name="quest_input_dialog_cancel">取消</string>
-    <string name="quest_input_dialog_hint">请输入给 Agent 的指示或解答…</string>
+    <string name="quest_input_dialog_hint">请输入给 bot 的指示或解答…</string>
     <!-- 支线日志流（Phase 1） -->
     <string name="quest_terminal_log_title">终端输出</string>
     <string name="quest_terminal_log_empty">暂无终端输出</string>
@@ -2415,6 +2234,15 @@
     <string name="automation_task_run_now">立即运行</string>
     <string name="automation_empty_title">暂无自动化任务</string>
     <string name="automation_empty_desc">创建定时任务，让 Agent 在独立工作树沙箱中为您自动执行检查、合流与构建</string>
+    <string name="automation_discovery_section_title">发现建议</string>
+    <string name="automation_discovery_section_desc">反复出现的卡点会聚成建议，由你决定是否立项。</string>
+    <string name="automation_discovery_empty">暂无发现建议。卡点重复出现后会在这里提示。</string>
+    <string name="automation_discovery_count">最近 24 小时出现 %1$d 次</string>
+    <string name="automation_discovery_promote">生成草稿</string>
+    <string name="automation_discovery_dismiss">忽略</string>
+    <string name="automation_discovery_handled">已处理</string>
+    <string name="automation_discovery_draft_name">修复建议：%1$s</string>
+    <string name="automation_discovery_prompt">请定位并修复反复出现的卡点「%1$s」（类别：%2$s，最近 24 小时出现 %3$d 次）。先查根因，给出最小修复并跑相关测试；不要自动提交或推送。</string>
     <!-- 1:1 会话与助理名册详情 -->
     <string name="conv_info_title">会话详情</string>
     <string name="conv_info_peer_title">节点设置与备注</string>
@@ -2423,11 +2251,11 @@
     <string name="conv_info_node_id">节点 ID</string>
     <string name="assistant_name_label">助理昵称</string>
     <string name="assistant_persona_title">员工名册 (Persona Roster)</string>
-    <string name="assistant_persona_desc">选择当班的智能体员工人设与执照</string>
+    <string name="assistant_persona_desc">选择当班的 bot 员工人设与执照</string>
     <string name="assistant_default_title">私人助理</string>
     <string name="automation_task_cron_error">Cron 表达式必须包含 5 个有效字段（分 时 日 月 周）</string>
     <string name="subagent_empty_output">暂无输出</string>
-    <string name="assistant_tasks_shortcut">关联自动化任务 (%1$d 个)</string>
+    <string name="assistant_tasks_shortcut">定时任务（给 bot 派活）</string>
     <string name="persona_leader">领队统筹 (Leader)</string>
     <string name="persona_architect">架构攻坚 (Architect)</string>
     <string name="persona_tester">测试卫士 (Test Guard)</string>
@@ -2446,9 +2274,9 @@
     <string name="set_assistant_enable_title">启用私人助理</string>
     <string name="set_assistant_enable_desc">在会话列表置顶「我的助理」，支持任务便签与自动化调度</string>
     <string name="set_external_chat_title">允许外部节点 1:1 单聊</string>
-    <string name="set_external_chat_desc">默认关闭；开启后外部节点可通过 agent 协议向本机发起单聊 (受限流防护)</string>
-    <string name="set_automation_entry_title">自动化任务控制台</string>
-    <string name="set_automation_entry_desc">管理定时任务计划与无人值守合流</string>
+    <string name="set_external_chat_desc">默认关闭；开启后外部节点可通过 bot 协议向本机发起单聊 (受限流防护)</string>
+    <string name="set_automation_entry_title">定时任务</string>
+    <string name="set_automation_entry_desc">定时给 bot 派活</string>
     <string name="employee_create_title">新建员工</string>
     <string name="employee_create_intro">为数字员工配置身份、职责与 AI 模型底座，即可接入团队协同。</string>
     <string name="employee_create_field_driver">AI 模型底座</string>
@@ -2512,7 +2340,6 @@
     <string name="team_builder_prereq_title">还没有员工可以当领队</string>
     <string name="team_builder_prereq_body">先建一个员工，再让它带队。</string>
     <string name="team_builder_create_employee">新建员工</string>
-    <string name="team_profile_leader_empty_cta">先建一个员工</string>
     <string name="dispatch_blocked_no_driver">这个员工用哪个运行时跑，定不下来</string>
     <string name="dispatch_blocked_no_directory">这个群还没绑项目目录</string>
     <string name="dispatch_blocked_dir_denied">这台电脑没被授权访问这个目录</string>
@@ -2527,4 +2354,48 @@
     <string name="remediation_token_env">缺少凭证 · 设置环境变量 %1$s</string>
     <string name="remediation_copy_var">复制变量名</string>
     <string name="remediation_app_model">还没选模型 · 打开应用选一个</string>
+    <!-- bot 定时任务 UI（第二批·界面入口）：文案只住这里，Kotlin 侧一律 t()/stringResource。 -->
+    <string name="sched_title">定时任务</string>
+    <string name="sched_subtitle">定时给 bot 派活</string>
+    <string name="sched_new">新建任务</string>
+    <string name="sched_new_title">新建定时任务</string>
+    <string name="sched_edit_title">编辑定时任务</string>
+    <string name="sched_loading">正在读取…</string>
+    <string name="sched_read_failed">读取失败</string>
+    <string name="sched_retry">重试</string>
+    <string name="sched_empty_title">还没有定时任务</string>
+    <string name="sched_empty_desc">新建一个，让 bot 按点帮您做事。</string>
+    <string name="sched_unavailable_title">需要在宿主电脑上配置</string>
+    <string name="sched_unavailable_desc">定时任务由本机控制面承载，手机端只读。请到电脑端设置里的「定时任务」新建和管理。</string>
+    <string name="sched_row_enabled">已启用</string>
+    <string name="sched_row_disabled">已停用</string>
+    <string name="sched_row_schedule">周期 %1$s · 时区 %2$s</string>
+    <string name="sched_row_target">目标 bot %1$s → 会话 %2$s</string>
+    <string name="sched_missed_runs">错过 %1$d 次</string>
+    <string name="sched_last_run_never">从未运行</string>
+    <string name="sched_edit">编辑</string>
+    <string name="sched_delete">删除</string>
+    <string name="sched_run_now">立即运行一次</string>
+    <string name="sched_dismiss">关闭</string>
+    <string name="sched_run_ok">已派发：会话 %1$s，状态 %2$s</string>
+    <string name="sched_run_notran">未运行：%1$s</string>
+    <string name="sched_action_failed">操作失败：%1$s</string>
+    <string name="sched_save_ok">已保存</string>
+    <string name="sched_save_rejected">未保存：%1$s</string>
+    <string name="sched_save_failed">保存失败：%1$s</string>
+    <string name="sched_save">保存</string>
+    <string name="sched_cancel">取消</string>
+    <string name="sched_field_name">任务名称</string>
+    <string name="sched_field_cron">周期（5 字段 cron：分 时 日 月 周）</string>
+    <string name="sched_field_tz">时区</string>
+    <string name="sched_field_policy">错过窗口策略（RUN_ONCE / SKIP）</string>
+    <string name="sched_field_bot">目标 bot 插件 id</string>
+    <string name="sched_field_conv">结果回投的会话 id</string>
+    <string name="sched_field_prompt">交给 bot 的指令（prompt）</string>
+    <string name="sched_field_enabled">启用这条任务</string>
+    <string name="sched_validation_required">带星号的字段都要填</string>
+    <string name="sched_validation_cron">周期不合法</string>
+    <string name="sched_validation_tz">时区不合法</string>
+    <string name="sched_validation_policy">错过窗口策略不合法</string>
+    <string name="sched_hint_failclosed">默认不自动触发；只有「立即运行一次」会真的派单。</string>
 </resources>

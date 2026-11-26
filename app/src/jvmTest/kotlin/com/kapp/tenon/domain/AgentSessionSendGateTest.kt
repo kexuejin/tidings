@@ -44,7 +44,6 @@ class AgentSessionSendGateTest {
     /** 既有未门控发送点：数量基线，只许降不许升。 */
     private val knownUngated = mapOf(
         "agentNode/src/main/kotlin/com/kapp/tenon/agent/ControlPlaneHookRoutes.kt" to 1,
-        "orchestration/src/main/kotlin/com/kapp/tenon/orchestration/DesktopExtension.kt" to 1,
     )
 
     private val sendCall = Regex("""sendAgentSession\s*\(""")

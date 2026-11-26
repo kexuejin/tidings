@@ -10,7 +10,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import com.kapp.tenon.core.protocol.AgentSenderId
+import com.kapp.tenon.core.protocol.BotSenderId
 import com.kapp.tenon.core.protocol.ConvId
 import com.kapp.tenon.domain.model.MessageUi
 import com.kapp.tenon.domain.model.ScreenRecordUi
@@ -117,7 +117,7 @@ class AgentOfflineFeedbackTest {
         val row = rows.single()
         assertEquals("failed", row.agentState, "执行状态是协议事实：这里只能是 failed")
         assertEquals(
-            AgentSenderId.of(host.state.value.selfNodeId, "gpu-runner"), row.senderId,
+            BotSenderId.of(host.state.value.selfNodeId, "gpu-runner"), row.senderId,
             "署名必须是 agent（不是宿主自己）—— 群里认的是「谁没执行」，不是「谁报告」",
         )
         assertTrue(row.text.isNotBlank(), "正文来自 RelayUiTexts，空正文等于什么都没说")

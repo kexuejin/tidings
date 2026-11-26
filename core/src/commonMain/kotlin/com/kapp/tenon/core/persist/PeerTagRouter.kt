@@ -26,12 +26,22 @@ object PeerTagRouter {
         candidatesWithTag: List<String>,
         isOnline: (nodeId: String) -> Boolean,
     ): String? {
+        // 在线态是纯读缓存：一次取齐后按同一份快照判定。
+        val online = candidatesWithTag.map { isOnline(it) }
+        return resolveKotlin(tag, candidatesWithTag, online)
+    }
+
+    /** 纯 Kotlin 选择实现：永不缺席的 fallback，不经裁决层。 */
+    internal fun resolveKotlin(
+        tag: String,
+        candidatesWithTag: List<String>,
+        online: List<Boolean>,
+    ): String? {
         if (!ChannelTags.isWellFormed(tag)) return null
         // nodeId 不是标签（形状谓词只管 tag），候选全集参与排序：在线优先，再按字典序钉确定性。
-        return candidatesWithTag
-            .sortedWith(
-                compareByDescending<String> { isOnline(it) }.thenBy { it },
-            )
+        return candidatesWithTag.zip(online)
+            .sortedWith(compareByDescending<Pair<String, Boolean>> { it.second }.thenBy { it.first })
             .firstOrNull()
+            ?.first
     }
 }

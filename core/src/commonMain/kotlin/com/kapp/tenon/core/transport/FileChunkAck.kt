@@ -47,6 +47,9 @@ object FileChunkAck {
         i += tidLen
         var upTo = 0L
         repeat(8) { upTo = (upTo shl 8) or (bytes[i++].toLong() and 0xFF) }
+        // 同上：最高位为 1 的帧不是 encode 能产生的合法帧，必须拒收，
+        // 否则对端伪造的巨大 upTo 会被当成"已连续收全"而跳过重传。
+        if (upTo < 0) return null
         return Decoded(transferId, upTo)
     }
 

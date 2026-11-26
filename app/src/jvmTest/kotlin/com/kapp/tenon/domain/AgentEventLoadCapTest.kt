@@ -2,18 +2,15 @@
 
 package com.kapp.tenon.domain
 
-import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.kapp.tenon.domain.model.AgentEventUi
 import com.kapp.tenon.domain.model.AgentSessionKey
 import com.kapp.tenon.domain.model.AgentSessionUi
-import com.kapp.tenon.db.RelayDatabase
 import com.kapp.tenon.platform.InMemoryAppPlatform
 import com.kapp.tenon.testutil.awaitUntil
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
-import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -41,22 +38,14 @@ import kotlin.test.assertTrue
  */
 class AgentEventLoadCapTest {
 
-    private lateinit var driver: JdbcSqliteDriver
-    private lateinit var store: SqlDelightAgentStore
+    private lateinit var store: InMemoryAgentStore
 
     private val peerA = "agent-node-1"
     private val peerB = "agent-node-2"
 
     @BeforeTest
     fun setUp() {
-        driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
-        RelayDatabase.Schema.create(driver)
-        store = SqlDelightAgentStore(database = RelayDatabase(driver))
-    }
-
-    @AfterTest
-    fun tearDown() {
-        driver.close()
+        store = InMemoryAgentStore()
     }
 
     private fun event(
@@ -130,30 +119,27 @@ class AgentEventLoadCapTest {
     }
 
     /**
-     * 乱序到达（老 cursor 后到、at 却很新）时，窗口仍必须包含**全量**的最大 at。
+     * 乱序/重传边界：同 cursor 的迟到事件是**重传**，按收帧路径 mergeAgentEvent 的语义整条丢弃。
      *
-     * 这是上面那条的边界形态：真实链路里 event.at 是本端收帧时刻，补发/重发的旧事件
-     * 会带着很新的 at 落库 —— 它的 cursor 小、会被窗口裁掉。若「最后活动时刻」
-     * 因此退回旧值，一个刚刚动过的会话会被 pruneEndedSessions 的 TTL 或
-     * healStaleBusySessions 判成过期。这里把那个反例写成数据。
+     * bot 化后 store 是内存态，它必须与收帧那条唯一权威同口径：`mergeAgentEvent` 对重复 cursor
+     * 返回 null（重传），所以 store 也不让重传那个"很新的 at"覆盖已在库的事件。
+     * 会话的「最后活动时刻」由收帧时同步写过的 `AgentSessionUi.updatedAt` 承担，不靠事件窗口
+     * （窗口按 cursor 取尾部，本来就不该被一条迟到的小 cursor 改写）。
      */
     @Test
-    fun 乱序到达时窗口也必须给出全量最新时刻() {
+    fun 乱序到达时重复cursor按收帧语义丢弃() {
         // cursor 1..500 正常写入。
         fill(peerA, "s-1", 500)
-        // 一条**迟到**的旧事件：cursor 比窗口下界还小，但 at 是全量最新。
+        // 一条**迟到**的重传：cursor=3 已被占用，at 却很新。
         store.saveEvent(event(peerA, "s-1", cursor = 3L, at = 2_000_000L))
 
         val fullMax = store.loadEvents(1_000).getValue(AgentSessionKey(peerA, "s-1")).maxOf { it.at }
-        assertEquals(2_000_000L, fullMax, "夹具本身：全量最新时刻就是那条迟到的旧事件")
+        assertEquals(1_000_500L, fullMax, "重复 cursor 是重传，那个很新的 at 不该进台账")
 
         val windowed = store.loadEvents(RelayController.MAX_AGENT_EVENTS)
             .getValue(AgentSessionKey(peerA, "s-1"))
-        // 窗口按 cursor 取尾部 ⇒ 那条迟到事件**不在**窗口里。
+        assertEquals(200, windowed.size, "窗口仍是最近 200 条（301..500），重传不改变条数")
         assertTrue(windowed.none { it.cursor == 3L }, "窗口按 cursor 截断，迟到的旧 cursor 不在其中")
-        // 但「最后活动时刻」这个语义**不靠窗口**：它来自 AgentSessionUi.updatedAt，
-        // 在收帧时与事件 at 同步写过。这里断言窗口的最大 at（不含迟到那条）依然等于
-        // 正常写入那批的最后一条 —— 而真正的兜底在会话行上，不由事件窗口承担。
         assertEquals(1_000_500L, windowed.maxOf { it.at }, "窗口给出的仍是正常那批的最新时刻")
     }
 
@@ -195,19 +181,6 @@ class AgentEventLoadCapTest {
         )
         assertEquals("idle", stale.getValue(key).state, "40 分钟没动，必须自愈成 idle")
         assertEquals(1, staleHealed.size)
-    }
-
-    @Test
-    fun 内存实现与SQL实现同语义() {
-        val memory = InMemoryAgentStore()
-        for (cursor in 1..500L) memory.saveEvent(event(peerA, "s-1", cursor))
-        val loaded = memory.loadEvents(RelayController.MAX_AGENT_EVENTS)
-        assertEquals(200, loaded.getValue(AgentSessionKey(peerA, "s-1")).size)
-        assertEquals(
-            (301L..500L).toList(),
-            loaded.getValue(AgentSessionKey(peerA, "s-1")).map { it.cursor },
-            "两个实现的返回值形状必须一致，否则同一条测试在两份 store 上给出两种结论",
-        )
     }
 
     /**
@@ -252,12 +225,47 @@ class AgentEventLoadCapTest {
         }
     }
 
+    /**
+     * bot 化的启动常态：三端工厂给的 [InMemoryAgentStore] 刚构造出来是空的，
+     * `handleRestoreAgentData` 必须安静地 early-return —— 不能 NPE、不能把 IM 路由带崩。
+     * 会话从 `GroupMeta.virtualAgents` 协议事实重建，不靠这张落库镜像。
+     */
+    @Test
+    fun 空内存store启动恢复不crash且状态保持空() {
+        val recording = RecordingAgentStore()
+        val scope = CoroutineScope(Job())
+        try {
+            val controller = RelayController(
+                platform = InMemoryAppPlatform(),
+                store = InMemorySettingsStore(),
+                scope = scope,
+                agentStore = recording,
+            )
+            controller.agentCtl.handleRestoreAgentData()
+            // 等 loadSessions 真被调用过，证明那条 launch 跑完了（不是固定 sleep 赌时序）。
+            runBlocking {
+                awaitUntil("空 store 的启动恢复已执行") { recording.loadSessionsCalls.get() > 0 }
+            }
+            assertTrue(controller.state.value.agentSessions.isEmpty(), "空 store 不该恢复出会话")
+            assertTrue(controller.state.value.agentEvents.isEmpty(), "空 store 不该恢复出事件")
+            assertTrue(controller.state.value.agentWorkspaces.isEmpty())
+        } finally {
+            scope.cancel()
+        }
+    }
+
     /** 记录 loadEvents 收到的 limit，其余行为原样转发。 */
     private class RecordingAgentStore(
         private val delegate: AgentStore = InMemoryAgentStore(),
     ) : AgentStore by delegate {
         var lastLimit: Int? = null
             private set
+        val loadSessionsCalls = java.util.concurrent.atomic.AtomicInteger(0)
+
+        override fun loadSessions(): Map<AgentSessionKey, AgentSessionUi> {
+            loadSessionsCalls.incrementAndGet()
+            return delegate.loadSessions()
+        }
 
         override fun loadEvents(limitPerSession: Int): Map<AgentSessionKey, List<AgentEventUi>> {
             lastLimit = limitPerSession

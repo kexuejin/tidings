@@ -97,7 +97,8 @@ class ChatRowKindContractTest {
         assertEquals(ChatRowKind.Notice, ChatRowKinds.of(msg(text = "ticket T-42 (card follows in this group)")))
         assertEquals(ChatRowKind.Notice, ChatRowKinds.of(msg(text = "no git workspace bound to this group")))
         assertEquals(ChatRowKind.Notice, ChatRowKinds.of(msg(text = "no worker available on this host")))
-        assertEquals(ChatRowKind.Notice, ChatRowKinds.of(msg(text = "team config saved for this group: Lead / Reviewer")))
+        // 团队配置回执随团队概念退场：那句话不再由任何写路径产出，照普通气泡渲染。
+        assertEquals(ChatRowKind.Bubble, ChatRowKinds.of(msg(text = "team config saved for this group: Lead / Reviewer")))
         assertEquals(ChatRowKind.Bubble, ChatRowKinds.of(msg(text = "hello world")))
         assertEquals(ChatRowKind.Bubble, ChatRowKinds.of(msg(text = "branching out is good")))
     }

@@ -13,7 +13,7 @@ import kotlinx.serialization.Serializable
  *
  * ## 它解决的问题
  *
- * 员工原先没有对象。它是「群席位 + 工作区行 + 会话」的聚合投影（`AgentHubProjection`），
+ * 员工原先没有对象。它是「群席位 + 工作区行 + 会话」的运行时聚合投影，
  * 名字在**入驻那一刻**由 `AgentMemberName.base(kind, agentId, duty)` 现场派生，并且
  * `unique` 是**按群**去重的 —— 于是同一个 agent 进两个群可以叫 `dsh-coder` 与
  * `dsh-coder-2`，而「这个员工到底叫什么」没有一处权威答案；想改名只能撤回再入驻
@@ -93,7 +93,7 @@ public fun List<EmployeeProfile>.byAgentId(agentId: String?): EmployeeProfile? {
 }
 
 /**
- * 按**身份**找档案：与智能体页投影（`hubAgents`）同一条判据（[sameAgent]，前缀归一）。
+ * 按**身份**找档案：用 [sameAgent] 前缀归一的同一条判据。
  *
  * 为什么不能只用 [byAgentId] 的精确比：档案里可能存的是短 id（`dsh`），而席位上写的是
  * 完整实例 id（`dsh-029bbbf3`）。精确比会让「卡片上明明写着员工名、入驻时却认不出这是谁」，

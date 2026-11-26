@@ -2,6 +2,9 @@
 
 package com.kapp.tenon.core.protocol
 
+import com.kapp.tenon.core.session.SessionGroupTitleSupport
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -22,6 +25,40 @@ import kotlin.test.assertTrue
  * （那要维护「哪个对端知道哪些会话」的状态，还会出现「元数据到了、消息没到」的时序缺口）。
  */
 class GroupTextSessionTitleTest {
+
+    /**
+     * 测试替身：只喂 [SessionGroupTitleSupport] 一个确定的 wire 裁决，验证生产薄桥的
+     * 「转发 + 采纳裁决」契约。**不是**第二份生产算法 —— 真正的裁字节语义由
+     * Kotlin 原生实现 `kotlinClampGroupTitle` 独占，并由
+     * RestoredKotlinAlgorithmsParityTest（Kotlin 录制 golden 逐条）证明。
+     * 测试源码不进生产门禁的扫描范围。
+     */
+    @BeforeTest
+    fun installVerdictForTest() {
+        SessionGroupTitleSupport.install { input ->
+            val raw = if (input == "0") null else input.substring(1)
+            val t = raw?.trim().orEmpty()
+            if (t.isEmpty()) {
+                "0"
+            } else if (t.encodeToByteArray().size <= 32) {
+                "1$t"
+            } else {
+                var out = t
+                while (out.isNotEmpty() && out.encodeToByteArray().size > 32) out = out.dropLast(1)
+                if (out.isEmpty()) "0" else "1$out"
+            }
+        }
+        SessionGroupTitleSupport.resetForTest()
+    }
+
+    @AfterTest
+    fun uninstallVerdictForTest() {
+        SessionGroupTitleSupport.install(null)
+        // 恢复平台 hook：install(null) 会把 installed 置真，若不重装，后续同 JVM 的用例
+        // 会以「hook 缺席」fail-fast（明明 native 在场），造成与标题无关的顺序性假红。
+        com.kapp.tenon.core.session.installPlatformSessionGroupTitleVerdict()
+        SessionGroupTitleSupport.resetForTest()
+    }
 
     private fun payload(title: String?, sessionId: String? = "session-aaaa", cursor: Long? = 7L) =
         CodecMsg.groupTextPayload(

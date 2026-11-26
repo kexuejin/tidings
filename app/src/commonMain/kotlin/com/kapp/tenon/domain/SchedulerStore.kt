@@ -19,7 +19,7 @@ import com.kapp.tenon.db.TriggerEvent
  *   只用 event_id 会把「两个源各自投递同 id」的后一条静默吞掉。
  *
  * 落点纪律：本接口住在 `:app`（`:agentNode` 物理上不依赖 `:app`，不直接持库），
- * 消费方是 `:orchestration`（已依赖 `:app`）。`:orchestration` 不 import SQLDelight——
+ * 消费方是桌面宿主装配（已依赖 `:app`）。宿主不 import SQLDelight——
  * 依赖方向有守卫测试压着。
  */
 interface SchedulerStore {

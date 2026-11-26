@@ -17,16 +17,11 @@ import kotlin.test.assertTrue
  * 编码走 `@Serializable`（`Codec.groupInfoPayload`），解码是**手写逐字段解析**
  * （`Codec.decodeGroupInfo`）。加 `virtualAgents` 时只加进了 data class，解码那一侧漏了。
  *
- * 于是：
+ * 于是发送端编码出完整数组、接收端解出 null → `GroupMerge` 的同 rev 补全例外永远
+ * 看到 `incomingHasAgents = false`，手机上群里永远 0 个 agent。排查了很久才定位，
+ * 因为线上数据是对的、落库结果是空的。这条测试做一次往返：编出来的必须能解回去。
  *
- *   · 发送端编码出完整的 `virtualAgents`（`messages.log` 里看得见那个数组）
- *   · 接收端解出来是 `null`
- *   · `GroupMerge` 里「本地缺、对方有」那个补全例外永远看到 `incomingHasAgents = false`
- *   · 同 rev 的补全被当成 `stale-rev` 丢弃
- *   · 手机上群里永远 0 个 agent、输入 `@` 找不到、气泡署名停在 `dsh`
- *
- * 排查了很久才定位，因为**线上数据是对的、落库结果是空的** —— 中间那一步静默丢了。
- * 这条测试做一次往返：编出来的必须能解回去。
+ * team 字段退场后，这里同时钉住反向口径：旧端带 team 键的帧走「未知键忽略」而非拒收。
  */
 class GroupInfoVirtualAgentsRoundTripTest {
 
@@ -68,26 +63,20 @@ class GroupInfoVirtualAgentsRoundTripTest {
     }
 
     /**
-     * **团队形态与工作区白名单必须原样解回来**（方案 §3）。
+     * **工作区白名单与默认工作区必须原样解回来。**
      *
-     * 解码是手写逐字段，编码是 `@Serializable` —— 新字段只加 data class 不加解码，
-     * 症状与当年 `virtualAgents` 整个丢失同型：线上数据完整、落库全空、
-     * 授权面板（非宿主侧只见 id 与标题）与 @ 候选一起失效。所以这条走**解码**断言，
-     * 不只断言 JSON 里有键。
+     * 解码是手写逐字段，编码是 `@Serializable` —— 漏解的症状与当年 `virtualAgents`
+     * 整个丢失同型：线上数据完整、落库全空、授权面板（非宿主侧只见 id 与标题）失效。
+     * 所以这条走**解码**断言，不只断言 JSON 里有键。
      */
     @Test
-    fun teamShapeAndWorkspaceGrantsSurviveTheRoundTrip() {
+    fun workspaceGrantsSurviveTheRoundTrip() {
         val original = meta(
             listOf(
                 VirtualAgentMember(
-                    agentId = "dev-lead",
+                    agentId = "dev-bot",
                     hostNodeId = "host-a",
-                    name = "dev-lead",
-                    entityType = "team",
-                    teamMembers = listOf(
-                        TeamMemberInfo(agentId = "coder", name = "coder", role = "FullStack Engineer"),
-                        TeamMemberInfo(agentId = "tester", name = "tester", role = "QA Engineer"),
-                    ),
+                    name = "dev-bot",
                     allowedWorkspaces = listOf(
                         GroupWorkspaceInfo(wsId = "ws-mobile", title = "Teahouse Mobile"),
                         GroupWorkspaceInfo(wsId = "ws-backend", title = "Teahouse Backend", description = "后端服务"),
@@ -103,73 +92,25 @@ class GroupInfoVirtualAgentsRoundTripTest {
         )
         val payload = Codec.groupInfoPayload(original)
         val decoded = assertNotNull(Codec.decodeGroupInfo(payload))
-        val team = assertNotNull(
-            decoded.virtualAgents?.firstOrNull { it.agentId == "dev-lead" },
-            "团队声明必须解回来",
+        val seat = assertNotNull(
+            decoded.virtualAgents?.firstOrNull { it.agentId == "dev-bot" },
+            "席位必须解回来",
         )
-        assertEquals("team", team.entityType, "entityType 在解码时丢了")
-        assertEquals(2, team.teamMembers.size, "teamMembers 在解码时丢了")
-        assertEquals(TeamMemberInfo(agentId = "coder", name = "coder", role = "FullStack Engineer"), team.teamMembers.first())
-        assertEquals(2, team.allowedWorkspaces.size, "allowedWorkspaces 在解码时丢了 —— 非宿主设备的授权面板会全空")
-        assertEquals(GroupWorkspaceInfo(wsId = "ws-backend", title = "Teahouse Backend", description = "后端服务"), team.allowedWorkspaces.last())
-        assertEquals("ws-mobile", team.defaultWsId, "defaultWsId 在解码时丢了")
+        assertEquals(2, seat.allowedWorkspaces.size, "allowedWorkspaces 在解码时丢了 —— 非宿主设备的授权面板会全空")
+        assertEquals(GroupWorkspaceInfo(wsId = "ws-backend", title = "Teahouse Backend", description = "后端服务"), seat.allowedWorkspaces.last())
+        assertEquals("ws-mobile", seat.defaultWsId, "defaultWsId 在解码时丢了")
 
         val solo = assertNotNull(decoded.virtualAgents?.firstOrNull { it.agentId == "solo" })
-        assertEquals("single", solo.entityType, "缺省 entityType 解码为单兵")
-        assertEquals(emptyList(), solo.teamMembers)
         assertEquals(emptyList(), solo.allowedWorkspaces)
         assertNull(solo.defaultWsId)
     }
 
     /**
-     * **团队档案引用与团队名必须原样解回来**（B 档：团队名与群名解耦）。
-     *
-     * `teamId` 是宿主本机档案的键，`teamName` 是它的广播快照 —— 两者都只走
-     * `group.info` 的席位数组。解码是手写逐字段，漏一个键的症状是「团队卡退回群名」，
-     * 而线上数据完全正确，所以这里只认解码断言。
-     */
-    @Test
-    fun teamProfileReferenceAndNameSurviveTheRoundTrip() {
-        val original = meta(
-            listOf(
-                VirtualAgentMember(
-                    agentId = "dev-lead",
-                    hostNodeId = "host-a",
-                    name = "dev-lead",
-                    entityType = "team",
-                    teamMembers = listOf(TeamMemberInfo(agentId = "coder", name = "coder", role = "coder")),
-                    teamId = "tm-7f3a",
-                    teamName = "开发团队",
-                    defaultWsId = "ws-mobile",
-                ),
-            ),
-        )
-        val decoded = assertNotNull(Codec.decodeGroupInfo(Codec.groupInfoPayload(original)))
-        val team = assertNotNull(decoded.virtualAgents?.single(), "席位必须解回来")
-        assertEquals("tm-7f3a", team.teamId, "teamId 在解码时丢了 —— 改名一次生效与多群复用全靠它")
-        assertEquals("开发团队", team.teamName, "teamName 在解码时丢了 —— 团队卡会退回群名")
-        assertEquals("ws-mobile", team.defaultWsId, "执行点是每群事实，不能被团队字段挤掉")
-
-        // 缺省：老声明没有这两个键 ⇒ null（不是空串），消费方据此回落群名。
-        val legacy = assertNotNull(
-            Codec.decodeGroupInfo(
-                Codec.groupInfoPayload(
-                    meta(listOf(VirtualAgentMember(agentId = "solo", hostNodeId = "host-a", name = "solo"))),
-                ),
-            ),
-        )
-        val solo = assertNotNull(legacy.virtualAgents?.single())
-        assertNull(solo.teamId, "老声明不该凭空多出一个团队引用")
-        assertNull(solo.teamName)
-    }
-
-    /**
-     * **员工档案引用与员工名必须原样解回来**（员工档案：员工先创建、群只负责添加）。
+     * **员工档案引用与员工名必须原样解回来**（员工先创建、群只负责添加）。
      *
      * `employeeId` 是宿主本机档案的键，`employeeName` 是它的广播快照；席位自己的
-     * `name` 是**本群 @ token**（撞名时可以是别名）。三者关系只有解码后才成立 ——
-     * 漏解 `employeeName` 的症状是「手机上永远以为没有别名」，漏解 `employeeId` 则是
-     * 「非宿主设备根本不知道这个席位有档案」，两者都不会报错。
+     * `name` 是**本群 @ token**（撞名时可以是别名）。漏解 `employeeName` 的症状是
+     * 「手机上永远以为没有别名」，漏解 `employeeId` 则是「非宿主设备不知道它有档案」。
      */
     @Test
     fun employeeProfileReferenceAndNameSurviveTheRoundTrip() {
@@ -224,29 +165,12 @@ class GroupInfoVirtualAgentsRoundTripTest {
         )
     }
 
-    /** 团队名超预算：**发送侧自检**必须拦住（收端会 framing 断开，不能指望对端宽容）。 */    @Test
-    fun anOversizedTeamNameIsRejectedOnTheSendingSide() {
-        val oversized = meta(
-            listOf(
-                VirtualAgentMember(
-                    agentId = "dev-lead",
-                    hostNodeId = "host-a",
-                    name = "dev-lead",
-                    entityType = "team",
-                    teamMembers = listOf(TeamMemberInfo("coder", "coder", "coder")),
-                    teamName = "x".repeat(Limits.TEAM + 1),
-                ),
-            ),
-        )
-        assertFalse(
-            CodecGroup.validateGroupMeta(oversized),
-            "超长团队名必须在发送侧被拦下 —— 存进去只会让下一次广播变成注定被拒的毒帧",
-        )
-    }
-
     /**
-     * 旧形状（带 `role` / `wsId` 键的声明）**照样解码**：`group` 帧没有字段白名单，
-     * 旧键只是被忽略 —— 不该让旧设备广播的元数据整帧失效。
+     * **旧形状（含已退场的 `role` / `wsId` / team 键）照样解码。**
+     *
+     * `group` 帧没有字段白名单，旧键只是被忽略 —— 不该让旧设备广播的元数据整帧失效。
+     * team 键（`entityType` / `teamMembers` / `teamId` / `teamName`）是本次退场的主角，
+     * 这里一并钉住它们被忽略而不是拒收。
      */
     @Test
     fun anOldShapeDeclarationStillDecodesWithoutTheRemovedKeys() {
@@ -258,7 +182,9 @@ class GroupInfoVirtualAgentsRoundTripTest {
         // virtualAgents 是 group 对象的最后一个键，数组之后紧跟两层收括号。
         val patched = payload.replace(
             """}]}}""",
-            ""","role":"Senior Engineer","wsId":"ws-legacy"}]}}""",
+            ""","role":"Senior Engineer","wsId":"ws-legacy",
+               "entityType":"team","teamId":"tm-7","teamName":"研发队",
+               "teamMembers":[{"agentId":"coder","name":"coder","role":"编码"}]}]}}""",
         )
         assertTrue(patched != payload, "前提：补丁必须真的插进去了")
         val decoded = assertNotNull(

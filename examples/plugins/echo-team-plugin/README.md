@@ -79,6 +79,6 @@ TENON_PLUGIN_TOKEN=<token> python3 main.py
 ## 注册失败的常见原因（都如实打在插件 stdout）
 
 - `register rejected: HTTP 401` —— token 不对（env 与宿主的 `TENON_PLUGIN_TOKEN` 不是同一把）；
-- `HTTP 400 … over the 21 char budget` —— manifest 里的 agentId slug 化后超预算，
+- `HTTP 400 … over the 23 char budget` —— manifest 里的 agentId slug 化后超预算，
   换个短名（发送侧不变量：超限的 senderId 会被整帧拒收）;
 - `no token found` —— 三种来源都没找到；模式一不会有这种情况（宿主会注入）。

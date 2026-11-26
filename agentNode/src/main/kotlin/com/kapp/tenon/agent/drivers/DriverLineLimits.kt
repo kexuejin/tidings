@@ -32,6 +32,15 @@ object DriverLineLimits {
      * 值的口径：给 stderr 尾巴与瞬时判别留足尾部，同时把堆占用钉在常量级。
      */
     const val MAX_TOTAL_CHARS: Int = 4 * 1024 * 1024
+
+    /**
+     * 单次任务在宿主侧**保留**的事件条数上限（与 `BotSessionRegistry` 的
+     * `maxEventsPerSession` 同量级）。字符总量预算挡住的是「几百万行短输出」，
+     * 但每行几十字节时仍能堆出十几万条 —— `taskEvents` 与 HTTP 响应的 `collected`
+     * 各自的 `mutableListOf` 因此必须有自己的条数闸。超了不再无限增长，而是以
+     * 一条 `DriverEvent.Error` 明确收口（台账与 response 里都看得见原因）。
+     */
+    const val MAX_TASK_EVENTS: Int = 200
 }
 
 /** [BoundedLineReader.readLine] 的结果。 */

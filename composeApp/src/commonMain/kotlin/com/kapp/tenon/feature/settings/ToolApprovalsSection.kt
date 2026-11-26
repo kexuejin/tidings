@@ -65,7 +65,7 @@ data class ToolApprovalRow(
 /**
  * 免批表的**读与撤**（界面那一侧的窄接口）—— ARP-13② 的适配器缝。
  *
- * 宿主免批表（`AgentToolApprovalStore`，:agentNode，JVM-only）长在跑 agent 的那台
+ * 宿主免批表（`BotToolApprovalStore`，:agentNode，JVM-only）长在跑 agent 的那台
  * 机器上；这个接口把它收窄成 UI 需要的三件事：读行、逐条撤、外部写入时通知刷新。
  * 桌面宿主用一个薄适配器实现它（`DesktopToolApprovalsSection.kt`），于是：
  * - 这份 UI 进了 composeApp commonMain ⇒ android 截图门**够得着**（ARP-13② 判据）；
@@ -113,7 +113,7 @@ class ToolApprovalAdmin(private val source: ToolApprovalsSource) {
     /**
      * 撤销界面上这一条，返回真正删掉的条数（0 = 它已经不在了）。
      *
-     * 走 [ToolApprovalsSource.revokeExactly]（宿主侧落到 `AgentToolApprovalStore
+     * 走 [ToolApprovalsSource.revokeExactly]（宿主侧落到 `BotToolApprovalStore
      * .revokeExactly`）而不是 `revoke(nodeId, agentKey, tool)`：后者的 `agentKey = null`
      * 意思是「不按 agent 过滤」，会把同设备同工具的**其它 agent 规则**一起删掉 ——
      * 而界面上那一行说的是「这一条」。
@@ -127,7 +127,7 @@ class ToolApprovalAdmin(private val source: ToolApprovalsSource) {
  *
  * ## 它补的是哪一段
  *
- * 免批表（`AgentToolApprovalStore`）此前只有写入口：审批行上按下「始终允许」，
+ * 免批表（`BotToolApprovalStore`）此前只有写入口：审批行上按下「始终允许」，
  * 宿主落一条规则，从此这个工具不再询问 —— 而界面上**既没有列表也没有撤销口**，
  * 想收回只能手动删 `agent-tool-approvals.json` 整张表（连别的工具的规则一起没了）。
  * 一份自己看不见、也收不回的授权，用户没法对自己的机器负责。

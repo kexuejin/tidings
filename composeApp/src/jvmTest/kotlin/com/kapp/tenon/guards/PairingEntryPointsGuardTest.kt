@@ -74,11 +74,6 @@ class PairingEntryPointsGuardTest {
             advertisedAddresses,
             "桌面壳的直通码没把多候选交给弹层",
         ),
-        EntryPoint(
-            "composeApp/src/commonMain/kotlin/com/kapp/tenon/feature/agents/WorkspaceDetailView.kt",
-            advertisedAddresses,
-            "工作区详情页的直通码没把多候选交给弹层",
-        ),
     )
 
     @Test

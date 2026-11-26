@@ -279,10 +279,6 @@ class TransferServer(
         return true
     }
 
-    /** 该 transfer 是否还有流在跑。 */
-    suspend fun isTransferActive(transferId: String): Boolean =
-        activeLock.withLock { (activeTransfers[transferId] ?: 0) > 0 }
-
     /** 关掉监听与所有在跑连接。 */
     suspend fun stop() {
         acceptJob?.cancelAndJoin()

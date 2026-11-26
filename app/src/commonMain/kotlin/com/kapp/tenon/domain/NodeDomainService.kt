@@ -71,6 +71,12 @@ internal interface NodeDomainHost {
     /** 设置落盘 + 推状态（`RelayControllerOps` 的横切事务）。 */
     fun handlePersist(settings: RelaySettings)
 
+    /**
+     * P1-3：原子读-改-落盘。凡是"读 [state] 的 settings 再改几项"的写入必须走这条，
+     *把计算搬进 lambda，否则并发写会互相盖掉。
+     */
+    fun handlePersist(transform: (RelaySettings) -> RelaySettings)
+
     /** 把内存里的消息表快照落盘（`RelayControllerOps` 的横切事务）。 */
     fun handlePersistThreads()
 
@@ -159,6 +165,8 @@ internal class NodeDomainService(
     override fun warn(message: BannerMessage) = host.warn(message)
 
     override fun handlePersist(settings: RelaySettings) = host.handlePersist(settings)
+
+    override fun handlePersist(transform: (RelaySettings) -> RelaySettings) = host.handlePersist(transform)
 
     override fun handlePersistThreads() = host.handlePersistThreads()
 

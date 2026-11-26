@@ -109,6 +109,10 @@ fun grantStatusOf(
  * **判据本体只有一份**：与旧入口一样调用 `:core` 的 [mayDecideAgentApproval]；本函数只负责
  * 把切片里的输入取出来（peer / session / grant / selfNodeId），**不得**就地展开成
  * `isHost || isMyDevice || OWNER || (ADMIN && delegated)` —— 那正是之前修掉的四份手抄。
+ *
+ * 过期与无权是同一件事的两个原因，都表现为"这条现在不能点"：[mayDecideAgentApproval] 把
+ * `expiresAt`/`now` 与授权档合成一次判，调用方不许拆成两处（否则会出现"无权的不画、过期的
+ * 还画"这种半对）。没有任何授权记录时 `access` 传 `null` ⇒ 拒绝，不猜。
  */
 fun mayDecideApproval(
     approval: AgentApprovalUi,

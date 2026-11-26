@@ -48,7 +48,9 @@ class FtsTolerantSchemaTest {
         val all = names(driver)
         assertFalse(all.contains(MessageFts.NAME), "没有 fts5 时不该建出 $all")
         assertTrue(all.contains("MessageEntity"), "消息表必须建出来，实际是 $all")
-        assertTrue(all.contains("AgentSessionEntity"), "Agent 表也必须建出来，实际是 $all")
+        // bot 化后 Agent 状态表已从 schema 删除：这里改成断言它不在，仍然证明建库没被
+        // FTS 兜底逻辑半途截断（MessageEntity 在 + Agent 表不在 = 建出的正是目标 schema）。
+        assertFalse(all.any { it.startsWith("AgentSessionEntity") }, "Agent 表已删，不该再建出来，实际是 $all")
     }
 
     @Test

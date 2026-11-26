@@ -56,10 +56,10 @@ class ControlPlaneTest {
     private lateinit var agent: NodeRuntime
     private lateinit var desktop: NodeRuntime
     private lateinit var plane: ControlPlane
-    private lateinit var registry: AgentSessionRegistry
-    private lateinit var workspaceRegistry: AgentWorkspaceRegistry
-    private lateinit var grantStore: AgentGrantStore
-    private lateinit var toolStore: AgentToolApprovalStore
+    private lateinit var registry: BotSessionRegistry
+    private lateinit var workspaceRegistry: BotWorkspaceRegistry
+    private lateinit var grantStore: BotGrantStore
+    private lateinit var toolStore: BotToolApprovalStore
     private val grantFile: File = File.createTempFile("relay-grants-test-", ".json").apply { delete() }
     private val toolFile: File = File.createTempFile("relay-tool-approvals-test-", ".json").apply { delete() }
     private val desktopFrames = java.util.concurrent.CopyOnWriteArrayList<JsonObject>()
@@ -100,14 +100,14 @@ class ControlPlaneTest {
         }
 
         desktopFrames.clear()
-        registry = AgentSessionRegistry()
+        registry = BotSessionRegistry()
         // 每个用例一份**独立**的授权文件：策略是持久化状态，共用一个文件会让
         // "A 用例把策略改成 byDevice"泄漏进 B 用例（同一条纪律：夹具假一点就测不出真故障）。
-        workspaceRegistry = AgentWorkspaceRegistry()
-        grantStore = AgentGrantStore(File(grantFile.absolutePath + "." + System.nanoTime()))
+        workspaceRegistry = BotWorkspaceRegistry()
+        grantStore = BotGrantStore(File(grantFile.absolutePath + "." + System.nanoTime()))
         grantStore.setPolicy(AgentGrantPolicies.AUTO)
         // 免批表同样每个用例一份独立文件：它也是持久化状态。
-        toolStore = AgentToolApprovalStore(File(toolFile.absolutePath + "." + System.nanoTime()))
+        toolStore = BotToolApprovalStore(File(toolFile.absolutePath + "." + System.nanoTime()))
         scope.launch {
             desktop.inbound.collect { env ->
                 desktopFrames += Codec.wireJson.parseToJsonElement(Codec.encode(env)).jsonObject
@@ -242,7 +242,7 @@ class ControlPlaneTest {
 
     @Test
     fun tokenIsEnforcedWhenConfiguredAndInvisibleInResponses() {
-        val guarded = ControlPlane(agent, httpPort = 0, token = "s3cret-token", sessions = AgentSessionRegistry(), loadProbe = { null })
+        val guarded = ControlPlane(agent, httpPort = 0, token = "s3cret-token", sessions = BotSessionRegistry(), loadProbe = { null })
         guarded.start()
         try {
             assertEquals(401, get("/healthz", port = guarded.boundPort).first)
@@ -260,7 +260,7 @@ class ControlPlaneTest {
 
     @Test
     fun tokenAcceptsBearerAndTenonHeaderOnly() {
-        val guarded = ControlPlane(agent, httpPort = 0, token = "s3cret-token", sessions = AgentSessionRegistry(), loadProbe = { null })
+        val guarded = ControlPlane(agent, httpPort = 0, token = "s3cret-token", sessions = BotSessionRegistry(), loadProbe = { null })
         guarded.start()
         try {
             val reqTenon = HttpRequest.newBuilder(URI("http://$LOOPBACK:${guarded.boundPort}/healthz"))
@@ -293,7 +293,7 @@ class ControlPlaneTest {
     @Test
     fun agentSessionAndEventArriveAsTypedFramesWithTheRightPayload() {
         val session = post(
-            "/v1/agent/session",
+            "/v1/bot/session",
             """{"to":"$LOOPBACK","port":${desktop.boundPort},"sessionId":"s-1a97a6f3",""" +
                 """"alias":"refactor runner","agentKind":"codex","state":"busy","title":"把撤回窗口补上"}""",
         )
@@ -303,7 +303,7 @@ class ControlPlaneTest {
         assertEquals("agent-session", sessionJson["type"]?.jsonPrimitive?.contentOrNull)
 
         val event = post(
-            "/v1/agent/event",
+            "/v1/bot/event",
             """{"to":"$LOOPBACK","port":${desktop.boundPort},"sessionId":"s-1a97a6f3","cursor":42,""" +
                 """"eventType":"tool.started","summary":"跑门禁","ref":"tool-1"}""",
         )
@@ -372,11 +372,11 @@ class ControlPlaneTest {
         )
 
         // 不带 nodeId：两条都回 —— 调用方只凭 sessionId 分不出谁是谁。这就是要加过滤的理由。
-        val unfiltered = obj(get("/v1/agent/sessions?sessionId=shared-id").second)
+        val unfiltered = obj(get("/v1/bot/sessions?sessionId=shared-id").second)
         assertEquals(2, unfiltered["sessions"]!!.jsonArray.size)
 
         // 带上 nodeId：列表与事件明细都只剩那一个节点。
-        val narrowed = obj(get("/v1/agent/sessions?sessionId=shared-id&nodeId=${desktop.nodeId}").second)
+        val narrowed = obj(get("/v1/bot/sessions?sessionId=shared-id&nodeId=${desktop.nodeId}").second)
         val rows = narrowed["sessions"]!!.jsonArray.map { it.jsonObject }
         assertEquals(1, rows.size)
         assertEquals(desktop.nodeId, rows.single()["nodeId"]?.jsonPrimitive?.contentOrNull)
@@ -398,11 +398,11 @@ class ControlPlaneTest {
         registry.recordSession(nodeId = desktop.nodeId, sessionId = "s-a", outbound = false)
         registry.recordSession(nodeId = desktop.nodeId, sessionId = "s-b", outbound = false)
 
-        val one = obj(get("/v1/agent/sessions?nodeId=${desktop.nodeId}&sessionId=s-a").second)
+        val one = obj(get("/v1/bot/sessions?nodeId=${desktop.nodeId}&sessionId=s-a").second)
         assertEquals(1, one["sessions"]!!.jsonArray.size)
         assertEquals(1, one["total"]?.jsonPrimitive?.int, "total 与数组必须同口径")
 
-        val both = obj(get("/v1/agent/sessions?nodeId=${desktop.nodeId}").second)
+        val both = obj(get("/v1/bot/sessions?nodeId=${desktop.nodeId}").second)
         assertEquals(2, both["sessions"]!!.jsonArray.size)
         assertEquals(2, both["total"]?.jsonPrimitive?.int)
     }
@@ -417,7 +417,7 @@ class ControlPlaneTest {
     @Test
     fun agentSessionWithAnUnknownStateIsRefusedWithAnActionableMessage() {
         val typo = post(
-            "/v1/agent/session",
+            "/v1/bot/session",
             """{"to":"$LOOPBACK","port":${desktop.boundPort},"sessionId":"s-bad-state","state":"busy-ish"}""",
         )
         assertEquals(400, typo.first, typo.second)
@@ -430,7 +430,7 @@ class ControlPlaneTest {
 
         // 拼对了但超过 `Limits.AGENT_STATE = 16`：以前只有自检会打回它（措辞不可操作）。
         val tooLong = post(
-            "/v1/agent/session",
+            "/v1/bot/session",
             """{"to":"$LOOPBACK","port":${desktop.boundPort},"sessionId":"s-bad-state",""" +
                 """"state":"waiting-for-approval"}""",
         )
@@ -459,7 +459,7 @@ class ControlPlaneTest {
         runBlocking { plain.start(scope) }
         try {
             val res = post(
-                "/v1/agent/session",
+                "/v1/bot/session",
                 """{"to":"$LOOPBACK","port":${plain.boundPort},"sessionId":"s-1"}""",
             )
             assertEquals(409, res.first, res.second)
@@ -480,12 +480,12 @@ class ControlPlaneTest {
     @Test
     fun malformedAgentFramesAreRefusedBeforeTheyLeave() {
         val base = """"to":"$LOOPBACK","port":${desktop.boundPort}"""
-        assertEquals(400, post("/v1/agent/session", "{$base}").first, "缺 sessionId")
-        assertEquals(400, post("/v1/agent/event", "{$base,\"sessionId\":\"s-1\"}").first, "缺 cursor")
+        assertEquals(400, post("/v1/bot/session", "{$base}").first, "缺 sessionId")
+        assertEquals(400, post("/v1/bot/event", "{$base,\"sessionId\":\"s-1\"}").first, "缺 cursor")
         assertEquals(
             400,
             post(
-                "/v1/agent/event",
+                "/v1/bot/event",
                 "{$base,\"sessionId\":\"s-1\",\"cursor\":\"42\",\"eventType\":\"x\"}",
             ).first,
             "字符串 cursor：Codec 只认整数，必须在这里就拦下",
@@ -493,7 +493,7 @@ class ControlPlaneTest {
         assertEquals(
             400,
             post(
-                "/v1/agent/event",
+                "/v1/bot/event",
                 "{$base,\"sessionId\":\"s-1\",\"cursor\":-1,\"eventType\":\"x\"}",
             ).first,
             "负游标",
@@ -505,7 +505,7 @@ class ControlPlaneTest {
         // （见 `agentSessionWithAnUnknownStateIsRefusedWithAnActionableMessage`），已经走不到自检。
         // 换成同样「HTTP 层看不出问题」的 `agentKind`，才能继续证明自检这条路是活的。
         val tooLongKind = post(
-            "/v1/agent/session",
+            "/v1/bot/session",
             "{$base,\"sessionId\":\"s-1\",\"agentKind\":\"${"k".repeat(40)}\"}",
         )
         assertEquals(400, tooLongKind.first, tooLongKind.second)
@@ -803,7 +803,7 @@ class ControlPlaneTest {
                 // 每一条用**不同**的黑洞地址：失败记忆是按键的，同一条地址只会有一个真等。
                 runCatching {
                     post(
-                        "/v1/agent/event",
+                        "/v1/bot/event",
                         "{\"to\":\"192.0.2.${index + 1}\",\"port\":17878,\"sessionId\":\"s-1\",\"eventType\":\"tool.started\",\"cursor\":1}",
                     )
                 }.onSuccess { results += it }
@@ -873,7 +873,7 @@ class ControlPlaneTest {
     @Test
     fun agentWorkspaceAnnounceLandsReliablyAndInLedger() {
         val res = post(
-            "/v1/agent/workspace",
+            "/v1/bot/workspace",
             "{\"to\":\"127.0.0.1\",\"port\":${desktop.boundPort},\"wsId\":\"ws-abc123\",\"wsTitle\":\"teahouse-mobile\",\"wsPath\":\"/src/teahouse\",\"agentKind\":\"DSH\",\"online\":true,\"sessionCount\":2}",
         )
         assertEquals(200, res.first, res.second)
@@ -889,8 +889,8 @@ class ControlPlaneTest {
         assertEquals("teahouse-mobile", payload["wsTitle"]?.jsonPrimitive?.contentOrNull)
         assertEquals(true, payload["online"]?.jsonPrimitive?.content?.toBoolean())
 
-        // 出站台账（GET /v1/agent/workspaces 的读数）。
-        val listed = obj(get("/v1/agent/workspaces").second)
+        // 出站台账（GET /v1/bot/workspaces 的读数）。
+        val listed = obj(get("/v1/bot/workspaces").second)
         val rows = listed["workspaces"]!!.jsonArray.map { it.jsonObject }
         val row = rows.firstOrNull { it["wsId"]?.jsonPrimitive?.contentOrNull == "ws-abc123" }
         assertTrue(row != null, "台账里应有这个工作区：$rows")
@@ -902,17 +902,17 @@ class ControlPlaneTest {
 
     @Test
     fun agentWorkspaceRejectsMissingWsIdAndBadOnlineShape() {
-        assertEquals(400, post("/v1/agent/workspace", "{\"to\":\"127.0.0.1\",\"port\":${desktop.boundPort},\"wsTitle\":\"没有 id\"}").first)
+        assertEquals(400, post("/v1/bot/workspace", "{\"to\":\"127.0.0.1\",\"port\":${desktop.boundPort},\"wsTitle\":\"没有 id\"}").first)
         // 出站收紧（与 agentSession 的 state 同一纪律）：online 写成字符串 ⇒ 400。
         // 第一版这里用 takeIf 静默丢键 —— 调用方传了值却被悄悄改成"没传"，比拒收更坏。
         assertEquals(
             400,
-            post("/v1/agent/workspace", "{\"to\":\"127.0.0.1\",\"port\":${desktop.boundPort},\"wsId\":\"w\",\"online\":\"true\"}").first,
+            post("/v1/bot/workspace", "{\"to\":\"127.0.0.1\",\"port\":${desktop.boundPort},\"wsId\":\"w\",\"online\":\"true\"}").first,
         )
         // sessionCount 写成字符串同样 400（形状错的自报数 = 假数据）。
         assertEquals(
             400,
-            post("/v1/agent/workspace", "{\"to\":\"127.0.0.1\",\"port\":${desktop.boundPort},\"wsId\":\"w\",\"sessionCount\":\"2\"}").first,
+            post("/v1/bot/workspace", "{\"to\":\"127.0.0.1\",\"port\":${desktop.boundPort},\"wsId\":\"w\",\"sessionCount\":\"2\"}").first,
         )
     }
 
@@ -924,21 +924,21 @@ class ControlPlaneTest {
         post("/v1/send", "{\"to\":\"127.0.0.1\",\"port\":${desktop.boundPort},\"text\":\"握手\"}")
         // 重设为出厂默认策略（request，闭合申请制）以检验默认读数
         grantStore.setPolicy(AgentGrantPolicies.REQUEST)
-        val before = obj(get("/v1/agent/grants").second)
+        val before = obj(get("/v1/bot/grants").second)
         assertEquals("request", before["policy"]?.jsonPrimitive?.contentOrNull)
         assertEquals(0, before["grants"]!!.jsonArray.size)
         assertEquals(0, before["requests"]!!.jsonArray.size)
 
         // 切 byDevice：此后未授权设备收不到 agent 帧（执行点判据在下一个用例里守）。
-        val put = putJson("/v1/agent/grants", "{\"policy\":\"byDevice\"}")
+        val put = putJson("/v1/bot/grants", "{\"policy\":\"byDevice\"}")
         assertEquals(200, put.first, put.second)
         assertEquals("byDevice", obj(put.second)["policy"]?.jsonPrimitive?.contentOrNull)
 
         // 授权（scope=agent 缺 agentKey 必须 400 —— 缺了它无法归组，不许按整台设备放行）。
-        assertEquals(400, putJson("/v1/agent/grants", "{\"grant\":{\"nodeId\":\"n-1\",\"scope\":\"agent\"}}").first)
-        val granted = putJson("/v1/agent/grants", "{\"grant\":{\"nodeId\":\"" + desktop.nodeId + "\",\"scope\":\"agent\",\"agentKey\":\"dsh-main\"}}")
+        assertEquals(400, putJson("/v1/bot/grants", "{\"grant\":{\"nodeId\":\"n-1\",\"scope\":\"agent\"}}").first)
+        val granted = putJson("/v1/bot/grants", "{\"grant\":{\"nodeId\":\"" + desktop.nodeId + "\",\"scope\":\"agent\",\"agentKey\":\"dsh-main\"}}")
         assertEquals(200, granted.first, granted.second)
-        val mid = obj(get("/v1/agent/grants").second)
+        val mid = obj(get("/v1/bot/grants").second)
         assertEquals(1, mid["grants"]!!.jsonArray.size)
         val g = mid["grants"]!!.jsonArray[0].jsonObject
         assertEquals("agent", g["scope"]?.jsonPrimitive?.contentOrNull)
@@ -946,12 +946,12 @@ class ControlPlaneTest {
 
         // 撤销 + 回给设备（grantReply 带 agent-grant 帧，手机端四档状态靠它翻面）。
         val revoked = putJson(
-            "/v1/agent/grants",
+            "/v1/bot/grants",
             "{\"revoke\":{\"nodeId\":\"" + desktop.nodeId + "\",\"scope\":\"agent\",\"agentKey\":\"dsh-main\"}," +
                 "\"grantReply\":{\"nodeId\":\"" + desktop.nodeId + "\",\"state\":\"revoked\",\"scope\":\"agent\",\"agentKey\":\"dsh-main\"}}",
         )
         assertEquals(200, revoked.first, revoked.second)
-        assertEquals(0, obj(get("/v1/agent/grants").second)["grants"]!!.jsonArray.size)
+        assertEquals(0, obj(get("/v1/bot/grants").second)["grants"]!!.jsonArray.size)
         val notes = obj(revoked.second)["notes"]!!.jsonArray.map { it.jsonPrimitive.content }
         assertTrue(notes.any { it.contains("只拦未来投递") }, "撤销的诚实边界必须写进回执：$notes")
 
@@ -964,25 +964,25 @@ class ControlPlaneTest {
     @Test
     fun workspaceScopeAndReadOnlyAccessRejectsMutation() {
         post("/v1/send", "{\"to\":\"127.0.0.1\",\"port\":${desktop.boundPort},\"text\":\"握手\"}")
-        putJson("/v1/agent/grants", "{\"policy\":\"byDevice\"}")
+        putJson("/v1/bot/grants", "{\"policy\":\"byDevice\"}")
 
         // 授权只读工作区
         val grantRo = putJson(
-            "/v1/agent/grants",
+            "/v1/bot/grants",
             "{\"grant\":{\"nodeId\":\"${desktop.nodeId}\",\"scope\":\"workspace\",\"agentKey\":\"dsh\",\"wsId\":\"ws-1\",\"access\":\"ro\"}}",
         )
         assertEquals(200, grantRo.first, grantRo.second)
 
         // 读操作（例如 session 宣告）允许通过
         val sessionRes = post(
-            "/v1/agent/session",
+            "/v1/bot/session",
             "{\"to\":\"127.0.0.1\",\"port\":${desktop.boundPort},\"sessionId\":\"s-ro\",\"agentKind\":\"dsh\",\"wsId\":\"ws-1\"}",
         )
         assertEquals(200, sessionRes.first, "只读设备允许读取/监听 session：${sessionRes.second}")
 
         // 写操作（例如 agent/approval 提请审批）必须被 403 拒绝
         val queueRes = post(
-            "/v1/agent/approval",
+            "/v1/bot/approval",
             "{\"to\":\"127.0.0.1\",\"port\":${desktop.boundPort},\"approvalId\":\"a-ro\",\"sessionId\":\"s-ro\"," +
                 "\"expiresAt\":9999999999999,\"agentKind\":\"dsh\",\"wsId\":\"ws-1\"}",
         )
@@ -991,14 +991,14 @@ class ControlPlaneTest {
 
         // 升级为读写权限
         val grantRw = putJson(
-            "/v1/agent/grants",
+            "/v1/bot/grants",
             "{\"grant\":{\"nodeId\":\"${desktop.nodeId}\",\"scope\":\"workspace\",\"agentKey\":\"dsh\",\"wsId\":\"ws-1\",\"access\":\"rw\"}}",
         )
         assertEquals(200, grantRw.first, grantRw.second)
 
         // 再次提请审批，成功放行
         val queueRwRes = post(
-            "/v1/agent/approval",
+            "/v1/bot/approval",
             "{\"to\":\"127.0.0.1\",\"port\":${desktop.boundPort},\"approvalId\":\"a-rw\",\"sessionId\":\"s-ro\"," +
                 "\"expiresAt\":9999999999999,\"agentKind\":\"dsh\",\"wsId\":\"ws-1\"}",
         )
@@ -1008,9 +1008,9 @@ class ControlPlaneTest {
     @Test
     fun notGrantedDeviceIsRefusedBeforeTheFrameEverLeaves() {
         // byDevice + 空白名单 ⇒ 会话宣告 403，而且**一个字节都不出门**（执行点判据）。
-        assertEquals(200, putJson("/v1/agent/grants", "{\"policy\":\"byDevice\"}").first)
+        assertEquals(200, putJson("/v1/bot/grants", "{\"policy\":\"byDevice\"}").first)
         val res = post(
-            "/v1/agent/session",
+            "/v1/bot/session",
             "{\"to\":\"127.0.0.1\",\"port\":${desktop.boundPort},\"sessionId\":\"s-blocked\",\"agentKind\":\"DSH\"}",
         )
         assertEquals(403, res.first, "未授权必须 403：${res.second}")
@@ -1022,13 +1022,13 @@ class ControlPlaneTest {
         // 台账同样不许记（403 在 deliverAgentFrame 之前，onSent 根本没机会跑）。
         assertEquals(
             0,
-            obj(get("/v1/agent/sessions?sessionId=s-blocked").second)["sessions"]!!.jsonArray.size,
+            obj(get("/v1/bot/sessions?sessionId=s-blocked").second)["sessions"]!!.jsonArray.size,
         )
 
         // 批准后同一条请求必须成功（策略是门，不是墙），而且帧真的到对端。
-        assertEquals(200, putJson("/v1/agent/grants", "{\"grant\":{\"nodeId\":\"" + desktop.nodeId + "\",\"scope\":\"all\"}}").first)
+        assertEquals(200, putJson("/v1/bot/grants", "{\"grant\":{\"nodeId\":\"" + desktop.nodeId + "\",\"scope\":\"all\"}}").first)
         val ok = post(
-            "/v1/agent/session",
+            "/v1/bot/session",
             "{\"to\":\"127.0.0.1\",\"port\":${desktop.boundPort},\"sessionId\":\"s-blocked\",\"agentKind\":\"DSH\"}",
         )
         assertEquals(200, ok.first, ok.second)
@@ -1044,7 +1044,7 @@ class ControlPlaneTest {
         post("/v1/send", "{\"to\":\"127.0.0.1\",\"port\":${desktop.boundPort},\"text\":\"握手\"}")
         runBlocking { desktop.sendAgentGrantRequest(agent.nodeId, "dsh-main", "想在手机上看 DSH 会话") }
         val snap = Await.value("待办里出现设备发来的授权申请") {
-            val s = obj(get("/v1/agent/grants").second)
+            val s = obj(get("/v1/bot/grants").second)
             if (s["requests"]!!.jsonArray.isNotEmpty()) s else null
         }
         val req = snap["requests"]!!.jsonArray[0].jsonObject
@@ -1052,7 +1052,7 @@ class ControlPlaneTest {
         assertEquals("dsh-main", req["agentKey"]?.jsonPrimitive?.contentOrNull)
 
         // 先批一条再让设备申请一次：宿主必须回 agent-grant-list（沉默 ≠ 拒绝，四档可区分）。
-        assertEquals(200, putJson("/v1/agent/grants", "{\"grant\":{\"nodeId\":\"" + desktop.nodeId + "\",\"scope\":\"all\"}}").first)
+        assertEquals(200, putJson("/v1/bot/grants", "{\"grant\":{\"nodeId\":\"" + desktop.nodeId + "\",\"scope\":\"all\"}}").first)
         runBlocking { desktop.sendAgentGrantRequest(agent.nodeId, "dsh-main", "再问一次") }
         val lists = Await.value("桌面收到 " + MsgTypes.AGENT_GRANT_LIST) { desktopFrames.filter { it["type"]?.jsonPrimitive?.contentOrNull == MsgTypes.AGENT_GRANT_LIST }.takeIf { it.isNotEmpty() } }
         assertTrue(lists.isNotEmpty(), "申请后设备应收到当前授权清单（agent-grant-list）")
@@ -1124,7 +1124,7 @@ class ControlPlaneTest {
         toolStore.remember(nodeId = desktop.nodeId, agentKey = null, tool = "bash", at = 1L)
 
         val res = post(
-            "/v1/agent/approval",
+            "/v1/bot/approval",
             """{"to":"$LOOPBACK","port":${desktop.boundPort},"approvalId":"a-auto","sessionId":"s-auto",""" +
                 """"expiresAt":${Long.MAX_VALUE},"tool":"bash","summary":"run the test suite"}""",
         )
@@ -1160,7 +1160,7 @@ class ControlPlaneTest {
         toolStore.remember(nodeId = desktop.nodeId, agentKey = null, tool = "bash", at = 1L)
 
         val res = post(
-            "/v1/agent/approval",
+            "/v1/bot/approval",
             """{"to":"$LOOPBACK","port":${desktop.boundPort},"approvalId":"a-ask","sessionId":"s-ask",""" +
                 """"expiresAt":${Long.MAX_VALUE},"tool":"rm","summary":"delete the build dir"}""",
         )
@@ -1181,7 +1181,7 @@ class ControlPlaneTest {
     @Test
     fun approvalWithoutPluginChoicesAdvertisesEveryChoiceTheHostCanHonour() {
         val res = post(
-            "/v1/agent/approval",
+            "/v1/bot/approval",
             """{"to":"$LOOPBACK","port":${desktop.boundPort},"approvalId":"a-choices-default","sessionId":"s-choices",""" +
                 """"expiresAt":${Long.MAX_VALUE},"tool":"bash","summary":"run the test suite"}""",
         )
@@ -1200,7 +1200,7 @@ class ControlPlaneTest {
     @Test
     fun pluginDeclaredChoicesAreForwardedVerbatim() {
         val res = post(
-            "/v1/agent/approval",
+            "/v1/bot/approval",
             """{"to":"$LOOPBACK","port":${desktop.boundPort},"approvalId":"a-choices-narrow","sessionId":"s-choices2",""" +
                 """"expiresAt":${Long.MAX_VALUE},"tool":"rm","summary":"x","choices":"allow,deny"}""",
         )
@@ -1315,7 +1315,7 @@ class ControlPlaneTest {
             desktop.sendAgentSessionPage(agent.nodeId, wsId = "ws-page-1", offset = 0, limit = 10)
         }
         val listed = Await.value("宿主队列里出现会话分页请求") {
-            val body = obj(get("/v1/agent/session-pages").second)
+            val body = obj(get("/v1/bot/session-pages").second)
             body.takeIf { (it["total"]?.jsonPrimitive?.int ?: 0) > 0 }
         }
         val rows = listed["requests"]!!.jsonArray.map { it.jsonObject }
@@ -1326,11 +1326,11 @@ class ControlPlaneTest {
 
         // 宿主答完销掉它；再销一次幂等（removed=false，不报错）。
         val id = row["id"]!!.jsonPrimitive.long
-        val first = obj(post("/v1/agent/session-pages/resolve", "{\"id\":$id}").second)
+        val first = obj(post("/v1/bot/session-pages/resolve", "{\"id\":$id}").second)
         assertEquals(true, first["removed"]?.jsonPrimitive?.content?.toBoolean())
-        val second = obj(post("/v1/agent/session-pages/resolve", "{\"id\":$id}").second)
+        val second = obj(post("/v1/bot/session-pages/resolve", "{\"id\":$id}").second)
         assertEquals(false, second["removed"]?.jsonPrimitive?.content?.toBoolean())
-        assertEquals(0, obj(get("/v1/agent/session-pages").second)["total"]?.jsonPrimitive?.int)
+        assertEquals(0, obj(get("/v1/bot/session-pages").second)["total"]?.jsonPrimitive?.int)
     }
 
     /**
@@ -1354,7 +1354,7 @@ class ControlPlaneTest {
             }
         }
 
-        val rows = obj(get("/v1/agent/session-pages").second)["requests"]!!.jsonArray.map { it.jsonObject }
+        val rows = obj(get("/v1/bot/session-pages").second)["requests"]!!.jsonArray.map { it.jsonObject }
         val mine = rows.filter { it["wsId"]?.jsonPrimitive?.contentOrNull == "ws-page-2" }
         assertEquals(1, mine.size, "同一工作区只该留最新一条：$mine")
         assertEquals(20, mine[0]["offset"]?.jsonPrimitive?.int, "留下的该是最后那条（offset=20）")
@@ -1362,7 +1362,7 @@ class ControlPlaneTest {
 
     /** 队列里该 ws 那条请求的 offset；还没有就返回 null（给 [Await.condition] 轮询）。 */
     private fun sessionPageOffsetOrNull(wsId: String): Long? =
-        obj(get("/v1/agent/session-pages").second)["requests"]!!.jsonArray
+        obj(get("/v1/bot/session-pages").second)["requests"]!!.jsonArray
             .map { it.jsonObject }
             .firstOrNull { it["wsId"]?.jsonPrimitive?.contentOrNull == wsId }
             ?.get("offset")?.jsonPrimitive?.long
@@ -1370,7 +1370,7 @@ class ControlPlaneTest {
     /** 控制面读数在空队列时也要是合法形状（否则手机/宿主读到 null 会当成"端点坏了"）。 */
     @Test
     fun agentSessionPageListIsReadableWhenEmpty() {
-        val body = obj(get("/v1/agent/session-pages").second)
+        val body = obj(get("/v1/bot/session-pages").second)
         assertEquals(0, body["total"]?.jsonPrimitive?.int)
         assertEquals(0, body["requests"]!!.jsonArray.size)
     }
@@ -1378,7 +1378,7 @@ class ControlPlaneTest {
     /** resolve 缺 id ⇒ 400（形状错的请求别当成"销掉了"）。 */
     @Test
     fun agentSessionPageResolveRejectsMissingId() {
-        assertEquals(400, post("/v1/agent/session-pages/resolve", "{}").first)
+        assertEquals(400, post("/v1/bot/session-pages/resolve", "{}").first)
     }
 
 }

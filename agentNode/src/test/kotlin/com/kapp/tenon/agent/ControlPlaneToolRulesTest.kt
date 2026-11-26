@@ -49,7 +49,7 @@ class ControlPlaneToolRulesTest {
     private lateinit var agent: NodeRuntime
     private lateinit var desktop: NodeRuntime
     private lateinit var plane: ControlPlane
-    private lateinit var toolStore: AgentToolApprovalStore
+    private lateinit var toolStore: BotToolApprovalStore
     private val toolFile: File = File.createTempFile("relay-tool-rules-test-", ".json").apply { delete() }
     private val desktopFrames = java.util.concurrent.CopyOnWriteArrayList<JsonObject>()
 
@@ -91,7 +91,7 @@ class ControlPlaneToolRulesTest {
             agent.start(scope)
         }
         desktopFrames.clear()
-        toolStore = AgentToolApprovalStore(File(toolFile.absolutePath + "." + System.nanoTime()))
+        toolStore = BotToolApprovalStore(File(toolFile.absolutePath + "." + System.nanoTime()))
         scope.launch {
             desktop.inbound.collect { env ->
                 desktopFrames += Codec.wireJson.parseToJsonElement(Codec.encode(env)).jsonObject
@@ -99,7 +99,7 @@ class ControlPlaneToolRulesTest {
         }
         plane = ControlPlane(
             agent, httpPort = 0, token = "", loadProbe = { null },
-            sessions = AgentSessionRegistry(),
+            sessions = BotSessionRegistry(),
             toolApprovals = toolStore,
         )
         plane.start()

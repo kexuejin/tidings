@@ -21,6 +21,5 @@ object AppRoutes {
     const val CONVERSATIONS = "conversations"
     const val CABINET = "cabinet"
     const val NODES = "nodes"
-    const val AGENTS = "agents"
     const val SETTINGS = "settings"
 }

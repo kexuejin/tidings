@@ -13,7 +13,7 @@
 1. **群消息脚本发不出去**：控制面没有群发送路由（`/v1/send` 只认 nodeId 或 IP，
    传群名会被当 nodeId 解析并失败）。所以群里那一步由**人在手机上做**，脚本只负责
    观测读数 —— 而不是发一个注定失败的请求再报 200。
-2. **守门必须看卡片，不看台账**：`/v1/agent/sessions` 是会话台账，不含群卡片；
+2. **守门必须看卡片，不看台账**：`/v1/bot/sessions` 是会话台账，不含群卡片；
    「已决」落在 `MessageEntity` 的 `decidedActionId` / `decidedBy` 两个键上 ——
    而且是**最新载荷**那一列（`coalesce(card_payload, card_json)`：`card_json` 是
    首帧锚、永不刷新，只读它会把已决记录几乎全漏掉）。
@@ -214,7 +214,7 @@ def act0_probe() -> bool:
     """幕 0 · 体检：宿主栈探活 + CLI 可执行性 + 真机真身 + 群存在性。"""
     step("幕 0 · 宿主体检")
     ok = True
-    for path in ("/v1/peers", "/v1/agent/sessions"):
+    for path in ("/v1/peers", "/v1/bot/sessions"):
         code, _ = call("GET", path)
         print(f"  {path} -> {code}")
         if code != 200:
@@ -269,7 +269,7 @@ def act1_workspace() -> bool:
 
     me = self_node_id()
     if me:
-        code, body = call("POST", "/v1/agent/workspace", {
+        code, body = call("POST", "/v1/bot/workspace", {
             "to": me, "wsId": "weather-app", "wsTitle": "天气 App",
             "wsPath": WORKSPACE, "agentKind": AGENT_KEY,
         })
@@ -402,7 +402,7 @@ def act2_design(requirement: str) -> bool:
     group = resolve_group(GROUP_ID)
     conv = conv_of(group) if group else None
     phone_cards_before = len(cards_since(conv, 0)) if conv else 0
-    code, body = call("POST", "/v1/agent/hook/dispatch", {
+    code, body = call("POST", "/v1/bot/hook/dispatch", {
         "agentKey": AGENT_KEY,
         "prompt": f"为天气App出设计稿与单文件HTML原型（{requirement}）。把原型写入 prototype.html。完成后结束。",
         "wsPath": WORKSPACE,
@@ -436,7 +436,7 @@ def act2_design(requirement: str) -> bool:
 def act3_style_gate() -> bool:
     """幕 3 · 人守门：**方案决策**（宿主发 ask_question 多选卡 → 手机点选 → 动作回执）。
 
-    原设「样式选项卡」现已完整接通：通过 `POST /v1/agent/hook/question` 将带选项的
+    原设「样式选项卡」现已完整接通：通过 `POST /v1/bot/hook/question` 将带选项的
     结构化卡片广播进群，手机端原生渲染 `OptionList`（高亮推荐项），真人拇指一点
     即发回卡片动作帧，宿主以首赢记账并唤醒长轮询。
     """
@@ -452,7 +452,7 @@ def act3_style_gate() -> bool:
     box = {}
 
     def fire():
-        code, body = call("POST", "/v1/agent/hook/question", {
+        code, body = call("POST", "/v1/bot/hook/question", {
             "groupId": group_id,
             "question": "E2E 幕 3：请选择天气 App 样式方案（Tier A 人守门）",
             "options": [
@@ -494,7 +494,7 @@ def act4_implement() -> bool:
     """幕 4 · 实现派单：agent 按原型实现。"""
     step(f"幕 4 · 实现派单（{AGENT_KEY} 实现）")
     before = snapshot_artifacts()
-    code, body = call("POST", "/v1/agent/hook/dispatch", {
+    code, body = call("POST", "/v1/bot/hook/dispatch", {
         "agentKey": AGENT_KEY,
         "prompt": "按 prototype.html 的设计实现 weather.html（单文件，含7天预报数据渲染）。",
         "wsPath": WORKSPACE,
@@ -514,7 +514,7 @@ def act5_review() -> bool:
     """幕 5 · 验收审查：agent 验收实现。"""
     step(f"幕 5 · 验收审查（{AGENT_KEY}）")
     before = snapshot_artifacts()
-    code, body = call("POST", "/v1/agent/hook/dispatch", {
+    code, body = call("POST", "/v1/bot/hook/dispatch", {
         "agentKey": AGENT_KEY,
         "prompt": (
             "审查 weather.html 与 prototype.html 的一致性（信息架构/7 天预报/交互），"
@@ -620,7 +620,7 @@ def inject_i1_no_tag_match() -> bool:
 def inject_i2_approval_timeout() -> bool:
     """注入 I2：审批超时 → fail-closed deny（人故意不批）。"""
     step("注入 I2 · 审批超时（人不批，等 fail-closed）")
-    code, body = call("POST", "/v1/agent/hook/approval", {
+    code, body = call("POST", "/v1/bot/hook/approval", {
         "tool": "git push", "summary": "E2E：故意不批", "timeoutMs": 15000,
     }, timeout=40)
     decision = body.get("decision")

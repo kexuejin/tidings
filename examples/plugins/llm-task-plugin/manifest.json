@@ -1,0 +1,17 @@
+{
+  "pluginId": "llm-task-plugin",
+  "name": "LLM Driver",
+  "version": "0.1.0",
+  "type": "single",
+  "entrypoint": "python3 main.py",
+  "leader": {
+    "agentId": "llm-driver",
+    "name": "LLM Driver",
+    "role": "LLM Task Worker"
+  },
+  "members": [],
+  "capabilities": ["task-execution", "progress-stream", "card"],
+  "provider": { "driver": "dsh" }
+,
+  "writeScope": { "worktreeOnly": true, "allowedRoots": ["quest-worktree"] }
+}

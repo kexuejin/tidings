@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "note": "插件→宿主 port-invoke 请求/响应往返契约的语言无关唯一真源：宿主与进程外插件只按本文件投影请求信封 / 响应信封 / 端口种类 / manifest 端口声明 / 错误码，不得在各自代码里另立字段清单或第二份枚举。改它即生效——改字段或语义先改本文件，再同步 agent-contract/plugin-port-invoke-types.md 的字段集对拍块，然后跑 :pluginPortInvokeGate / :pluginPortInvokeGateSelfTest。字段集由 gate 与 typed 文档逐项对拍；取值域、副作用边界与超时/取消语义只在这里定义。实现语言无关（Kotlin / Python / Rust 插件都能投影）。这是复用现有已鉴权 HTTP 回环（TENON_CONTROL_URL + TENON_PLUGIN_TOKEN，新增 POST /v1/plugin/port-invoke 路由）的协议层，不是新 IPC、不开新通道；NDJSON 任务事件流保持不动。依据 design/PLUGIN-PORT-INVOKE-SPEC.md §2 契约 / §4 分步。",
+  "ownership": {
+    "spec": "agent-contract/plugin-port-invoke-spec.json（本文件，机器可读唯一真源）",
+    "typedDoc": "agent-contract/plugin-port-invoke-types.md（人类可读 typed 语义；字段集块由 gate 与 spec 对拍，不另立取值域）",
+    "gate": "tools/plugin-port-invoke-gate.py + :pluginPortInvokeGate / :pluginPortInvokeGateSelfTest",
+    "designSource": "design/PLUGIN-PORT-INVOKE-SPEC.md §2 契约 / §2.6 调用方身份来源 / §4 分步；身份来源的 typed 说明在 plugin-port-invoke-types.md §8；字段集对拍块仍由本文件投影，身份不改变信封字段集"
+  },
+  "transport": {
+    "mode": "REUSE_AUTHENTICATED_HTTP_LOOPBACK",
+    "allowedModes": ["REUSE_AUTHENTICATED_HTTP_LOOPBACK"],
+    "route": "POST /v1/plugin/port-invoke",
+    "auth": "TENON_PLUGIN_TOKEN (Bearer); registration may also issue a memory-only per-plugin port-invoke token in the SAME Bearer slot so the authenticated context resolves the real caller pluginId",
+    "note": "插件已持 TENON_CONTROL_URL + TENON_PLUGIN_TOKEN 并在任务中途同步等 HTTP 响应；这里只新增一个路由，不新建 IPC、不新增独立鉴权体系（同一 Bearer 头）、不改 NDJSON 事件流。调用方身份来源：注册成功的回执一次性签发 per-plugin token（只在宿主内存维护 token→pluginId，不写盘/不入库/不进日志，0600 口径只约束共享 token 文件），port-invoke 用它从鉴权上下文解析真实 pluginId；pluginId 既不进封闭请求信封、也绝不从 args 读（args 可伪造）。只持共享 token 的既有插件维持原调用路径，明确降级为无身份（不享受 per-plugin 端口白名单 / 受控写 scope 校验），不被破坏。请求/响应信封字段集与取值域一律不变。"
+  },
+  "requestEnvelope": {
+    "fields": ["schemaVersion", "callId", "port", "args", "timeoutMs"],
+    "note": "plugin → host。callId 由插件生成且唯一（幂等 + 取消关联）；port 必须在插件 manifest 的 ports 白名单内；args 是端口入参 JSON 对象；timeoutMs 是正整数毫秒上限。字段集是封闭的——多一个键就是第二处定义协议。"
+  },
+  "responseEnvelope": {
+    "okTrue": {
+      "fields": ["schemaVersion", "callId", "ok", "result"],
+      "note": "成功分支：ok=true 时带 result（端口返回值，JSON），不得出现 error。"
+    },
+    "okFalse": {
+      "fields": ["schemaVersion", "callId", "ok", "error"],
+      "note": "失败分支：ok=false 时带 error{code,message}，不得出现 result。fail-closed：错误不伪装成成功结果。"
+    },
+    "okDomain": [true, false],
+    "note": "ok 是布尔两态，不是字符串也不是 0/1。callId 与请求同值；schemaVersion 与 spec 同值。两态字段集互斥由 gate 逐项对拍。"
+  },
+  "errorShape": {
+    "fields": ["code", "message"],
+    "note": "error 对象的封闭字段集：code 取自 errorCodes.values，message 是非空可读说明；不另带 stack / debug 字段（那是第二实现细节，不是契约）。"
+  },
+  "portKinds": {
+    "readOnlyCompute": {
+      "policy": "PROXYABLE",
+      "note": "只读/计算型端口（runTask 结果查询、gate 结果、autoMergeDecider 判定）可经 port-invoke 代理；结果由宿主端口单一权威产出，插件只消费、不写 dedup 状态。"
+    },
+    "highRiskWrite": {
+      "policy": "FORBIDDEN_DIRECT_PLUGIN_INVOKE",
+      "forbiddenPortNames": ["ffOnlyMerge", "sqlDelightWrite", "crossDeviceNotify", "cancelResume"],
+      "note": "高危副作用端口（主仓 ff-only 合流、SQLDelight 写、跨端通知、取消/恢复）不开放插件直调，留宿主编排体自己执行。forbiddenPortNames 是协议层点名的高危端口，manifest 声明或请求调用其中任一个即 fail-closed；新增高危端口只改本 spec，不改 gate。"
+    },
+    "note": "端口种类二分：只读计算可代理，高危写禁直调。这是副作用边界的单一定义；插件 manifest 的 ports 只能声明可代理类端口。"
+  },
+  "manifestPorts": {
+    "field": "ports",
+    "forbiddenFields": ["argv", "env", "sandbox", "probe", "credential", "token"],
+    "undeclaredPolicy": "REJECT_FAIL_CLOSED",
+    "note": "插件 manifest 用 ports 数组声明本插件可调用的端口白名单；未声明端口调用 = 宿主拒收（fail-closed）。白名单按鉴权上下文解析出的真实 pluginId 取（见 transport.note），绝不按请求 args 自报的 pluginId 取。ports 只是引用名，不得夹带 argv/env/sandbox/probe/credential/token 等运行期驱动字段——那是第二处定义宿主事实。接新插件/新只读端口只改 manifest ports，不改本协议；这也是『共享协议 + 每插件配置』可复制形态的核心。"
+  },
+  "errorCodes": {
+    "values": ["CANCELLED", "TIMEOUT", "PORT_NOT_DECLARED", "UNAUTHORIZED", "BAD_REQUEST", "PORT_EXECUTION_FAILED"],
+    "note": "封闭错误码取值域：CANCELLED（按 callId 取消）、TIMEOUT（超时/超上限）、PORT_NOT_DECLARED（未在 manifest 声明）、UNAUTHORIZED（token 鉴权失败，含无 token / 无效 per-plugin token / token 指向已注销插件）为 P3-FOUNDATION 必含四码；BAD_REQUEST / PORT_EXECUTION_FAILED 为通用补充。域外 code 整条判红，不降级兼容；加码只改本 spec + typed 文档对拍块。"
+  },
+  "timeout": {
+    "unit": "ms",
+    "positiveInteger": true,
+    "maxMs": 60000,
+    "onExceed": "REJECT_FAIL_CLOSED",
+    "note": "请求 timeoutMs 必须是正整数毫秒；宿主有硬上限 maxMs，超限 fail-closed 拒绝，不静默截断、不降为更长等待。单位/下界/上限/越界策略只在这里定义；每插件实际预算由配置给出，不预设未在设计中确认的数值。"
+  },
+  "callId": {
+    "idempotency": "PLUGIN_GENERATED_UNIQUE",
+    "cancellation": "HOST_CANCEL_BY_CALL_ID",
+    "cancelledErrorCode": "CANCELLED",
+    "note": "每个 port-invoke 带插件生成的唯一 callId：宿主按它做幂等，取消时按它使在途请求 fail-closed 返回 error.code=CANCELLED。本契约只提供关联 id；协程取消的跨进程实现层问题（blocker #4）不在契约层解决。"
+  }
+}

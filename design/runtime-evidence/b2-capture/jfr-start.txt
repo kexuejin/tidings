@@ -1,0 +1,4 @@
+46385:
+Started recording 1. The result will be written to:
+
+<worktree>/design/runtime-evidence/b2-capture/b2.jfr

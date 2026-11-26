@@ -117,7 +117,7 @@ class CardActionAuthorizationTest {
                 mine = false,
                 text = "deploy to prod",
                 at = com.kapp.tenon.core.nowMillis(),
-                senderId = com.kapp.tenon.core.protocol.AgentSenderId.of(host.state.value.selfNodeId, senderAgentId),
+                senderId = com.kapp.tenon.core.protocol.BotSenderId.of(host.state.value.selfNodeId, senderAgentId),
                 card = card,
             ),
             incoming = true,

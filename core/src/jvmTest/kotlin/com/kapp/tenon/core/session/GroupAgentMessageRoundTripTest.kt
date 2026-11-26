@@ -2,7 +2,7 @@
 
 package com.kapp.tenon.core.session
 
-import com.kapp.tenon.core.protocol.AgentSenderId
+import com.kapp.tenon.core.protocol.BotSenderId
 import com.kapp.tenon.core.protocol.Envelope
 import com.kapp.tenon.core.protocol.MsgKinds
 import com.kapp.tenon.core.protocol.MsgTypes
@@ -142,7 +142,7 @@ class GroupAgentMessageRoundTripTest {
                 groupId = groupId,
                 groupRev = 4,
                 members = listOf(host, phone),
-                senderId = AgentSenderId.of(host, "dsh"),
+                senderId = BotSenderId.of(host, "dsh"),
                 agentSessionId = "sess-1",
                 agentCursor = 7L,
                 agentSessionTitle = "上线任务",
@@ -160,13 +160,13 @@ class GroupAgentMessageRoundTripTest {
 
             val senderId = payload["senderId"]?.jsonPrimitive?.content
             assertEquals(
-                AgentSenderId.of(host, "dsh"),
+                BotSenderId.of(host, "dsh"),
                 senderId,
                 "带归属的那一份才有 senderId；丢了它手机端会显示成「桌面端发的」",
             )
             assertEquals(
                 host to "dsh",
-                AgentSenderId.parse(senderId),
+                BotSenderId.parse(senderId),
                 "接收端必须还能把这条归给宿主上的 dsh，而不是宿主本人",
             )
             assertEquals("accept", payload["agentState"]?.jsonPrimitive?.content, "执行状态没跟着进群")
@@ -208,7 +208,7 @@ class GroupAgentMessageRoundTripTest {
                 groupId = groupId,
                 groupRev = 2,
                 members = listOf(host, legacy),
-                senderId = AgentSenderId.of(host, "dsh"),
+                senderId = BotSenderId.of(host, "dsh"),
                 agentState = "accept",
             )
             assertEquals(SendOutcome.SENT, outcome)
@@ -275,7 +275,7 @@ class GroupAgentMessageRoundTripTest {
                 payload["senderId"]?.jsonPrimitive?.content,
                 "用户说的话必须归给用户自己 —— 归成 agent 就是真机上那个「谁说的」错位",
             )
-            assertNull(AgentSenderId.parse(payload["senderId"]?.jsonPrimitive?.content), "人的 nodeId 不是 agent")
+            assertNull(BotSenderId.parse(payload["senderId"]?.jsonPrimitive?.content), "人的 nodeId 不是 agent")
         } finally {
             mobile.stop()
             desktop.stop()

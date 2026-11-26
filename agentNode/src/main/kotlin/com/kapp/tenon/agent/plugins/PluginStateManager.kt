@@ -28,7 +28,7 @@ data class PluginStateData(
  * ## 设计纪律
  * 1. 默认状态文件落在 `<dataDirectory>/plugins_state.json`；
  * 2. 兼容两种构造形态：传**目录**（`ControlPlane` 默认装配）或传一个**以 `.json` 结尾的
- *    文件**（桌面端 `DesktopExtension` 为了钉住 `plugins-state.json` 这个名字而这么传）。
+ *    文件**（桌面端 `DesktopMinimalHosting` 为了钉住 `plugins-state.json` 这个名字而这么传）。
  *    后者绝不能被当成目录 `mkdirs()` —— 那会把状态文件本身建成空目录，随后所有写入
  *    抛异常，而旧实现把异常静默吞掉，于是 HTTP 200、内存生效、重启即丢。
  * 3. 线程安全：内存使用并发集合做缓存，落盘使用写临时文件 + 原子重命名；

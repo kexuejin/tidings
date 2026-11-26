@@ -42,7 +42,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  *
  * 同一 `channelId` 的重复投递（RELIABLE 重传 / 队列重放）就地忽略 —— 「同一委派跑
  * 两遍」比跑零遍更糟（写入两份产物）。信封 id 去重在传输层，这里按语义键再兜一层
- * （判据仿 M4 审批防重）。台账是内存态，与 `AgentSessionRegistry` 同一条
+ * （判据仿 M4 审批防重）。台账是内存态，与 `BotSessionRegistry` 同一条
  * 「重启即清空、如实降级」的取舍。
  *
  * ## 结果回执
@@ -86,9 +86,25 @@ class ChannelOrchestrator(
         data class Finished(val outcome: Outcome) : Attempt
     }
 
-    private val locks = ConcurrentHashMap<String, Mutex>()
+    /**
+     * 资源锁用**固定条带**，不是 `ConcurrentHashMap<resource, Mutex>`。后者每个新资源名都
+     * 留一把锁、永不回收（P1-5），而照 `BotSessionRegistry.lockFor` 的教训，在途时 `remove`
+     * 锁对象会让等待者拿旧锁、新来者拿新锁 —— 同一资源两把锁各自保护，互斥直接失效。
+     * 固定条带数量恒定 ⇒ 内存 O(1)、永不删除、也没有「锁对象被换掉」的竞态；代价只是
+     * 不同资源偶尔撞到同一条带、略降并发，与幂等/互斥语义无关。
+     */
+    private val lockStripes = Array(LOCK_STRIPES) { Mutex() }
 
-    /** channelId → 受理时刻。putIfAbsent 的原子性就是幂等判据本身。 */
+    private fun lockFor(resource: String): Mutex =
+        lockStripes[(resource.hashCode() and Int.MAX_VALUE) % LOCK_STRIPES]
+
+    /**
+     * channelId → 受理时刻。putIfAbsent 的原子性就是幂等判据本身。
+     *
+     * **故意永久保留，不淘汰**：契约是「同一 channelId 永远幂等」（RELIABLE 重传 / 队列重放
+     * 都可能迟到很久），一旦清掉某个 id，那条迟到重投就会被当新任务再跑一遍、写出两份产物。
+     * 这是拿内存换语义的清醒取舍，不是漏了淘汰 —— 别照游标那套给它加上限。
+     */
     private val handled = ConcurrentHashMap<String, Long>()
 
     /**
@@ -119,7 +135,8 @@ class ChannelOrchestrator(
         // 声明序拿锁、逆序放锁（多资源原子获取，防合成死锁）；distinct 让
         // 「同一帧里重复声明同一资源」退化为一把锁（集合语义，收端容忍重复）。
         val acquired = payload.resources.orEmpty().distinct()
-            .map { locks.computeIfAbsent(it) { Mutex() } }
+            .map(::lockFor)
+            .distinct() // 两个不同资源可能撞同一条带；同一把 Mutex 不能 lock 两次
         try {
             val lease = payload.deadlineMs?.takeIf { payload.op == ChannelOps.ASSIGN }
             if (lease == null) {
@@ -181,5 +198,10 @@ class ChannelOrchestrator(
             return Attempt.NoExecutor("no local executor for " + (payload.toAgent ?: payload.targetTag ?: "unnamed target"))
         }
         return Attempt.Finished(execute(entry, payload))
+    }
+
+    private companion object {
+        /** 固定 64 条带：与 `BotSessionRegistry` 同一量级，互斥语义等价于「每资源一把锁」。 */
+        const val LOCK_STRIPES = 64
     }
 }

@@ -163,7 +163,7 @@ internal fun ControlPlane.hostWhitelist(exchange: HttpExchange) {
 /**
  * 「这个群的项目目录，对这个 agent 解析出哪个 wsId」的**公开回环入口**（决策稿 §3.1）。
  *
- * 装配方（DesktopExtension）经 [com.kapp.tenon.domain.HostDirectoryPort.resolveForGroup]
+ * 历史上由装配方（DesktopExtension，已删除，见 b1-orchestration-removed.md）经 [com.kapp.tenon.domain.HostDirectoryPort.resolveForGroup]
  * 把它递给域层：指针变化 / 入驻 agent / 重新解析时，域层用它把本机席位的执行投影
  * （`defaultWsId` + `allowedWorkspaces`）写回群声明。null = 没设指针 / 指针悬空 /
  * 该 agent 未宣告这条路径（[DirectoryResolution.NotExposed]）—— 调用方按「未暴露」

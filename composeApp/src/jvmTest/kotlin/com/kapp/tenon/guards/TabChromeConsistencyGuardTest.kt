@@ -7,7 +7,7 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 
 /**
- * 五个首页 tab 的顶栏必须共用同一套 chrome：`LargeTitleBar`（整幅宽的 `surface` 面）
+ * 首页 tab 的顶栏必须共用同一套 chrome：`LargeTitleBar`（整幅宽的 `surface` 面）
  * + `TitleBarDivider`（一条 hairline），下面的内容区才透出 `background`。
  *
  * ## 为什么这条要写成源码守卫
@@ -68,21 +68,6 @@ class TabChromeConsistencyGuardTest {
             mustContain = listOf("LargeTitleBar(", "TitleBarDivider()"),
             mustNotContain = listOf("headlineSmall"),
             why = "文件柜：标题曾画在 LazyColumn 的 item 里、铺在 background 上",
-        ),
-        Rule(
-            "feature/agents/AgentWorkspaceBoard.kt", "fun WorkspaceBoardTitleBar(",
-            mustContain = listOf("LargeTitleBar(", "TitleBarDivider()"),
-            why = "工作区：顶栏提到滚动列之外，整幅宽 surface + hairline",
-        ),
-        Rule(
-            "feature/agents/AgentWorkspaceBoard.kt", "fun WorkspaceBoardView(",
-            mustNotContain = listOf("headlineSmall", "showHeader"),
-            why = "看板正文里不许再出现第二份页头标题，否则又是两套 chrome",
-        ),
-        Rule(
-            "feature/agents/AgentConsoleScreen.kt", "fun AgentConsoleScreen(",
-            mustContain = listOf("WorkspaceBoardTitleBar("),
-            why = "工作区屏必须挂上那个顶栏组件（只定义不调用等于没修）",
         ),
         Rule(
             "feature/search/GlobalSearchScreen.kt", "fun SearchTopBar(",
@@ -248,39 +233,19 @@ class TabChromeConsistencyGuardTest {
     }
 
     /**
-     * 手机五个 tab 共用一条页面级顶栏；桌面壳的内容区一律不画第二条。
+     * 手机四个底导 tab 共用一条页面级顶栏；桌面壳的内容区一律不画第二条。
      *
-     * 桌面壳顶部已有窗口级 `DesktopTitleBar` + 工具栏，`AgentConsoleScreen` 若沿用默认
-     * `showHeader = true`，就会在两栏内容区再叠一条按 `ContentWidths.Pane` 收列居中的
-     * `WorkspaceBoardTitleBar`：大标题飘在左右两栏之间、刷新圆钮孤悬右侧，切 tab 时
-     * 与另外四页的 chrome 形态不一致。节点页 / 聊天页在桌面壳都传 `showHeader = false`，
-     * 智能体页必须跟着走同一条。
+     * 桌面壳顶部已有窗口级 `DesktopTitleBar` + 工具栏，内容页若沿用默认 `showHeader = true`，
+     * 就会在两栏内容区再叠一条按 `ContentWidths.Pane` 收列居中的页头：大标题飘在左右两栏
+     * 之间、刷新圆钮孤悬右侧，切 tab 时与其余页面的 chrome 形态不一致。节点页 / 聊天页
+     * 在桌面壳都传 `showHeader = false`，其余内容页必须跟着走同一条。
      *
      * 取**调用实参块**而不是全文 contains：注释里正当写着这个参数名，全文匹配会被自己
      * 的注释喂饱；而且参数可能挂到别的调用上。手机壳反向断言不许显式关页头 —— 那边
-     * 五个 tab 的一致性仍由上面的规则守着。
+     * 四个 tab 的一致性仍由上面的规则守着。
      */
     @Test
-    fun `desktop shell suppresses page title bar while phone keeps it`() {
-        val desktop = GuardSourceScan.stripComments(
-            GuardSourceScan.read(src + "ui/desktop/DesktopShell.kt"),
-        )
-        val desktopArgs = GuardSourceScan.parenBlockAfter(desktop, "AgentConsoleScreen(")
-        assertTrue(
-            "showHeader = false" in desktopArgs,
-            "桌面壳的 AgentConsoleScreen 调用必须传 showHeader = false：" +
-                "窗口标题栏 + 工具栏已是页头，再画一条就是双层 chrome",
-        )
-        val phone = GuardSourceScan.stripComments(GuardSourceScan.read(src + "App.kt"))
-        val phoneArgs = GuardSourceScan.parenBlockAfter(phone, "AgentConsoleScreen(")
-        assertTrue(
-            "showHeader" !in phoneArgs,
-            "手机壳不许显式关页头：五个首页 tab 共用同一条 topbar + hairline",
-        )
-    }
-
-    @Test
-    fun `five home tabs share one title bar shape`() {
+    fun `remaining home tabs share one title bar shape`() {
         val failures = mutableListOf<String>()
         rules.forEach { rule ->
             val path = src + rule.file

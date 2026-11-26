@@ -26,8 +26,8 @@
 | `:cli` | **没有 UI** 的 榫卯 (Tenon) 客户端。不是产品功能，是「领域层真的能脱离 UI」的**可执行验收物**：只链接 `:app`，classpath 上 0 个 Compose jar，`-verbose:class` 实测 AWT/Swing/Skiko 加载数为 0 |
 | `:testsupport` | 源码级守卫测试共用的读盘工具（`GuardSourceScan`）。**只被 `testImplementation` 引用** —— 它曾住在 `:app` 的 main 源集，实测被打进了 `app-jvm.jar` |
 | `:agentNode` | Agent 控制面：本地回环 HTTP API（JDK 内置 HttpServer），桌面形态下被 `desktopApp` 同进程引用 |
-| `:agent-contract` | 驱动层**纯接口**：会话制契约、事件七型（`Artifact` 是进程内事件、不进协议帧）、驱动键归一。编排层与 `:cli` 因此只依赖契约，不必拖进控制面 |
-| `:orchestration` | Agent 编排层：工单编排、责任链执行体、自愈循环、台账治理、卡片补丁、**agent 事件胶水**（原 `DesktopExtension`）。零 UI（诊断/文案走注入端口与 `RelayUiTexts` 桥） |
+| `:agent-contract` | 驱动层**纯接口**：会话制契约、事件七型（`Artifact` 是进程内事件、不进协议帧）、驱动键归一。控制面与 `:cli` 因此只依赖契约，不必拖进控制面 |
+| `:bot-im` | bot→IM 投影桥：进程外 bot 插件输出落成 IM 普通文本消息。宿主 bot 消息通道的一部分，单向依赖 agent-contract / core / app |
 | `:androidApp` / `:iosApp` | 原生壳：扫码、前台服务、SAF / security-scoped 文件契约 |
 | `:desktopApp` | 桌面入口：托盘常驻 + **按需创建窗口**（关窗即销毁），常驻承载 `:agentNode`。`--headless` 不组合 Compose |
 
@@ -46,17 +46,18 @@
 
 ## 1. 动手前先跑这些
 
-> **依赖前置：luciola 当前钉的是 `0.11.0-local.1`（未上 Maven Central）。** 本机要先在 luciola 仓库跑
-> `scripts/publish-maven-local.sh`，再给**所有** gradle 命令加 `LUCIOLA_LOCAL=1`（`settings.gradle.kts`
-> 里那面开关把 `mavenLocal()` 提到最前）；不带它会在依赖解析阶段直接失败，报错只说
-> "Could not find io.github.kexuejin:luciola-jvm:0.11.0-local.1"，看着像坐标写错了。
+> **依赖：luciola 统一钉公开版 `0.11.0`（Maven Central 可解析，`curl` 实测 200）。**
+> 新检出不需要任何 env 前置：`settings.gradle.kts` 已去掉本地私有仓优先与 `-local` 版本守卫，
+> 不带 `LUCIOLA_LOCAL` 也能解析编译（这是 AGENTS §2.7-1 的可复现性要求）。
+> 旧 `0.11.0-local.3` 只在本地私有仓（公开仓 404），与公开 0.11.0 是同一份源码、jar sha256 相同，
+> 唯一差异是版本号字符串，已统一。
 > 原生库与 bindings 必须同版（`copyLuciolaNative` 从 `RustBuild/cargo-target/release` 复制，
 > `:desktopApp:verifyLuciolaNative` 逐项比对 UniFFI checksum）——不一致的安装包装完启动即崩，
-> 所以这道门**不许跳**，也不许为本机省事去改校验。换回公开发布版时，连这条说明一起改。
+> 所以这道门**不许跳**，也不许为本机省事去改校验或拿未校验的 dylib 补绿。
 
 ```bash
-# 八个模块的测试（验收时加 --max-workers=1）
-./gradlew :core:jvmTest :app:jvmTest :cli:test :agent-contract:test :orchestration:test \
+# 七个模块的八条测试任务（验收时加 --max-workers=1）
+./gradlew :core:jvmTest :app:jvmTest :cli:test :agent-contract:test \
           :composeApp:jvmTest :composeApp:testAndroidHostTest :agentNode:test \
           :desktopApp:test --continue --max-workers=1
 
@@ -64,7 +65,17 @@
 ./gradlew :cjkLiteralGate :constructionTraceGate :staleCommentRefGate \
           :domainComposeFreeGate :commonJvmApiGate :envDependentTestGate :designSpecDrift \
           :designTokenUsageGate :designStateSlotGate :designLocaleParityGate \
-          :jlinkModulesGate :driverSpecDrift :driverSpecSelfTest --continue
+          :jlinkModulesGate :driverSpecDrift :driverSpecSelfTest \
+          :pluginManifestDriverRefGate :pluginManifestSelfTest \
+          :botContractGate :botContractGateSelfTest \
+          :pluginPortInvokeGate :pluginPortInvokeGateSelfTest \
+          :pluginWriteScopeGate :pluginWriteScopeGateSelfTest \
+          :pluginAdapterGate :pluginAdapterGateSelfTest \
+          :receivePersistenceGate :wcagContrastGate :inputCompletenessGate :stageGateSelfTest \
+          :platformBoundaryGate :platformBoundaryGateSelfTest \
+          :topicWireGate :topicWireGateSelfTest \
+          :entitySpecParityGate :entitySpecSelfTest \
+          :orchestratorCutoverGate :orchestratorCutoverGateSelfTest --continue
 python3 tools/unused-imports.py --check
 python3 tools/check-design-palette.py --css-vars
 ```
@@ -98,13 +109,33 @@ python3 tools/check-design-palette.py --css-vars
 | `domainComposeFreeGate` | 领域层 `:app` 不许 `import compose.*`；**扫描根不存在 / 文件数不足也算失败** | 做成可注入的桥（`RelayUiTexts` 的形状），或列进 `tools/domain-compose-free.py` 的 `INDIVIDUAL_ALLOWED` 并写理由 |
 | `commonJvmApiGate` | common 源集不许出现 **JVM 专有 API**（`java.*` / `kotlin.jvm.*` / `putIfAbsent` / `merge` / `computeIfAbsent` / `synchronized` / `String.format` / `@JvmName` …）。症状是 Android 与桌面全绿、**只有 iOS 编不过**，而 iOS 不在收工清单里 ⇒ 会静默躺很久 | 换 common 写法（`getOrPut` / `if (k !in m)` / `Mutex` / 字符串模板）；真只能 JVM 做的放进 `jvmMain`/`jvmSharedMain` + expect/actual；自建同名方法（`SharedMap`/`LockedMap`）列进 `tools/common-jvm-api-guard.py` 的 `ALLOWED` 并写理由 |
 | `designSpecDrift` / `designTokenUsageGate` / `designStateSlotGate` / `designLocaleParityGate` | 设计契约：规格漂移、token 采用率、状态槽覆盖、多语言对账 | 见 `design/` 与 `tools/design-*.py` |
-| `driverSpecDrift` | 七家 CLI 的声明（身份卡 / env / 发现 / argv / 探针 / 限额）唯一真源是 `agent-contract/driver-specs.json`；本门禁重新投影后与 `DriverSpecTable.generated.kt` 逐字节比对 | 跑 `:driverSpecProject` 重新投影；**不许手改生成物**（它标了 DO NOT EDIT），要改就改 JSON |
-| `driverSpecSelfTest` | 量具本身：喂一批已知坏规格（拼错键、`${prompt}` 两次、正则编译不过、golden 全 UNKNOWN…），要求 codegen 必须逐条报错。挡的是「门禁在跑、其实什么都放行」 | 门禁自己失效说明校验逻辑被改弱了 —— 修 `tools/driver-spec-project.py` 的校验，不要删用例 |
+| `driverSpecDrift` | 七家 CLI 的声明（身份卡 / env / 发现 / argv / 探针 / 限额）**运行期唯一真源**是 `agent-contract/driver-specs.json`；本门禁只校验这份 JSON 的结构与取值域，不再与任何编译期生成物比对（加一家驱动只改 JSON，零 Kotlin、零投影） | 改 JSON 即生效；旧的 `DriverSpecTable.generated.kt` 已是孤儿，由 S1 迁 drivers 纯契约时删除。JSON 写坏就在真源入口报错 |
+| `driverSpecSelfTest` | 量具本身：喂一批已知坏规格（拼错键、`${prompt}` 两次、正则编译不过、golden 全 UNKNOWN…），要求校验器必须逐条报错。挡的是「门禁在跑、其实什么都放行」 | 门禁自己失效说明校验逻辑被改弱了 —— 修 `tools/driver-spec-project.py` 的校验，不要删用例 |
+| `pluginManifestDriverRefGate` | 插件 manifest 的 `provider.driver` 只是**引用**：必须在 `driver-specs.json` 的 key 集里；manifest 顶层/provider 不得出现 argv/env/sandbox/probe 等驱动字段（出现 = 第二个地方定义同一事实） | 改插件用哪家驱动只改 `provider.driver`；引用野 key 或夹带驱动字段即红。见 `2026-11-20-agent-plugin-form-spec.md §5` |
+| `pluginManifestSelfTest` | `driverSpecSelfTest` 的升级入口：真源坏规格 + manifest 野 driver 引用 / 夹带驱动字段的反向注入，必须逐条报红 | 任一条注入变绿 = 量具坏了，修 `tools/plugin-manifest-gate.py`，不要删用例 |
+| `botContractGate` | IM bot 插件↔宿主 typed 契约（**插件层 NDJSON 协议 `/v1/plugin/task`，不是 Telegram 平台 Bot API**）唯一机器真源是 `agent-contract/bot-contract-spec.json`：四交互 command/message/callback/proactive 的结构/取值域 + 与 `bot-contract-types.md` 字段集对拍。**缺 spec / 缺文档 = 红，不 SKIP** | 改契约只改 spec + 同步 typed 文档对拍块；宿主/插件只投影，不许另立字段清单或第二份枚举；本门独立守插件层协议，不与其它契约门重叠 |
+| `botContractGateSelfTest` | 量具自检：缺 spec/文档、缺字段 / 重复 id / 空交互 / 未知交互类型 / schema 缺失 / manifest 夹带宿主字段 / 野取值域 / 幂等键漏成分 / 野插件信封等坏输入逐条报红（50 条注入） | 任一注入变绿 = 量具钝了，修 `tools/bot-contract-gate.py`，不要删用例 |
+| `pluginPortInvokeGate` | 插件→宿主 port-invoke 往返契约（**复用现有已鉴权 HTTP 回环的协议层，不是新 IPC**）唯一机器真源是 `agent-contract/plugin-port-invoke-spec.json`：请求/响应信封（ok 两态）/ 端口白名单（未声明即拒）/ 副作用边界（高危写禁直调）/ 错误码 / 超时上限 / callId 幂等与取消关联 + 与 `plugin-port-invoke-types.md` 字段集对拍。**缺 spec / 缺文档 / 坏 JSON = 红，不 SKIP** | 改协议只改 spec + 同步 typed 文档对拍块；接新插件/新只读端口只改 manifest `ports`，不改协议、不另立字段清单；与 bot 契约并存、职责不重叠 |
+| `pluginPortInvokeGateSelfTest` | 量具自检：缺 spec/文档/坏 JSON、缺字段 / ok 非布尔 / response 缺 error 分支 / portKinds 缺 high-risk-write forbidden / 野错误码 / manifest 夹带 argv-env / 高危端口声明 / 超时非正或超上限 / callId 缺失 / schemaVersion 漂移等坏输入逐条报红（56 条注入） | 任一注入变绿 = 量具钝了，修 `tools/plugin-port-invoke-gate.py`，不要删用例 |
+| `pluginWriteScopeGate` | 插件写范围声明（writeScope）**共享 schema + 每插件配置**的唯一机器真源是 `agent-contract/plugin-write-scope-spec.json`：声明字段 / 符号根白名单 / 跨平台强制能力表（Linux=network-only 诚实）/ 受控写端口 + 与 `plugin-write-scope-types.md` 字段集对拍；逐份 manifest 校验缺声明 / 野路径 / 越权根。高危端口清单按 spec 引用 port-invoke spec，不复制。**缺 spec / 缺文档 / 坏 JSON / 0 份 manifest = 红，不 SKIP** | 改契约只改 spec + 同步 typed 文档对拍块；接新插件只写它自己 manifest 的 writeScope；受控写端口与高危端口有交集即红 |
+| `pluginWriteScopeGateSelfTest` | 量具自检：缺声明 / 野路径（绝对路径、父目录穿越、通配符）/ 越权根 / worktreeOnly=false / 能力表把 Linux 记成已强制 / 受控写与高危交集 / 文档对拍漂移等坏输入逐条报红（35 条注入） | 任一注入变绿 = 量具钝了，修 `tools/plugin-write-scope-gate.py`，不要删用例 |
+| `pluginAdapterGate` | 「任意 CLI→插件」可复制模板：模板齐备（缺文件=红不 SKIP）+ 每份 plugin.yaml 按 config.schema.json 合法 + provider.driver 是 driver-specs 的引用且与 manifest 一致 + 配置指向的 CLI 真存在 + adapter 活代码（ast 剥注释/docstring）无工具名硬编码 + 至少两份不同工具配置 | 接新工具只写 plugin.yaml + manifest.json；adapter 脚本或宿主源码一旦被夹带工具名即红，少于两份配置=可复制性没证明也红 |
+| `pluginAdapterGateSelfTest` | 量具自检：野 driver / 缺字段 / adapter 夹带工具名 / 第二份配置指向不存在的工具 / 缺模板 / 缺配置逐条报红 | 任一注入变绿 = 量具钝了，修 `tools/plugin-adapter-gate.py`，不要删用例 |
+| `receivePersistenceGate` | 接收侧落库：真机 `messages.log` 的 `at` 列（落库时刻，不是信封 `ts`）+ 同一 id 双向命中 + 协议取值域全遍历；专治「发送成功≠对方收到」与「键对、值不在白名单」 | 缺 at / 只有单侧 id / 漏遍历一个 kind/state 值 / 出现域外值即红；值域从 Kotlin 单一源对象读，不许另抄一份 |
+| `wcagContrastGate` | 按 token × 字号 × 背景算 WCAG 比值，小字（<24sp，粗体 <18sp）<4.5:1 判红；`12sp RelaySuccess #2E9E5B = 3.41:1` 固化为**必须判红的回归用例** | 改色只改 `design/design-spec.json`；回归用例若不再判红 = 量具变钝，先修量具 |
+| `inputCompletenessGate` | 0 即失败：声明过的截图 / 设计稿 / 台账输入 count=0 必须 error，不是「0 张参考图互异」那种空集通过 | 补齐前置输入；确属豁免要显式 `--allow-empty` 由人担责。空账本（0 条声明）同样判红 |
+| `platformBoundaryGate` | 能力边界（用户裁决）：基础能力只含 IM 协议/传输/存储/会话消息流/插件运行时/驱动契约/bot 身份与消息通道；Rust 核心与基础能力层出现工单编排/责任链/自愈循环/台账治理/规划推理或 `com.kapp.tenon.orchestration` 依赖即红。判据单一源在 `tools/platform-boundary-whitelist.json`（**实为 `deniedMarkers` 禁止标识黑名单**；`baseCapabilities` 是分类说明、只打印不参与判定，不是可执行白名单） | super-agent 大脑一律做插件；剥注释与字符串只看活代码，测试源码可引用 orchestration 做装配守卫（明确排除）。扫描根不存在/0 文件同样判红 |
+| `topicWireGate` | P0-1：`topic` 必须在 `CodecMsg.GROUP_TEXT_KEYS`，校验禁 `#` 前缀，且有走 `decodeTcp` 的两端对拍测试。**协议改动 ⇒ 两端必须同版本发布** | 删白名单 `topic`、去 `#` 校验、缺对拍测试任一即红（反向自检已钉）；旧端不认识该键 ⇒ 整帧拒收，不许单端上线 |
+| `entitySpecParityGate` | 三栈实体单一源：`agent-contract/entity-spec.json` 定义 Conversation / Message / TaskCard 的字段与取值域，Rust `ui-data`、桌面 Web UI(TS)、Kotlin 三栈投影逐项对拍；专治「卡状态 4 值 vs 5 值」「消息字段各写一份」这类漂移 | 改任一栈枚举/字段不同步即红；真源在 `entity-spec.json`，消费方只投影、不另立取值域 |
+| `entitySpecSelfTest` | `entitySpecParityGate` 的量具自检：注入 spec 少值/重复、Rust 退 4 值、TS 去 `approval`、Kotlin 少一态、Rust 字段改名等坏输入，必须逐条报红 | 任一注入变绿 = 量具坏了，修 `tools/entity-spec-parity-gate.py`，不要删用例 |
+| `orchestratorCutoverGate` | 状态协调层切换门禁（源码守卫）：无 generation 兼容层残留、幂等键 Rust/Kotlin 两处都带 payload digest、文件 store 0600+fsync+原子写、生产 `LIVE` 默认不可达、effect 执行前有 commitAtomic+receipt。缺输入=没验到=红；**守卫对象（编排源码）整体不存在 = 诚实 SKIP 并打印「这不是通过，需用户签字决定退役或改指向」，不是通过** | 任一项被改坏即红；门禁只依赖仓库内容、剥注释只看活代码（坏输入必红由 SelfTest 钉住）。编排删除后本门保留但不退役、不改指向、不切灰度；是否退役/改指向需人签字 |
+| `orchestratorCutoverGateSelfTest` | `orchestratorCutoverGate` 的量具自检：注入 v1 兼容键 / 两处键公式退化 / 0600 缺失+递归删除 / 默认 LIVE / 无 receipt 等坏输入，逐条报红 | 任一注入变绿 = 量具钝了，修 `tools/orchestrator-cutover-gate.py` 的对应 check，不要删用例 |
 | `envDependentTestGate` | 测试结论不许依赖**这台机器**：读网卡/时钟、用固定 `delay` 赌同步都算。例外写进 `tools/env-test-allowlist.txt` 并给理由（`A/B/C/D` 口径见 `tools/env-test-scan.py --help`） | 抽纯函数+合成输入 / 用「确定会发生的事件」做探针 / 真环境测试写清理由后入账 |
 | `testStabilityGate` | 同一套测试连跑 N 轮（默认 3），任何一轮红即失败。抓的是「每 3 轮红 1 次」那类竞态 | 先看红在哪几条 → 修测试替身的线程安全（`InMemoryQueueStore` / `InMemoryDedupStore` / `InMemoryMessageStore` 都已改 `MutableStateFlow`），**不要放宽断言** |
 | `jlinkModulesGate` | 桌面 jlink 的模块清单与依赖一致 | 更新 `build.gradle.kts` 的模块列表 |
 | `tools/unused-imports.py --check` | 没有未使用的 import | 删掉 |
-| `tools/check-design-palette.py --css-vars` | 原型 `var(--x)` 不许指向没定义过、也没兜底的变量；`:root` 颜色变量不许在 `html[data-theme="dark"]` 漏覆盖。**画出来的像素查不到「没画出来的颜色」** | 改成语义相同的已定义变量；确属两态同值的颜色变量才进 `DARK_OVERRIDE_ALLOWED` 并写理由 |
+| `tools/check-design-palette.py --css-vars` | 原型 `var(--x)` 不许指向没定义过、也没兜底的变量；`:root` 颜色变量不许在 `html[data-theme="dark"]` 漏覆盖；**N4c 起同时扫桌面 Web UI 的 `desktop-native/ui/src/theme.css`**——规则体里硬编码色值、`:root` 里 Color.kt/Accents.kt 权威集之外的色值、死变量、深色漏覆盖都判红。**画出来的像素查不到「没画出来的颜色」** | 改成语义相同的已定义变量；确属两态同值的颜色变量才进白名单并写理由。新 Web UI 色值只从 Color.kt 对拍，不许另立 |
+| `designLocaleParityGate` 的 Web 侧 | 桌面 Web UI 的 `*.ts` 硬编码中文棘轮（复用 `design-locale-parity.py` 的 CJK 口径）；新 UI 当前无 i18n 层，存量冻结、**新增即红** | 文案先接 `t()`；确属必须硬编码要说明原因并显式重记基线（`--reason`）。移动端 Compose 九屏保持不动 |
 
 **基线是棘轮（只许降不许升）**。`*Baseline` 任务会重写基线文件 —— 只在「确实该新增、且有人
 评审过」时用，并在提交信息里写清理由。**为了让门禁变绿而重刷基线是本仓明确禁止的。**

@@ -2,11 +2,11 @@
 #
 # 门禁在 CI 上跑一遍。
 #
-# 为什么值得有：README 里那七条任务此前只有"人记得跑"这一种执行方式，
+# 为什么值得有：README 里那八条测试任务此前只有"人记得跑"这一种执行方式，
 # 而"记得跑"不是门禁，是纪律。截图门禁尤其如此 —— 它挡的是"改了界面没重录参考图"，
 # 恰恰是最容易被本地增量缓存掩盖的一类回归。
 #
-# 跑的就是 AGENTS.md §1 的两份清单（测试七条 + 门禁十条），一个字都不多。
+# 跑的就是 AGENTS.md §1 的两份清单（七个模块的八条测试任务 + 门禁全集），一个字都不多。
 #
 # **三份清单必须同步**：AGENTS.md §1 / README「质量门禁与验证」/ 本文件。
 # 它们曾经发散过：README 写「五个模块」漏掉 :app:jvmTest 与 :cli:test（还声称"与
@@ -15,14 +15,11 @@
 # 对账命令：grep -n 'Gate\|jvmTest\|cli:test' AGENTS.md README.md .github/workflows/ci.yml
 #
 # 依赖 luciola 原生库的用例（:core:jvmTest 里 8 个类）在 CI 上**真跑**：
-# luciola 钉的是 `0.11.0-local.1`（未发布到 Maven Central，按「稳定后再发布」的自节奏），
-# 依赖解析只在 mavenLocal ⇒ CI 在跑门禁前先从公共仓（github.com/kexuejin/luciola，
-# main 与本仓钉值同源）checkout 源码、现场构建并按需 publish 到 runner 的 ~/.m2
-# （LUCIOLA_LOCAL=1 放行 settings 开关；只发 android/jvm/root —— iOS klib 的
-# cinterop 需要 Apple 工具链，linux 出不了，CI 也不解析 iOS 变体），再用同一份
-# 源码交叉构建 linux .so 交给 TENON_LUCIOLA_NATIVE。同一份源 ⇒ UniFFI checksums
-# 与 bindings 必然对上。本机不受影响：照旧 luciola 仓 publish-maven-local.sh +
-# LUCIOLA_LOCAL=1（本机脚本连 iOS klib 全量发）。
+# N0 起 luciola 统一钉公开版 `0.11.0`（Maven Central 实测 200），设置阶段不再有
+# 本地私有仓优先与 -local 守卫，CI 不需要 publish 任何 luciola publication。
+# 仍从公共仓 checkout 同一版源码，仅为交叉构建 host linux .so 交给
+# TENON_LUCIOLA_NATIVE —— 与公开 bindings 同一份源 ⇒ UniFFI checksums 对上。
+# 本机同样不需要 LUCIOLA_LOCAL：依赖从公共仓解析，native 仍走 TENON_LUCIOLA_NATIVE。
 #
 # 截图门禁（:androidApp:validateDebugScreenshotTest）**不在 CI 里跑**：参考图按 .gitignore 里
 # 「截图测试基准图」那一段
@@ -47,9 +44,15 @@
 # 那类不对称：spec 与代码逐键漂移、token 采用率回退、状态槽覆盖缩小，三者任一都报红。
 #
 # 驱动规格同理，但真源是 JSON 而不是 Markdown：`agent-contract/driver-specs.json` 是
-# 七家 CLI 的唯一真相，`:driverSpecDrift` 重新投影后与仓库里的生成物逐字节比对，
-# `:driverSpecSelfTest` 反过来喂一批已知坏规格、要求量具本身必须报错。前者挡
-# "改了 JSON 没重投影"（生成物是 DO NOT EDIT），后者挡"门禁看起来在跑、其实什么都放行"。
+# 七家 CLI 的运行期唯一真相，加一家驱动只改它、零 Kotlin 零投影。`:driverSpecDrift`
+# 校验这份 JSON 的结构与取值域，`:driverSpecSelfTest` 喂一批已知坏规格、要求量具本身报错。
+# `:pluginManifestDriverRefGate` 守 provider.driver 只是引用（manifest 不得夹带 argv/env/sandbox），
+# `:pluginManifestSelfTest` 把这两种坏输入都反向注入一遍。旧的生成物比对已随编译期投影删除。
+#
+# CLI→插件模板（P1）：`:pluginAdapterGate` 守「接新工具只写 plugin.yaml、零宿主改动」——
+# 模板齐备/配置 schema/provider.driver 引用/adapter 活代码无工具硬编码/至少两份配置，
+# 缺输入即红不 SKIP；`:pluginAdapterGateSelfTest` 把野 driver、缺字段、硬编码工具名、
+# 野 CLI、缺模板/配置逐条反向注入，量具钝了就红。
 #
 # 代码侧的门禁管不到**设计源自己**：prototype/relay.html 有四个自检工具
 # （check-render / check-contrast / check-refs / shoot-relay --verify-only），
@@ -79,18 +82,19 @@ permissions:
   contents: read
 
 jobs:
+  # Tauri/crates 源码保留（ui-data 的 Python 投影仍被 entitySpecParityGate 消费），
+  # 但 CI 不再构建这颗待退役栈：发布产物从 :desktopApp:package* 出（release.yml），
+  # 废弃栈的红不应阻断无关 PR。crates/ 与 desktop-native/ui/ 不在本 workflow 里跑
+  # cargo / npm；要验它们的变化请走本地命令，别把这条税重新加回来。
   gate:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
-      # ── luciola 产物链（依赖解析 + 原生库，见文件头注释）──────────────────
-      # 为什么不是「发 Central 就好了」：版本按「稳定后再发布」的自节奏钉在
-      # -local.1 上（settings.gradle.kts 的守卫会把这一决定变成可读的报错）。
-      # CI 的答案是**源码自足**：公共仓 main 上就有这个版本的源码（build.gradle.kts
-      # 里的 version 与本仓 toml 钉值逐字一致），现场构建不依赖作者本机。
-      - name: Checkout luciola（公共仓源码，与本仓钉的 -local 版本同源）
+      # ── luciola 原生库链（依赖本身已从公共仓解析，见文件头注释）────────────
+      # 只取公共仓同源源码来构建 host linux .so；不再 publish 到 mavenLocal。
+      - name: Checkout luciola（公共仓源码，仅用于构建 native .so）
         uses: actions/checkout@v4
         with:
           repository: kexuejin/luciola
@@ -98,22 +102,18 @@ jobs:
           path: luciola-src
 
       # JDK 21 与 README「构建」一节同源（本地是 /opt/homebrew/opt/openjdk@21）。
-      # luciola 的 publish 脚本里要跑 Gradle，所以它必须在 luciola 产物链之前。
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "21"
 
       # Android SDK 平台件。版本对齐 gradle/libs.versions.toml：compileSdk 36、
-      # buildToolsVersion 36.1.0。luciola 的 androidLibrary compileSdk 也是 36 ——
-      # publish 步骤同样吃这一步，所以它必须在 luciola 产物链之前。
+      # buildToolsVersion 36.1.0。
       - uses: android-actions/setup-android@v3
         with:
           packages: "platforms;android-36 build-tools;36.1.0"
 
-      # gradle 缓存提前到 luciola publish 之前：脚本里的 Gradle 构建
-      # （examples/android-demo → :luciola:publishToMavenLocal）与后面的门禁
-      # 共享同一份 ~/.gradle 缓存。
+      # gradle 缓存：门禁与模块编译共享同一份 ~/.gradle 缓存。
       - uses: gradle/actions/setup-gradle@v4
 
       # cargo registry/bin（含 cargo-ndk）与构建产物缓存。key 里的 v1 是手动
@@ -127,49 +127,6 @@ jobs:
             luciola-src/target
           key: luciola-cargo-${{ runner.os }}-v1
           restore-keys: luciola-cargo-${{ runner.os }}-
-
-      # ubuntu-latest 镜像自带 rustup/cargo，但目标三元组不全。
-      #   aarch64-linux-android —— cargo-ndk 出 AAR 内嵌的 arm64 .so；
-      #   host linux .so（后面另建）给 :core:jvmTest 的 8 个真引擎用例。
-      #   iOS 三元组**不装**：CI 不解析 iOS 变体，而带 C 依赖的 crate（ring）在
-      #     linux 上交叉编译 iOS 目标需要 xcrun/Apple SDK —— 首轮 CI 实锤
-      #     （cc-rs: failed to find tool "xcrun"），iOS 产物留给 macOS 本机出。
-      - name: Rust 目标三元组
-        run: rustup target add aarch64-linux-android
-
-      # cargo-ndk：镜像不预装。有缓存时跳过（--locked 固定行为）。
-      - name: 装 cargo-ndk
-        run: command -v cargo-ndk >/dev/null 2>&1 || cargo install cargo-ndk --locked
-
-      # AAR 内嵌 .so 的构建需要 NDK（只有 cargo-ndk 用它；AGP 只打包不编译）。
-      # 版本对齐 luciola 仓脚本要求的 ndk 工作流；sdkmanager 幂等。
-      - name: 装 Android NDK（cargo-ndk 出 arm64 .so 要用）
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.2.12479018" > /dev/null
-
-      # publish 到 runner 的 ~/.m2：**只发 android/jvm/root 三个 publication**，
-      # 版本 = 0.11.0-local.1，与本仓 toml 钉值逐字一致（不一致会在解析时红，不是静默）。
-      # 为什么不走 publish-maven-local.sh 全量：全量会连 iOS klib 一起发，而 iOS klib
-      # 的 cinterop 需要苹果侧静态库 —— linux 上出不了（见上一步注释）。CI 的任务图
-      # 只解析 android/jvm 变体，iOS 变体留给 macOS 本机发。AAR 内嵌引擎的 sha256
-      # 自校验（脚本第 3 步同款判据）在这里内联保留 —— publish 出来的东西没带
-      # 引擎会被它拦下，不靠自觉。
-      - name: 构建 luciola 并按需 publish 到 runner mavenLocal
-        run: |
-          cd luciola-src
-          RUSTFLAGS="${RUSTFLAGS:-} --cfg aes_armv8 -C target-feature=+aes,+sha2" \
-            cargo ndk -t arm64-v8a -o bindings/luciola-kmp/src/androidMain/jniLibs build --release -p luciola-uniffi
-          cd examples/android-demo
-          ./gradlew :luciola:publishAndroidPublicationToMavenLocal \
-            :luciola:publishJvmPublicationToMavenLocal \
-            :luciola:publishKotlinMultiplatformPublicationToMavenLocal --no-daemon -q
-          cd "$GITHUB_WORKSPACE"
-          VERSION=$(grep -m1 '^version = ' luciola-src/bindings/luciola-kmp/build.gradle.kts | sed 's/.*"\(.*\)".*/\1/')
-          echo "luciola 版本: $VERSION"
-          test -n "$VERSION" || { echo "没解析到版本号"; exit 1; }
-          AAR="$HOME/.m2/repository/io/github/kexuejin/luciola-android/$VERSION/luciola-android-$VERSION.aar"
-          test -f "$AAR" || { echo "publish 未产出 $AAR"; exit 1; }
-          unzip -l "$AAR" | grep -q "jni/arm64-v8a/libluciola_uniffi.so" || { echo "AAR 未内嵌引擎 .so：$AAR"; exit 1; }
-          echo "OK: AAR 含引擎（$VERSION）"
 
       # 同一份源码出 host linux .so：TENON_LUCIOLA_NATIVE 指过去，
       # :core:jvmTest 的 8 个真引擎用例在 CI 上真跑（不是跳过）。
@@ -196,11 +153,9 @@ jobs:
       - name: 装 Android SDK Platform 37（compileSdk 37 编译要用）
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" > /dev/null
 
-      - name: 门禁任务链（七条 + 设计契约三条）
+      - name: 测试与门禁任务链（七个模块的八条测试任务 + 门禁全集）
         env:
-          # 放行 settings.gradle.kts 的 -local 守卫 + 把 mavenLocal 提到最前
-          #（上面已 publish 出 0.11.0-local.1 的全套产物）。
-          LUCIOLA_LOCAL: "1"
+          # N0：依赖从公共仓解析，不需要 LUCIOLA_LOCAL。
           # :core:jvmTest 的 8 个真引擎用例用这颗 linux .so（同源构建，
           # UniFFI checksums 与 bindings 必然一致；LuciolaNativeGuard 显式
           # 配了却没有库时会响亮失败，不会伪装成跳过）。
@@ -210,7 +165,7 @@ jobs:
           # --no-build-cache：判"干净"就不能吃缓存（README「质量门禁与验证」有说明）。
           # 这里不写 --rerun-tasks：CI 每次都是全新检出，本来就没有增量状态，
           # 加它只是让同样的活重跑一遍。
-          # --max-workers=1：八个模块的测试 JVM 并行时，异步用例会互相饿死 —— 实测每轮都有
+          # --max-workers=1：八个测试 JVM 并行时，异步用例会互相饿死 —— 实测每轮都有
           # 1-2 条「单跑恒绿、全量必红」的红（旋转在 UdpTransportBroadcast / GroupText /
           # TransferPeerCancel / FileMessageStore 之间），串行跑一次 3m45s 全绿。
           ./gradlew \
@@ -218,7 +173,6 @@ jobs:
             :app:jvmTest \
             :cli:test \
             :agent-contract:test \
-            :orchestration:test \
             :composeApp:jvmTest \
             :composeApp:testAndroidHostTest \
             :agentNode:test \
@@ -231,6 +185,28 @@ jobs:
             :envDependentTestGate \
             :driverSpecDrift \
             :driverSpecSelfTest \
+            :pluginManifestDriverRefGate \
+            :pluginManifestSelfTest \
+            :botContractGate \
+            :botContractGateSelfTest \
+            :pluginPortInvokeGate \
+            :pluginPortInvokeGateSelfTest \
+            :pluginWriteScopeGate \
+            :pluginWriteScopeGateSelfTest \
+            :pluginAdapterGate \
+            :pluginAdapterGateSelfTest \
+            :receivePersistenceGate \
+            :wcagContrastGate \
+            :inputCompletenessGate \
+            :stageGateSelfTest \
+            :platformBoundaryGate \
+            :platformBoundaryGateSelfTest \
+            :topicWireGate \
+            :topicWireGateSelfTest \
+            :entitySpecParityGate \
+            :entitySpecSelfTest \
+            :orchestratorCutoverGate \
+            :orchestratorCutoverGateSelfTest \
             :designSpecDrift \
             :designTokenUsageGate \
             :designStateSlotGate \

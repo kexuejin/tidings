@@ -1,0 +1,304 @@
+{"id": "case-001", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "src/a/b.ts", "", 255, -2147483648], "ok": ["-1", "9223372036854775807", ""]}
+{"id": "case-002", "fn": "nextTransferSpeedWire", "args": [42, -1, "\u00fcn\u00efc\u00f6d\u00e9", "Hello World", 0, 7], "ok": ["42", "-1", ""]}
+{"id": "case-003", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, {"$undefined": true}, "hello worlda..b", ".leading", 255, -1], "ok": ["-1", null, "2e6c656164696e67=255"]}
+{"id": "case-004", "fn": "nextTransferSpeedWire", "args": [-2147483648, 0, "e-", "key_name-1HELLO", 9223372036854775807, 255], "ok": ["255", "4789859677849649252", "6b65795f6e616d652d3148454c4c4f=9223372036854775807"]}
+{"id": "case-005", "fn": "nextTransferSpeedWire", "args": [-100, -100, {"$undefined": true}, "\u0130stanbul", 2147483647, -2147483648], "ok": ["-100", "-100", ""]}
+{"id": "case-006", "fn": "nextTransferSpeedWire", "args": [2, 9223372036854775807, "{name} has {count} items", "te", 7, -100], "ok": ["2", "9223372036854775807", ""]}
+{"id": "case-007", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, {"$undefined": true}, "\ud83d\ude00", "a:b:ca..b", 1, -100], "ok": ["-100", null, "613a623a63612e2e62=1"]}
+{"id": "case-008", "fn": "nextTransferSpeedWire", "args": [100, 100, "a..b\ud83d\ude00", "src/a/b.tsa\ud83d\ude00b\ud83d\ude00c", -100, -2147483648], "ok": ["100", "100", ""]}
+{"id": "case-009", "fn": "nextTransferSpeedWire", "args": [1, -100, "", "HELLO./x/**/*.json", 0, 100], "ok": ["1", "-100", ""]}
+{"id": "case-010", "fn": "nextTransferSpeedWire", "args": [-1, 255, "Hello WorldHello World", ":", 2, 2147483647], "ok": ["2147483647", "4510636501788262400", "3a=2"]}
+{"id": "case-011", "fn": "nextTransferSpeedWire", "args": [7, 2, "src/a/b.ts", "a", -1, 9223372036854775807], "ok": ["9223372036854775807", "1", "61=-1"]}
+{"id": "case-012", "fn": "nextTransferSpeedWire", "args": [2147483647, {"$undefined": true}, ".leading", "leading", -1, 1], "ok": ["2147483647", null, ""]}
+{"id": "case-013", "fn": "nextTransferSpeedWire", "args": [2147483647, 255, "e\u0301", ".leading", 255, 9223372036854775807], "ok": ["9223372036854775807", "4398019023314937600", "2e6c656164696e67=255"]}
+{"id": "case-014", "fn": "nextTransferSpeedWire", "args": [255, 9223372036854775807, {"$undefined": true}, ".leadingkey_name-1", 0, 255], "ok": ["255", "9223372036854775807", ""]}
+{"id": "case-015", "fn": "nextTransferSpeedWire", "args": [100, 7, "a\ud83d\ude00b\ud83d\ude00c", "{name} has {count} items", 2, 42], "ok": ["100", "7", ""]}
+{"id": "case-016", "fn": "nextTransferSpeedWire", "args": [2, {"$undefined": true}, {"$undefined": true}, "key_name-1", 7, -100], "ok": ["2", null, ""]}
+{"id": "case-017", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, {"$undefined": true}, "\u03a3\u038a\u03a3\u03a5\u03a6\u039f\u03a3", "e\u0301", -2147483648, 1], "ok": ["1", null, "65cc81=-2147483648"]}
+{"id": "case-018", "fn": "nextTransferSpeedWire", "args": [2, {"$undefined": true}, {"$undefined": true}, "a\ud83d\ude00b\ud83d\ude00c", 255, 0], "ok": ["2", null, ""]}
+{"id": "case-019", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, 255, "trailing.", "\u0130stanbul", 1, 0], "ok": ["0", null, "c4b07374616e62756c=1"]}
+{"id": "case-020", "fn": "nextTransferSpeedWire", "args": [-1, {"$undefined": true}, "a:b:c", "trailing.", 1, 100], "ok": ["-1", null, ""]}
+{"id": "case-021", "fn": "nextTransferSpeedWire", "args": [2147483647, {"$undefined": true}, {"$undefined": true}, ".leading", 1, 2147483647], "ok": ["2147483647", null, ""]}
+{"id": "case-022", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, 2147483647, "stra\u00dfe", "\u0130stanbul", 1, -100], "ok": ["-100", null, "c4b07374616e62756c=1"]}
+{"id": "case-023", "fn": "nextTransferSpeedWire", "args": [-2147483648, {"$undefined": true}, {"$undefined": true}, "emoji \ud83d\udc4d\ud83c\udffd mix", 100, -100], "ok": ["-100", "4541996772755689487", "656d6f6a6920f09f918df09f8fbd206d6978=100"]}
+{"id": "case-024", "fn": "nextTransferSpeedWire", "args": [9223372036854775807, 9223372036854775807, "\u03a3\u038a\u03a3\u03a5\u03a6\u039f\u03a3", "a..b", 42, 100], "ok": ["9223372036854775807", "9223372036854775807", ""]}
+{"id": "case-025", "fn": "nextTransferSpeedWire", "args": [-1, 0, "./x/**/*.json", ".leading", 42, 2], "ok": ["-1", "0", ""]}
+{"id": "case-026", "fn": "nextTransferSpeedWire", "args": [-1, 42, "./x/**/*.json", "e\u0301\ufeffbom", 2, 1], "ok": ["-1", "42", ""]}
+{"id": "case-027", "fn": "nextTransferSpeedWire", "args": [42, -1, ":", "abc", 7, -1], "ok": ["42", "-1", ""]}
+{"id": "case-028", "fn": "nextTransferSpeedWire", "args": [2147483647, -2147483648, {"$undefined": true}, "emoji \ud83d\udc4d\ud83c\udffd mix", -100, -2147483648], "ok": ["2147483647", "-2147483648", ""]}
+{"id": "case-029", "fn": "nextTransferSpeedWire", "args": [42, 0, "{name} has {count} itemshello world", "a.b.c", 7, 2], "ok": ["42", "0", ""]}
+{"id": "case-030", "fn": "nextTransferSpeedWire", "args": [7, {"$undefined": true}, "hello", "key_name-1", 100, 7], "ok": ["7", null, ""]}
+{"id": "case-031", "fn": "nextTransferSpeedWire", "args": [1, {"$undefined": true}, "\u0130stanbul", "a:b:c", 9223372036854775807, 2147483647], "ok": ["2147483647", "4796122496925237248", "613a623a63=9223372036854775807"]}
+{"id": "case-032", "fn": "nextTransferSpeedWire", "args": [9223372036854775807, 42, "Hello World", "src/a/b.ts", 0, 1], "ok": ["9223372036854775807", "42", ""]}
+{"id": "case-033", "fn": "nextTransferSpeedWire", "args": [7, 0, "e\u0301", "\u0301", 2147483647, -2147483648], "ok": ["7", "0", ""]}
+{"id": "case-034", "fn": "nextTransferSpeedWire", "args": [2, -1, {"$undefined": true}, "  padded  ", -100, 2], "ok": ["2", "-1", ""]}
+{"id": "case-035", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, 9223372036854775807, "c", "a\ud83d\ude00b\ud83d\ude00c", 255, 255], "ok": ["255", null, "61f09f988062f09f988063=255"]}
+{"id": "case-036", "fn": "nextTransferSpeedWire", "args": [-100, {"$undefined": true}, ":", "ab", 7, 0], "ok": ["-100", null, ""]}
+{"id": "case-037", "fn": "nextTransferSpeedWire", "args": [42, 2147483647, "a.b.c", "emoji \ud83d\udc4d\ud83c\udffd mix", 0, 2], "ok": ["42", "2147483647", ""]}
+{"id": "case-038", "fn": "nextTransferSpeedWire", "args": [-1, 255, {"$undefined": true}, "{name} has {count} items", 7, 2147483647], "ok": ["2147483647", "4518764091740782592", "7b6e616d657d20686173207b636f756e747d206974656d73=7"]}
+{"id": "case-039", "fn": "nextTransferSpeedWire", "args": [1, 9223372036854775807, {"$undefined": true}, "a.b.ctab\tseparated", 255, 2147483647], "ok": ["2147483647", "9223372036854775807", "612e622e6374616209736570617261746564=255"]}
+{"id": "case-040", "fn": "nextTransferSpeedWire", "args": [0, -1, {"$undefined": true}, "hello", 9223372036854775807, -100], "ok": ["0", "-1", ""]}
+{"id": "case-041", "fn": "nextTransferSpeedWire", "args": [42, 2147483647, "abc", "ab", -1, 2147483647], "ok": ["2147483647", "1288490188", "6162=-1"]}
+{"id": "case-042", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, 255, "c", "a:b:c", -100, 2], "ok": ["2", null, "613a623a63=-100"]}
+{"id": "case-043", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, 0, "ns:key.path", "abc", 2, 100], "ok": ["100", null, "616263=2"]}
+{"id": "case-044", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, -2147483648, "a..b", "ab", -2147483648, 1], "ok": ["1", null, "6162=-2147483648"]}
+{"id": "case-045", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, 2147483647, "src/a/b.ts", "src/a/b.t", 2147483647, 255], "ok": ["255", null, "7372632f612f622e74=2147483647"]}
+{"id": "case-046", "fn": "nextTransferSpeedWire", "args": [100, 7, "{name} has {count} items", "hello world", -2147483648, 7], "ok": ["100", "7", ""]}
+{"id": "case-047", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, 255, {"$undefined": true}, "a:b:c", -1, 7], "ok": ["7", null, "613a623a63=-1"]}
+{"id": "case-048", "fn": "nextTransferSpeedWire", "args": [2, {"$undefined": true}, {"$undefined": true}, "\u00fcn\u00efc\u00f6d\u00e9", 7, 2], "ok": ["2", null, ""]}
+{"id": "case-049", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, 255, "abc", "./x/**/*.json", -2147483648, -100], "ok": ["-100", null, "2e2f782f2a2a2f2a2e6a736f6e=-2147483648"]}
+{"id": "case-050", "fn": "nextTransferSpeedWire", "args": [9223372036854775807, 7, {"$undefined": true}, "src/a/b.ts", -1, 2147483647], "ok": ["9223372036854775807", "7", ""]}
+{"id": "case-051", "fn": "nextTransferSpeedWire", "args": [-100, 0, "a..b", "emoji \ud83d\udc4d\ud83c\udffd mixstra\u00dfe", 9223372036854775807, -1], "ok": ["-100", "0", ""]}
+{"id": "case-052", "fn": "nextTransferSpeedWire", "args": [1, 100, "abc", ".leading", 100, 1], "ok": ["1", "100", ""]}
+{"id": "case-053", "fn": "nextTransferSpeedWire", "args": [2, 42, {"$undefined": true}, "Hello World", 2147483647, 2], "ok": ["2", "42", ""]}
+{"id": "case-054", "fn": "nextTransferSpeedWire", "args": [7, 42, "  padded  ", "\u0130stanbul", 100, -1], "ok": ["7", "42", ""]}
+{"id": "case-055", "fn": "nextTransferSpeedWire", "args": [100, -2147483648, "line1\nline2", "ab", 2147483647, -1], "ok": ["100", "-2147483648", ""]}
+{"id": "case-056", "fn": "nextTransferSpeedWire", "args": [2147483647, 9223372036854775807, "\u0130stanbul", "emoji \ud83d\udc4d\ud83c\udffd mix", 7, 100], "ok": ["2147483647", "9223372036854775807", ""]}
+{"id": "case-057", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, 2, {"$undefined": true}, "  padded  ", 255, 7], "ok": ["7", null, "20207061646465642020=255"]}
+{"id": "case-058", "fn": "nextTransferSpeedWire", "args": [2147483647, 2147483647, "e\u0301", "e\u0301", -2147483648, 7], "ok": ["2147483647", "2147483647", ""]}
+{"id": "case-059", "fn": "nextTransferSpeedWire", "args": [-100, 42, "tab\tseparated", "./x/**/*.jsonHELLO", -100, 9223372036854775807], "ok": ["-100", "42", ""]}
+{"id": "case-060", "fn": "nextTransferSpeedWire", "args": [1, 9223372036854775807, {"$undefined": true}, "stra\u00dfe", -100, 2], "ok": ["1", "9223372036854775807", ""]}
+{"id": "case-061", "fn": "nextTransferSpeedWire", "args": [2, {"$undefined": true}, "src/a/b.ts", "tab\tseparated", -100, 42], "ok": ["2", null, ""]}
+{"id": "case-062", "fn": "nextTransferSpeedWire", "args": [0, -100, "\ud83d\ude00", "emoji \ud83d\udc4d\ud83c\udffd mix", 9223372036854775807, 255], "ok": ["0", "-100", ""]}
+{"id": "case-063", "fn": "nextTransferSpeedWire", "args": [1, 7, {"$undefined": true}, "ab", 1, 2147483647], "ok": ["2147483647", "4506132902167445504", "6162=1"]}
+{"id": "case-064", "fn": "nextTransferSpeedWire", "args": [-2147483648, {"$undefined": true}, {"$undefined": true}, "e\u0301stra\u00dfe", 2, -1], "ok": ["-1", "4516899320024170496", "65cc8173747261c39f65=2"]}
+{"id": "case-065", "fn": "nextTransferSpeedWire", "args": [7, {"$undefined": true}, "hello", "\u03a3\u038a\u03a3\u03a5\u03a6\u039f\u03a3", -1, -2147483648], "ok": ["7", null, ""]}
+{"id": "case-066", "fn": "nextTransferSpeedWire", "args": [1, {"$undefined": true}, "emoji \ud83d\udc4d\ud83c\udffd mix\u00fcn\u00efc\u00f6d\u00e9", "src/a/b.ts\ud83d\ude00", 42, 2], "ok": ["1", null, ""]}
+{"id": "case-067", "fn": "nextTransferSpeedWire", "args": [42, 2, {"$undefined": true}, "HELLO", -2147483648, 0], "ok": ["42", "2", ""]}
+{"id": "case-068", "fn": "nextTransferSpeedWire", "args": [-100, 1, "HELLO", "a.b.c", 2147483647, 1], "ok": ["-100", "1", ""]}
+{"id": "case-069", "fn": "nextTransferSpeedWire", "args": [-100, {"$undefined": true}, "key_name-1a:b:c", "a", 0, -100], "ok": ["-100", null, ""]}
+{"id": "case-070", "fn": "nextTransferSpeedWire", "args": [0, {"$undefined": true}, ":", "src/a/b.tsHELLO", 0, 42], "ok": ["0", null, ""]}
+{"id": "case-071", "fn": "nextTransferSpeedWire", "args": [7, {"$undefined": true}, "bc", "abc", -100, 7], "ok": ["7", null, ""]}
+{"id": "case-072", "fn": "nextTransferSpeedWire", "args": [9223372036854775807, 100, ".leading", "stra\u00dfe\u65e5\u672c\u8a9e\u306e\u30c6\u30ad\u30b9\u30c8", 0, 9223372036854775807], "ok": ["9223372036854775807", "100", ""]}
+{"id": "case-073", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, {"$undefined": true}, {"$undefined": true}, "hello\u65e5\u672c\u8a9e\u306e\u30c6\u30ad\u30b9\u30c8", 1, 2147483647], "ok": ["2147483647", null, "68656c6c6fe697a5e69cace8aa9ee381aee38386e382ade382b9e38388=1"]}
+{"id": "case-074", "fn": "nextTransferSpeedWire", "args": [9223372036854775807, 2147483647, {"$undefined": true}, "a:b:c", 0, -100], "ok": ["-100", "1288490188", "613a623a63=0"]}
+{"id": "case-075", "fn": "nextTransferSpeedWire", "args": [9223372036854775807, 255, "\u65e5\u672c\u8a9e\u306e\u30c6\u30ad\u30b9\u30c8", "./x/**/*.json", 100, 2147483647], "ok": ["9223372036854775807", "255", ""]}
+{"id": "case-076", "fn": "nextTransferSpeedWire", "args": [-2147483648, 7, {"$undefined": true}, "abc", -100, 255], "ok": ["255", "4", "616263=-100"]}
+{"id": "case-077", "fn": "nextTransferSpeedWire", "args": [9223372036854775807, -100, {"$undefined": true}, "\u65e5\u672c\u8a9e\u306e\u30c6\u30ad\u30b9\u30c8\u00fcn\u00efc\u00f6d\u00e9", 2, 1], "ok": ["9223372036854775807", "-100", ""]}
+{"id": "case-078", "fn": "nextTransferSpeedWire", "args": [2, {"$undefined": true}, "hello", "key_name-1", 255, -100], "ok": ["2", null, ""]}
+{"id": "case-079", "fn": "nextTransferSpeedWire", "args": [42, -100, "  padded  ", "\ufeffboma\ud83d\ude00b\ud83d\ude00c", -100, -1], "ok": ["42", "-100", ""]}
+{"id": "case-080", "fn": "nextTransferSpeedWire", "args": [0, {"$undefined": true}, {"$undefined": true}, "./x/**/*.json", 7, 2147483647], "ok": ["2147483647", "4524807007650623488", "2e2f782f2a2a2f2a2e6a736f6e=7"]}
+{"id": "case-081", "fn": "nextTransferSpeedWire", "args": [255, -100, "emoji \ud83d\udc4d\ud83c\udffd mix", "I \ud83d\udc4d", 2147483647, 1], "ok": ["255", "-100", ""]}
+{"id": "case-082", "fn": "nextTransferSpeedWire", "args": [0, {"$undefined": true}, "Hello Worlda:b:c", "line1\nline2", -100, -100], "ok": ["0", null, ""]}
+{"id": "case-083", "fn": "nextTransferSpeedWire", "args": [7, {"$undefined": true}, {"$undefined": true}, "ab", 9223372036854775807, -100], "ok": ["7", null, ""]}
+{"id": "case-084", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, -2147483648, {"$undefined": true}, "\u03a3\u038a\u03a3\u03a5\u03a6\u039f\u03a3", 42, -1], "ok": ["-1", null, "cea3ce8acea3cea5cea6ce9fcea3=42"]}
+{"id": "case-085", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, -2147483648, "line1\nline2", "\u0130stanbul", 0, 42], "ok": ["42", null, "c4b07374616e62756c=0"]}
+{"id": "case-086", "fn": "nextTransferSpeedWire", "args": [0, -2147483648, {"$undefined": true}, "\ufeffbom", 255, -2147483648], "ok": ["0", "-2147483648", ""]}
+{"id": "case-087", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, 0, "unt} ite", "a\ud83d\ude00b\ud83d\ude00c{name} has {count} items", 2, 7], "ok": ["7", null, "61f09f988062f09f9880637b6e616d657d20686173207b636f756e747d206974656d73=2"]}
+{"id": "case-088", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, -2147483648, {"$undefined": true}, "tab\tseparated", 2147483647, 7], "ok": ["7", null, "74616209736570617261746564=2147483647"]}
+{"id": "case-089", "fn": "nextTransferSpeedWire", "args": [7, 7, "", "\u00fcn\u00efc\u00f6d\u00e9\ufeffbom", 2, 255], "ok": ["7", "7", ""]}
+{"id": "case-090", "fn": "nextTransferSpeedWire", "args": [42, 9223372036854775807, "line1\nline2", "emoji \ud83d\udc4d\ud83c\udffd mix", 1, 7], "ok": ["42", "9223372036854775807", ""]}
+{"id": "case-091", "fn": "nextTransferSpeedWire", "args": [2147483647, {"$undefined": true}, "key_name-1", "e", -2147483648, 255], "ok": ["2147483647", null, ""]}
+{"id": "case-092", "fn": "nextTransferSpeedWire", "args": [2, 2147483647, ":", "", 7, 7], "ok": ["2", "2147483647", ""]}
+{"id": "case-093", "fn": "nextTransferSpeedWire", "args": [7, -2147483648, "  padded  \u65e5\u672c\u8a9e\u306e\u30c6\u30ad\u30b9\u30c8", "src/a/b.ts", 2147483647, 7], "ok": ["7", "-2147483648", ""]}
+{"id": "case-094", "fn": "nextTransferSpeedWire", "args": [-100, 100, "ns:key.path", "{name} has {count} items", 2147483647, 100], "ok": ["-100", "100", ""]}
+{"id": "case-095", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, {"$undefined": true}, "", ":tab\tseparated", 100, 255], "ok": ["255", null, "3a74616209736570617261746564=100"]}
+{"id": "case-096", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, 9223372036854775807, "trailing.", "\u00fcn\u00efc\u00f6d\u00e9", 100, -1], "ok": ["-1", null, "c3bc6ec3af63c3b664c3a9=100"]}
+{"id": "case-097", "fn": "nextTransferSpeedWire", "args": [0, {"$undefined": true}, "line1\nline2", "stra\u00dfe", 7, -1], "ok": ["0", null, ""]}
+{"id": "case-098", "fn": "nextTransferSpeedWire", "args": [2, -100, "\u00ef", "\u00fcn\u00efc\u00f6d\u00e9HELLO", 9223372036854775807, 0], "ok": ["2", "-100", ""]}
+{"id": "case-099", "fn": "nextTransferSpeedWire", "args": [0, 9223372036854775807, "Hello World", "hello world", 100, -100], "ok": ["0", "9223372036854775807", ""]}
+{"id": "case-100", "fn": "nextTransferSpeedWire", "args": [-2147483648, 2, "emoji \ud83d\udc4d\ud83c\udffd mixa\ud83d\ude00b\ud83d\ude00c", "Hello World", 7, 2147483647], "ok": ["2147483647", "4514260492114845696", "48656c6c6f20576f726c64=7"]}
+{"id": "case-101", "fn": "nextTransferSpeedWire", "args": [100, {"$undefined": true}, {"$undefined": true}, ".leading", 1, -1], "ok": ["100", null, ""]}
+{"id": "case-102", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, 100, "a..b", "a..", 255, 2], "ok": ["2", null, "612e2e=255"]}
+{"id": "case-103", "fn": "nextTransferSpeedWire", "args": [2147483647, -1, "emoji \ud83d\udc4d\ud83c\udffd mix", "Hello Worldhello", -1, 7], "ok": ["2147483647", "-1", ""]}
+{"id": "case-104", "fn": "nextTransferSpeedWire", "args": [-100, 100, "  padded  ", "abctab\tseparated", 0, 1], "ok": ["-100", "100", ""]}
+{"id": "case-105", "fn": "nextTransferSpeedWire", "args": [-100, 42, {"$undefined": true}, "src/a/b.ts", 0, -2147483648], "ok": ["-100", "42", ""]}
+{"id": "case-106", "fn": "nextTransferSpeedWire", "args": [9223372036854775807, 2, "a", "\u00fcn\u00efc\u00f6d\u00e9", -2147483648, -100], "ok": ["-100", "1", "c3bc6ec3af63c3b664c3a9=-2147483648"]}
+{"id": "case-107", "fn": "nextTransferSpeedWire", "args": [-2147483648, {"$undefined": true}, "line1\nline2\u00fcn\u00efc\u00f6d\u00e9", "Hello World", -100, 2147483647], "ok": ["2147483647", "0", "48656c6c6f20576f726c64=-100"]}
+{"id": "case-108", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, 255, "\u03a3\u038a\u03a3\u03a5\u03a6\u039f\u03a3", "aline1\nline2", 7, -2147483648], "ok": ["-2147483648", null, "616c696e65310a6c696e6532=7"]}
+{"id": "case-109", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, {"$undefined": true}, ":", "a:b:c", 2147483647, 42], "ok": ["42", null, "613a623a63=2147483647"]}
+{"id": "case-110", "fn": "nextTransferSpeedWire", "args": [-1, {"$undefined": true}, {"$undefined": true}, "  padded  ", 100, 100], "ok": ["-1", null, ""]}
+{"id": "case-111", "fn": "nextTransferSpeedWire", "args": [-100, {"$undefined": true}, {"$undefined": true}, "  padded  \u03a3\u038a\u03a3\u03a5\u03a6\u039f\u03a3", -100, -2147483648], "ok": ["-100", null, ""]}
+{"id": "case-112", "fn": "nextTransferSpeedWire", "args": [2, {"$undefined": true}, "tab\tseparated", "e\u0301", 255, 1], "ok": ["2", null, ""]}
+{"id": "case-113", "fn": "nextTransferSpeedWire", "args": [255, 1, "a.b.c", "\ufeffbome\u0301", -100, 9223372036854775807], "ok": ["9223372036854775807", "1", "efbbbf626f6d65cc81=-100"]}
+{"id": "case-114", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, {"$undefined": true}, "e\u0301", "\ufeffbom", -1, 255], "ok": ["255", null, "efbbbf626f6d=-1"]}
+{"id": "case-115", "fn": "nextTransferSpeedWire", "args": [42, {"$undefined": true}, "\u00fcn\u00efc\u00f6d\u00e9", "stra\u00dfe", 100, 2147483647], "ok": ["2147483647", "4541996772573289475", "73747261c39f65=100"]}
+{"id": "case-116", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, 2, "o", "\ufeffbom", -2147483648, 2147483647], "ok": ["2147483647", null, "efbbbf626f6d=-2147483648"]}
+{"id": "case-117", "fn": "nextTransferSpeedWire", "args": [0, 0, "a..b", "..b", -2147483648, -2147483648], "ok": ["0", "0", ""]}
+{"id": "case-118", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, 42, {"$undefined": true}, ":", 42, 42], "ok": ["42", null, "3a=42"]}
+{"id": "case-119", "fn": "nextTransferSpeedWire", "args": [7, {"$undefined": true}, "\ud83d\ude00line1\nline2", "e1\nline", 0, 100], "ok": ["7", null, ""]}
+{"id": "case-120", "fn": "nextTransferSpeedWire", "args": [42, 100, {"$undefined": true}, "a.b.c", 2, 1], "ok": ["42", "100", ""]}
+{"id": "case-121", "fn": "nextTransferSpeedWire", "args": [9223372036854775807, -1, "a..b", "\ufeffbom", 0, -2147483648], "ok": ["-2147483648", "-1", "efbbbf626f6d=0"]}
+{"id": "case-122", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, 9223372036854775807, "abc.leading", "\ufeffbom", 1, 42], "ok": ["42", null, "efbbbf626f6d=1"]}
+{"id": "case-123", "fn": "nextTransferSpeedWire", "args": [-2147483648, 7, "a.b.c", "e\u0301", 100, 7], "ok": ["7", "4536118783255678976", "65cc81=100"]}
+{"id": "case-124", "fn": "nextTransferSpeedWire", "args": [9223372036854775807, {"$undefined": true}, "a\ud83d\ude00b\ud83d\ude00c", "a:b:c", -2147483648, 255], "ok": ["9223372036854775807", null, ""]}
+{"id": "case-125", "fn": "nextTransferSpeedWire", "args": [2147483647, {"$undefined": true}, "a..b", "hello", -100, -100], "ok": ["2147483647", null, ""]}
+{"id": "case-126", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, 42, "ELL", "aHELLO", 2, -1], "ok": ["-1", null, "6148454c4c4f=2"]}
+{"id": "case-127", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, 255, "ns:key.path", "./x/**/*.json", 255, -1], "ok": ["-1", null, "2e2f782f2a2a2f2a2e6a736f6e=255"]}
+{"id": "case-128", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, -100, "line1\nline2", "\ud83d\ude00", 7, 2147483647], "ok": ["2147483647", null, "f09f9880=7"]}
+{"id": "case-129", "fn": "nextTransferSpeedWire", "args": [2147483647, -1, "a.b.c", "\u0130stanbul", 42, -2147483648], "ok": ["2147483647", "-1", ""]}
+{"id": "case-130", "fn": "nextTransferSpeedWire", "args": [100, 100, {"$undefined": true}, "\u03a3\u038a\u03a3\u03a5\u03a6\u039f\u03a3", 2, 7], "ok": ["100", "100", ""]}
+{"id": "case-131", "fn": "nextTransferSpeedWire", "args": [0, -2147483648, "key.pa", "ns:key.path", -100, 42], "ok": ["0", "-2147483648", ""]}
+{"id": "case-132", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, 1, "\u65e5\u672c\u8a9e\u306e\u30c6\u30ad\u30b9\u30c8a", ":", 2, -2147483648], "ok": ["-2147483648", null, "3a=2"]}
+{"id": "case-133", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, {"$undefined": true}, "", "key_name-1a:b:c", 100, 255], "ok": ["255", null, "6b65795f6e616d652d31613a623a63=100"]}
+{"id": "case-134", "fn": "nextTransferSpeedWire", "args": [42, 0, "\u65e5\u672c\u8a9e\u306e\u30c6\u30ad\u30b9\u30c8", "\u8a9e\u306e\u30c6\u30ad\u30b9\u30c8", 1, -2147483648], "ok": ["42", "0", ""]}
+{"id": "case-135", "fn": "nextTransferSpeedWire", "args": [-100, {"$undefined": true}, "./x/**/*.json", "line1\nline2", 7, -2147483648], "ok": ["-100", null, ""]}
+{"id": "case-136", "fn": "nextTransferSpeedWire", "args": [100, {"$undefined": true}, ".leadingsrc/a/b.ts", "a.b.c", 2, 255], "ok": ["100", null, ""]}
+{"id": "case-137", "fn": "nextTransferSpeedWire", "args": [255, 7, {"$undefined": true}, "trailing.{name} has {count} items", 2, 1], "ok": ["255", "7", ""]}
+{"id": "case-138", "fn": "nextTransferSpeedWire", "args": [2147483647, {"$undefined": true}, "trailing.\ud83d\ude00", "ns:key.path", 9223372036854775807, 2], "ok": ["2147483647", null, ""]}
+{"id": "case-139", "fn": "nextTransferSpeedWire", "args": [7, 1, {"$undefined": true}, "\ud83d\ude00", 255, 2], "ok": ["7", "1", ""]}
+{"id": "case-140", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, -2147483648, "a.b.c", "hello world", 0, 100], "ok": ["100", null, "68656c6c6f20776f726c64=0"]}
+{"id": "case-141", "fn": "nextTransferSpeedWire", "args": [2147483647, 0, "hello world", ".leading", -2147483648, 9223372036854775807], "ok": ["9223372036854775807", "0", "2e6c656164696e67=-2147483648"]}
+{"id": "case-142", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, 1, "HELLO  padded  ", " ", 1, 2], "ok": ["2", null, "20=1"]}
+{"id": "case-143", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, 1, "ns:key.path", "ath", 42, -1], "ok": ["-1", null, "617468=42"]}
+{"id": "case-144", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, 7, {"$undefined": true}, ".leading", -100, -1], "ok": ["-1", null, "2e6c656164696e67=-100"]}
+{"id": "case-145", "fn": "nextTransferSpeedWire", "args": [-2147483648, -100, "c", "a.b.c", -2147483648, 100], "ok": ["100", "-100", "612e622e63=-2147483648"]}
+{"id": "case-146", "fn": "nextTransferSpeedWire", "args": [7, 7, {"$undefined": true}, "\u65e5\u672c\u8a9e\u306e\u30c6\u30ad\u30b9\u30c8", 1, 2147483647], "ok": ["2147483647", "4506132902187106304", "e697a5e69cace8aa9ee381aee38386e382ade382b9e38388=1"]}
+{"id": "case-147", "fn": "nextTransferSpeedWire", "args": [42, 7, "  padded  ", "a..b", 0, 255], "ok": ["42", "7", ""]}
+{"id": "case-148", "fn": "nextTransferSpeedWire", "args": [-1, {"$undefined": true}, {"$undefined": true}, "\u0130stanbul", -2147483648, 9223372036854775807], "ok": ["-1", null, ""]}
+{"id": "case-149", "fn": "nextTransferSpeedWire", "args": [2147483647, {"$undefined": true}, "\u65e5\u672c\u8a9e\u306e\u30c6\u30ad\u30b9\u30c8", "stra\u00dfe", 7, 2147483647], "ok": ["2147483647", null, ""]}
+{"id": "case-150", "fn": "nextTransferSpeedWire", "args": [42, -2147483648, {"$undefined": true}, "abce\u0301", 2, 42], "ok": ["42", "-2147483648", ""]}
+{"id": "case-151", "fn": "nextTransferSpeedWire", "args": [255, -100, {"$undefined": true}, "a:b:c", 7, 1], "ok": ["255", "-100", ""]}
+{"id": "case-152", "fn": "nextTransferSpeedWire", "args": [-100, 2, "\u0130stanbul", "a", -1, -2147483648], "ok": ["-100", "2", ""]}
+{"id": "case-153", "fn": "nextTransferSpeedWire", "args": [9223372036854775807, 100, "\ud83d\ude00", "HELLOa", 2, 42], "ok": ["9223372036854775807", "100", ""]}
+{"id": "case-154", "fn": "nextTransferSpeedWire", "args": [255, 9223372036854775807, "Hello World", "a..b", 2, 2], "ok": ["255", "9223372036854775807", ""]}
+{"id": "case-155", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, {"$undefined": true}, "src/a/b.ts", "", 100, 100], "ok": ["100", null, "=100"]}
+{"id": "case-156", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, 9223372036854775807, "key_name-1", "line1\nline2\u65e5\u672c\u8a9e\u306e\u30c6\u30ad\u30b9\u30c8", 100, 255], "ok": ["255", null, "6c696e65310a6c696e6532e697a5e69cace8aa9ee381aee38386e382ade382b9e38388=100"]}
+{"id": "case-157", "fn": "nextTransferSpeedWire", "args": [-100, 255, {"$undefined": true}, "a..b", 0, 9223372036854775807], "ok": ["-100", "255", ""]}
+{"id": "case-158", "fn": "nextTransferSpeedWire", "args": [7, 7, "{name} has {count} items", "hello world", 100, 255], "ok": ["7", "7", ""]}
+{"id": "case-159", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, -100, "ns:key.path", ".leading", 7, 1], "ok": ["1", null, "2e6c656164696e67=7"]}
+{"id": "case-160", "fn": "nextTransferSpeedWire", "args": [100, 7, "y_na", "key_name-1", 0, -2147483648], "ok": ["100", "7", ""]}
+{"id": "case-161", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, 42, "B", "a..b", -1, -1], "ok": ["-1", null, "612e2e62=-1"]}
+{"id": "case-162", "fn": "nextTransferSpeedWire", "args": [42, -2147483648, "ab", "ab", 9223372036854775807, -2147483648], "ok": ["42", "-2147483648", ""]}
+{"id": "case-163", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, -1, "abce\u0301", "trailing.\ud83d\ude00", 42, 2147483647], "ok": ["2147483647", null, "747261696c696e672ef09f9880=42"]}
+{"id": "case-164", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, -2147483648, "{name} has {count} items", "abc", 100, 9223372036854775807], "ok": ["9223372036854775807", null, "616263=100"]}
+{"id": "case-165", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, 100, {"$undefined": true}, "key_name-1", -2147483648, 0], "ok": ["0", null, "6b65795f6e616d652d31=-2147483648"]}
+{"id": "case-166", "fn": "nextTransferSpeedWire", "args": [1, 0, "\ufeffbom", "\u0130stanbul", 7, 100], "ok": ["1", "0", ""]}
+{"id": "case-167", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, 2, ":", ":", 7, 1], "ok": ["1", null, "3a=7"]}
+{"id": "case-168", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, -2147483648, {"$undefined": true}, "emoji \ud83d\udc4d\ud83c\udffd mix", 9223372036854775807, 0], "ok": ["0", null, "656d6f6a6920f09f918df09f8fbd206d6978=9223372036854775807"]}
+{"id": "case-169", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, 255, "e\u0301", ":", -1, -2147483648], "ok": ["-2147483648", null, "3a=-1"]}
+{"id": "case-170", "fn": "nextTransferSpeedWire", "args": [255, 100, "\u65e5\u672c\u8a9e\u306e\u30c6\u30ad\u30b9\u30c8", "e\u0301", -2147483648, -2147483648], "ok": ["255", "100", ""]}
+{"id": "case-171", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, 255, {"$undefined": true}, "ab", 7, 100], "ok": ["100", null, "6162=7"]}
+{"id": "case-172", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, 7, "hello", "hello world", 42, 0], "ok": ["0", null, "68656c6c6f20776f726c64=42"]}
+{"id": "case-173", "fn": "nextTransferSpeedWire", "args": [7, 7, {"$undefined": true}, "HELLO", -1, 9223372036854775807], "ok": ["9223372036854775807", "4", "48454c4c4f=-1"]}
+{"id": "case-174", "fn": "nextTransferSpeedWire", "args": [255, {"$undefined": true}, "hello", "a..b", 9223372036854775807, -2147483648], "ok": ["255", null, ""]}
+{"id": "case-175", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, 0, {"$undefined": true}, "src/a/b.ts", 0, -100], "ok": ["-100", null, "7372632f612f622e7473=0"]}
+{"id": "case-176", "fn": "nextTransferSpeedWire", "args": [-100, 9223372036854775807, "  padded  ", " pa", -1, 1], "ok": ["-100", "9223372036854775807", ""]}
+{"id": "case-177", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, 7, "", "a:b:c", 1, 1], "ok": ["1", null, "613a623a63=1"]}
+{"id": "case-178", "fn": "nextTransferSpeedWire", "args": [255, 7, "nbul", "\u0130stanbul", 7, 42], "ok": ["255", "7", ""]}
+{"id": "case-179", "fn": "nextTransferSpeedWire", "args": [9223372036854775807, {"$undefined": true}, "src/a/b.ts", "{name} has {count} items", 255, 100], "ok": ["9223372036854775807", null, ""]}
+{"id": "case-180", "fn": "nextTransferSpeedWire", "args": [42, 42, "a", "./x/**/*.json", -2147483648, -100], "ok": ["42", "42", ""]}
+{"id": "case-181", "fn": "nextTransferSpeedWire", "args": [1, {"$undefined": true}, "\u03a3\u038a\u03a3\u03a5\u03a6\u039f\u03a3", "a", -2147483648, 1], "ok": ["1", null, ""]}
+{"id": "case-182", "fn": "nextTransferSpeedWire", "args": [-1, 255, "hello./x/**/*.json", "HELLOa", 255, -100], "ok": ["-1", "255", ""]}
+{"id": "case-183", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, 42, "./x/**/*.json", "/", 42, 9223372036854775807], "ok": ["9223372036854775807", null, "2f=42"]}
+{"id": "case-184", "fn": "nextTransferSpeedWire", "args": [-2147483648, -2147483648, "l", "\ufeffbomHello World", 2147483647, -100], "ok": ["-100", "-2147483648", "efbbbf626f6d48656c6c6f20576f726c64=2147483647"]}
+{"id": "case-185", "fn": "nextTransferSpeedWire", "args": [-1, 2147483647, "ab", "a..b", 100, 42], "ok": ["-1", "2147483647", ""]}
+{"id": "case-186", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, 1, "a", "stra\u00dfe", 2147483647, -2147483648], "ok": ["-2147483648", null, "73747261c39f65=2147483647"]}
+{"id": "case-187", "fn": "nextTransferSpeedWire", "args": [42, 9223372036854775807, "\ufeffbom", "\u0130stanbul", 7, -1], "ok": ["42", "9223372036854775807", ""]}
+{"id": "case-188", "fn": "nextTransferSpeedWire", "args": [-100, 2, {"$undefined": true}, "\u0130stanbul", 7, 2147483647], "ok": ["2147483647", "4518764091456929805", "c4b07374616e62756c=7"]}
+{"id": "case-189", "fn": "nextTransferSpeedWire", "args": [-2147483648, -1, {"$undefined": true}, "./x/**/*.json", -2147483648, -100], "ok": ["-100", "-1", "2e2f782f2a2a2f2a2e6a736f6e=-2147483648"]}
+{"id": "case-190", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, 9223372036854775807, "a\ud83d\ude00b\ud83d\ude00c\u0130stanbul", "\u03a3\u038a\u03a3\u03a5\u03a6\u039f\u03a3\u03a3\u038a\u03a3\u03a5\u03a6\u039f\u03a3", -1, 7], "ok": ["7", null, "cea3ce8acea3cea5cea6ce9fcea3cea3ce8acea3cea5cea6ce9fcea3=-1"]}
+{"id": "case-191", "fn": "nextTransferSpeedWire", "args": [-2147483648, {"$undefined": true}, ".leading", "./x/**/*.json", 42, 2147483647], "ok": ["2147483647", "4531890061554516480", "2e2f782f2a2a2f2a2e6a736f6e=42"]}
+{"id": "case-192", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, 2147483647, "\u0130stanbul", "a", 2147483647, 42], "ok": ["42", null, "61=2147483647"]}
+{"id": "case-193", "fn": "nextTransferSpeedWire", "args": [1, 1, "akey_name-1", "Hello World", 7, -2147483648], "ok": ["1", "1", ""]}
+{"id": "case-194", "fn": "nextTransferSpeedWire", "args": [42, 42, "line2", "line1\nline2", -1, -2147483648], "ok": ["42", "42", ""]}
+{"id": "case-195", "fn": "nextTransferSpeedWire", "args": [-1, 2, "ab", "tab\tseparated", 9223372036854775807, 100], "ok": ["-1", "2", ""]}
+{"id": "case-196", "fn": "nextTransferSpeedWire", "args": [100, 255, "\u00fcn\u00efc\u00f6d\u00e9", "ns:key.path", 42, 2147483647], "ok": ["2147483647", "4530735574561198091", "6e733a6b65792e70617468=42"]}
+{"id": "case-197", "fn": "nextTransferSpeedWire", "args": [2, {"$undefined": true}, {"$undefined": true}, ".leading", -100, 9223372036854775807], "ok": ["9223372036854775807", "0", "2e6c656164696e67=-100"]}
+{"id": "case-198", "fn": "nextTransferSpeedWire", "args": [1, 255, "c/a/", "src/a/b.ts", 42, 1], "ok": ["1", "255", ""]}
+{"id": "case-199", "fn": "nextTransferSpeedWire", "args": [7, 1, "a..b", "e\u0301", 0, 2147483647], "ok": ["2147483647", "1", "65cc81=0"]}
+{"id": "case-200", "fn": "nextTransferSpeedWire", "args": [0, -100, "lloe", "helloe\u0301", 0, 42], "ok": ["0", "-100", ""]}
+{"id": "case-201", "fn": "nextTransferSpeedWire", "args": [{"$undefined": true}, 9223372036854775807, "src/a/b.ts", "", 255, -2147483648], "ok": ["-2147483648", null, "=255"]}
+{"id": "case-202", "fn": "nextTransferSpeedWire", "args": [-7, 9223372036854775807, "src/a/b.ts", "", 255, -2147483648], "ok": ["-7", "9223372036854775807", ""]}
+{"id": "case-203", "fn": "nextTransferSpeedWire", "args": [0, 9223372036854775807, "src/a/b.ts", "", 255, -2147483648], "ok": ["0", "9223372036854775807", ""]}
+{"id": "case-204", "fn": "nextTransferSpeedWire", "args": [2147483648, 9223372036854775807, "src/a/b.ts", "", 255, -2147483648], "ok": ["2147483648", "9223372036854775807", ""]}
+{"id": "case-205", "fn": "nextTransferSpeedWire", "args": [-2147483649, 9223372036854775807, "src/a/b.ts", "", 255, -2147483648], "ok": ["-2147483649", "9223372036854775807", ""]}
+{"id": "case-206", "fn": "nextTransferSpeedWire", "args": [9007199254740993, 9223372036854775807, "src/a/b.ts", "", 255, -2147483648], "ok": ["9007199254740993", "9223372036854775807", ""]}
+{"id": "case-207", "fn": "nextTransferSpeedWire", "args": [9223372036854775807, 9223372036854775807, "src/a/b.ts", "", 255, -2147483648], "ok": ["-2147483648", "9223372036854775807", "=255"]}
+{"id": "case-208", "fn": "nextTransferSpeedWire", "args": [-9223372036854775808, 9223372036854775807, "src/a/b.ts", "", 255, -2147483648], "ok": ["-2147483648", "9223372036854775807", "=255"]}
+{"id": "case-209", "fn": "nextTransferSpeedWire", "args": [-1, {"$undefined": true}, "src/a/b.ts", "", 255, -2147483648], "ok": ["-1", null, ""]}
+{"id": "case-210", "fn": "nextTransferSpeedWire", "args": [-1, -7, "src/a/b.ts", "", 255, -2147483648], "ok": ["-1", "-7", ""]}
+{"id": "case-211", "fn": "nextTransferSpeedWire", "args": [-1, -1, "src/a/b.ts", "", 255, -2147483648], "ok": ["-1", "-1", ""]}
+{"id": "case-212", "fn": "nextTransferSpeedWire", "args": [-1, 0, "src/a/b.ts", "", 255, -2147483648], "ok": ["-1", "0", ""]}
+{"id": "case-213", "fn": "nextTransferSpeedWire", "args": [-1, 2147483648, "src/a/b.ts", "", 255, -2147483648], "ok": ["-1", "2147483648", ""]}
+{"id": "case-214", "fn": "nextTransferSpeedWire", "args": [-1, -2147483649, "src/a/b.ts", "", 255, -2147483648], "ok": ["-1", "-2147483649", ""]}
+{"id": "case-215", "fn": "nextTransferSpeedWire", "args": [-1, 9007199254740993, "src/a/b.ts", "", 255, -2147483648], "ok": ["-1", "9007199254740993", ""]}
+{"id": "case-216", "fn": "nextTransferSpeedWire", "args": [-1, -9223372036854775808, "src/a/b.ts", "", 255, -2147483648], "ok": ["-1", "-9223372036854775808", ""]}
+{"id": "case-217", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, {"$undefined": true}, "", 255, -2147483648], "ok": ["-1", "9223372036854775807", ""]}
+{"id": "case-218", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "h\u00e9llo w\u00f6rld", "", 255, -2147483648], "ok": ["-1", "9223372036854775807", ""]}
+{"id": "case-219", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "\ud83d\udc4d\ud83c\udffd thumbs", "", 255, -2147483648], "ok": ["-1", "9223372036854775807", ""]}
+{"id": "case-220", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "\u65e5\u672c\u8a9e", "", 255, -2147483648], "ok": ["-1", "9223372036854775807", ""]}
+{"id": "case-221", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "", "", 255, -2147483648], "ok": ["-1", "9223372036854775807", ""]}
+{"id": "case-222", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "e\u0301", "", 255, -2147483648], "ok": ["-1", "9223372036854775807", ""]}
+{"id": "case-223", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "\u0130stanbul", "", 255, -2147483648], "ok": ["-1", "9223372036854775807", ""]}
+{"id": "case-224", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "stra\u00dfe", "", 255, -2147483648], "ok": ["-1", "9223372036854775807", ""]}
+{"id": "case-225", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "\u0131l\u0131k \u0131rmak", "", 255, -2147483648], "ok": ["-1", "9223372036854775807", ""]}
+{"id": "case-226", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "\ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67 family", "", 255, -2147483648], "ok": ["-1", "9223372036854775807", ""]}
+{"id": "case-227", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "a\u00a0b", "", 255, -2147483648], "ok": ["-1", "9223372036854775807", ""]}
+{"id": "case-228", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "\u03a3\u038a\u03a3\u03a5\u03a6\u039f\u03a3", "", 255, -2147483648], "ok": ["-1", "9223372036854775807", ""]}
+{"id": "case-229", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "a\ud83d\ude00b", "", 255, -2147483648], "ok": ["-1", "9223372036854775807", ""]}
+{"id": "case-230", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "\ufeffbom", "", 255, -2147483648], "ok": ["-1", "9223372036854775807", ""]}
+{"id": "case-231", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "a\u00b2b x\u00bd y\u2460", "", 255, -2147483648], "ok": ["-1", "9223372036854775807", ""]}
+{"id": "case-232", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "a\u2160b \u216b", "", 255, -2147483648], "ok": ["-1", "9223372036854775807", ""]}
+{"id": "case-233", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "a\ud801\udc00b \ud835\udc00bc", "", 255, -2147483648], "ok": ["-1", "9223372036854775807", ""]}
+{"id": "case-234", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "\u0915\u093f \u0663\u0664", "", 255, -2147483648], "ok": ["-1", "9223372036854775807", ""]}
+{"id": "case-235", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "src/a/b.ts", "h\u00e9llo w\u00f6rld", 255, -2147483648], "ok": ["-1", "9223372036854775807", ""]}
+{"id": "case-236", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "src/a/b.ts", "\ud83d\udc4d\ud83c\udffd thumbs", 255, -2147483648], "ok": ["-1", "9223372036854775807", ""]}
+{"id": "case-237", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "src/a/b.ts", "\u65e5\u672c\u8a9e", 255, -2147483648], "ok": ["-1", "9223372036854775807", ""]}
+{"id": "case-238", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "src/a/b.ts", "e\u0301", 255, -2147483648], "ok": ["-1", "9223372036854775807", ""]}
+{"id": "case-239", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "src/a/b.ts", "\u0130stanbul", 255, -2147483648], "ok": ["-1", "9223372036854775807", ""]}
+{"id": "case-240", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "src/a/b.ts", "stra\u00dfe", 255, -2147483648], "ok": ["-1", "9223372036854775807", ""]}
+{"id": "case-241", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "src/a/b.ts", "\u0131l\u0131k \u0131rmak", 255, -2147483648], "ok": ["-1", "9223372036854775807", ""]}
+{"id": "case-242", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "src/a/b.ts", "\ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67 family", 255, -2147483648], "ok": ["-1", "9223372036854775807", ""]}
+{"id": "case-243", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "src/a/b.ts", "a\u00a0b", 255, -2147483648], "ok": ["-1", "9223372036854775807", ""]}
+{"id": "case-244", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "src/a/b.ts", "\u03a3\u038a\u03a3\u03a5\u03a6\u039f\u03a3", 255, -2147483648], "ok": ["-1", "9223372036854775807", ""]}
+{"id": "case-245", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "src/a/b.ts", "a\ud83d\ude00b", 255, -2147483648], "ok": ["-1", "9223372036854775807", ""]}
+{"id": "case-246", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "src/a/b.ts", "\ufeffbom", 255, -2147483648], "ok": ["-1", "9223372036854775807", ""]}
+{"id": "case-247", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "src/a/b.ts", "a\u00b2b x\u00bd y\u2460", 255, -2147483648], "ok": ["-1", "9223372036854775807", ""]}
+{"id": "case-248", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "src/a/b.ts", "a\u2160b \u216b", 255, -2147483648], "ok": ["-1", "9223372036854775807", ""]}
+{"id": "case-249", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "src/a/b.ts", "a\ud801\udc00b \ud835\udc00bc", 255, -2147483648], "ok": ["-1", "9223372036854775807", ""]}
+{"id": "case-250", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "src/a/b.ts", "\u0915\u093f \u0663\u0664", 255, -2147483648], "ok": ["-1", "9223372036854775807", ""]}
+{"id": "case-251", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "src/a/b.ts", "", -7, -2147483648], "ok": ["-1", "9223372036854775807", ""]}
+{"id": "case-252", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "src/a/b.ts", "", -1, -2147483648], "ok": ["-1", "9223372036854775807", ""]}
+{"id": "case-253", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "src/a/b.ts", "", 0, -2147483648], "ok": ["-1", "9223372036854775807", ""]}
+{"id": "case-254", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "src/a/b.ts", "", 2147483648, -2147483648], "ok": ["-1", "9223372036854775807", ""]}
+{"id": "case-255", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "src/a/b.ts", "", -2147483649, -2147483648], "ok": ["-1", "9223372036854775807", ""]}
+{"id": "case-256", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "src/a/b.ts", "", 9007199254740993, -2147483648], "ok": ["-1", "9223372036854775807", ""]}
+{"id": "case-257", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "src/a/b.ts", "", 9223372036854775807, -2147483648], "ok": ["-1", "9223372036854775807", ""]}
+{"id": "case-258", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "src/a/b.ts", "", -9223372036854775808, -2147483648], "ok": ["-1", "9223372036854775807", ""]}
+{"id": "case-259", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "src/a/b.ts", "", 255, -7], "ok": ["-1", "9223372036854775807", ""]}
+{"id": "case-260", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "src/a/b.ts", "", 255, -1], "ok": ["-1", "9223372036854775807", ""]}
+{"id": "case-261", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "src/a/b.ts", "", 255, 0], "ok": ["-1", "9223372036854775807", ""]}
+{"id": "case-262", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "src/a/b.ts", "", 255, 2147483648], "ok": ["2147483648", "9223372036854775807", "=255"]}
+{"id": "case-263", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "src/a/b.ts", "", 255, -2147483649], "ok": ["-1", "9223372036854775807", ""]}
+{"id": "case-264", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "src/a/b.ts", "", 255, 9007199254740993], "ok": ["9007199254740993", "9223372036854775807", "=255"]}
+{"id": "case-265", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "src/a/b.ts", "", 255, 9223372036854775807], "ok": ["-1", "9223372036854775807", ""]}
+{"id": "case-266", "fn": "nextTransferSpeedWire", "args": [-1, 9223372036854775807, "src/a/b.ts", "", 255, -9223372036854775808], "ok": ["-1", "9223372036854775807", ""]}
+{"id": "case-267", "fn": "nextTransferSpeedWire", "args": [null, null, null, "f1", 0, 1000], "ok": ["1000", null, "6631=0"]}
+{"id": "case-268", "fn": "nextTransferSpeedWire", "args": [null, null, null, "f1", 9223372036854775807, -9223372036854775808], "ok": ["-9223372036854775808", null, "6631=9223372036854775807"]}
+{"id": "case-269", "fn": "nextTransferSpeedWire", "args": [null, null, null, "", -1, 0], "ok": ["0", null, "=-1"]}
+{"id": "case-270", "fn": "nextTransferSpeedWire", "args": [1000, null, "6631=0", "f1", 600000, 1000], "ok": ["1000", null, "6631=0"]}
+{"id": "case-271", "fn": "nextTransferSpeedWire", "args": [1000, 4653144203864309760, "6631=10", "f1", 600000, 1001], "ok": ["1000", "4653144203864309760", "6631=10"]}
+{"id": "case-272", "fn": "nextTransferSpeedWire", "args": [1000, 4652007308841189376, "6631=10", "f1", 600000, 1499], "ok": ["1000", "4652007308841189376", "6631=10"]}
+{"id": "case-273", "fn": "nextTransferSpeedWire", "args": [1000, null, "6631=0", "f1", 500000, 1500], "ok": ["1500", "4696837146684686336", "6631=500000"]}
+{"id": "case-274", "fn": "nextTransferSpeedWire", "args": [1000, 4696837146684686336, "6631=0", "f1", 500000, 1500], "ok": ["1500", "4696837146684686336", "6631=500000"]}
+{"id": "case-275", "fn": "nextTransferSpeedWire", "args": [1000, 4696837146684686336, "6631=0", "f1", 501000, 1501], "ok": ["1501", "4696837146684686336", "6631=501000"]}
+{"id": "case-276", "fn": "nextTransferSpeedWire", "args": [1000, null, "6631=1000,6632=2000,6633=3000", "f2", 2500, 2000], "ok": ["2000", "4647503709213818880", "6631=1000,6632=2500,6633=3000"]}
+{"id": "case-277", "fn": "nextTransferSpeedWire", "args": [1000, 4701340746312056832, "6631=1000,6632=2000,6633=3000", "f2", 2500, 2000], "ok": ["2000", "4697905631468716032", "6631=1000,6632=2500,6633=3000"]}
+{"id": "case-278", "fn": "nextTransferSpeedWire", "args": [1000, 4692333547057315840, "6631=1000,6632=2000", "zz", 7000, 2000], "ok": ["2000", "4688945676854231040", "6631=1000,6632=2000,7a7a=7000"]}
+{"id": "case-279", "fn": "nextTransferSpeedWire", "args": [1000, 4694260166307086336, "e4b8ade69687=1000,6632=2000", "\u4e2d\u6587", 4000, 2000], "ok": ["2000", "4690979773365616640", "6632=2000,e4b8ade69687=4000"]}
+{"id": "case-280", "fn": "nextTransferSpeedWire", "args": [1000, 4694260166307086336, "f09f9880=1000,6632=2000", "\ud83d\ude00", 4000, 2000], "ok": ["2000", "4690979773365616640", "6632=2000,f09f9880=4000"]}
+{"id": "case-281", "fn": "nextTransferSpeedWire", "args": [1000, 4694260166307086336, "612c623d63=1000", "a,b=c", 4000, 2000], "ok": ["2000", "4690979773365616640", "612c623d63=4000"]}
+{"id": "case-282", "fn": "nextTransferSpeedWire", "args": [1000, 4696837146684686336, "6631=500000", "f1", 100000, 2000], "ok": ["2000", "4693401172847886336", "6631=100000"]}
+{"id": "case-283", "fn": "nextTransferSpeedWire", "args": [1000, 4696837146684686336, "6631=500000,6632=900000", "f1", 0, 2000], "ok": ["2000", "4693401172847886336", "6631=0,6632=900000"]}
+{"id": "case-284", "fn": "nextTransferSpeedWire", "args": [1000, 4696837146684686336, "6631=500000", "f1", 500000, 2000], "ok": ["2000", "4693401172847886336", "6631=500000"]}
+{"id": "case-285", "fn": "nextTransferSpeedWire", "args": [1000, 4696837146684686336, "6631=0", "f1", 9223372036854775807, 2000], "ok": ["2000", "4884604155846041134", "6631=9223372036854775807"]}
+{"id": "case-286", "fn": "nextTransferSpeedWire", "args": [1000, 4696837146684686336, "6631=9223372036854775807", "f1", -9223372036854775808, 2000], "ok": ["2000", "4693401176283860173", "6631=-9223372036854775808"]}
+{"id": "case-287", "fn": "nextTransferSpeedWire", "args": [9223372036854775807, 4696837146684686336, "6631=0", "f1", 500000, -9223372036854775808], "ok": ["9223372036854775807", "4696837146684686336", "6631=0"]}
+{"id": "case-288", "fn": "nextTransferSpeedWire", "args": [1000, 4696837146684686336, "6631=9223372036854775807,6632=9223372036854775807", "f1", 9223372036854775807, 2000], "ok": ["2000", "4693401172847886336", "6631=9223372036854775807,6632=9223372036854775807"]}
+{"id": "case-289", "fn": "nextTransferSpeedWire", "args": [1000, 0, "6631=0", "f1", 500000, 2000], "ok": ["2000", "4686111960511545344", "6631=500000"]}
+{"id": "case-290", "fn": "nextTransferSpeedWire", "args": [1000, -4570227832990466048, "6631=0", "f1", 500000, 2000], "ok": ["2000", "4686086510253336166", "6631=500000"]}
+{"id": "case-291", "fn": "nextTransferSpeedWire", "args": [1000, -9223372036854775808, "6631=0", "f1", 500000, 2000], "ok": ["2000", "4686111960511545344", "6631=500000"]}
+{"id": "case-292", "fn": "nextTransferSpeedWire", "args": [1000, 9221120237041090560, "6631=0", "f1", 500000, 2000], "ok": ["2000", "9221120237041090560", "6631=500000"]}
+{"id": "case-293", "fn": "nextTransferSpeedWire", "args": [1000, 9218868437227405312, "6631=0", "f1", 500000, 2000], "ok": ["2000", "9218868437227405312", "6631=500000"]}
+{"id": "case-294", "fn": "nextTransferSpeedWire", "args": [1000, -4503599627370496, "6631=0", "f1", 500000, 2000], "ok": ["2000", "-4503599627370496", "6631=500000"]}
+{"id": "case-295", "fn": "nextTransferSpeedWire", "args": [1000, 1, "6631=0", "f1", 500000, 2000], "ok": ["2000", "4686111960511545344", "6631=500000"]}
+{"id": "case-296", "fn": "nextTransferSpeedWire", "args": [1000, 9218868437227405311, "6631=0", "f1", 500000, 2000], "ok": ["2000", "9215265557525508914", "6631=500000"]}
+{"id": "case-297", "fn": "nextTransferSpeedWire", "args": [1000, null, "6631=1", "f1", 2, 1500], "ok": ["1500", "4611686018427387904", "6631=2"]}
+{"id": "case-298", "fn": "nextTransferSpeedWire", "args": [1000, null, "", "f1", 500000, 2000], "ok": ["2000", "4692333547057315840", "6631=500000"]}
+{"id": "case-299", "fn": "nextTransferSpeedWire", "args": [1000, null, "zzz", "f1", 500000, 2000], "ok": ["2000", "4692333547057315840", "6631=500000"]}
+{"id": "case-300", "fn": "nextTransferSpeedWire", "args": [1000, null, "zz=5", "f1", 500000, 2000], "ok": ["2000", "4692333547057315840", "6631=500000"]}
+{"id": "case-301", "fn": "nextTransferSpeedWire", "args": [1000, null, "=5", "f1", 500000, 2000], "ok": ["2000", "4692333547057315840", "6631=500000"]}
+{"id": "case-302", "fn": "nextTransferSpeedWire", "args": [1000, null, "6661=abc", "f1", 500000, 2000], "ok": ["2000", "4692333547057315840", "6631=500000"]}
+{"id": "case-303", "fn": "nextTransferSpeedWire", "args": [1000, null, "6661=5,6661=9", "f1", 500000, 2000], "ok": ["2000", "4692333547057315840", "6631=500000,6661=9"]}
+{"id": "case-304", "fn": "nextTransferSpeedWire", "args": [1000, null, "\u4e2d=5", "f1", 500000, 2000], "ok": ["2000", "4692333547057315840", "6631=500000"]}

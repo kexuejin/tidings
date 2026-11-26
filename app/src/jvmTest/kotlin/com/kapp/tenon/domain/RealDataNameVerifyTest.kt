@@ -67,17 +67,17 @@ class RealDataNameVerifyTest {
      */
     @Test
     fun theBubbleSirNameUsesTheExposeNameIgnoringCase() {
-        val identity = resolveSenderIdentity("agent:$self:dsh", realCtx())
+        val identity = resolveSenderIdentity("bot:$self:dsh", realCtx())
         assertEquals("dsh-teahouse-mobile", identity?.displayName, "气泡署名必须用声明名")
         assertEquals("@dsh-teahouse-mobile", identity?.mentionToken)
     }
 
     /**
-     * 债#4：老形态 `agent:dsh`（无 host 段）**不再被解析** —— 写侧只产三段式，
+     * 债#4：两段形态 `bot:dsh`（无 host 段）**不再被解析** —— 写侧只产三段式，
      * 读侧的兼容分支已删。谁把两段式分支加回来，这条红。
      */
     @Test
     fun theLegacySenderShapeIsNoLongerResolved() {
-        assertEquals(null, resolveSenderIdentity("agent:dsh", realCtx()))
+        assertEquals(null, resolveSenderIdentity("bot:dsh", realCtx()))
     }
 }

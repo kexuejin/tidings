@@ -1,0 +1,22 @@
+N2 两进程真流量读数（2026-11-20，本机，无 JVM 进程参与传输）
+采集方式：cargo build --release -p tenon-transport 后，两个独立 OS 进程分别以
+  e2e server <portfile> <keyfile> <p2portfile> <p2keyfile>
+  e2e client <portfile> <keyfile> <p2portfile> <p2keyfile>
+启动；文件只用于交换临时端口与 TOFU 学到的公钥指纹，不传消息内容。
+
+=== SERVER ===
+[SERVER-TOFU-LEARNED] fingerprint=ba7382696e953e7ccd58928e5c90d0c829c3fe13ae8fbf0fa7bd13fe6bdaa54d keybytes=32
+[SERVER-TOFU-RECV] {"v":1,"type":"msg","id":"n2-msg","from":"client-node","ts":1,"payload":{"kind":"text","text":"hello-from-rust-transport"}}
+[SERVER-PINNED-RECV] {"v":1,"type":"msg","id":"n2-msg","from":"client-node","ts":1,"payload":{"kind":"text","text":"hello-with-pinned-key"}}
+
+=== CLIENT ===
+[CLIENT-TOFU-LEARNED] fingerprint=ab95fd8a7a7e17d0abbbc7f99dca3ef6467d0456bdaa95d3dae48ebed61c85da
+[CLIENT-TOFU-SENT] hello-from-rust-transport
+[CLIENT-PINNED-SENT] hello-with-pinned-key
+
+反向观察（键方向搞错时）：client 用服务端写进 keyfile 的客户端公钥去钉连接 →
+  Error: UntrustedPeer
+（已修正为客户端写自己学到的服务端公钥到 p2keyfile，并固化为 wrong_pinned_key_is_refused 测试）
+
+纯 Rust 传输进程 footprint（server 等待 TOFU 连接时）：
+  Physical footprint: 1456K / RSS 2432K

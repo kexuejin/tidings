@@ -1,0 +1,13 @@
+# Tool-specific configuration — config #1 (plain-text CLI).
+# Adding a tool means writing one file like this; the adapter script and host stay untouched.
+schemaVersion: 1
+pluginId: cli-adapter-fake
+name: Fake CLI Adapter
+provider:
+  driver: codex
+cli: fake-cli.py
+entrypointTemplate: python3 ${cli} ${modelFlag} ${model} ${prompt}
+modelFlag: --model
+defaultModel: adapter-demo
+outputFormat: plain
+capabilities: [task-execution, progress-stream, artifact]

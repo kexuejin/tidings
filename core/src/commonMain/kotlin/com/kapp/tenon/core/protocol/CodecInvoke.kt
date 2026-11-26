@@ -105,7 +105,7 @@ object CodecInvoke {
         if (ok != (status == InvokeResultStates.DONE)) return false
         // 卡片两种合法形态（D14，真机 A22 第八轮抓到的整帧拒收）：
         //   done   ⇒ 执行产出卡；
-        //   error  ⇒ 受阻/中止/退单的**终局卡**（DesktopExtension.withCard 的契约：
+        //   error  ⇒ 受阻/中止/退单的**终局卡**（历史编排层 withCard 的契约，编排已删除：
         //            派单处看到有卡就不再补「没干完」横幅——用户按了停，看到「已取消」
         //            就够了）。此前的校验只认 done，宿主的 error+card 帧被手机整帧
         //            丢弃（flush drop … bad-payload:agent-invoke-result, 600 B）——
@@ -147,24 +147,38 @@ object CodecInvoke {
         wsId: String? = null,
         convId: String? = null,
         at: Long? = null,
-    ): JsonElement = buildJsonObject {
-        put("invokeId", invokeId)
-        put("op", op)
-        put("agentId", agentId)
-        if (prompt != null) put("prompt", prompt)
-        if (actionId != null) put("actionId", actionId)
-        if (cardId != null) put("cardId", cardId)
-        if (cardRev != null) put("cardRev", cardRev)
-        if (decidedBy != null) put("decidedBy", decidedBy)
-        if (sessionId != null) put("sessionId", sessionId)
-        if (groupId != null) put("groupId", groupId)
-        if (groupRev != null) put("groupRev", groupRev)
-        if (wsId != null) put("wsId", wsId)
-        // 1:1 直派的回卡会话（工单卡原位发回发起方的单聊）：群派单不带（看板卡走群）。
-        if (convId != null) put("convId", convId)
-        put("deadlineMs", deadlineMs)
-        put("requestedBy", requestedBy)
-        if (at != null) put("at", at)
+    ): JsonElement {
+        // 与 CodecChannel.channelPayload / CodecMsg.groupTextPayload 同一条发送侧不变量：
+        // validateInvoke 按 op 两态做字段互斥，能产出混写帧就等于产出"每个接收端都拒收"
+        // 的帧，而发送侧毫无感觉。构造期 require，别把错误留到对端解码时才发生。
+        require(op in InvokeOps.ALL) { "unknown invoke op \"$op\"" }
+        when (op) {
+            InvokeOps.TASK -> require(actionId == null && cardId == null && cardRev == null && decidedBy == null) {
+                "op=task 禁止携带 actionId / cardId / cardRev / decidedBy（action 专属字段）"
+            }
+            InvokeOps.ACTION -> require(prompt == null) {
+                "op=action 禁止携带 prompt（task 专属字段）"
+            }
+        }
+        return buildJsonObject {
+            put("invokeId", invokeId)
+            put("op", op)
+            put("agentId", agentId)
+            if (prompt != null) put("prompt", prompt)
+            if (actionId != null) put("actionId", actionId)
+            if (cardId != null) put("cardId", cardId)
+            if (cardRev != null) put("cardRev", cardRev)
+            if (decidedBy != null) put("decidedBy", decidedBy)
+            if (sessionId != null) put("sessionId", sessionId)
+            if (groupId != null) put("groupId", groupId)
+            if (groupRev != null) put("groupRev", groupRev)
+            if (wsId != null) put("wsId", wsId)
+            // 1:1 直派的回卡会话（工单卡原位发回发起方的单聊）：群派单不带（看板卡走群）。
+            if (convId != null) put("convId", convId)
+            put("deadlineMs", deadlineMs)
+            put("requestedBy", requestedBy)
+            if (at != null) put("at", at)
+        }
     }
 
     fun agentInvokeResultPayload(

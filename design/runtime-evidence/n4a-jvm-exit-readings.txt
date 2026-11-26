@@ -1,0 +1,31 @@
+N4a 带 UI 场景实测读数（2026-11-20，本机 macOS）
+采集：Tauri 2 产物 /private/tmp/n4a-target/debug/tenon-desktop-native，
+分别以默认 Release 与 TENON_FLAVOR=debug 起两个独立进程，均带真实 WKWebView 窗口。
+
+=== Release ===
+[N4A] control bound 8788 (flavor release, no JVM)
+GET /healthz -> {"ok":true,"nodeId":"tenon-native-node",...,"udpPort":17878,"httpPort":8788,...}
+
+=== Debug ===
+[N4A] control bound 18788 (flavor debug, no JVM)
+GET /healthz -> {"ok":true,"nodeId":"tenon-native-node",...,"udpPort":27878,"httpPort":18788,...}
+cross-flavor header (declares release) -> 403
+
+=== 带 UI 判据 ===
+osascript System Events: window name = "Tenon Native"
+vmmap: WebKit/WebCore 已映射（WebCore 58.8M、WebKit 22.7M）
+S5 探针 GET /__shell/tauri-probe -> undefined   （typeof window.__TAURI__）
+
+=== JVM ===
+app-related java processes = 0
+jcmd <tauri pid> JFR.check -> AttachNotSupportedException: HotSpot VM not loaded
+（Tauri 进程不是 JVM，JFR 不适用：这不是"采样 0 帧"，而是根本没有可挂的 JVM。）
+机器上另有 9 个 java 进程，均为 Gradle/Kotlin 构建守护与 reposilite，非本 app。
+
+=== footprint（Release 进程，窗口打开） ===
+Physical footprint: 63.6M
+RSS: 154608K
+
+=== 单实例 ===
+第二个同 flavor 进程 -> "single-instance guard: another release instance is running"，退出。
+（修复前锁文件在进程退出后残留；已加 Drop 清理。崩溃残留仍可能，如实标注。）

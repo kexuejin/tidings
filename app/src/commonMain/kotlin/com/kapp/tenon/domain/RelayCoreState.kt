@@ -128,7 +128,19 @@ internal class RelayStateWriter(
     )
 
     fun commit(transform: (RelayUiState) -> RelayUiState) {
-        val snapshot = state.lock.withLock {
+        // P1-2：快照的生成**与落地**必须在同一个临界区里。
+        //
+        // 旧写法在锁内取快照、出锁后 flow.update：协程 A 取旧快照后挂起、B 取新快照先落地，
+        // A 恢复时旧快照把 B 的变更盖掉（有 refreshPeers 每 2 秒自愈，故非永久，但 UI 会闪回）。
+        //
+        // 为什么可以直接把 flow.update 搬进来：
+        //  - state.lock 是可重入的阻塞锁（jvm=ReentrantLock / ios=NSRecursiveLock），不是 kotlinx Mutex；
+        //    transform 里若再取同一把锁也安全（当前调用方只有 publish / publishExternalChange，纯 .copy）。
+        //  - MutableStateFlow.update 是**非 suspend** 的 CAS 循环，持锁期间不会挂起；
+        //    其它不经过 commit 的 _state.update（banner / mDNS 等）只会让这里的 CAS 重试，
+        //    而它们不碰这四张快照字段，重试只会重放纯函数 transform，不会写脏数据。
+        //  - 全仓没有别的锁与 state.lock 构成锁序环（写盘走 persistMutex 且永远在锁外挂起）。
+        state.lock.withLock {
             // 摘要 = 启动时从库里读到的那份（内存里没有消息的会话）
             //      + 内存里最新一条（内存里有消息的会话）。
             //
@@ -154,20 +166,20 @@ internal class RelayStateWriter(
                     lastMessageIsMine = last.mine,
                 )
             }
-            Snapshot(
+            val snapshot = Snapshot(
                 messages = state.threads.mapValues { (_, list) -> list.toList() },
                 unread = state.unread.toMap(),
                 pending = state.pending.toMap(),
                 summaries = merged.values.toList(),
             )
-        }
-        flow.update {
-            transform(it).copy(
-                messages = snapshot.messages,
-                unreadByPeer = snapshot.unread,
-                pendingByPeer = snapshot.pending,
-                conversationSummaries = snapshot.summaries,
-            )
+            flow.update {
+                transform(it).copy(
+                    messages = snapshot.messages,
+                    unreadByPeer = snapshot.unread,
+                    pendingByPeer = snapshot.pending,
+                    conversationSummaries = snapshot.summaries,
+                )
+            }
         }
     }
 

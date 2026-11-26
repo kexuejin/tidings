@@ -281,7 +281,7 @@ data class RelayUiState(
         val group = groupOfConv(convId)
         val agentSenders = messages[convId].orEmpty()
             .mapNotNull { it.senderId }
-            .filter { isAgentSenderId(it) }
+            .filter { isBotSenderId(it) }
             .toSet()
         return SenderIdentityContext(
             selfNodeId = selfNodeId,
@@ -672,6 +672,9 @@ data class RelayUiState(
     internal fun totalPendingDomain(): Int = totalPending(sliceChat())
     internal fun mayDecideApprovalDomain(approval: AgentApprovalUi, now: Long): Boolean =
         mayDecideApproval(approval, sliceAgent(), sliceNode(), sliceSettings(), now)
+    /** 转人工等宿主级卡动作的权限判据：与审批权同一个单一源（canApproveAgentWork）。 */
+    internal fun mayTakeOverAgentWork(peerId: String, agentKey: String?, wsId: String?): Boolean =
+        canApproveAgentWork(peerId, agentKey, wsId, sliceAgent(), sliceNode(), sliceSettings())
 }
 
 /**

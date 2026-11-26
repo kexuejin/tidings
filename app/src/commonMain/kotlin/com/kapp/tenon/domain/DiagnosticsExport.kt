@@ -46,8 +46,9 @@ enum class DiagnosticsExportFailure {
 }
 
 /**
- * 手机端「导出诊断包」：把 `diag/link.json` 与 `stores/` 下的日志做成
- * `<dataDir>/downloads/relay-diag-<UTC>.zip`，再交给系统分享面板。
+ * 手机端「导出诊断包」：把 `diag/link.json`、`stores/` 下的日志
+ * 做成 `<dataDir>/downloads/relay-diag-<UTC>.zip`，
+ * 再交给系统分享面板。快照是纯观测附加项：不改变既有条目，也不碰任何裁决开关。
  *
  * ## 为什么落在 downloads/
  *

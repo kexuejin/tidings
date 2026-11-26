@@ -26,14 +26,11 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import com.kapp.tenon.core.protocol.AgentSenderId
+import com.kapp.tenon.core.protocol.BotSenderId
 import com.kapp.tenon.core.protocol.VirtualAgentMember
 import com.kapp.tenon.core.protocol.declarationFor
 import com.kapp.tenon.core.protocol.AgentDuties
 import com.kapp.tenon.core.protocol.AgentMemberName
-import com.kapp.tenon.core.protocol.TeamMemberDraft
-import com.kapp.tenon.core.protocol.TeamRosterValidation
-import com.kapp.tenon.core.protocol.isTeam
 
 /**
  * 群聊：建群、入退群、改群资料、发群公告，以及群消息的入站处理。
@@ -66,31 +63,32 @@ fun groupHasDeclaredAgents(groupId: String): Boolean {
 
 fun handleSyncWorkspaceGroups() {
 
-    val settings = host.state.value.settings
-    var changed = false
-    val updated = settings.groups.map { group ->
-        if (group.description.isNullOrBlank()) {
-            // 绑定看**声明**（债#2：子串猜测已删）：简介回填的是声明里默认工作区的
-            // 展示名。声明没有可解析的默认工作区（没声明 / defaultWsId 为空 /
-            // 本机工作区表里没有那一行）就不填 —— 空着比编一个强。
-            val declaredWsId = group.virtualAgents.orEmpty().firstNotNullOfOrNull { it.defaultWsId }
-            val matchedWs = declaredWsId
-                ?.let { id -> host.state.value.agentWorkspaces.values.firstOrNull { it.wsId == id } }
-            if (matchedWs != null) {
-                changed = true
-                // **不写文件系统路径**：群简介是给群成员看的，本机目录路径
-                // 这种本机路径对别人既无意义、也暴露了本机目录结构（真机反馈 #4）。
-                // 用工作区展示名，没有名字就不填 —— 空着比填一个实现细节好。
-                group.copy(description = matchedWs.wsTitle.orEmpty())
+    // P1-3：简介回填与并发的建群/入站 group.info 可能同时改 groups，
+    // 整笔映射搬进原子 transform，以锁内最新的 groups 为底。
+    host.handlePersist { settings ->
+        var changed = false
+        val updated = settings.groups.map { group ->
+            if (group.description.isNullOrBlank()) {
+                // 绑定看**声明**（债#2：子串猜测已删）：简介回填的是声明里默认工作区的
+                // 展示名。声明没有可解析的默认工作区（没声明 / defaultWsId 为空 /
+                // 本机工作区表里没有那一行）就不填 —— 空着比编一个强。
+                val declaredWsId = group.virtualAgents.orEmpty().firstNotNullOfOrNull { it.defaultWsId }
+                val matchedWs = declaredWsId
+                    ?.let { id -> host.state.value.agentWorkspaces.values.firstOrNull { it.wsId == id } }
+                if (matchedWs != null) {
+                    changed = true
+                    // **不写文件系统路径**：群简介是给群成员看的，本机目录路径
+                    // 这种本机路径对别人既无意义、也暴露了本机目录结构（真机反馈 #4）。
+                    // 用工作区展示名，没有名字就不填 —— 空着比填一个实现细节好。
+                    group.copy(description = matchedWs.wsTitle.orEmpty())
+                } else {
+                    group
+                }
             } else {
                 group
             }
-        } else {
-            group
         }
-    }
-    if (changed) {
-        host.handlePersist(settings.copy(groups = updated))
+        if (changed) settings.copy(groups = updated) else settings
     }
     // 启动补一次（幂等）：群可能是上一次运行里由手机建的，那时宿主还没装配目录端口，
     // 入站那条路已经走完 —— 不在启动时补，它要等到对方下一次广播才被兑现。
@@ -197,7 +195,7 @@ private fun handleCreateGroupInternal(
     // 不必再等一次额外的「入驻」往返 —— 那条路要成员在线才发得出去，而这里恰恰
     // 可能一个成员都没有。
     val meta = if (seat == null) created else created.copy(virtualAgents = listOf(seat))
-    host.handlePersist(host.state.value.settings.copy(groups = host.state.value.settings.groups + meta))
+    host.handlePersist { it.copy(groups = it.groups + meta) }
     // 建群这条路径也要把 rev 登记进 need 游标：我们**刚刚**有这个群的元数据了。
     // 漏了它会怎样？建完群收到的第一条同 rev 群消息会回一发 `op:need` —— 去问一份
     // 自己手上就有的成员表。对端若还回 host.info，就是白跑一个来回；若不回，游标一直不前进，
@@ -218,11 +216,11 @@ private fun handleCreateGroupInternal(
         val agentKind = targetWs.agentKind?.takeIf { it.isNotBlank() } ?: seat?.agentId
         if (agentKind != null) {
         // agent 的身份是 **(设备, agent)**，不是裸 kind —— 否则两台设备上同名 agent
-        // 在 senderId 里完全一样，会被合并成同一个人（见 AgentSenderId 的 KDoc）。
+        // 在 senderId 里完全一样，会被合并成同一个人（见 BotSenderId 的 KDoc）。
         // 开场白的署名必须与群里那条声明**同一个人**：声明用的是兜底后的身份键
         // （agentId 空时退到 agentKind），这里若还传裸 `agentId`，同一个 agent 会在成员
         // 列表里叫一个名字、在气泡上叫另一个。
-        val agentSenderId = AgentSenderId.of(self, seat?.agentId ?: targetWs.agentId, agentKind)
+        val agentSenderId = BotSenderId.of(self, seat?.agentId ?: targetWs.agentId, agentKind)
         host.scope.launch {
             // 开场白与状态播报都经桥取（见 [RelayUiTexts]）：措辞在 strings.xml，
             // 「什么时候说」由这里判 —— 两者不该互相依赖。
@@ -345,9 +343,9 @@ fun handleAddGroupMembers(groupId: String, newMemberIds: List<String>) {
         updatedBy = self,
         updatedTs = nowMillis(),
     )
-    val settings = host.state.value.settings
-    val updatedGroups = settings.groups.map { if (it.groupId == groupId) updatedMeta else it }
-    host.handlePersist(settings.copy(groups = updatedGroups))
+    host.handlePersist { settings ->
+        settings.copy(groups = settings.groups.map { if (it.groupId == groupId) updatedMeta else it })
+    }
     host.core.groupNeeds.noteKnown(updatedMeta.groupId, updatedMeta.rev)
     handleNotice(
         ConvId.group(groupId),
@@ -399,9 +397,9 @@ fun handleRemoveGroupMember(groupId: String, memberId: String) {
         updatedBy = self,
         updatedTs = nowMillis(),
     )
-    val settings = host.state.value.settings
-    val updatedGroups = settings.groups.map { if (it.groupId == groupId) updatedMeta else it }
-    host.handlePersist(settings.copy(groups = updatedGroups))
+    host.handlePersist { settings ->
+        settings.copy(groups = settings.groups.map { if (it.groupId == groupId) updatedMeta else it })
+    }
     host.core.groupNeeds.noteKnown(updatedMeta.groupId, updatedMeta.rev)
     handleNotice(
         ConvId.group(groupId),
@@ -440,8 +438,9 @@ fun handleLeaveGroup(groupId: String) {
         // 没有别人可通知（我不在成员表里，发出去的帧对端只会当垃圾），所以这一支
         // 只清本机、回一句如实的话。用 `GroupLeft` 那条既有措辞（「你已经被移出这个群」）
         // 而不是「已退出」—— 后者会撒谎说我主动退了。
-        val settings = host.state.value.settings
-        host.handlePersist(settings.copy(groups = settings.groups.filter { it.groupId != groupId }))
+        host.handlePersist { settings ->
+            settings.copy(groups = settings.groups.filter { it.groupId != groupId })
+        }
         host.info(BannerMessage.GroupLeft)
         host.publish()
         return
@@ -456,9 +455,9 @@ fun handleLeaveGroup(groupId: String) {
         updatedBy = self,
         updatedTs = nowMillis(),
     )
-    val settings = host.state.value.settings
-    val updatedGroups = settings.groups.filter { it.groupId != groupId }
-    host.handlePersist(settings.copy(groups = updatedGroups))
+    host.handlePersist { settings ->
+        settings.copy(groups = settings.groups.filter { it.groupId != groupId })
+    }
     host.core.groupNeeds.noteKnown(updatedMeta.groupId, updatedMeta.rev)
     handleNotice(ConvId.group(groupId), NoticeKind.GroupMembersChanged)
     host.info(BannerMessage.GroupLeft)
@@ -521,8 +520,9 @@ fun handleDissolveGroup(groupId: String) {
         updatedBy = self,
         updatedTs = nowMillis(),
     )
-    val settings = host.state.value.settings
-    host.handlePersist(settings.copy(groups = settings.groups.filter { it.groupId != groupId }))
+    host.handlePersist { settings ->
+        settings.copy(groups = settings.groups.filter { it.groupId != groupId })
+    }
     host.core.groupNeeds.noteKnown(dissolved.groupId, dissolved.rev)
     handleNotice(ConvId.group(groupId), NoticeKind.GroupMembersChanged)
     host.info(BannerMessage.GroupDisbanded(meta.name))
@@ -572,9 +572,9 @@ fun handleUpdateGroupMeta(
         updatedBy = self,
         updatedTs = nowMillis(),
     )
-    val settings = host.state.value.settings
-    val updatedGroups = settings.groups.map { if (it.groupId == groupId) updatedMeta else it }
-    host.handlePersist(settings.copy(groups = updatedGroups))
+    host.handlePersist { settings ->
+        settings.copy(groups = settings.groups.map { if (it.groupId == groupId) updatedMeta else it })
+    }
     host.core.groupNeeds.noteKnown(updatedMeta.groupId, updatedMeta.rev)
     host.info(BannerMessage.GroupMetaUpdated)
     host.publish()
@@ -674,28 +674,18 @@ fun handleSendToGroup(
         // 触发 ≠ 本机执行：远端 agent 在场时这条消息已经按群协议送达那台设备，
         // 本机不跑、也不代替它回话（见 [RelayController.agentPromptRoute]）。
         val routeFacts = host.agentRouteFactsOf(groupId)
-        // **先解析目标，再决定执不执行**（团队执行方案 §4.2）：@ 的是席位还是组员？
-        // 组员 ⇒ 目标宿主就是该席位宿主（targetHostIsSelf 路由，§4.5）。
+        // **先解析目标，再决定执不执行**：@ 的是哪个 bot 席位？
+        // team 目标随团队概念退场；席位点名与跨席位歧义判据保留（AgentPromptTarget）。
         val self = host.state.value.selfNodeId
-        // §4-8b：档案 token 只进路由池（同 handleOnInbound 的口径）。
-        val profileTokens = TeamProfileMention.mentionTokensOf(host.state.value.settings.teamProfiles)
-        val promptTarget = resolvePromptTarget(
-            body, meta,
-            routeFacts.agentKinds + profileTokens,
-            host.state.value.settings.teamProfiles,
-        )
+        val promptTarget = resolvePromptTarget(body, meta, routeFacts.agentKinds)
         val targetHostIsSelf = when (promptTarget) {
             is PromptTarget.Seat -> promptTarget.hostNodeId == self
-            is PromptTarget.Member -> promptTarget.hostNodeId == self
-            is PromptTarget.Team -> promptTarget.hostNodeId == self
-                    // 未入驻团队的档案在本机（§4-8b）。
-        is PromptTarget.ProfileTeam -> true
-        else -> null
+            else -> null
         }
-        // 唤醒判定同用扩展池（§4-8b：手打未入驻队名也要唤醒路由）。
-        val wakePool = routeFacts.agentKinds + profileTokens
+        val wakePool = routeFacts.agentKinds
         val route = RelayController.agentPromptRoute(
             text = body,
+            hasAgentIntent = agentIntent != null,
             groupId = groupId,
             isWorkspaceGroup = groupHasDeclaredAgents(groupId),
             repliedToIsAgent = repliedToIsAgent,
@@ -714,7 +704,7 @@ fun handleSendToGroup(
         if (promptTarget is PromptTarget.Ambiguous) {
             handleNotice(
                 ConvId.group(groupId),
-                NoticeKind.TeamMentionAmbiguous,
+                NoticeKind.AgentMentionAmbiguous,
             )
         } else if (route == AgentPromptRoute.Local) {
             val prompt = RelayController.extractAgentPrompt(body, routeFacts.agentKinds)
@@ -900,10 +890,11 @@ fun handleOnGroupInfo(envelope: Envelope, incoming: GroupMeta) {
 
 fun handleApplyGroupMeta(local: GroupMeta?, next: GroupMeta, from: String) {
     val convId = ConvId.group(next.groupId)
-    val settings = host.state.value.settings
-    val replaced = if (local == null) settings.groups + next
-    else settings.groups.map { if (it.groupId == next.groupId) next else it }
-    host.handlePersist(settings.copy(groups = replaced))
+    host.handlePersist { settings ->
+        val replaced = if (local == null) settings.groups + next
+        else settings.groups.map { if (it.groupId == next.groupId) next else it }
+        settings.copy(groups = replaced)
+    }
     host.core.groupNeeds.noteKnown(next.groupId, next.rev)
     if (local != null) {
         val kind = if (local.name != next.name) NoticeKind.GroupRenamed
@@ -1022,29 +1013,28 @@ internal fun RelayController.agentRouteFactsOf(groupId: String): GroupAgentRoute
  *
  * 写元数据的路径各写一遍「persist + 逐成员 sendGroupInfo」，第三份抄本迟早漏掉
  * 其中的关键步骤（昵称补齐、声明重建、need 游标登记、发送侧预算自检）—— 每一步
- * 漏了都是真机撞过的事故。工作区授权与团队编制两个入口都只调它；其它五条既有
+ * 漏了都是真机撞过的事故。工作区授权入口只调它；其它五条既有
  * 写路径（建群/加人/移人/退群/改资料）保持原样，但它们要走收口时迁过来即可。
  *
  * 顺序与纪律：
  * 1. **发送侧预算自检**（§4.5）：编码后走 `CodecGroup.validateGroupMeta` 同一条判据，
  *    不过就拒收在落库之前 —— 存进去只会让下一次广播变成毒帧（framing peer-closed
- *    + 队列重放同一帧）。正常路径先过了 [TeamRosterValidation]，这条是 bug 防线。
+ *    + 队列重放同一帧）。正常路径先过了写路径校验，这条是 bug 防线。
  * 2. 落库（handlePersist）。
  * 3. need 游标登记（`noteKnown`）：我们现在握有这个 rev 的完整元数据（建群路径
  *    的 KDoc 记过漏登记的下场：每条同 rev 群消息都白跑一个 need 往返）。
- * 4. 广播：发送前必经 [groupMetaWithNicks]（补昵称 + 重建本机声明 —— 声明重建
- *    已经带团队字段回填，见 `virtualAgentsFor`）。
+ * 4. 广播：发送前必经 [groupMetaWithNicks]（补昵称 + 重建本机声明）。
  */
 internal fun RelayController.commitGroupMetaUpdate(updated: GroupMeta) {
     if (!com.kapp.tenon.core.protocol.CodecGroup.validateGroupMeta(updated)) {
         warn(BannerMessage.GroupMetaRejected)
         return
     }
-    handlePersist(
-        _state.value.settings.copy(
-            groups = _state.value.settings.groups.map { if (it.groupId == updated.groupId) updated else it },
-        ),
-    )
+    handlePersist { settings ->
+        settings.copy(
+            groups = settings.groups.map { if (it.groupId == updated.groupId) updated else it },
+        )
+    }
     core.groupNeeds.noteKnown(updated.groupId, updated.rev)
     // 先在扩展接收者上算好带昵称的那份，再进 launch：lambda 里的 this 不是它。
     val broadcast = groupMetaWithNicks(updated)
@@ -1055,63 +1045,6 @@ internal fun RelayController.commitGroupMetaUpdate(updated: GroupMeta) {
         }
     }
     publish()
-}
-
-/**
- * 保存 / 关闭某个席位的团队编制（团队创建方案 §4.3）。
- *
- * **本函数只是入口适配**：把参数翻译成 [GroupDeclarationCommand.SetTeamRoster] 交给
- * [applyDeclaration]，再把结果映射成横幅。校验（token 池 / 每群一个团队 / 组员上限）、
- * rev 推进、落库与广播都在那条唯一写路径里 —— 三个入口共用一份，不再各写一遍。
- *
- * @param groupId 群 id。
- * @param agentId 目标席位的 agent 身份（席位定位键 = `(groupId, hostNodeId, agentId)`，
- *   本机 host 由 selfNodeId 隐含；大小写不敏感匹配）。
- * @param roster 组员草稿；**null 或空清单 = 关闭团队**（`entityType` 回 single、
- *   组员清空）—— 与入驻/撤回同一节奏：一次保存 = 一次 rev+1、一次广播。
- */
-fun RelayController.handleSetGroupTeamDeclaration(
-    groupId: String,
-    agentId: String,
-    roster: List<TeamMemberDraft>?,
-) {
-    val result = applyDeclaration(
-        GroupDeclarationCommand.SetTeamRoster(
-            groupId = groupId,
-            agentId = agentId,
-            roster = roster,
-            actor = DeclarationActor.Human(_state.value.selfNodeId),
-            origin = DeclarationOrigin.GROUP_INFO,
-        ),
-    )
-    when (result) {
-        is DeclarationResult.Applied -> info(BannerMessage.TeamRosterSaved)
-        is DeclarationResult.Conflict -> warn(BannerMessage.TeamRosterInvalid)
-        is DeclarationResult.Rejected -> when (result.reason) {
-            DeclarationRejection.GROUP_UNKNOWN -> warn(BannerMessage.GroupUnknown)
-            DeclarationRejection.NOT_MEMBER -> warn(BannerMessage.GroupLeft)
-            DeclarationRejection.SEAT_MISSING -> warn(BannerMessage.TeamSeatMissing)
-            DeclarationRejection.ROSTER_INVALID, DeclarationRejection.NAME_INVALID ->
-                warn(BannerMessage.TeamRosterInvalid)
-            // 档案化团队：名册归档案，群内整表替换被拒 —— 必须说出来，否则用户以为保存成功。
-            DeclarationRejection.TEAM_PROFILE_BACKED -> warn(BannerMessage.TeamProfileManaged)
-            // 这条入口不写档案（`SetTeamRoster` 只改本群席位），档案缺失与否与它无关：
-            // 真出现 TEAM_UNKNOWN 是调用方拼错了命令，落横幅只会误导。
-            DeclarationRejection.TEAM_UNKNOWN -> Unit
-            // 员工档案同理：`SetTeamRoster` 不碰员工引用。
-            DeclarationRejection.EMPLOYEE_UNKNOWN,
-            DeclarationRejection.EMPLOYEE_EXISTS,
-            -> Unit
-            // 参数不自洽与落盘被拒：commitGroupMetaUpdate 已经 warn 过（GroupMetaRejected），
-            // 这里不再叠一条 —— 两条横幅会被读成两个故障。
-            DeclarationRejection.ARGUMENT_INVALID,
-            DeclarationRejection.BASE_REV_REQUIRED,
-            DeclarationRejection.PERSIST_REJECTED,
-            // MINT 底座不在位的拒绝由档案写路径自己的横幅回报；SetTeamRoster 不建档，静默即可。
-            DeclarationRejection.DRIVER_UNAVAILABLE,
-            -> Unit
-        }
-    }
 }
 
 /**
@@ -1241,16 +1174,6 @@ private val groupMetaSentRev = mutableMapOf<Pair<String, String>, Int>()
 private val groupMetaSentHadAgents = mutableMapOf<Pair<String, String>, Boolean>()
 
 /**
- * 与 [groupMetaSentHadAgents] 配套：**上次发出去的那份带不带团队**。
- *
- * 团队创建方案 §4.2 的第二维：只按「有没有 agents」去重时，同一个 rev 的内容从
- * 「单兵」升级为「团队」（保存编制后的同 rev 补发场景）会被台账当成「没变」而跳过
- * —— 对端永远看不到团队。与 `groupMetaSentHadAgents` 同款先例：同 rev 的内容
- * 升级要能再发一次。
- */
-private val groupMetaSentHadTeams = mutableMapOf<Pair<String, String>, Boolean>()
-
-/**
  * **同一个 rev 对同一个成员只补发一次。**
  *
  * 抽成纯函数是为了能被单测钉住 —— 这条判据是「补发不会变成无限循环」的**唯一**保障。
@@ -1266,25 +1189,20 @@ internal fun freshRecipients(
     rev: Int,
     /** 这一次要发的那份**带不带** agent 声明。 */
     hasAgents: Boolean,
-    /** 这一次要发的那份**带不带**团队（isTeam 口径；方案 §4.2 的第二去重维）。 */
-    hasTeams: Boolean,
     alreadySent: (String) -> Int? = { member -> groupMetaSentRev[member to groupId] },
     /** 上次发出那份带不带 agent 声明；缺省 false（修复前发出的都不带）。 */
     alreadySentHadAgents: (String) -> Boolean? = { member -> groupMetaSentHadAgents[member to groupId] },
-    /** 上次发出那份带不带团队；缺省 false。 */
-    alreadySentHadTeams: (String) -> Boolean? = { member -> groupMetaSentHadTeams[member to groupId] },
 ): List<String> = targets.filter { member ->
     val sameRev = alreadySent(member) == rev
     val sameAgents = (alreadySentHadAgents(member) ?: false) == hasAgents
-    val sameTeams = (alreadySentHadTeams(member) ?: false) == hasTeams
-    !(sameRev && sameAgents && sameTeams)
+    !(sameRev && sameAgents)
 }
 /**
  * **把本机已知的群元数据发给需要的成员。**
  *
  * 与变更时那次广播的区别：这里带**去重**，可以安全地挂在「对端上线」这类频繁触发点上。
  *
- * 触发点见 `DesktopExtension` 的补发协程（启动 / 对端上线 / 换网）。
+ * 历史触发点见已删除的 `DesktopExtension` 补发协程（启动 / 对端上线 / 换网）；当前无该触发。
  */
 fun RelayController.rebroadcastGroupMeta() {
     val st = _state.value
@@ -1309,14 +1227,12 @@ fun RelayController.rebroadcastGroupMeta() {
         val payload = groupMetaWithNicks(group)
         val rev = group.rev
         val hasAgents = !payload.virtualAgents.isNullOrEmpty()
-        val hasTeams = payload.virtualAgents.orEmpty().any { it.isTeam }
-        val fresh = freshRecipients(targets, group.groupId, rev, hasAgents, hasTeams)
+        val fresh = freshRecipients(targets, group.groupId, rev, hasAgents)
         if (fresh.isEmpty()) continue
         // 先记账再发：发失败也算「试过了」，否则一次失败会让它每轮重试 —— 那正是循环的入口。
         for (member in fresh) {
             groupMetaSentRev[member to group.groupId] = rev
             groupMetaSentHadAgents[member to group.groupId] = hasAgents
-            groupMetaSentHadTeams[member to group.groupId] = hasTeams
         }
         scope.launch {
             for (member in fresh) {

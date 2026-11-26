@@ -159,6 +159,28 @@ public data class MentionTarget(
 )
 
 /**
+ * 一条 @ 候选的**纯展示投影**：把候选数据翻译成「画不画、用哪一档颜色」的事实。
+ *
+ * 抽成纯函数是为了让「宿主离线时置灰 + 前置『休眠/离线』徽标」这条用户可见判据能被
+ * jvmTest 断言 —— Composable 里的 `if` 单测够不到，本仓也没有 Compose UI 测试基建。
+ * 共享渲染只认这份投影；手机与桌面外壳都不许自己按 [MentionTarget] 再判一次，
+ * 否则离线位会在某一侧被静默丢掉（真实发生过的漂移）。
+ */
+internal data class MentionItemVisual(
+    val titleMuted: Boolean,
+    val offlineBadge: Boolean,
+    val note: String?,
+    val botBadge: Boolean,
+)
+
+internal fun mentionItemVisual(target: MentionTarget): MentionItemVisual = MentionItemVisual(
+    titleMuted = target.isHostOffline,
+    offlineBadge = target.isHostOffline,
+    note = target.note,
+    botBadge = target.isAgent,
+)
+
+/**
  * 在光标处（有选区则在选区处）插入一个 @ mention，返回新文本与插入后的光标位置。
  *
  * 抽成纯函数是为了两个**必须一致**的入口共用：输入栏里敲 `@` 弹出的候选列表，以及
@@ -260,7 +282,12 @@ internal fun offlineMentionTokenIn(body: String, offlineTokens: Set<String>): St
 }
 
 /**
- * `@` 联想候选菜单项（手机与桌面共享实现）。
+ * `@` 联想候选菜单项（手机与桌面**共用同一份内容**）。
+ *
+ * 候选行是内容：图标、token、置灰、离线徽标、副文、BOT 徽标只有这一处定义。
+ * 手机与桌面各自保留外壳（DropdownMenu 宿主、光标/焦点、TextFieldValue 状态），
+ * 只通过 [onSelectMention] 把「选中后插进草稿的 token」交还调用方 ——
+ * 两侧在自己的回调里改各自的 `TextFieldValue`，共享组件不碰输入状态。
  */
 @Composable
 internal fun MentionDropdownItems(
@@ -285,6 +312,7 @@ internal fun MentionDropdownItems(
         )
     }
     visibleTargets.forEach { target ->
+        val visual = mentionItemVisual(target)
         DropdownMenuItem(
             leadingIcon = {
                 Icon(
@@ -304,13 +332,13 @@ internal fun MentionDropdownItems(
                             text = target.token,
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = if (target.isAgent) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (target.isHostOffline) {
+                            color = if (visual.titleMuted) {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             } else {
                                 MaterialTheme.colorScheme.onSurface
                             },
                         )
-                        target.note?.let { note ->
+                        visual.note?.let { note ->
                             Text(
                                 text = note,
                                 style = MaterialTheme.typography.labelSmall,
@@ -321,7 +349,8 @@ internal fun MentionDropdownItems(
                     // 宿主离线时把「这条派单不会立刻开始」前置到选人这一步：等发出去
                     // 再让用户从沉默里猜，就是规范里那条「幽灵假死」。徽标与 BOT 徽标
                     // 同槽、同一套 Surface 形状，不新造一档圆角或尺寸。
-                    if (target.isHostOffline) {
+                    // 判据来自共享纯投影，手机与桌面都拿同一份结果，不再各自读字段。
+                    if (visual.offlineBadge) {
                         Surface(
                             shape = RelayShapes.extraSmall,
                             color = MaterialTheme.colorScheme.errorContainer,
@@ -334,7 +363,7 @@ internal fun MentionDropdownItems(
                             )
                         }
                     }
-                    if (target.isAgent) {
+                    if (visual.botBadge) {
                         Surface(
                             shape = RelayShapes.extraSmall,
                             color = MaterialTheme.colorScheme.primaryContainer,

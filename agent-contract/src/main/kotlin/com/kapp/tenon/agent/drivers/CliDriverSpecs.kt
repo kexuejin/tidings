@@ -2,27 +2,28 @@
 
 package com.kapp.tenon.agent.drivers
 
+import com.kapp.tenon.agent.drivers.DriverSpecRuntime.driverSpecRows
+
 /**
  * 内置 CLI 驱动的**身份卡**：一张纯数据表，回答「每家是什么」，不回答「它在不在」。
  *
  * ## 为什么要有它
  *
- * 新增一家 CLI 曾经要改六处（发现、装配、岗位档案、模型旗标、凭证白名单、UI 显示名），
+ * 新增一家 CLI 曾经要改六处（发现、装配、档案、模型旗标、凭证白名单、UI 显示名），
  * 少改一处就能编译通过、测试全绿，只在真机派单时以「装了却看不见 / 配了模型不生效 /
  * 派单报 no cli driver」的形式暴露。这张表把其中**四处纯数据**收敛成单一来源：
  *
- * - [AgentProfiles] 的岗位档案（key / vendor / displayName / 岗位）从这里派生；
- * - [AgentProfiles] 的干活棒 / 审核棒优先序从这里派生；
+ * - [BotProfiles] 的档案（key / vendor / displayName）从这里派生；
  * - [DriverModelFlags] 的按次选模型能力从这里派生；
  * - UI 显示名与另两处装配面通过 `CliDriverCoverageGuardTest` 与本表对账。
  *
- * ## 真源在 JSON，本文件是只读投影面
+ * ## 真源在 JSON，本文件是只读声明面
  *
- * [builtins] 的数据行来自同包生成物 `DriverSpecTable.generated.kt`（`DO NOT EDIT`），它的
- * 真源是 `agent-contract/driver-specs.json`。构建期 `:driverSpecProject` 投影、`:driverSpecDrift`
- * 判漂移，校验（未知键拒 + [Spec] 的两条不变式 + 键集）前移到 codegen。本文件保留 [Spec]
- * 类型、枚举与 `init` 的 require 作**双保险**（外部直接构造也要挡），但**不许**再手写内置
- * 清单——那会重新制造两份真相。
+ * [builtins] 与全部行为声明表在**运行期**由 [DriverSpecRuntime] 读
+ * `agent-contract/driver-specs.json` 派生（该文件作为 classpath 资源打包，不复制、不留第二份）。
+ * `:driverSpecDrift` 只校验这份 JSON 的结构与取值域，不再投影任何编译期产物。本文件保留
+ * [Spec] 类型、枚举与 `init` 的 require 作**双保险**（外部直接构造也要挡），但**不许**再手写
+ * 内置清单——那会重新制造两份真相。
  *
  * 发现路径、参数模板、凭证白名单的**值**仍是各自的代码与数据 —— 它们是行为与敏感值，
  * 不搬进身份卡；守卫只钉「每家在这些面上都有一个分支」，不搬动实现。
@@ -30,12 +31,12 @@ package com.kapp.tenon.agent.drivers
  * ## 形状约束
  *
  * 本对象在 `:agent-contract`（纯接口、零 IO、不依赖任何上游模块），所以任何字段都必须是
- * 不可变纯数据。岗位枚举独立于 [AgentProfiles.Role] —— 后者是对外契约类型、引用面广，
- * 派生处做一次显式映射，避免为了一张表改动所有调用点。
+ * 不可变纯数据。身份卡里的 [Role] 与 [role] 是驱动声明字段（含取值域由
+ * `driver-specs.json` 的 `:driverSpecDrift` 校验）；当前无生产消费者，随契约冻结保留。
  */
 object CliDriverSpecs {
 
-    /** 岗位：与 [AgentProfiles.Role] 同域，派生时显式映射。 */
+    /** 驱动声明里的岗位静态字段；取值域由 `driver-specs.json` 及其门禁校验。 */
     enum class Role { WORKER, REVIEWER, BOTH }
 
     /**
@@ -197,10 +198,6 @@ object CliDriverSpecs {
          * `DeepSeek Harness` 这类词组名需要显式短名，其余单词条自然取整词。
          */
         val shortName: String? = null,
-        /** 干活棒优先序（数字小者优先）；null = 不参与自动组队。 */
-        val workerPriority: Int? = null,
-        /** 审核棒优先序（数字小者优先）；null = 不参与自动审核。 */
-        val reviewerPriority: Int? = null,
     ) {
         /** 实际通道：显式值优先，否则由旗标是否存在推导。 */
         val effectiveModelMechanism: ModelMechanism
@@ -220,8 +217,7 @@ object CliDriverSpecs {
     }
 
     /**
-     * 七家内置 CLI。顺序即档案登记顺序；优先序单独由 [workerPriority]/[reviewerPriority] 给出，
-     * 不靠列表位置 —— 读表的人不必从排列顺序推断行为。
+     * 七家内置 CLI。顺序即档案登记顺序，仅用于展示；行为不靠列表位置推断。
      *
      * 数据行来自 JSON 真源的投影，不许在此手写（见 object KDoc「真源在 JSON」）。
      */
@@ -231,19 +227,11 @@ object CliDriverSpecs {
 
     val keys: Set<String> = byKey.keys
 
-    /** 干活棒优先序；由 spec 的优先级字段排序得出，不在别处另写一份列表。 */
-    val workerKeys: List<String> =
-        builtins.filter { it.workerPriority != null }.sortedBy { it.workerPriority }.map { it.key }
-
-    /** 审核棒优先序；同样来自 spec。 */
-    val reviewerKeys: List<String> =
-        builtins.filter { it.reviewerPriority != null }.sortedBy { it.reviewerPriority }.map { it.key }
-
     /** 支持按次选模型的档案键（[DriverModelFlags] 的能力来源）。 */
     val modelCapableKeys: Set<String> =
         builtins.filter { it.supportsPerTaskModel }.map { it.key }.toSet()
 
-    // ── 行为声明面：真源同样是 driver-specs.json，由生成物投影，经这里只读暴露 ──
+    // ── 行为声明面：真源同样是 driver-specs.json，运行期读取后经这里只读暴露 ──
 
     /**
      * 行为面查表的唯一入口：生成物表按裸键 `spec.key` 索引，调用方常传 driverId
@@ -252,7 +240,7 @@ object CliDriverSpecs {
     private fun bareKey(idOrKey: String): String = DriverKeys.stripCliSuffix(idOrKey)
 
     /** 该 driver 的子进程凭证白名单（变量名，永不含值）；认不出 = 空集（不猜）。 */
-    fun envKeysOf(driverId: String): List<String> = driverEnvKeysByKey[bareKey(driverId)].orEmpty()
+    fun envKeysOf(driverId: String): List<String> = DriverSpecRuntime.envKeysByKey[bareKey(driverId)].orEmpty()
 
     /**
      * 该 driver 的沙箱网络策略。缺席**不兜底**：生成物按 drivers 全量投影，查不到只可能是
@@ -264,7 +252,7 @@ object CliDriverSpecs {
         // 缺席有三种可能：驱动 id 拼错 / 投影漏了一家 / 测试夹具自造了 id。三条都写进消息——
         // 这个函数是 `SandboxedCliDriver` 默认参数的一部分，会在构造某家驱动时立刻求值，
         // 只说「JSON 缺 X」会让夹具作者去翻真源找一个根本不打算存在的驱动。
-        return driverNetworkPolicyByKey[key] ?: error(
+        return DriverSpecRuntime.networkPolicyByKey[key] ?: error(
             "driver-specs.json has no networkPolicy for '$key' (driverId='$driverId'). " +
                 "Check the driver id spelling; for a test fixture with a synthetic id, " +
                 "pass networkPolicy explicitly to SandboxedCliDriver.",
@@ -272,26 +260,26 @@ object CliDriverSpecs {
     }
 
     /** 该 driver 的 `--sandbox` 声明；null = 这家没有沙箱模式开关。 */
-    fun sandboxModeOf(driverId: String): SandboxModeSpec? = driverSandboxModeByKey[bareKey(driverId)]
+    fun sandboxModeOf(driverId: String): SandboxModeSpec? = DriverSpecRuntime.sandboxModeByKey[bareKey(driverId)]
 
     /** 该 driver 的可执行文件发现声明；null = 身份卡里有但没配发现（生成物漏投影）。 */
-    fun discoveryOf(driverId: String): DiscoverySpec? = driverDiscoveryByKey[bareKey(driverId)]
+    fun discoveryOf(driverId: String): DiscoverySpec? = DriverSpecRuntime.discoveryByKey[bareKey(driverId)]
 
     /** 启动形态判定规则（node 后缀）。 */
-    val launch: LaunchSpec get() = driverLaunch
+    val launch: LaunchSpec get() = DriverSpecRuntime.launch
 
     /** 该 driver 的 argv 模板；null = 身份卡里有但没配 argv（生成物漏投影）。 */
-    fun argvOf(driverId: String): ArgvSpec? = driverArgvByKey[bareKey(driverId)]
+    fun argvOf(driverId: String): ArgvSpec? = DriverSpecRuntime.argvByKey[bareKey(driverId)]
 
     /** 该 driver 的模型目录探针声明；null = 生成物漏投影。 */
-    fun modelProbeOf(driverId: String): ModelProbeSpec? = driverModelProbeByKey[bareKey(driverId)]
+    fun modelProbeOf(driverId: String): ModelProbeSpec? = DriverSpecRuntime.modelProbeByKey[bareKey(driverId)]
 
     /** 探测时限（目录缓存 TTL + 单次列表命令超时）。 */
-    val probeLimits: ProbeLimits get() = driverProbeLimits
+    val probeLimits: ProbeLimits get() = DriverSpecRuntime.probeLimits
 
     /** 该 driver 的登录态探针声明；null = 生成物漏投影。 */
-    fun authProbeOf(driverId: String): AuthProbeSpec? = driverAuthProbeByKey[bareKey(driverId)]
+    fun authProbeOf(driverId: String): AuthProbeSpec? = DriverSpecRuntime.authProbeByKey[bareKey(driverId)]
 
     /** 沙箱 HOME 挂载白名单（扁平有序），生产直接读。 */
-    val sandboxHomeLinks: List<String> get() = driverSandboxHomeLinks
+    val sandboxHomeLinks: List<String> get() = DriverSpecRuntime.sandboxHomeLinks
 }

@@ -42,6 +42,7 @@ internal object DiagnosticsPackage {
 
     /** 每个日志保留的最大字节数。messages.log 在真机上到过十几 MB，必须按字节限。 */
     const val MAX_LOG_BYTES: Int = 256 * 1024
+
 }
 
 /** 一个 zip 条目。`path` 用 '/' 分隔、相对包根。 */
@@ -126,6 +127,7 @@ internal data class DiagnosticsBundle(
  *
  * [linkJson] 是 `diag/link.json` 的原文；它只含链路读数（nodeId/地址/closeCount/lastError），
  * 不含聊天内容，原样收进包。其余两份是 `stores/` 下的 append-only 日志，必须先脱敏。
+ *
  */
 internal fun buildDiagnosticsBundle(
     environment: DiagnosticsEnvironment,
@@ -139,7 +141,7 @@ internal fun buildDiagnosticsBundle(
 
     // 条目顺序是**稳定契约**：summary 在最前，其余按"读的人先看什么"排（环境 → 链路 → 日志）。
     // 测试按这个顺序断言；改顺序要同步改测试（解压的人靠它判断包里少没少东西）。
-    val entries = ArrayList<DiagnosticsEntry>(5)
+    val entries = ArrayList<DiagnosticsEntry>(6)
     entries += DiagnosticsEntry("environment.json", environmentJson(environment, generatedAtMillis).encodeToByteArray())
     if (linkJson != null) {
         entries += DiagnosticsEntry("link.json", linkJson.encodeToByteArray())

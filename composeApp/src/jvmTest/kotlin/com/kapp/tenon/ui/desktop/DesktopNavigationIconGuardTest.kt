@@ -44,7 +44,7 @@ class DesktopNavigationIconGuardTest {
     }
 
     /**
-     * desktopViewIcon 返回 Painter（drawable 资源），五个视图逐一对上原型的
+     * desktopViewIcon 返回 Painter（drawable 资源），四个视图逐一对上原型的
      * sprite symbol（DVIEWS: chat/folder/hdd/lan/terminal）。
      *
      * 回退方式：删掉任一 ic_* 分支 ⇒ 本条红。
@@ -54,7 +54,7 @@ class DesktopNavigationIconGuardTest {
         val nav = live(navPath)
         val at = nav.indexOf("fun desktopViewIcon(")
         val fn = if (at < 0) "" else nav.substring(at)
-        for (needle in listOf("ic_chat_bubble", "ic_folder", "ic_hdd", "ic_lan_search", "ic_terminal")) {
+        for (needle in listOf("ic_chat_bubble", "ic_folder", "ic_hdd", "ic_lan_search")) {
             assertTrue(
                 fn.contains(needle),
                 "desktopViewIcon 缺 [$needle] —— 五视图图标必须逐一对上原型 DVIEWS 的 symbol",

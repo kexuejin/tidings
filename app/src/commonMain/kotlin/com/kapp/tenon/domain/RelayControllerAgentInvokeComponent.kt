@@ -5,7 +5,7 @@ package com.kapp.tenon.domain
 import com.kapp.tenon.core.nowMillis
 import com.kapp.tenon.core.protocol.AgentChannelPayload
 import com.kapp.tenon.core.protocol.AgentExecAuthorizer
-import com.kapp.tenon.core.protocol.AgentSenderId
+import com.kapp.tenon.core.protocol.BotSenderId
 import com.kapp.tenon.core.protocol.ConvId
 import com.kapp.tenon.core.protocol.Envelope
 import com.kapp.tenon.core.protocol.Limits
@@ -43,7 +43,7 @@ import kotlinx.serialization.json.put
  *
  * ## 桥（与 `onAgentPrompt` / `RelayUiTexts` 同一条接缝纪律）
  *
- * 执行器与授权台账都在**壳层**（desktopApp 的 ControlPlane / AgentGrantStore），
+ * 执行器与授权台账都在**壳层**（desktopApp 的 ControlPlane / BotGrantStore），
  * 领域层拿不到 —— 全部以可空回调注入。没装桥时行为是**诚实的降级**：
  * 被指名派单会答一帧 `no-executor` 拒绝，绝不沉默。
  */
@@ -161,15 +161,6 @@ internal class RelayControllerAgentInvokeComponent(private val host: AgentDomain
      */
     var pluginPresenceOf: ((agentId: String) -> String?)? = null
 
-    /** 团队执行档端口（§6.3）：null = 该壳没有执行面（手机等非宿主）⇒ UI 只读。 */
-    var teamExecutionPort: TeamExecutionPort? = null
-
-    /**
-     * 员工工位端口（驱动名册 + 执行档）：null = 读不到本机执行绑定（手机端常态）
-     * ⇒ 名录只画宿主名，不画工具名。
-     */
-    var agentWorkstationPort: AgentWorkstationPort? = null
-
     /** 项目目录端口（决策稿 §5.1）：null = 该壳没有宿主目录面 ⇒ UI 只读投影。 */
     var hostDirectoryPort: HostDirectoryPort? = null
 
@@ -197,7 +188,7 @@ internal class RelayControllerAgentInvokeComponent(private val host: AgentDomain
 
     /**
      * 未授权派单的**机主裁决入口**（复用 grants）：记录申请 + 通知机主。
-     * 由 desktopApp 接到 `AgentGrantStore.recordRequest` 与通知上；null = 只回拒绝帧。
+     * 由 desktopApp 接到 `BotGrantStore.recordRequest` 与通知上；null = 只回拒绝帧。
      */
     var recordGrantRequest: ((nodeId: String, agentKey: String?, reason: String) -> Unit)? = null
 
@@ -213,7 +204,7 @@ internal class RelayControllerAgentInvokeComponent(private val host: AgentDomain
     //
     // 本类只剩**装配与入站分发**：卡片动作域（rev / 记账 / 广播 / 翻面）与租约域
     // （登记 / 执行 / 巡检）各自成类；下面那批同名成员是域外唯一的接缝
-    // （`:composeApp` 两个壳、`:orchestration`、`:app` 的测试宿主直连它们，
+    // （`:composeApp` 两个壳、宿主装配、`:app` 的测试宿主直连它们，
     // 签名与行为一字未变 —— ARP-7 的判据就是「既有判据零改动」）。
 
     /**
@@ -338,13 +329,13 @@ internal class RelayControllerAgentInvokeComponent(private val host: AgentDomain
             }
             // 1:1 反馈面（「只是发送消息」的修复）：受理与终局都落进与发起方的单聊
             // 会话流——群路径的看板卡在这条路上没有落点，租约镜像之外的可见面就是
-            // 会话本身。受理与答案以 agent 名义发言（AgentSenderId 单一来源），
+            // 会话本身。受理与答案以 agent 名义发言（BotSenderId 单一来源），
             // 失败走同源的 announceDispatchFailure（群/工单/1:1 三条路径一条实现）。
             val conv1to1 = com.kapp.tenon.core.protocol.ConvId.single(envelope.from)
             val wsTitle = wsId?.let { id ->
                 host.state.value.agentWorkspaces.values.firstOrNull { it.wsId == id }?.wsTitle
             }
-            val senderId = com.kapp.tenon.core.protocol.AgentSenderId.of(self, agentId, agentId)
+            val senderId = com.kapp.tenon.core.protocol.BotSenderId.of(self, agentId, agentId)
 
             /**
              * 落本机 + **发到发起方**（两件事必须成对）。
@@ -907,7 +898,7 @@ internal class RelayControllerAgentInvokeComponent(private val host: AgentDomain
         // 没被授 agent 级执行权，首次派单回 DENIED，界面零变化）。这里补一帧事实文本：
         // 哪一单、谁、为什么。文案走与群路径同一个 uiTexts 桥；桥没装（CLI/测试宿主）
         // 就退回到结构字段拼接，绝不拼中文常量（`cjkLiteralGate` 同一条纪律）。
-        val peer = convId.takeIf { !it.startsWith("agent:") && !it.startsWith("ws-") }
+        val peer = convId.takeIf { !ConvId.isExternalAgent(it) && !it.startsWith("ws-") }
         if (peer != null) {
             host.scope.launch {
                 val text = runCatching {
@@ -961,7 +952,7 @@ internal class RelayControllerAgentInvokeComponent(private val host: AgentDomain
         val st = host.state.value
         val meta = st.settings.groups.firstOrNull { it.groupId == groupId } ?: return
         if (st.selfNodeId !in meta.members) return
-        val sender = AgentSenderId.of(st.selfNodeId, agentId)
+        val sender = BotSenderId.of(st.selfNodeId, agentId)
         val envelopeId = newId()
         // **先落库再发**：这条事实属于本机用户，不该因为运行时还没起来（或已经停了）
         // 就连自己都看不到。发送失败只影响别人看不看得到。
@@ -1020,7 +1011,7 @@ internal class RelayControllerAgentInvokeComponent(private val host: AgentDomain
         val st = host.state.value
         val meta = st.settings.groups.firstOrNull { it.groupId == groupId } ?: return
         if (st.selfNodeId !in meta.members) return
-        val sender = AgentSenderId.of(st.selfNodeId, agentId)
+        val sender = BotSenderId.of(st.selfNodeId, agentId)
         val envelopeId = newId()
         // 先落库再发：本端必须先有记录，防两端不一致
         host.handleAppendMessage(
@@ -1065,8 +1056,8 @@ internal class RelayControllerAgentInvokeComponent(private val host: AgentDomain
             return
         }
         val st = host.state.value
-        val peer = convId.takeIf { !it.startsWith("agent:") && !it.startsWith("ws-") && !ConvId.isGroup(it) } ?: return
-        val sender = AgentSenderId.of(st.selfNodeId, agentId)
+        val peer = convId.takeIf { !ConvId.isExternalAgent(it) && !it.startsWith("ws-") && !ConvId.isGroup(it) } ?: return
+        val sender = BotSenderId.of(st.selfNodeId, agentId)
         val envelopeId = newId()
         host.handleAppendMessage(
             MessageUi(
@@ -1098,7 +1089,7 @@ internal class RelayControllerAgentInvokeComponent(private val host: AgentDomain
     //
     // 整块（rev 串行分配 / 全群广播 / 资格判定 / 原子记账 / 终态翻面）在
     // [RelayControllerAgentCardActions]。下面三个同名成员是**域外唯一的接缝** ——
-    // `:composeApp` 两个壳的点击、`:orchestration` 的翻面与投递、`:app` 的测试宿主
+    // `:composeApp` 两个壳的点击、宿主装配的翻面与投递、`:app` 的测试宿主
     // 连的都是它们，签名与行为一字未变（ARP-7 的判据就是「既有判据零改动」）。
 
     internal suspend fun broadcastBoardCard(groupId: String, agentId: String, card: JsonObject) =

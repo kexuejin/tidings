@@ -20,7 +20,7 @@ import com.kapp.tenon.domain.model.WorkspaceUi
  *
  * ## 手机端（无目录端口）
  *
- * `hostDirectoryPort` 为 null（DesktopExtension 只在桌面宿主装配）⇒ 两个 helper 都
+ * `hostDirectoryPort` 为 null（只有宿主装配该端口）⇒ 两个 helper 都
  * 只建群、不设指针 —— 群信息里的目录行显示「由宿主授权」（声明投影），保持现行为。
  */
 /**

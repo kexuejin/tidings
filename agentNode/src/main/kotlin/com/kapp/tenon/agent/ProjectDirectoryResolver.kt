@@ -36,7 +36,7 @@ sealed interface DirectoryResolution {
  * ## 为什么是纯函数 + lambda 注入
  *
  * 判据的输入只有三样：agent 身份、目录档案、工作区宣告记录。前两者由调用方给，
- * 第三样（[AgentWorkspaceRegistry.WorkspaceRecord]）经 [records] 取值器注入 ——
+ * 第三样（[BotWorkspaceRegistry.WorkspaceRecord]）经 [records] 取值器注入 ——
  * 工作区台账是**当前态**视图（随重挂重建），解析器持有台账实例就会在重挂后读到
  * 旧表；取一条 lambda，每次解析都拿当下的事实。副作用为零也让四条规则可以逐条钉测试。
  *
@@ -52,7 +52,7 @@ sealed interface DirectoryResolution {
  */
 class ProjectDirectoryResolver(
     private val selfNodeId: String,
-    private val records: () -> List<AgentWorkspaceRegistry.WorkspaceRecord>,
+    private val records: () -> List<BotWorkspaceRegistry.WorkspaceRecord>,
 ) {
 
     fun resolve(agentKey: String, dirId: String?, directoryOf: (String) -> HostDirectory?): DirectoryResolution {

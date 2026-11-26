@@ -56,7 +56,6 @@ import com.kapp.tenon.generated.resources.Res
 import com.kapp.tenon.generated.resources.action_clear_search
 import com.kapp.tenon.generated.resources.desktop_app_title
 import com.kapp.tenon.generated.resources.desktop_menu_new_conversation
-import com.kapp.tenon.generated.resources.desktop_title_agents
 import com.kapp.tenon.generated.resources.desktop_title_files
 import com.kapp.tenon.generated.resources.desktop_toolbar_import
 import com.kapp.tenon.generated.resources.desktop_toolbar_more
@@ -101,7 +100,6 @@ public fun DesktopTitleBar(
         view == DesktopView.Files -> stringResource(Res.string.desktop_title_files)
         view == DesktopView.Cabinet -> stringResource(Res.string.desktop_view_cabinet)
         view == DesktopView.Nodes -> stringResource(Res.string.nodes_subtitle_short, nodeSlice.peers.size, nodeSlice.peers.count { it.online })
-        view == DesktopView.Agents -> stringResource(Res.string.desktop_title_agents)
         // 产品级语汇裁决（ADR-022）：标题栏是「这一页是什么」的语境 —— 与上面节点视图
         // 不印 selfNodeId 的 B13 判据同源，`ip:port` 是诊断语汇，语境在详情栏与节点页。
         // 头部副标只回答「对方现在在不在线」（peerPresenceLine）。
@@ -119,6 +117,10 @@ public fun DesktopTitleBar(
                 Text(
                     sub,
                     style = MaterialTheme.typography.bodySmall,
+                    // 原型 `.sidehead .cnt{font-weight:500}` 的桌面计数/副标档。
+                    // 逐屏量具把 DesktopTitleBar 收进 d-home-more 的切片；这里显式补 500，
+                    // 让实时解析的代码侧真的有这一档（而不是靠改基线把它抹掉）。
+                    fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

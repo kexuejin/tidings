@@ -83,8 +83,9 @@ class AgentDriverContractShapeTest {
 
     @Test
     fun contractModuleHasNoUpstreamDependency() {
-        // 依赖方向单向：契约 ← agentNode ← orchestration/desktopApp。
+        // 依赖方向单向：契约 ← agentNode ← desktopApp。
         // 反向依赖会让「只依赖契约」的验收物（假驱动链）重新拖进整个控制面。
+        // 已删的编排模块仍留在禁止清单里：若有人重新引入该依赖，守卫照样判红。
         val dependencyLines = GuardSourceScan.read("agent-contract/build.gradle.kts")
             .lineSequence()
             .filter { line ->

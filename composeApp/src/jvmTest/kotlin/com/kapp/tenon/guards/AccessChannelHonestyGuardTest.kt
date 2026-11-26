@@ -31,8 +31,6 @@ class AccessChannelHonestyGuardTest {
         "SettingsAccessChannelSubpage.kt"
     private val zhStrings = "composeApp/src/commonMain/composeResources/values/strings.xml"
     private val enStrings = "composeApp/src/commonMain/composeResources/values-en/strings.xml"
-    private val desktopExtension = "orchestration/src/main/kotlin/com/kapp/tenon/orchestration/" +
-        "DesktopExtension.kt"
     private val inboxRoute = "agentNode/src/main/kotlin/com/kapp/tenon/agent/ControlPlaneInboxRoutes.kt"
 
     @Test
@@ -104,18 +102,9 @@ class AccessChannelHonestyGuardTest {
         )
     }
 
-    @Test
-    fun thePortReadsTheControlPlaneTraceInsteadOfANewOne() {
-        // 「台账只此一份」如今由**编译器**保证：`InboxInjectionTrace` 的构造器是 internal，
-        // `orchestration` 这侧根本造不出第二份。所以这里不再断言「文件里没有 new」——
-        // 那条断言既会被 `InboxInjectionTrace( )` 这种写法绕过，也会被无害的改名弄成假红。
-        // 剩下的是接线检查：端口读的是控制面交出来的那一份。
-        val source = GuardSourceScan.read(desktopExtension)
-        assertTrue(
-            source.contains("createdPlane.inboxTrace"),
-            "接入面端口没有读控制面的那一份台账 —— 两份实例的症状是「桥在干活、页面说没判定过」",
-        )
-    }
+    // 「接入面端口读控制面同一份台账」的接线守卫随编排主体一起移除：该注入点已不存在
+    // （最小装配按产品口径不注入 AccessChannelPort，UI 如实画「读不到」）。
+    // 「台账只此一份」仍由 InboxInjectionTrace 构造器 internal 保证，不靠字符串守卫。
 
     @Test
     fun neverInjectedIsOnlySaidInTheJudgedBranch() {
@@ -220,13 +209,6 @@ class AccessChannelHonestyGuardTest {
         }
     }
 
-    @Test
-    fun theRoutingPortReadsTheForwardersOwnCounts() {
-        val source = GuardSourceScan.read(desktopExtension)
-        assertTrue(
-            source.contains("eventForwarder.eventDiagnostics"),
-            "接入面端口没有读事件转发自己的计数 —— 另建一份的话，页面会显示「从来没拦下过任何事件」，" +
-                "而群里确实少了消息",
-        )
-    }
+    // 「接入面端口读事件转发计数」的接线守卫随编排主体一起移除：该端口不再被注入，
+    // 页面按既有 null 分支如实画「读不到」，不另造一份计数冒充证据。
 }

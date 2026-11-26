@@ -28,9 +28,11 @@ dependencies {
     // 不写这一行，上面那行只是 implementation —— 它的 api 不会传递过来。
     implementation(project(":core"))
     implementation(libs.kotlinx.coroutines.core)
-    // 阶段 1 的验收测试要在「没有桌面壳」的 classpath 上建一条链跑通 —— 编排层必须是
-    // **测试依赖**：主源集仍只链接 :app（Main.kt 的 KDoc 把这条写成了验收条件本身）。
-    testImplementation(project(":orchestration"))
+    // :agentNode 只在测试源集：它是「cli 主源集不链接控制面」这条边界的显式对照物，
+    // CliHasNoDesktopShellTest 钉住这行。主程序仍然只链接 :app / :core，不碰 UI 栈。
+    // 责任链编排已随 agent 时代退役，这行不再为「无 UI 建链验收」服务。
+    testImplementation(project(":agentNode"))
+    testImplementation(libs.kotlinx.serialization.json)
     testImplementation(libs.kotlin.test)
 }
 

@@ -83,7 +83,7 @@ data class SessionHandle(
 /**
  * 任务进度的点查快照（方案 §2.4 `queryProgress` 的定型返回值）。
  *
- * `state` 与控制面 `/v1/agent/run` 的取值同域（running / succeeded / failed / cancelled）；
+ * `state` 与控制面 `/v1/bot/run` 的取值同域（running / succeeded / failed / cancelled）；
  * null 的返回值语义是「这个会话当前没有可报告的进度」，不是失败。
  */
 @Serializable
@@ -116,7 +116,8 @@ data class TaskProgressSnapshot(
  * 只写在编排实现里：
  *
  * 1. **交接靠提交，不靠原始日志。** 下一棒的起点是上一棒落成的提交，加上一段压缩摘要与
- *    产物指针；拼 prompt 的唯一入口只吃 `StageSeed` 这种「起点事实」—— 它的签名里
+ *    产物指针；拼 prompt 的唯一入口只吃「起点事实」这种形状（agent 时代的实现名
+ *    `StageSeed` 已随责任链退役，但「签名里不装原始 stdout」这条契约不变）—— 它的签名里
  *    根本没有装原始 stdout 的参数。因此驱动**不得**把上一棒日志塞进 `executeTask` 的
  *    prompt，也不得假设宿主会转发日志：原始输出只服务本棒的事件流，不参与跨棒交接。
  * 2. **单卡单槽翻面刷新：`cardId` 固定、`rev` 严格递增。** 一次任务 / 一条链在对方

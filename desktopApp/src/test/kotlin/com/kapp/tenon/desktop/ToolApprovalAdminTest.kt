@@ -2,7 +2,7 @@
 
 package com.kapp.tenon.desktop
 
-import com.kapp.tenon.agent.AgentToolApprovalStore
+import com.kapp.tenon.agent.BotToolApprovalStore
 import com.kapp.tenon.feature.settings.ToolApprovalAdmin
 import java.io.File
 import kotlin.test.AfterTest
@@ -15,7 +15,7 @@ import kotlin.test.assertTrue
 /**
  * 「免批规则」区块的撤销：**撤掉的必须恰好是界面上那一行**。
  *
- * 修的是这样一条缺陷：`AgentToolApprovalStore` 只有写入口（审批行按「始终允许」），
+ * 修的是这样一条缺陷：`BotToolApprovalStore` 只有写入口（审批行按「始终允许」），
  * 界面上既看不见也撤不回 —— 想收回只能删 `agent-tool-approvals.json` 整张表，
  * 连别的工具的规则一起没了。
  *
@@ -40,13 +40,13 @@ class ToolApprovalAdminTest {
         runCatching { file.delete() }
     }
 
-    private fun store() = AgentToolApprovalStore(file)
+    private fun store() = BotToolApprovalStore(file)
 
     /**
      * ARP-13② 后：纯逻辑（[ToolApprovalAdmin]）住 composeApp，桌面侧只剩这条
      * store→缝的适配器。不变量照旧端到端钉：经适配器构造，一条不少。
      */
-    private fun adminOf(store: AgentToolApprovalStore) = ToolApprovalAdmin(StoreToolApprovalsSource(store))
+    private fun adminOf(store: BotToolApprovalStore) = ToolApprovalAdmin(StoreToolApprovalsSource(store))
 
     @Test
     fun rowsMirrorTheStoreNewestFirst() {

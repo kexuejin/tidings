@@ -13,6 +13,13 @@ build/
 .gradle/**/fileHashes/
 
 # ---- Android SDK / 构建产物 ------------------------------------------
+# scripts/build-android-jni.sh 交叉编译出的 .so 是可重建的 ABI 产物，不入库。
+# 只忽略 jniLibs 下的 native 库与全局 .so，不动任何原有的忽略规则。
+*.so
+# iOS cinterop 用的 Rust staticlib（含 crypto-stdlib）是可重建产物，不入库；
+# cinterop .def 只记录库名，库从 cargo target 约定目录解析（见 rust-interop/build.gradle.kts）。
+*.a
+/app/src/androidMain/jniLibs/
 # sdk.dir 是本机绝对路径；签名材料永远不进仓库。
 *.jks
 *.keystore
@@ -131,3 +138,6 @@ link-pub.spki
 
 # ZCode 会话工作目录（agent 会话的可视化/任务工件，同 .workbuddy 一类）
 /.zcode/
+
+# agent 本地 git 备份（不可逆操作前的 bundle 保护，属工作材料不入库）
+/.agents/backups/

@@ -20,7 +20,7 @@
   · weather：一句 `Integrate Open-Meteo`，项目夹具预填本机 weather-relay，天气替身写出
     一个真的实现 WeatherProvider 契约、调 Open-Meteo 免 key 接口的 provider + 测试，
     断言扩展到「新 provider 文件 + 测试全绿 + live API 拿到真实温度」。
-  · team：@团队名（`@e2e-team`）触发 TeamExecutionResolver 的**整队入口** → 编译责任链。
+  · team：@团队名（`@e2e-team`）触发历史 TeamExecutionResolver 的**整队入口**（已删除，见 b1-orchestration-removed.md）→ 编译责任链。
     夹具写团队档案 + 团队席位 + 执行档 v3（1 worker=codex + 1 reviewer=dsh，异厂商过门），
     两棒各用一个受控替身（worker 造 diff、reviewer 只打 `VERDICT: PASS`），终局必须是
     review_ready 而非 done。这是单兵直派之外唯一能验到「责任链编译 + 多棒交接 + 审查档」的路径。
@@ -92,7 +92,7 @@ DRIVER_KEY = "codex-cli"
 # 而且天气替身按 "Open-Meteo" 关键词命中分支；这句话本身就是人给 agent 的真实需求。
 WEATHER_PROMPT = "Integrate Open-Meteo live weather provider into the app"
 
-# 团队场景的夹具身份。三处键必须一致，否则 fail-closed（见 TeamExecutionResolver）：
+# 团队场景的夹具身份。三处键必须一致，否则 fail-closed（历史见 TeamExecutionResolver，已删除）：
 #   席位 agentId == 执行档 leaderAgentId；执行档 dirId == 群指针目录；
 #   worker/reviewer 的 agentId 必须在席位 teamMembers 里。
 TEAM_NAME = "e2e-team"            # 团队名（档案 name / 席位 teamName），ASCII 无空格
@@ -834,7 +834,7 @@ class E2e:
 
         · mention=None：单兵，点 @e2e 候选。
         · mention=TEAM_MENTION：团队名（`@e2e-team`）—— 候选里可点，命中
-          `TeamExecutionResolver` 的**整队入口**（`@团队名` / `@主理人`），编译
+          历史 `TeamExecutionResolver` 的**整队入口**（已删除；`@团队名` / `@主理人`），编译
           [worker]+[reviewer] 责任链。组员 token（`@coder`）现在是**单兵**语义，
           点了不会拉链 —— 团队场景必须点团队名。
 
@@ -1188,9 +1188,9 @@ class E2e:
                        "裁决之后的执行面真的跑过（链或单棒）",
                        f"chain={ran_chain} single={ran_single}；两者皆无 ⇒ 派单没落地")
         else:
-            # 单兵 @员工 走编排器工单（DesktopWorkerOrchestrator），不再经 DesktopExtension
-            # 的 invoke 执行器 —— 那条 `[OCGO-BRIDGE] invoke` 日志在这条链上根本不产生
-            # （CLI 派单已移交编排器，老断言因此永远假红）。执行面证据改为「本轮
+            # 单兵 @员工 历史上走编排器工单（DesktopWorkerOrchestrator，已删除），
+            # 不再经 DesktopExtension（已删除）的 invoke 执行器 —— 那条 `[OCGO-BRIDGE] invoke`
+            # 日志在这条链上根本不产生（CLI 派单曾移交编排器，老断言因此永远假红）。执行面证据改为「本轮
             # task.log 有替身回声」：驱动真的被调起并留下了产物行。身份键解析错了的话
             # sandbox 都建不出来，task.log 不存在。
             ran = any(

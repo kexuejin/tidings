@@ -21,7 +21,7 @@ import kotlinx.serialization.json.putJsonArray
 /**
  * 授权台账（grants 读 / 写 / 回执）。
  *
- * `/v1/agent/grants` 的读与写，以及宿主对申请的回执。
+ * `/v1/bot/grants` 的读与写，以及宿主对申请的回执。
  *
  * 写的语义比读重：一次 PUT 可能同时落策略、白名单、四档状态与待办队列，任何一处
  * 「部分成功」都会让面板显示的和实际放行的对不上 —— 所以整块在一处，按顺序落地。
@@ -30,7 +30,7 @@ import kotlinx.serialization.json.putJsonArray
  * 台账照写但界面不许说「已发送」。
  */
 
-/** `GET /v1/agent/grants` —— 本宿主的策略与白名单 + 待办申请（桌面端授权页读数）。 */
+/** `GET /v1/bot/grants` —— 本宿主的策略与白名单 + 待办申请（桌面端授权页读数）。 */
 internal fun ControlPlane.readGrants(exchange: HttpExchange) {
     val snap = grants.snapshot()
     respond(
@@ -75,12 +75,12 @@ internal fun ControlPlane.readGrants(exchange: HttpExchange) {
 /**
  * 把一个授权决定回给设备（agent-grant 帧，宿主 → 设备，cap agr1）。
  *
- * 两个调用方共用这一份实现：控制面 PUT /v1/agent/grants 的 grantReply 分支，
- * 与桌面端「授信设备」面板上人按的按钮（DesktopExtension 持有本控制面实例）。
+ * 两个调用方共用这一份实现：控制面 PUT /v1/bot/grants 的 grantReply 分支，
+ * 与桌面端「授信设备」面板上人按的按钮（当前由 DesktopMinimalHosting 持有本控制面实例）。
  * 抽出来的理由就是"只留一份"：发帧要查 cap、要等 ACK、要区分"未发送"与"发失败" ——
  * 抄第二份必然漂移，而漂移的表现正是"界面说发了、手机没收到"。
  *
- * 调用方**必须先写台账**（AgentGrantStore.grant / revoke / rejectRequest）：决定是本机
+ * 调用方**必须先写台账**（BotGrantStore.grant / revoke / rejectRequest）：决定是本机
  * 事实，帧发不出去也不该丢。本方法只管"把已经记下的决定告诉对端"，不碰台账。
  *
  * @return [GrantReplyOutcome]：Sent / Unsupported（对端没声明 agr1，**没发**）/ Failed。
@@ -119,7 +119,7 @@ suspend fun ControlPlane.sendGrantReply(
 }
 
 /**
- * `PUT /v1/agent/grants` —— 写策略 / 授权 / 撤销（**写入者 = 桌面端**，父稿 §3.3）。
+ * `PUT /v1/bot/grants` —— 写策略 / 授权 / 撤销（**写入者 = 桌面端**，父稿 §3.3）。
  *
  * body：`{policy?, grant?:{nodeId,scope,agentKey?,wsId?,access?,grantedBy?},
  * revoke?:{nodeId,scope,agentKey?,wsId?}, grantReply?:{nodeId,state,scope,agentKey?,wsId?,access?}}`

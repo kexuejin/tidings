@@ -83,8 +83,8 @@ class ProjectDirectoryWordingGuardTest {
 
     @Test
     fun messageFilterChipUsesAgentsWording() {
-        assertEquals("智能体", zh()["conv_filter_agents"], "消息页筛选芯片的中文标签")
-        assertEquals("Agents", en()["conv_filter_agents"], "消息页筛选芯片的英文标签")
+        assertEquals("bot", zh()["conv_filter_agents"], "消息页筛选芯片的中文标签")
+        assertEquals("Bots", en()["conv_filter_agents"], "消息页筛选芯片的英文标签")
     }
 
     @Test

@@ -69,7 +69,7 @@ print(f"Target device: {nick} (nodeId={target_node_id}, ip={ip})")
 
 # Step 1: Session Start & Prompt
 print("\n--- 步骤 1: 宣告活动会话 (state=busy) 与发送用户 Prompt ---")
-s_resp = post_json("/v1/agent/session", {
+s_resp = post_json("/v1/bot/session", {
     "to": target_node_id,
     "sessionId": SESSION_ID,
     "alias": "NetworkMonitor审查",
@@ -96,7 +96,7 @@ capture_screen("dsh_flow_1_prompt.png")
 print("\n--- 步骤 2: 发起工具调用审批 (L3 高危, bash) ---")
 now_ms = int(time.time() * 1000)
 approval_id = f"appr-{int(time.time())}"
-a_resp = post_json("/v1/agent/approval", {
+a_resp = post_json("/v1/bot/approval", {
     "to": target_node_id,
     "approvalId": approval_id,
     "sessionId": SESSION_ID,
@@ -168,7 +168,7 @@ if tm:
 
 # Step 6: Session Convergence to Idle
 print("\n--- 步骤 6: 会话结束，收敛为 idle 状态 ---")
-s_resp_idle = post_json("/v1/agent/session", {
+s_resp_idle = post_json("/v1/bot/session", {
     "to": target_node_id,
     "sessionId": SESSION_ID,
     "alias": "NetworkMonitor审查",

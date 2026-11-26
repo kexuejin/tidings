@@ -55,14 +55,6 @@ class AppShellSaveableStateGuardTest {
         )
     }
 
-    /**
-     * AGENTS 路由分支必须挂 `state.banner` 的 AppBanner。
-     *
-     * 建群失败时 controller 发的就是 banner（群名为空 / 超长 / 没有其他成员）；
-     * 这个分支不挂它，用户点「创建」就只是弹窗关了、屏幕上一个字都没有。
-     * 守卫取 AGENTS 分支的花括号块，断言里面有 `AppBanner(`——把横幅接线从
-     * 这个分支挪走，本条变红。
-     */
     @Test
     fun theStateBannerIsHostedOnceAtTheCompositionRoot() {
         val text = src()
@@ -76,11 +68,6 @@ class AppShellSaveableStateGuardTest {
         assertTrue(
             text.contains("controller::dismissBanner"),
             "横幅必须能关：onDismiss 接 controller。",
-        )
-        val agentsBranch = GuardSourceScan.bracedBlockAfter(text, "AppRoutes.AGENTS ->")
-        assertFalse(
-            agentsBranch.contains("AppBanner("),
-            "AGENTS 分支不许再自挂横幅：组合根已经画了一条，分支里再挂就是双横幅。",
         )
     }
 

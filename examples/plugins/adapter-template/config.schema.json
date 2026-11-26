@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "note": "plugin.yaml 的机器可读 schema（唯一口径）。tools/plugin-adapter-gate.py 与 adapter.py 都通过 config_loader.py 读这份文件，绝不各写一份必填字段清单。plugin.yaml 用 YAML 的可读子集（缩进 map + 行内 list），config_loader.py 用标准库解析，零第三方依赖。",
+  "requiredFields": [
+    "schemaVersion",
+    "pluginId",
+    "name",
+    "provider",
+    "cli",
+    "entrypointTemplate",
+    "modelFlag",
+    "defaultModel",
+    "outputFormat",
+    "capabilities"
+  ],
+  "providerKeys": ["driver"],
+  "placeholders": ["prompt", "model", "cli", "modelFlag"],
+  "outputFormats": ["plain", "jsonl"],
+  "capabilitiesAllowed": ["task-execution", "progress-stream", "artifact", "card"]
+}

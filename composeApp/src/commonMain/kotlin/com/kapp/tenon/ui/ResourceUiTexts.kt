@@ -5,31 +5,6 @@ package com.kapp.tenon.ui
 import com.kapp.tenon.domain.RelayUiTexts
 import com.kapp.tenon.domain.model.ScreenRecordUi
 import com.kapp.tenon.generated.resources.Res
-import com.kapp.tenon.generated.resources.orchestration_adjust_or_new_task
-import com.kapp.tenon.generated.resources.orchestration_send_as_adjustment
-import com.kapp.tenon.generated.resources.orchestration_send_as_new_task
-import com.kapp.tenon.generated.resources.orchestration_local_assignee
-import com.kapp.tenon.generated.resources.orchestration_stage_proto_1
-import com.kapp.tenon.generated.resources.orchestration_stage_proto_2
-import com.kapp.tenon.generated.resources.orchestration_stage_proto_3
-import com.kapp.tenon.generated.resources.orchestration_stage_impl_1
-import com.kapp.tenon.generated.resources.orchestration_stage_impl_2
-import com.kapp.tenon.generated.resources.orchestration_stage_impl_3
-import com.kapp.tenon.generated.resources.orchestration_team_ready
-import com.kapp.tenon.generated.resources.orchestration_unreviewed_notice
-import com.kapp.tenon.generated.resources.orchestration_chain_retry_unsupported
-import com.kapp.tenon.generated.resources.orchestration_revision_supersedes_card
-import com.kapp.tenon.generated.resources.orchestration_picked_worker
-import com.kapp.tenon.generated.resources.orchestration_diff_ready_prompt
-import com.kapp.tenon.generated.resources.orchestration_diff_ready_detail
-import com.kapp.tenon.generated.resources.orchestration_answered_no_changes
-import com.kapp.tenon.generated.resources.orchestration_answered_no_changes_detail
-import com.kapp.tenon.generated.resources.orchestration_stage_handoff_speech
-import com.kapp.tenon.generated.resources.orchestration_patch_hint_exists
-import com.kapp.tenon.generated.resources.orchestration_patch_hint_mismatch
-import com.kapp.tenon.generated.resources.orchestration_patch_hint_file_missing
-import com.kapp.tenon.generated.resources.orchestration_patch_hint_workspace_missing
-import com.kapp.tenon.generated.resources.orchestration_patch_hint_failed
 import com.kapp.tenon.generated.resources.agent_event_thinking_only_fallback
 import com.kapp.tenon.generated.resources.agent_invoke_action_fallback_local
 import com.kapp.tenon.generated.resources.agent_invoke_action_retry
@@ -115,78 +90,5 @@ internal object ResourceUiTexts : RelayUiTexts {
     override suspend fun agentEventThinkingOnlyFallback(): String =
         runCatching { getString(Res.string.agent_event_thinking_only_fallback) }.getOrNull().orEmpty()
 
-    // ---- 编排面文案（task-9）：内容语义由 :orchestration 声明，措辞在这里 ----
 
-    override suspend fun adjustOrNewTaskPrompt(excerpt: String): String =
-        runCatching { getString(Res.string.orchestration_adjust_or_new_task, excerpt) }.getOrNull().orEmpty()
-
-    override suspend fun sendAsAdjustmentLabel(): String =
-        runCatching { getString(Res.string.orchestration_send_as_adjustment) }.getOrNull().orEmpty()
-
-    override suspend fun sendAsNewTaskLabel(): String =
-        runCatching { getString(Res.string.orchestration_send_as_new_task) }.getOrNull().orEmpty()
-
-    override suspend fun localAssignee(role: String): String =
-        runCatching { getString(Res.string.orchestration_local_assignee, role) }.getOrNull() ?: role
-
-    override suspend fun stageRoles(prototype: Boolean): List<String> = runCatching {
-        if (prototype) {
-            listOf(
-                getString(Res.string.orchestration_stage_proto_1),
-                getString(Res.string.orchestration_stage_proto_2),
-                getString(Res.string.orchestration_stage_proto_3),
-            )
-        } else {
-            listOf(
-                getString(Res.string.orchestration_stage_impl_1),
-                getString(Res.string.orchestration_stage_impl_2),
-                getString(Res.string.orchestration_stage_impl_3),
-            )
-        }
-    }.getOrNull().orEmpty()
-
-    override suspend fun teamReadyBanner(role: String, seconds: Long): String =
-        runCatching { getString(Res.string.orchestration_team_ready, role, seconds) }.getOrNull().orEmpty()
-
-    override suspend fun unreviewedNotice(): String =
-        runCatching { getString(Res.string.orchestration_unreviewed_notice) }.getOrNull().orEmpty()
-
-    override suspend fun pickedWorkerNotice(name: String): String =
-        runCatching { getString(Res.string.orchestration_picked_worker, name) }.getOrNull().orEmpty()
-
-    override suspend fun chainRetryUnsupported(): String =
-        runCatching { getString(Res.string.orchestration_chain_retry_unsupported) }.getOrNull().orEmpty()
-
-    override suspend fun revisionSupersedesCard(): String =
-        runCatching { getString(Res.string.orchestration_revision_supersedes_card) }.getOrNull().orEmpty()
-
-    override suspend fun diffReadyPrompt(): String =
-        runCatching { getString(Res.string.orchestration_diff_ready_prompt) }.getOrNull().orEmpty()
-
-    override suspend fun diffReadyDetail(summary: String?, additions: Long, deletions: Long): String =
-        runCatching {
-            getString(Res.string.orchestration_diff_ready_detail, summary.orEmpty(), additions, deletions)
-        }.getOrNull().orEmpty()
-
-    override suspend fun answeredNoChangesBanner(answer: String): String = runCatching {
-        if (answer.isBlank()) {
-            getString(Res.string.orchestration_answered_no_changes)
-        } else {
-            getString(Res.string.orchestration_answered_no_changes_detail, answer)
-        }
-    }.getOrNull().orEmpty()
-
-    override suspend fun patchMergeHint(kind: String, detail: String): String {
-        val key = when (kind) {
-            "already-exists" -> Res.string.orchestration_patch_hint_exists
-            "does-not-apply" -> Res.string.orchestration_patch_hint_mismatch
-            "patch-missing" -> Res.string.orchestration_patch_hint_file_missing
-            "workspace-missing" -> Res.string.orchestration_patch_hint_workspace_missing
-            else -> Res.string.orchestration_patch_hint_failed
-        }
-        return runCatching { getString(key, detail.take(160)) }.getOrNull().orEmpty()
-    }
-
-    override suspend fun stageHandoffSpeech(workerRole: String, reviewerRole: String): String =
-        runCatching { getString(Res.string.orchestration_stage_handoff_speech, workerRole, reviewerRole) }.getOrNull().orEmpty()
 }

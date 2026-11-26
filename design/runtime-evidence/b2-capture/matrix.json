@@ -1,0 +1,442 @@
+{
+  "jfr": "design/runtime-evidence/b2-capture/b2.jfr",
+  "raw_event_counts": {
+    "NativeMethodSample": "2815",
+    "NativeLibrary": "2338",
+    "ThreadPark": "905",
+    "SystemProcess": "761",
+    "ObjectAllocationSample": "709",
+    "ModuleExport": "598",
+    "BooleanFlag": "490",
+    "ActiveSetting": "360",
+    "Checkpoint": "226",
+    "LongFlag": "162",
+    "ModuleRequire": "155",
+    "UnsignedLongFlag": "132",
+    "ThreadCPULoad": "71",
+    "ThreadAllocationStatistics": "70",
+    "ResidentSetSize": "59",
+    "JavaThreadStatistics": "59",
+    "ClassLoadingStatistics": "59",
+    "CompilerStatistics": "59",
+    "ExceptionStatistics": "59",
+    "CPULoad": "58",
+    "InitialEnvironmentVariable": "54",
+    "NetworkUtilization": "53",
+    "ExecuteVMOperation": "49",
+    "SafepointBegin": "48",
+    "InitialSecurityProperty": "48",
+    "TenuringDistribution": "45",
+    "ThreadSleep": "29",
+    "StringFlag": "29",
+    "IntFlag": "23",
+    "Deoptimization": "18",
+    "InitialSystemProperty": "18",
+    "UnsignedIntFlag": "15",
+    "DoubleFlag": "15",
+    "MetaspaceChunkFreeListSummary": "12",
+    "GCReferenceStatistics": "12",
+    "DirectBufferStatistics": "11",
+    "GCPhasePauseLevel1": "9",
+    "JavaMonitorWait": "8",
+    "ThreadStart": "6",
+    "GCHeapSummary": "6",
+    "GCHeapMemoryPoolUsage": "6",
+    "MetaspaceSummary": "6",
+    "ClassLoaderStatistics": "6",
+    "CodeCacheStatistics": "6",
+    "SymbolTableStatistics": "5",
+    "StringTableStatistics": "5",
+    "ExecutionSample": "5",
+    "ThreadEnd": "4",
+    "CompilationFailure": "4",
+    "ThreadContextSwitchRate": "4",
+    "GarbageCollection": "3",
+    "YoungGarbageCollection": "3",
+    "GCCPUTime": "3",
+    "GCPhasePause": "3",
+    "ClassRedefinition": "2",
+    "GCHeapMemoryUsage": "2",
+    "OldObjectSample": "2",
+    "PhysicalMemory": "2",
+    "GCConfiguration": "2",
+    "Metadata": "1",
+    "RetransformClasses": "1",
+    "JVMInformation": "1",
+    "OSInformation": "1",
+    "VirtualizationInformation": "1",
+    "CPUInformation": "1",
+    "CPUTimeStampCounter": "1",
+    "ProcessStart": "1",
+    "CompilerConfiguration": "1",
+    "CodeCacheConfiguration": "1",
+    "GCSurvivorConfiguration": "1",
+    "GCTLABConfiguration": "1",
+    "ActiveRecording": "1",
+    "GCHeapConfiguration": "1",
+    "YoungGenerationConfiguration": "1",
+    "FinalizerStatistics": "1",
+    "JavaMonitorEnter": "0",
+    "JavaMonitorInflate": "0",
+    "SyncOnValueBasedClass": "0",
+    "ContinuationFreeze": "0",
+    "ContinuationThaw": "0",
+    "ContinuationFreezeFast": "0",
+    "ContinuationFreezeSlow": "0",
+    "ContinuationThawFast": "0",
+    "ContinuationThawSlow": "0",
+    "ReservedStackActivation": "0",
+    "ClassLoad": "0",
+    "ClassDefine": "0",
+    "RedefineClasses": "0",
+    "ClassUnload": "0",
+    "IntFlagChanged": "0",
+    "UnsignedIntFlagChanged": "0",
+    "LongFlagChanged": "0",
+    "UnsignedLongFlagChanged": "0",
+    "DoubleFlagChanged": "0",
+    "BooleanFlagChanged": "0",
+    "StringFlagChanged": "0",
+    "MetaspaceGCThreshold": "0",
+    "ContainerConfiguration": "0",
+    "MetaspaceAllocationFailure": "0",
+    "MetaspaceOOM": "0",
+    "VirtualThreadStart": "0",
+    "PSHeapSummary": "0",
+    "ContainerCPUUsage": "0",
+    "G1HeapSummary": "0",
+    "ContainerCPUThrottling": "0",
+    "SystemGC": "0",
+    "ParallelOldGarbageCollection": "0",
+    "ContainerMemoryUsage": "0",
+    "OldGarbageCollection": "0",
+    "ContainerIOUsage": "0",
+    "X509Certificate": "0",
+    "G1GarbageCollection": "0",
+    "G1MMU": "0",
+    "EvacuationInformation": "0",
+    "ObjectCountAfterGC": "0",
+    "G1EvacuationYoungStatistics": "0",
+    "G1EvacuationOldStatistics": "0",
+    "G1BasicIHOP": "0",
+    "G1AdaptiveIHOP": "0",
+    "PromoteObjectInNewPLAB": "0",
+    "PromoteObjectOutsidePLAB": "0",
+    "PromotionFailed": "0",
+    "EvacuationFailed": "0",
+    "ConcurrentModeFailure": "0",
+    "GCPhasePauseLevel2": "0",
+    "GCPhasePauseLevel3": "0",
+    "GCPhasePauseLevel4": "0",
+    "GCPhaseConcurrent": "0",
+    "GCPhaseConcurrentLevel1": "0",
+    "GCPhaseConcurrentLevel2": "0",
+    "GCPhaseParallel": "0",
+    "AllocationRequiringGC": "0",
+    "G1HeapRegionTypeChange": "0",
+    "JITRestart": "0",
+    "Compilation": "0",
+    "CompilerPhase": "0",
+    "CompilerInlining": "0",
+    "CodeCacheFull": "0",
+    "SafepointStateSynchronization": "0",
+    "SafepointCleanup": "0",
+    "SafepointCleanupTask": "0",
+    "SafepointEnd": "0",
+    "Shutdown": "0",
+    "ObjectAllocationInNewTLAB": "0",
+    "ObjectAllocationOutsideTLAB": "0",
+    "NativeMemoryUsage": "0",
+    "NativeMemoryUsageTotal": "0",
+    "DumpReason": "0",
+    "DataLoss": "0",
+    "FileForce": "0",
+    "ThreadDump": "0",
+    "FileRead": "0",
+    "FileWrite": "0",
+    "SocketRead": "0",
+    "SocketWrite": "0",
+    "JavaExceptionThrow": "0",
+    "ObjectCount": "0",
+    "JavaErrorThrow": "0",
+    "G1HeapRegionInformation": "0",
+    "Deserialization": "0",
+    "ZYoungGarbageCollection": "0",
+    "ZOldGarbageCollection": "0",
+    "SecurityPropertyModification": "0",
+    "ZAllocationStall": "0",
+    "ZPageAllocation": "0",
+    "TLSHandshake": "0",
+    "ZRelocationSet": "0",
+    "ZRelocationSetGroup": "0",
+    "VirtualThreadPinned": "0",
+    "ZStatisticsCounter": "0",
+    "ZStatisticsSampler": "0",
+    "VirtualThreadSubmitFailed": "0",
+    "ZThreadPhase": "0",
+    "ZUncommit": "0",
+    "X509Validation": "0",
+    "ZUnmap": "0",
+    "ShenandoahHeapRegionStateChange": "0",
+    "ShenandoahHeapRegionInformation": "0",
+    "Flush": "0",
+    "HeapDump": "0",
+    "GCLocker": "0",
+    "JavaAgent": "0",
+    "NativeAgent": "0",
+    "VirtualThreadEnd": "0",
+    "SecurityProviderService": "0"
+  },
+  "events_parsed": 4434,
+  "allocation_top_classes": [
+    {
+      "class": "com.kapp.tenon.agent.plugins.PluginRegistry$list$$inlined$sortedBy$1",
+      "samples": 2,
+      "weight_mb": 0.0
+    },
+    {
+      "class": "com.kapp.tenon.domain.model.NetworkUi",
+      "samples": 1,
+      "weight_mb": 9.3
+    },
+    {
+      "class": "com.kapp.tenon.domain.RelayControllerScreenHistoryComponent$handleObserveScreenRecords$1$invokeSuspend$$inlined$map$1$2$1",
+      "samples": 1,
+      "weight_mb": 8.3
+    },
+    {
+      "class": "com.kapp.tenon.core.transport.PeerRegistry$list$lambda$0$$inlined$compareByDescending$1",
+      "samples": 1,
+      "weight_mb": 0.0
+    },
+    {
+      "class": "com.kapp.tenon.domain.RelayControllerAgentInvokeLeases$tickTimeouts$1",
+      "samples": 1,
+      "weight_mb": 0.0
+    }
+  ],
+  "kotlin_frames_top": [
+    [
+      "com.kapp.tenon.agent.ControlPlane.respond$tenon_agentNode",
+      58
+    ],
+    [
+      "com.kapp.tenon.agent.ControlPlane.handle",
+      13
+    ],
+    [
+      "com.kapp.tenon.agent.ControlPlane.readJsonObject$tenon_agentNode",
+      13
+    ],
+    [
+      "com.kapp.tenon.desktop.DesktopPlatformKt.localCandidateAddresses",
+      12
+    ],
+    [
+      "com.kapp.tenon.desktop.DesktopPlatformKt.localIpv4Addresses",
+      10
+    ],
+    [
+      "com.kapp.tenon.agent.ControlPlaneAgentRoutesKt.agentSession",
+      10
+    ],
+    [
+      "com.kapp.tenon.desktop.DesktopNetworkMonitor.rawSnapshot",
+      9
+    ],
+    [
+      "com.kapp.tenon.desktop.DesktopPlatformKt.localIpv6CandidateAddresses",
+      9
+    ],
+    [
+      "com.kapp.tenon.core.protocol.IpAddressUtils.parseIpv6Bytes",
+      8
+    ],
+    [
+      "com.kapp.tenon.desktop.DesktopPlatformKt.advertisedAddresses",
+      6
+    ],
+    [
+      "com.kapp.tenon.core.protocol.IpAddressUtils.getIpv6Scope",
+      6
+    ],
+    [
+      "com.kapp.tenon.desktop.DesktopPlatformKt.localIpv4Addresses$default",
+      5
+    ],
+    [
+      "com.kapp.tenon.agent.ControlPlaneMessageRoutesKt.send",
+      5
+    ],
+    [
+      "com.kapp.tenon.desktop.DesktopPlatformKt.localCandidateAddresses$default",
+      5
+    ],
+    [
+      "com.kapp.tenon.core.protocol.IpAddressUtils.isIpv6",
+      4
+    ],
+    [
+      "com.kapp.tenon.desktop.DesktopNetworkMonitor.pollLoop",
+      3
+    ],
+    [
+      "com.kapp.tenon.orchestration.DesktopExtension.syncTriggersTick",
+      3
+    ],
+    [
+      "com.kapp.tenon.agent.ControlPlane.start$lambda$0",
+      2
+    ],
+    [
+      "com.kapp.tenon.agent.plugins.PluginRegistry.list",
+      2
+    ],
+    [
+      "com.kapp.tenon.orchestration.DesktopExtension.access$syncTriggersTick",
+      2
+    ],
+    [
+      "com.kapp.tenon.orchestration.DesktopExtension$start$1.invokeSuspend",
+      2
+    ],
+    [
+      "com.kapp.tenon.core.protocol.IpAddressUtils.isIpv4",
+      2
+    ],
+    [
+      "com.kapp.tenon.core.protocol.IpAddressUtils.isProxyTunAddress",
+      2
+    ],
+    [
+      "com.kapp.tenon.domain.model.NetworkUi.copy",
+      1
+    ],
+    [
+      "com.kapp.tenon.domain.model.NetworkUi.copy$default",
+      1
+    ],
+    [
+      "com.kapp.tenon.domain.RelayController.startMdns",
+      1
+    ],
+    [
+      "com.kapp.tenon.domain.RelayController.access$startMdns",
+      1
+    ],
+    [
+      "com.kapp.tenon.domain.RelayController$start$6.invokeSuspend",
+      1
+    ],
+    [
+      "com.kapp.tenon.domain.RelayControllerScreenHistoryComponent$handleObserveScreenRecords$1$invokeSuspend$$inlined$map$1$2.emit",
+      1
+    ],
+    [
+      "com.kapp.tenon.agent.ControlPlaneAgentRoutesKt.agentSessions",
+      1
+    ],
+    [
+      "com.kapp.tenon.core.transport.PeerRegistry.list",
+      1
+    ],
+    [
+      "com.kapp.tenon.core.session.NodeRuntime.peerList",
+      1
+    ],
+    [
+      "com.kapp.tenon.domain.RelayController.refreshPeers",
+      1
+    ],
+    [
+      "com.kapp.tenon.domain.RelayController$observe$5.invokeSuspend",
+      1
+    ],
+    [
+      "com.kapp.tenon.orchestration.TriggerAssemblyKt.triggerManifestFingerprint",
+      1
+    ],
+    [
+      "com.kapp.tenon.domain.RelayControllerAgentInvokeLeases.tickTimeouts",
+      1
+    ],
+    [
+      "com.kapp.tenon.domain.RelayControllerAgentInvokeLeases.access$tickTimeouts",
+      1
+    ],
+    [
+      "com.kapp.tenon.domain.RelayControllerAgentInvokeLeases$startLeaseTicker$1.invokeSuspend",
+      1
+    ],
+    [
+      "com.kapp.tenon.core.session.SweepOnlyDiscoveryEngine$start$2.invokeSuspend$runRound",
+      1
+    ],
+    [
+      "com.kapp.tenon.core.session.SweepOnlyDiscoveryEngine$start$2.invokeSuspend",
+      1
+    ],
+    [
+      "com.kapp.tenon.core.session.NodeRuntime$startKnownPeerPersistence$2.invokeSuspend",
+      1
+    ],
+    [
+      "com.kapp.tenon.desktop.DesktopPlatformKt.shouldAdvertiseAddress",
+      1
+    ],
+    [
+      "com.kapp.tenon.core.protocol.IpAddressUtils.parseHexWord",
+      1
+    ]
+  ],
+  "thread_groups": [
+    [
+      "DefaultDispatcher",
+      403
+    ],
+    [
+      "ForkJoinPool",
+      279
+    ],
+    [
+      "kotlinx.coroutines.DefaultExecutor",
+      237
+    ],
+    [
+      "HTTP",
+      85
+    ],
+    [
+      "relay",
+      60
+    ],
+    [
+      "C1 CompilerThread0",
+      4
+    ],
+    [
+      "JFR Periodic Tasks",
+      3
+    ],
+    [
+      "Attach Listener",
+      2
+    ],
+    [
+      "JNA Cleaner",
+      2
+    ],
+    [
+      "process reaper",
+      1
+    ],
+    [
+      "Common",
+      1
+    ],
+    [
+      "Cleaner",
+      1
+    ]
+  ]
+}

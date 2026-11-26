@@ -1,0 +1,16 @@
+{
+  "pluginId": "auto-merge-risk-shadow",
+  "name": "Auto Merge Risk Shadow Decider",
+  "version": "0.1.0",
+  "type": "single",
+  "entrypoint": "python3 main.py",
+  "leader": {
+    "agentId": "auto-merge-shadow",
+    "name": "Auto Merge Risk Shadow",
+    "role": "Shadow-only diff risk decider"
+  },
+  "members": [],
+  "capabilities": ["auto-merge-risk-shadow", "task-execution", "progress-stream", "card"]
+,
+  "writeScope": { "worktreeOnly": true, "allowedRoots": ["quest-worktree"] }
+}
