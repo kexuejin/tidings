@@ -479,14 +479,18 @@ export class RunnerService {
       { value: "", label: `跟随 T3 默认（${defaultModelName}）` },
     ];
     const seenModelValues = new Set<string>([""]);
-    for (const p of scopedProviders) {
-      for (const m of p.models) {
-        const val = `${p.instanceId}::${m.slug}`;
-        if (seenModelValues.has(val)) continue;
-        seenModelValues.add(val);
-        const prefix = m.favorite ? "★ " : "";
-        const label = currentProvider ? `${prefix}${m.name}` : `${prefix}${p.displayName} · ${m.name}`;
-        modelOptions.push({ value: val, label });
+    // Favorites across all scoped providers come first, then remaining visible models.
+    for (const favPass of [true, false]) {
+      for (const p of scopedProviders) {
+        for (const m of p.models) {
+          if (m.favorite !== favPass) continue;
+          const val = `${p.instanceId}::${m.slug}`;
+          if (seenModelValues.has(val)) continue;
+          seenModelValues.add(val);
+          const prefix = m.favorite ? "★ " : "";
+          const label = currentProvider ? `${prefix}${m.name}` : `${prefix}${p.displayName} · ${m.name}`;
+          modelOptions.push({ value: val, label });
+        }
       }
     }
     if (currentSelectionKey && !seenModelValues.has(currentSelectionKey)) {

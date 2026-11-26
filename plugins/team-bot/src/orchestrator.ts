@@ -499,7 +499,11 @@ export class TeamOrchestrator {
         { value: "", label: `跟随默认模型（${defaultModelHint}）` },
       ];
       const seenValues = new Set<string>([""]);
+      // Keep per-role A2UI dropdown compact so multi-role surfaces stay safely within the 24 KiB A2UI wire budget
+      // (favorites always come first; full unfiltered catalog is always available in the /ui Web Console).
+      const MAX_A2UI_MODELS_PER_ROLE = 28;
       for (const t of liveTargets) {
+        if (roleModelOptions.length >= MAX_A2UI_MODELS_PER_ROLE + 1) break;
         const val = t.provider ? `${t.provider}::${t.model}` : t.model;
         if (!val || seenValues.has(val)) continue;
         seenValues.add(val);
