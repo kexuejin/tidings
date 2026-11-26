@@ -38,6 +38,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -840,9 +841,25 @@ private fun RenderNode(
 
         is A2uiNode.Select -> {
             val label = A2uiDocumentParser.resolveString(node.label, liveData)
+            val filterVal = node.filterByPath?.let { path ->
+                A2uiDocumentParser.resolveStringPath(path, "", liveData).trim()
+            }.orEmpty()
+            val visibleOptions = remember(node.options, node.filterByPath, filterVal) {
+                node.filteredOptions(filterVal)
+            }
             val current = A2uiDocumentParser.resolveStringPath(node.bindingPath, node.defaultValue, liveData)
-            val selectedLabel = node.options.firstOrNull { it.value == current }?.label
-                ?: current.ifBlank { node.options.firstOrNull()?.label.orEmpty() }
+            LaunchedEffect(node.id, filterVal, visibleOptions) {
+                if (
+                    !node.filterByPath.isNullOrBlank() &&
+                    current.isNotBlank() &&
+                    visibleOptions.none { it.value == current }
+                ) {
+                    onDataChange(node.bindingPath, JsonPrimitive(visibleOptions.firstOrNull()?.value.orEmpty()))
+                }
+            }
+            val selectedLabel = visibleOptions.firstOrNull { it.value == current }?.label
+                ?: visibleOptions.firstOrNull()?.label
+                ?: current
             var menuExpanded by remember(node.id) { mutableStateOf(false) }
             val borderColor = if (menuExpanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
             Column(
@@ -859,8 +876,8 @@ private fun RenderNode(
                 }
                 Box(modifier = Modifier.fillMaxWidth()) {
                     PressableSurface(
-                        onClick = { if (node.options.isNotEmpty()) menuExpanded = true },
-                        enabled = node.options.isNotEmpty(),
+                        onClick = { if (visibleOptions.isNotEmpty()) menuExpanded = true },
+                        enabled = visibleOptions.isNotEmpty(),
                         shape = ShapeRoles.Avatar,
                         color = MaterialTheme.colorScheme.background,
                         modifier = Modifier
@@ -897,7 +914,7 @@ private fun RenderNode(
                         onDismissRequest = { menuExpanded = false },
                         containerColor = MaterialTheme.colorScheme.surface,
                     ) {
-                        for (opt in node.options) {
+                        for (opt in visibleOptions) {
                             val selected = opt.value == current
                             DropdownMenuItem(
                                 text = {

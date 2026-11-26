@@ -472,29 +472,34 @@ export class RunnerService {
         : []),
     ];
 
-    const scopedProviders = currentProvider
-      ? catalog.providers.filter((p) => p.instanceId === currentProvider)
-      : catalog.providers;
-    const modelOptions: Array<{ value: string; label: string }> = [
-      { value: "", label: `跟随 T3 默认（${defaultModelName}）` },
+    // Always send all enabled providers' models tagged with `group: instanceId` so the native A2UI
+    // Select filters immediately in real-time via `filterByPath: "defaultProvider"` without a round-trip.
+    const modelOptions: Array<{ value: string; label: string; group?: string }> = [
+      { value: "", label: `跟随智能体默认（${defaultModelName}）` },
     ];
     const seenModelValues = new Set<string>([""]);
-    // Favorites across all scoped providers come first, then remaining visible models.
     for (const favPass of [true, false]) {
-      for (const p of scopedProviders) {
+      for (const p of catalog.providers) {
         for (const m of p.models) {
           if (m.favorite !== favPass) continue;
           const val = `${p.instanceId}::${m.slug}`;
           if (seenModelValues.has(val)) continue;
           seenModelValues.add(val);
           const prefix = m.favorite ? "★ " : "";
-          const label = currentProvider ? `${prefix}${m.name}` : `${prefix}${p.displayName} · ${m.name}`;
-          modelOptions.push({ value: val, label });
+          modelOptions.push({
+            value: val,
+            label: `${prefix}${p.displayName} · ${m.name}`,
+            group: p.instanceId,
+          });
         }
       }
     }
     if (currentSelectionKey && !seenModelValues.has(currentSelectionKey)) {
-      modelOptions.push({ value: currentSelectionKey, label: `当前已配置：${currentModel}` });
+      modelOptions.push({
+        value: currentSelectionKey,
+        label: `当前已配置：${currentModel}`,
+        ...(currentProvider ? { group: currentProvider } : {}),
+      });
     }
 
     const enabledProvidersSummary =
@@ -544,8 +549,9 @@ export class RunnerService {
             {
               id: "sel_model",
               component: "Select",
-              label: "默认模型（仅展示 T3 已启用且未隐藏的模型，★ 为收藏）",
+              label: "默认模型（自动按上方默认智能体实时过滤，★ 为收藏）",
               bindingPath: "defaultModel",
+              filterByPath: "defaultProvider",
               options: modelOptions,
               defaultValue: currentSelectionKey,
             },

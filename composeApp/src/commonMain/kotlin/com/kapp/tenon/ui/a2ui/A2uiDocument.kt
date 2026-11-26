@@ -42,6 +42,7 @@ public data class A2uiTabItem(
 public data class A2uiSelectOption(
     val value: String,
     val label: String,
+    val group: String? = null,
 )
 
 /**
@@ -148,7 +149,15 @@ public sealed class A2uiNode {
         val bindingPath: String,
         val options: List<A2uiSelectOption>,
         val defaultValue: String = "",
-    ) : A2uiNode()
+        val filterByPath: String? = null,
+    ) : A2uiNode() {
+        /** Filters [options] by [filterValue] when [filterByPath] is declared; ungrouped options always stay visible. */
+        public fun filteredOptions(filterValue: String): List<A2uiSelectOption> {
+            val clean = filterValue.trim()
+            if (filterByPath.isNullOrBlank() || clean.isEmpty()) return options
+            return options.filter { it.group.isNullOrBlank() || it.group == clean }
+        }
+    }
 
     public data class TextInput(
         override val id: String,
@@ -529,16 +538,17 @@ public object A2uiDocumentParser {
             "Select" -> {
                 val opts = (obj["options"] as? JsonArray).orEmpty().mapNotNull { el ->
                     val o = el as? JsonObject ?: return@mapNotNull null
-                    val v = o.str("value") ?: return@mapNotNull null
+                    val v = o.rawStr("value") ?: return@mapNotNull null
                     val l = o.str("label") ?: v
-                    A2uiSelectOption(value = v, label = l)
+                    A2uiSelectOption(value = v, label = l, group = o.str("group"))
                 }
                 A2uiNode.Select(
                     id = id,
                     label = obj["label"] ?: JsonPrimitive(""),
                     bindingPath = obj.str("bindingPath") ?: obj.str("path") ?: id,
                     options = opts,
-                    defaultValue = obj.str("defaultValue") ?: opts.firstOrNull()?.value.orEmpty(),
+                    defaultValue = obj.rawStr("defaultValue") ?: opts.firstOrNull()?.value.orEmpty(),
+                    filterByPath = obj.str("filterByPath"),
                 )
             }
             "TextInput" -> A2uiNode.TextInput(
@@ -621,6 +631,9 @@ public object A2uiDocumentParser {
 
     private fun JsonObject.str(key: String): String? =
         (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.takeIf { it.isNotEmpty() }
+
+    private fun JsonObject.rawStr(key: String): String? =
+        (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()
 
     private fun JsonObject.stringList(key: String): List<String> {
         val arr = this[key] as? JsonArray ?: return emptyList()

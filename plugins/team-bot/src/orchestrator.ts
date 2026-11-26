@@ -494,24 +494,29 @@ export class TeamOrchestrator {
           ? `${r.provider}::${r.model}`
           : r.model
         : "";
-      const liveTargets = this.runnerTargetsCache.get(eff.runner) ?? [];
-      const roleModelOptions: Array<{ value: string; label: string }> = [
+      const roleModelOptions: Array<{ value: string; label: string; group?: string }> = [
         { value: "", label: `跟随默认模型（${defaultModelHint}）` },
       ];
       const seenValues = new Set<string>([""]);
       // Keep per-role A2UI dropdown compact so multi-role surfaces stay safely within the 24 KiB A2UI wire budget
       // (favorites always come first; full unfiltered catalog is always available in the /ui Web Console).
-      const MAX_A2UI_MODELS_PER_ROLE = 28;
-      for (const t of liveTargets) {
-        if (roleModelOptions.length >= MAX_A2UI_MODELS_PER_ROLE + 1) break;
-        const val = t.provider ? `${t.provider}::${t.model}` : t.model;
-        if (!val || seenValues.has(val)) continue;
-        seenValues.add(val);
-        roleModelOptions.push({ value: val, label: t.label });
+      const runnersForRole = runnerIds.length > 0 ? runnerIds : [eff.runner];
+      const perRunnerCap = runnersForRole.length > 1 ? 14 : 28;
+      for (const srvId of runnersForRole) {
+        const targets = this.runnerTargetsCache.get(srvId) ?? [];
+        let addedForRunner = 0;
+        for (const t of targets) {
+          if (addedForRunner >= perRunnerCap) break;
+          const val = t.provider ? `${t.provider}::${t.model}` : t.model;
+          if (!val || seenValues.has(val)) continue;
+          seenValues.add(val);
+          roleModelOptions.push({ value: val, label: t.label, group: srvId });
+          addedForRunner += 1;
+        }
       }
       if (currentSelectionKey && !seenValues.has(currentSelectionKey)) {
         const display = r.provider ? `${r.provider} · ${r.model}` : (r.model ?? currentSelectionKey);
-        roleModelOptions.push({ value: currentSelectionKey, label: `当前已配置：${display}` });
+        roleModelOptions.push({ value: currentSelectionKey, label: `当前已配置：${display}`, group: eff.runner });
       }
       dataModel[`role_${roleId}_runner`] = r.runner ?? "";
       dataModel[`role_${roleId}_provider`] = r.provider ?? "";
@@ -546,8 +551,9 @@ export class TeamOrchestrator {
         {
           id: `cfg_model_${roleId}`,
           component: "Select",
-          label: `智能体与模型（实时同步自 ${eff.runner}，不选即跟随默认）`,
+          label: "智能体与模型（随上方执行引擎实时过滤，不选即跟随默认）",
           bindingPath: `role_${roleId}_model`,
+          filterByPath: `role_${roleId}_runner`,
           options: roleModelOptions,
           defaultValue: currentSelectionKey,
         },

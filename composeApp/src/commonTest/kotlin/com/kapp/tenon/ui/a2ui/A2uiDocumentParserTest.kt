@@ -264,4 +264,52 @@ class A2uiDocumentParserTest {
         assertEquals(null, A2uiDocumentParser.decodeDataImageUri("https://example.com/a.png"))
         assertEquals(null, A2uiDocumentParser.decodeDataImageUri(dataUri, maxBytes = 4))
     }
+
+    @Test
+    fun parsesCascadedSelectFilterByPathAndFiltersOptionsByGroup() {
+        val raw = """
+            [
+              {"createSurface":{"surfaceId":"cascade-1","catalogId":"$A2UI_V09_CATALOG_ID","rootId":"root"}},
+              {
+                "updateComponents": {
+                  "surfaceId": "cascade-1",
+                  "components": [
+                    {"id":"root","component":"Column","children":["sel_prov","sel_mod"]},
+                    {
+                      "id":"sel_prov",
+                      "component":"Select",
+                      "label":"Provider",
+                      "bindingPath":"defaultProvider",
+                      "options":[{"value":"","label":"Default"},{"value":"antigravity","label":"Antigravity"},{"value":"codex","label":"Codex"}]
+                    },
+                    {
+                      "id":"sel_mod",
+                      "component":"Select",
+                      "label":"Model",
+                      "bindingPath":"defaultModel",
+                      "filterByPath":"defaultProvider",
+                      "options":[
+                        {"value":"","label":"Follow Default"},
+                        {"value":"antigravity::gemini-4-neon","label":"Gemini 4 Neon","group":"antigravity"},
+                        {"value":"codex::gpt-6.2-sol","label":"GPT-6.2-Sol","group":"codex"}
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+        """.trimIndent()
+        val valid = assertIs<A2uiParseResult.Valid>(A2uiDocumentParser.parseRaw(raw))
+        val selMod = assertIs<A2uiNode.Select>(valid.document.components["sel_mod"])
+        assertEquals("defaultProvider", selMod.filterByPath)
+        assertEquals(3, selMod.filteredOptions("").size)
+        assertEquals(
+            listOf("", "antigravity::gemini-4-neon"),
+            selMod.filteredOptions("antigravity").map { it.value },
+        )
+        assertEquals(
+            listOf("", "codex::gpt-6.2-sol"),
+            selMod.filteredOptions("codex").map { it.value },
+        )
+    }
 }
