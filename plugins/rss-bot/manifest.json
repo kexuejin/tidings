@@ -1,0 +1,29 @@
+{
+  "pluginId": "rss-bot",
+  "name": "RSS Digest Bot",
+  "version": "0.1.0",
+  "entrypoint": "node src/main.ts",
+  "bots": [
+    {
+      "botId": "rss",
+      "displayName": "RSS",
+      "commands": [
+        { "name": "feeds", "description": "List subscribed RSS/Atom feeds" },
+        { "name": "add", "description": "Subscribe to an RSS/Atom feed URL" },
+        { "name": "remove", "description": "Unsubscribe from a feed by URL or name" },
+        { "name": "latest", "description": "Fetch latest entries as an A2UI digest card" }
+      ]
+    }
+  ],
+  "ui": {
+    "a2uiCatalog": "https://tenon.app/catalogs/relay-v0.9.json",
+    "pages": [
+      { "id": "digest", "title": "RSS Digest", "placement": "nav" },
+      { "id": "settings", "title": "RSS Subscriptions", "placement": "plugin" }
+    ]
+  },
+  "mcp": {
+    "server": null,
+    "consumes": []
+  }
+}
