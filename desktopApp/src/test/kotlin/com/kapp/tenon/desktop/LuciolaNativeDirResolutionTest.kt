@@ -52,6 +52,10 @@ class LuciolaNativeDirResolutionTest {
     /** 判据里唯一的"正确写法"标记。换写法可以，但两处必须同时换 —— 见 [bothScriptsAgree]。 */
     private val marker = "project.rootDir.resolve("
 
+    private val coreResolverBlock = "fun resolveLuciolaNativeDir()"
+    private val desktopResolverBlock = "fun desktopLuciolaNativeDir()"
+    private val javaExecBlock = "tasks.withType<JavaExec>().configureEach"
+
     private fun liveCore(): String = GuardSourceScan.stripComments(GuardSourceScan.read(coreScript))
 
     private fun liveDesktop(): String = GuardSourceScan.stripComments(GuardSourceScan.read(desktopScript))
@@ -64,9 +68,9 @@ class LuciolaNativeDirResolutionTest {
      */
     private fun judge(core: String, desktop: String): Boolean {
         if (core.isBlank() || desktop.isBlank()) return false
-        return resolvesInside(core, "fun resolveLuciolaNativeDir()") &&
-            resolvesInside(desktop, "fun desktopLuciolaNativeDir()") &&
-            resolvesInside(desktop, "tasks.withType<JavaExec>().configureEach")
+        return resolvesInside(core, coreResolverBlock) &&
+            resolvesInside(desktop, desktopResolverBlock) &&
+            resolvesInside(desktop, javaExecBlock)
     }
 
     /** 取 `marker` 之后第一对平衡花括号（即函数/配置块体），要求体内出现解析标记。 */
@@ -106,10 +110,10 @@ class LuciolaNativeDirResolutionTest {
         val desktop = liveDesktop()
         assertTrue(judge(core, desktop), "前提：真实源码当前应判绿")
 
-        // 每一处出现都必须"拿掉就红"。只断言"至少有一处"会漏掉第二份实现 ——
-        // 而两份实现的漂移正是这条守卫存在的理由。
-        val coreHits = core.indicesOf(marker)
-        assertTrue(coreHits.isNotEmpty(), "$coreScript 里找不到 `$marker`")
+        // 只枚举 judge 真正读取的三个关键块。版本文件读取、原生缓存根解析等块外的
+        // 同名 marker 不属于本判据，不能要求删除后变红。
+        val coreHits = criticalMarkerIndices(core, coreResolverBlock)
+        assertTrue(coreHits.isNotEmpty(), "$coreScript 的 $coreResolverBlock 里找不到 `$marker`")
         coreHits.forEach { at ->
             assertFalse(
                 judge(core.removeRange(at, at + marker.length), desktop),
@@ -117,12 +121,30 @@ class LuciolaNativeDirResolutionTest {
             )
         }
 
-        val desktopHits = desktop.indicesOf(marker)
-        assertTrue(desktopHits.isNotEmpty(), "$desktopScript 里找不到 `$marker`")
+        val desktopHits = criticalMarkerIndices(desktop, desktopResolverBlock, javaExecBlock)
+        assertTrue(desktopHits.isNotEmpty(), "$desktopScript 的关键块里找不到 `$marker`")
         desktopHits.forEach { at ->
             assertFalse(
                 judge(core, desktop.removeRange(at, at + marker.length)),
                 "$desktopScript 第 ${desktop.lineOf(at)} 行的 `$marker` 拿掉之后判据仍绿 —— 它没被真正检查",
+            )
+        }
+    }
+
+    @Test
+    fun markersOutsideCriticalBlocksDoNotAffectTheJudge() {
+        val core = liveCore()
+        val desktop = liveDesktop()
+        val criticalHits = criticalMarkerIndices(desktop, desktopResolverBlock, javaExecBlock).toSet()
+        val nonCriticalHits = desktop.indicesOf(marker).filterNot { it in criticalHits }
+        assertTrue(
+            nonCriticalHits.isNotEmpty(),
+            "$desktopScript 应有关键块外的 `$marker`（例如读取版本文件），否则这条反面对照没有覆盖到东西",
+        )
+        nonCriticalHits.forEach { at ->
+            assertTrue(
+                judge(core, desktop.removeRange(at, at + marker.length)),
+                "$desktopScript 第 ${desktop.lineOf(at)} 行的 `$marker` 位于判据关键块之外，删除它不应改变判据",
             )
         }
     }
@@ -165,6 +187,14 @@ class LuciolaNativeDirResolutionTest {
         assertFalse(judge("", ""), "空源码必须判红")
         assertFalse(judge(liveCore(), ""), "只有一半源码时必须判红")
     }
+
+    /** 只取指定关键块内的 marker，并把块内偏移换回全文偏移，供定点删除变异使用。 */
+    private fun criticalMarkerIndices(text: String, vararg blockMarkers: String): List<Int> =
+        blockMarkers.flatMap { blockMarker ->
+            val block = GuardSourceScan.bracedBlockAfter(text, blockMarker)
+            val blockStart = text.indexOf('{', text.indexOf(blockMarker)) + 1
+            block.indicesOf(marker).map { blockStart + it }
+        }
 
     private fun String.indicesOf(needle: String): List<Int> {
         val out = ArrayList<Int>()
