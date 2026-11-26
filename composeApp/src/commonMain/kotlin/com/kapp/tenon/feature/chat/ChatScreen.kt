@@ -1012,6 +1012,7 @@ fun ChatScreen(
                         peerId = peerId,
                         now = now,
                         agentSlice = agentSlice,
+                        avatarCache = data.avatarCache,
                         listState = listState,
                         isNearBottom = isNearBottom,
                         historyAtBeginning = historyAtBeginning,

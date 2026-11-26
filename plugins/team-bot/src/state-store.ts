@@ -24,6 +24,8 @@ export interface TaskRunRecord {
   hops: number;
   maxHops: number;
   modelLabel: string | null;
+  teamId: string | null;
+  teamName: string | null;
   projectId: string | null;
   projectName: string | null;
   projectPath: string | null;
@@ -134,6 +136,8 @@ export class TeamStateStore {
         hops INTEGER NOT NULL DEFAULT 0,
         max_hops INTEGER NOT NULL DEFAULT 4,
         model_label TEXT,
+        team_id TEXT,
+        team_name TEXT,
         project_id TEXT,
         project_name TEXT,
         project_path TEXT,
@@ -158,6 +162,8 @@ export class TeamStateStore {
       ),
     );
     for (const [col, def] of [
+      ["team_id", "TEXT"],
+      ["team_name", "TEXT"],
       ["project_id", "TEXT"],
       ["project_name", "TEXT"],
       ["project_path", "TEXT"],
@@ -439,6 +445,8 @@ export class TeamStateStore {
       hops: Number(row.hops ?? 0),
       maxHops: Number(row.max_hops ?? 4),
       modelLabel: typeof row.model_label === "string" ? row.model_label : null,
+      teamId: typeof row.team_id === "string" ? row.team_id : null,
+      teamName: typeof row.team_name === "string" ? row.team_name : null,
       projectId: typeof row.project_id === "string" ? row.project_id : null,
       projectName: typeof row.project_name === "string" ? row.project_name : null,
       projectPath: typeof row.project_path === "string" ? row.project_path : null,
@@ -463,6 +471,8 @@ export class TeamStateStore {
     lane: TaskLane;
     maxHops: number;
     modelLabel?: string | null;
+    teamId?: string | null;
+    teamName?: string | null;
     projectId?: string | null;
     projectName?: string | null;
     projectPath?: string | null;
@@ -477,9 +487,9 @@ export class TeamStateStore {
       .prepare(
         `INSERT INTO task_runs (
            run_id, conversation_id, title, prompt, role_id, lane, verdict, hops, max_hops,
-           model_label, project_id, project_name, project_path, worktree_path,
+           model_label, team_id, team_name, project_id, project_name, project_path, worktree_path,
            branch, external_ref, diff_summary, summary, timeline_json, started_at, updated_at, finished_at
-         ) VALUES (?, ?, ?, ?, ?, ?, NULL, 0, ?, ?, ?, ?, ?, NULL, NULL, NULL, NULL, ?, ?, ?, ?, NULL)`,
+         ) VALUES (?, ?, ?, ?, ?, ?, NULL, 0, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, NULL, ?, ?, ?, ?, NULL)`,
       )
       .run(
         input.runId,
@@ -490,6 +500,8 @@ export class TeamStateStore {
         input.lane,
         input.maxHops,
         input.modelLabel ?? null,
+        input.teamId ?? null,
+        input.teamName ?? null,
         input.projectId ?? null,
         input.projectName ?? null,
         input.projectPath ?? null,
@@ -516,6 +528,8 @@ export class TeamStateStore {
       verdict?: string | null;
       hops?: number;
       modelLabel?: string | null;
+      teamId?: string | null;
+      teamName?: string | null;
       projectId?: string | null;
       projectName?: string | null;
       projectPath?: string | null;
@@ -538,6 +552,7 @@ export class TeamStateStore {
       .prepare(
         `UPDATE task_runs
          SET role_id = ?, lane = ?, verdict = ?, hops = ?, model_label = ?,
+             team_id = ?, team_name = ?,
              project_id = ?, project_name = ?, project_path = ?, worktree_path = ?,
              branch = ?, external_ref = ?, diff_summary = ?, summary = ?, timeline_json = ?,
              updated_at = ?, finished_at = ?
@@ -549,6 +564,8 @@ export class TeamStateStore {
         patch.verdict !== undefined ? patch.verdict : existing.verdict,
         patch.hops !== undefined ? patch.hops : existing.hops,
         patch.modelLabel !== undefined ? patch.modelLabel : existing.modelLabel,
+        patch.teamId !== undefined ? patch.teamId : existing.teamId,
+        patch.teamName !== undefined ? patch.teamName : existing.teamName,
         patch.projectId !== undefined ? patch.projectId : existing.projectId,
         patch.projectName !== undefined ? patch.projectName : existing.projectName,
         patch.projectPath !== undefined ? patch.projectPath : existing.projectPath,

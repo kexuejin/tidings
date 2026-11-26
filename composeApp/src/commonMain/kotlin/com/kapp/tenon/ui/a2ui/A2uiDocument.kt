@@ -66,6 +66,8 @@ public sealed class A2uiNode {
         val tone: A2uiTone = A2uiTone.DEFAULT,
         val badge: JsonElement? = null,
         val badgeTone: A2uiTone = A2uiTone.MUTED,
+        val avatar: Int? = null,
+        val avatarImage: JsonElement? = null,
     ) : A2uiNode()
     public data class ListContainer(override val id: String, val children: List<String>) : A2uiNode()
     public data class Tabs(override val id: String, val tabs: List<A2uiTabItem>) : A2uiNode()
@@ -188,6 +190,16 @@ public sealed class A2uiNode {
         val actionId: String,
         val tone: A2uiTone = A2uiTone.DANGER,
         val disabled: JsonElement? = null,
+    ) : A2uiNode()
+
+    public data class AvatarPicker(
+        override val id: String,
+        val label: JsonElement,
+        val bindingPath: String,
+        val defaultAvatar: Int = 0,
+        val imageBindingPath: String? = null,
+        val defaultImagePath: String = "",
+        val previewName: JsonElement? = null,
     ) : A2uiNode()
 
     public data class Unknown(
@@ -470,6 +482,8 @@ public object A2uiDocumentParser {
                 tone = parseTone(obj.str("tone")),
                 badge = obj["badge"],
                 badgeTone = parseTone(obj.str("badgeTone") ?: "muted"),
+                avatar = (obj["avatar"] as? JsonPrimitive)?.content?.toIntOrNull()?.takeIf { it in 0..199 },
+                avatarImage = obj["avatarImage"],
             )
             "List" -> A2uiNode.ListContainer(id, obj.stringList("children"))
             "Tabs" -> {
@@ -597,6 +611,15 @@ public object A2uiDocumentParser {
                 actionId = extractActionId(obj, id),
                 tone = parseTone(obj.str("tone") ?: obj.str("variant") ?: "danger"),
                 disabled = obj["disabled"],
+            )
+            "AvatarPicker" -> A2uiNode.AvatarPicker(
+                id = id,
+                label = obj["label"] ?: JsonPrimitive(""),
+                bindingPath = obj.str("bindingPath") ?: obj.str("path") ?: id,
+                defaultAvatar = (obj["defaultAvatar"] as? JsonPrimitive)?.content?.toIntOrNull()?.coerceIn(-1, 199) ?: 0,
+                imageBindingPath = obj.str("imageBindingPath"),
+                defaultImagePath = obj.rawStr("defaultImagePath").orEmpty(),
+                previewName = obj["previewName"],
             )
             else -> A2uiNode.Unknown(id = id, rawType = compType)
         }

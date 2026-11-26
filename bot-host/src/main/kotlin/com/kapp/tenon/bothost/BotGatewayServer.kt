@@ -98,6 +98,19 @@ private data class AdminRevokedBotResponse(
     val revoked: Boolean,
 )
 
+@Serializable
+private data class PluginSyncBotsRequest(
+    val bots: List<ManifestBotSpec> = emptyList(),
+    val webhookUrl: String? = null,
+)
+
+@Serializable
+private data class PluginSyncBotsResponse(
+    val ok: Boolean = true,
+    val pluginId: String,
+    val bots: List<PublicBotDescriptor>,
+)
+
 /**
  * Local loopback HTTP Bot Gateway (pure IM Bot base + A2UI surface proxy).
  *
@@ -148,6 +161,7 @@ public class BotGatewayServer(
         http.createContext("/v1/bots") { ex -> handleSafely(ex, ::handlePublicBots) }
         http.createContext("/v1/bot/updates") { ex -> handleSafely(ex, ::handleUpdates) }
         http.createContext("/v1/bot/send") { ex -> handleSafely(ex, ::handleSend) }
+        http.createContext("/v1/plugin/bots/sync") { ex -> handleSafely(ex, ::handlePluginSyncBots) }
         http.createContext("/v1/ui/pages") { ex -> handleSafely(ex, ::handleUiPagesCatalog) }
         http.createContext("/v1/ui/surface") { ex -> handleSafely(ex, ::handleUiSurfaceProxy) }
         http.createContext("/v1/ui/action") { ex -> handleSafely(ex, ::handleUiActionProxy) }
@@ -456,6 +470,42 @@ public class BotGatewayServer(
         val revoked = registry.revokeBot(req.botId)
         val resp = AdminRevokedBotResponse(botId = req.botId.trim(), revoked = revoked)
         writeJson(exchange, 200, json.encodeToString(AdminRevokedBotResponse.serializer(), resp))
+    }
+
+    private fun handlePluginSyncBots(exchange: HttpExchange) {
+        if (exchange.requestMethod != "POST") {
+            writeError(exchange, 405, "method_not_allowed")
+            return
+        }
+        val principal = authenticateExchange(exchange)
+        if (principal == null) {
+            writeError(exchange, 401, "unauthorized", "Missing or invalid Bearer token")
+            return
+        }
+        if (principal !is TokenAuthPrincipal.PluginBundle) {
+            writeError(exchange, 403, "forbidden", "Only plugin-scoped tokens may synchronize plugin bots")
+            return
+        }
+        val raw = readBoundedBody(exchange, BotHostConstants.MAX_HTTP_BODY_BYTES)
+            ?: return writeError(exchange, 413, "payload_too_large")
+        val req = runCatching { json.decodeFromString(PluginSyncBotsRequest.serializer(), raw) }.getOrNull()
+            ?: return writeError(exchange, 400, "invalid_json")
+        runCatching {
+            registry.syncPluginBots(
+                pluginId = principal.pluginId,
+                botSpecs = req.bots,
+                webhookUrl = req.webhookUrl,
+            )
+        }.onFailure { err ->
+            writeError(exchange, 400, "invalid_bot_sync", err.message)
+            return
+        }
+        val owned = registry.listPublicCatalog().filter { it.pluginId == principal.pluginId }
+        val resp = PluginSyncBotsResponse(
+            pluginId = principal.pluginId,
+            bots = owned,
+        )
+        writeJson(exchange, 200, json.encodeToString(PluginSyncBotsResponse.serializer(), resp))
     }
 
     private fun authorizeAdmin(exchange: HttpExchange): Boolean {

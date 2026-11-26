@@ -21,6 +21,7 @@ import com.kapp.tenon.domain.model.MessageUi
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.nio.file.Files
 import java.nio.file.Path
 import java.util.UUID
 
@@ -136,6 +137,10 @@ public class DesktopBotHostBridge private constructor(
     @Volatile
     private var attachedController: RelayController? = null
 
+    private val registryListenerHandle: AutoCloseable = registry.addChangeListener {
+        attachedController?.let { syncRegisteredBotsTo(it) }
+    }
+
     public fun start(restoreEnabled: Boolean = true): DesktopBotHostBridge {
         gateway.start()
         if (restoreEnabled) {
@@ -173,9 +178,22 @@ public class DesktopBotHostBridge private constructor(
         syncRegisteredBotsTo(controller)
     }
 
-    /** 将本机已注册 Bot 公开目录（含斜杠命令）推给 [RelayController]，供选择器与命令补全实时展示。 */
+    /** 将本机已注册 Bot 公开目录（含斜杠命令与专属头像）推给 [RelayController]，供选择器、气泡与命令补全实时展示。 */
     public fun syncRegisteredBotsTo(controller: RelayController) {
+        val botAvatarBytes = LinkedHashMap<String, ByteArray>()
         val list = registry.listPublicCatalog().map { desc ->
+            val avatarHash = desc.avatarHash
+            if (avatarHash != null) {
+                val filePath = registry.getBot(desc.botId)?.avatarFilePath
+                if (!filePath.isNullOrBlank()) {
+                    runCatching {
+                        val path = Path.of(filePath)
+                        if (Files.isRegularFile(path) && Files.size(path) in 1L..(512L * 1024L)) {
+                            botAvatarBytes[avatarHash] = Files.readAllBytes(path)
+                        }
+                    }
+                }
+            }
             com.kapp.tenon.domain.model.RegisteredBotUi(
                 botId = desc.botId,
                 senderId = desc.senderId,
@@ -189,9 +207,11 @@ public class DesktopBotHostBridge private constructor(
                         description = cmd.description,
                     )
                 },
+                avatar = desc.avatar,
+                avatarHash = avatarHash,
             )
         }
-        controller.updateRegisteredBots(list)
+        controller.updateRegisteredBots(list, botAvatarBytes)
     }
 
     public fun detachFromController(controller: RelayController) {

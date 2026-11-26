@@ -286,6 +286,7 @@ private fun narrowIdentityView(
     agentWorkspaces = agent.agentWorkspaces,
     agentGrants = agent.agentGrants,
     pendingGrantRequests = agent.pendingGrantRequests,
+    registeredBots = agent.registeredBots,
     sessionPageLoading = agent.sessionPageLoading,
     sessionPageExhausted = agent.sessionPageExhausted,
 )
@@ -421,6 +422,8 @@ fun selectableChatTargets(
             nick = label,
             caps = listOf(MsgTypes.CAP_AGENT),
             online = bot.online,
+            avatar = bot.avatar,
+            avatarHash = bot.avatarHash,
         )
     }
     for (group in settingsSlice.settings.groups) {

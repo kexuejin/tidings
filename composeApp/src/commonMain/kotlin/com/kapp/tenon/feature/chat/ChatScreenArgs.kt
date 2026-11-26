@@ -56,6 +56,7 @@ data class ChatScreenState(
     val nodeSlice: NodeSlice,
     val settingsSlice: SettingsSlice,
     val chromeSlice: ChromeSlice,
+    val avatarCache: Map<String, ByteArray> = emptyMap(),
     val peerId: String?,
     /**
      * 用户是从哪个**工作区**进来的；null = 直接在跟这个节点聊天（不按工作区收窄）。

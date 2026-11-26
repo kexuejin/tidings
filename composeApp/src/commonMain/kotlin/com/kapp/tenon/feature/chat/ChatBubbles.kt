@@ -266,7 +266,12 @@ internal fun DeliveryCheckmark(
  * 没有「发送者 → 颜色」这条规则，所以底色与图形走**已有的头像权威源**
  * （[PeerAvatar] → `AvatarPalette.resolveBg`），不另发明一套。
  */
-internal data class ChatAvatar(val name: String, val avatar: Int?, val isAgent: Boolean)
+internal data class ChatAvatar(
+    val name: String,
+    val avatar: Int?,
+    val isAgent: Boolean,
+    val avatarBytes: ByteArray? = null,
+)
 
 @Composable
 internal fun MessageBubble(
@@ -395,6 +400,7 @@ internal fun MessageBubble(
                             isAgent = av.isAgent,
                             size = messageAvatarSize,
                             avatar = av.avatar,
+                            avatarBytes = av.avatarBytes,
                             shape = ShapeRoles.Avatar,
                         )
                     }

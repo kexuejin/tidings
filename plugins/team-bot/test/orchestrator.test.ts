@@ -712,3 +712,152 @@ test("first-class projects with aliases, multi-project session isolation, and hu
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("zero-role cold start, @guide chat team proposal confirmation, dynamic bot sync, avatars, and multi-team routing", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "tenon-team-studio-"));
+  const rosterFile = join(dir, "team-roster.json");
+  const avatarsDir = join(dir, "avatars");
+  try {
+    const runners = new FakeMultiRunnerClient(["t3code"]);
+    const syncedSnapshots: Array<Array<{ botId: string; displayName: string; avatar: number; avatarFilePath?: string | null }>> = [];
+    const sender = new RecordingSender();
+    (sender as unknown as { syncBots: (bots: Array<{ botId: string; displayName: string; avatar: number; avatarFilePath?: string | null }>) => Promise<void> }).syncBots =
+      async (bots) => {
+        syncedSnapshots.push(bots);
+      };
+
+    runners.turnHandler = (_serverId, _sessionId, args) => {
+      const prompt = String(args.prompt ?? "");
+      if (args.outputSchema && prompt.includes("Mode: Built-in Onboarding Guide")) {
+        return {
+          status: "done",
+          text: "Proposing product team",
+          structuredOutput: {
+            action: "propose_team",
+            reply: "为你设计了「产品创新队」，请确认上线：",
+            proposed_team: {
+              team_id: "product-lab",
+              name: "产品创新队",
+              description: "负责产品策划与体验设计",
+              avatar: 128,
+              workflow_mode: "leader_auto",
+              leader: {
+                role_id: "pm",
+                display_name: "产品负责人",
+                title: "产品 Leader",
+                description: "统筹需求并协调调研与设计",
+                avatar: 128,
+                base_prompt: "你是产品负责人 @pm。",
+              },
+              members: [
+                {
+                  role_id: "researcher",
+                  display_name: "用户研究员",
+                  title: "用户洞察",
+                  description: "整理竞品与用户痛点",
+                  avatar: 196,
+                  isolation: "none",
+                  base_prompt: "你是研究员 @researcher。",
+                },
+                {
+                  role_id: "designer",
+                  display_name: "交互设计师",
+                  title: "体验方案",
+                  description: "输出信息架构与交互方案",
+                  avatar: 83,
+                  isolation: "none",
+                  base_prompt: "你是设计师 @designer。",
+                },
+              ],
+              pipeline_order: ["researcher", "designer"],
+            },
+          },
+        };
+      }
+      if (args.outputSchema && prompt.includes('Current Team: "产品创新队"')) {
+        return {
+          status: "done",
+          text: "Dispatching pipeline",
+          structuredOutput: {
+            action: "pipeline",
+            project: null,
+            pipeline_roles: ["researcher", "designer"],
+            reply: "已安排调研与交互设计接力完成。",
+            task_prompt: "设计一个简洁的智能体团队引导页",
+          },
+        };
+      }
+      return { status: "done", text: `Stage output for: ${prompt.slice(0, 40)}` };
+    };
+
+    const store = new TeamStateStore(":memory:");
+    const orch = new TeamOrchestrator({
+      config: makeConfig({ coordinatorBotId: "guide", roles: {} }),
+      baseDir,
+      rosterFilePath: rosterFile,
+      avatarsDir,
+      startEmptyIfMissing: true,
+      runners,
+      store,
+      sender,
+      chiefSchema,
+      reviewSchema,
+    });
+
+    // 1. Cold start has 0 custom roles and renders zero-role onboarding board under 24 KiB
+    assert.equal(orch.getRosterStore().isZeroRoleMode(), true);
+    const emptyBoard = orch.getUiSurface("board");
+    assert.ok(JSON.stringify(emptyBoard).includes("零角色引导"));
+    assert.ok(Buffer.byteLength(JSON.stringify(emptyBoard), "utf8") < 24 * 1024);
+
+    // 2. Chat with @guide -> emits proposal confirmation card (not yet live until user confirms)
+    await orch.handleEvent(msgEvent({ botId: "guide", conversationId: "bot:h:guide", text: "帮我建一个产品创新团队" }));
+    assert.equal(orch.getRosterStore().isZeroRoleMode(), true);
+    const pending = orch.getRosterStore().listPendingProposals();
+    assert.equal(pending.length, 1);
+    assert.equal(pending[0].kind, "team");
+    const propMsg = sender.messages.find((m) => Array.isArray(m.a2ui) && JSON.stringify(m.a2ui).includes("confirm_proposal:"));
+    assert.ok(propMsg, "expected A2UI confirmation card in chat");
+
+    // 3. User clicks confirm_proposal -> team & roles created and synced to host with avatars
+    await orch.handleEvent({
+      schemaVersion: 1,
+      eventId: "cb-confirm-1",
+      type: "callback",
+      botId: "guide",
+      conversationId: "bot:h:guide",
+      messageId: "m-cb-1",
+      senderId: "human-1",
+      surfaceId: pending[0].surfaceId,
+      actionId: `confirm_proposal:${pending[0].proposalId}`,
+      ts: Date.now(),
+    });
+    assert.equal(orch.getRosterStore().isZeroRoleMode(), false);
+    assert.equal(orch.getRosterStore().listTeams().length, 1);
+    const lastSync = syncedSnapshots[syncedSnapshots.length - 1];
+    assert.ok(lastSync.some((b) => b.botId === "pm" && b.avatar === 128));
+    assert.ok(lastSync.some((b) => b.botId === "designer" && b.avatar === 83));
+
+    // 4. Upload custom PNG avatar bytes for @pm -> persisted & re-synced to host
+    const tinyPng = Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489", "hex");
+    const updatedPm = await orch.uploadRoleAvatarBytes("pm", tinyPng);
+    assert.ok(updatedPm.avatarFilePath?.endsWith("pm.png"));
+    assert.ok(syncedSnapshots[syncedSnapshots.length - 1].some((b) => b.botId === "pm" && b.avatarFilePath === updatedPm.avatarFilePath));
+
+    // 5. Chat with newly created Team Leader @pm -> dynamically executes researcher -> designer pipeline!
+    await orch.handleEvent(msgEvent({ botId: "pm", conversationId: "group:product", text: "帮我设计引导页" }));
+    assert.ok(sender.messages.some((m) => m.botId === "researcher"));
+    assert.ok(sender.messages.some((m) => m.botId === "designer"));
+
+    // 6. All 3 redesigned A2UI pages stay strictly below Tenon's 24 KiB frame limit
+    for (const page of ["board", "studio", "projects"]) {
+      const a2ui = orch.getUiSurface(page);
+      const bytes = Buffer.byteLength(JSON.stringify(a2ui), "utf8");
+      assert.ok(bytes < 24 * 1024, `A2UI page '${page}' exceeded 24 KiB: ${bytes} bytes`);
+    }
+
+    store.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

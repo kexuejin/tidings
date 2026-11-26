@@ -63,6 +63,8 @@ import androidx.compose.ui.unit.dp
 import com.kapp.tenon.core.fs.readFileBytes
 import com.kapp.tenon.feature.chat.MarkdownMessage
 import com.kapp.tenon.generated.resources.Res
+import com.kapp.tenon.generated.resources.a2ui_avatar_clear_image
+import com.kapp.tenon.generated.resources.a2ui_avatar_custom_path_label
 import com.kapp.tenon.generated.resources.a2ui_cancel_label
 import com.kapp.tenon.generated.resources.a2ui_confirm_label
 import com.kapp.tenon.generated.resources.a2ui_fallback_badge
@@ -76,6 +78,8 @@ import com.kapp.tenon.ui.components.AppButtonSize
 import com.kapp.tenon.ui.components.AppButtonTone
 import com.kapp.tenon.ui.components.AppOutlinedButton
 import com.kapp.tenon.ui.components.AppSwitch
+import com.kapp.tenon.ui.components.AvatarPalette
+import com.kapp.tenon.ui.components.PeerAvatar
 import com.kapp.tenon.ui.components.PressableSurface
 import com.kapp.tenon.ui.theme.ComponentSizes
 import com.kapp.tenon.ui.theme.IconSizes
@@ -382,12 +386,28 @@ private fun RenderNode(
                 ) {
                     val cardBadgeText = node.badge?.let { A2uiDocumentParser.resolveString(it, liveData) }
                         ?.takeIf { it.isNotBlank() }
-                    if (!node.title.isNullOrBlank() || cardBadgeText != null) {
+                    val cardAvatarImageSrc = node.avatarImage?.let { A2uiDocumentParser.resolveString(it, liveData) }
+                        ?.trim()?.takeIf { it.isNotBlank() }
+                    val hasCardAvatar = node.avatar != null || cardAvatarImageSrc != null
+                    if (hasCardAvatar || !node.title.isNullOrBlank() || cardBadgeText != null) {
+                        val avatarBytes by produceState<ByteArray?>(initialValue = null, key1 = cardAvatarImageSrc) {
+                            value = loadA2uiAvatarBytes(cardAvatarImageSrc)
+                        }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(spacing.sm),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            if (hasCardAvatar) {
+                                PeerAvatar(
+                                    name = node.title.orEmpty().ifBlank { "Bot" },
+                                    isAgent = true,
+                                    size = ComponentSizes.MessageAvatar,
+                                    avatar = node.avatar,
+                                    avatarBytes = avatarBytes,
+                                    shape = ShapeRoles.Avatar,
+                                )
+                            }
                             if (!node.title.isNullOrBlank()) {
                                 Text(
                                     text = node.title,
@@ -1184,6 +1204,153 @@ private fun RenderNode(
             }
         }
 
+        is A2uiNode.AvatarPicker -> {
+            val label = A2uiDocumentParser.resolveString(node.label, liveData)
+            val previewName = node.previewName?.let { A2uiDocumentParser.resolveString(it, liveData) }
+                ?.takeIf { it.isNotBlank() } ?: label.ifBlank { "Bot" }
+            val currentAvatar = A2uiDocumentParser.resolveStringPath(
+                node.bindingPath,
+                node.defaultAvatar.toString(),
+                liveData,
+            ).toIntOrNull()?.coerceIn(0, 199) ?: node.defaultAvatar.coerceIn(0, 199)
+            val currentColorIdx = AvatarPalette.colorIndex(currentAvatar, previewName)
+            val currentAnimalIdx = AvatarPalette.animalIndex(currentAvatar)
+            val currentImagePath = node.imageBindingPath?.let { path ->
+                A2uiDocumentParser.resolveStringPath(path, node.defaultImagePath, liveData)
+            }.orEmpty()
+            val previewBytes by produceState<ByteArray?>(initialValue = null, key1 = currentImagePath) {
+                value = loadA2uiAvatarBytes(currentImagePath.takeIf { it.isNotBlank() })
+            }
+
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(spacing.sm),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(spacing.md),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PeerAvatar(
+                        name = previewName,
+                        isAgent = true,
+                        size = ComponentSizes.MessageAvatarPhone,
+                        avatar = currentAvatar,
+                        avatarBytes = previewBytes,
+                        shape = ShapeRoles.Avatar,
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(spacing.xs),
+                    ) {
+                        if (label.isNotBlank()) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+                            verticalArrangement = Arrangement.spacedBy(spacing.xs),
+                        ) {
+                            AvatarPalette.COLORS.forEachIndexed { cIdx, color ->
+                                val selected = cIdx == currentColorIdx
+                                Box(
+                                    modifier = Modifier
+                                        .size(spacing.xl)
+                                        .clip(CircleShape)
+                                        .background(color.bg)
+                                        .border(
+                                            width = spacing.xxs,
+                                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                            shape = CircleShape,
+                                        )
+                                        .clickable {
+                                            val encoded = AvatarPalette.encode(cIdx, currentAnimalIdx)
+                                            onDataChange(node.bindingPath, JsonPrimitive(encoded))
+                                        },
+                                )
+                            }
+                        }
+                    }
+                }
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(spacing.xs),
+                ) {
+                    AvatarPalette.ANIMALS.forEachIndexed { aIdx, emoji ->
+                        val selected = aIdx == currentAnimalIdx
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(
+                                1.dp,
+                                if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                            ),
+                            modifier = Modifier.clickable {
+                                val encoded = AvatarPalette.encode(currentColorIdx, aIdx)
+                                onDataChange(node.bindingPath, JsonPrimitive(encoded))
+                            },
+                        ) {
+                            Text(
+                                text = emoji,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(horizontal = spacing.sm, vertical = spacing.xs),
+                            )
+                        }
+                    }
+                }
+                val imgPathBinding = node.imageBindingPath
+                if (imgPathBinding != null) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(spacing.xs),
+                    ) {
+                        Text(
+                            text = stringResource(Res.string.a2ui_avatar_custom_path_label),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Surface(
+                                shape = MaterialTheme.shapes.small,
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                BasicTextField(
+                                    value = currentImagePath,
+                                    onValueChange = { onDataChange(imgPathBinding, JsonPrimitive(it)) },
+                                    singleLine = true,
+                                    textStyle = MaterialTheme.typography.bodySmall.copy(
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    ),
+                                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = spacing.sm, vertical = spacing.sm),
+                                )
+                            }
+                            if (currentImagePath.isNotBlank()) {
+                                AppOutlinedButton(
+                                    text = stringResource(Res.string.a2ui_avatar_clear_image),
+                                    onClick = { onDataChange(imgPathBinding, JsonPrimitive("")) },
+                                    size = AppButtonSize.Small,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         is A2uiNode.Unknown -> {
             Text(
                 text = stringResource(Res.string.a2ui_unknown_component, node.rawType),
@@ -1191,6 +1358,21 @@ private fun RenderNode(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+}
+
+private suspend fun loadA2uiAvatarBytes(raw: String?): ByteArray? {
+    val src = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    return when {
+        src.startsWith("data:image/", ignoreCase = true) ->
+            A2uiDocumentParser.decodeDataImageUri(src, maxBytes = 512 * 1024)
+        src.startsWith("http://127.0.0.1:", ignoreCase = true) ||
+            src.startsWith("http://localhost:", ignoreCase = true) ||
+            src.startsWith("https://", ignoreCase = true) ->
+            runCatching { fetchRemoteImageBytes(src, maxBytes = 512 * 1024) }.getOrNull()
+        src.startsWith("/") ->
+            runCatching { readFileBytes(src)?.takeIf { it.size in 1..(512 * 1024) } }.getOrNull()
+        else -> null
     }
 }
 

@@ -121,7 +121,16 @@ class ManagedPluginSupervisorTest {
                 ),
             )
             assertEquals(ManagedPluginState.RUNNING, teamHandle.state)
-            assertEquals(setOf("chief", "coder", "reviewer"), teamHandle.registeredBotIds.toSet())
+            assertEquals(setOf("guide"), teamHandle.registeredBotIds.toSet())
+            // Wait for team-bot startup POST /v1/plugin/bots/sync to dynamically register seeded roles.
+            val syncDeadline = System.currentTimeMillis() + 5_000L
+            while (System.currentTimeMillis() < syncDeadline && registry.getBot("coder") == null) {
+                Thread.sleep(50)
+            }
+            assertEquals(
+                setOf("guide", "chief", "coder", "reviewer"),
+                registry.listPublicCatalog().filter { it.pluginId == "team-bot" }.map { it.botId }.toSet(),
+            )
 
             // 3. Dispatch /bots command and verify live MCP health check reports t3code [online].
             assertIs<InboundDispatchResult.DeliveredWebhook>(
@@ -172,7 +181,7 @@ class ManagedPluginSupervisorTest {
                 HttpResponse.BodyHandlers.ofString(Charsets.UTF_8),
             )
             assertEquals(200, pagesRes.statusCode())
-            assertTrue("board" in pagesRes.body() && "settings" in pagesRes.body(), "unexpected pages: ${pagesRes.body()}")
+            assertTrue("board" in pagesRes.body() && "studio" in pagesRes.body(), "unexpected pages: ${pagesRes.body()}")
 
             val boardRes = http.send(
                 HttpRequest.newBuilder()
@@ -184,15 +193,15 @@ class ManagedPluginSupervisorTest {
             assertEquals(200, boardRes.statusCode())
             assertTrue("team-bot-board" in boardRes.body(), "unexpected board surface: ${boardRes.body()}")
 
-            val settingsRes = http.send(
+            val studioRes = http.send(
                 HttpRequest.newBuilder()
-                    .uri(URI.create("${gateway.baseUrl}/v1/ui/surface?pluginId=team-bot&page=settings"))
+                    .uri(URI.create("${gateway.baseUrl}/v1/ui/surface?pluginId=team-bot&page=studio"))
                     .GET()
                     .build(),
                 HttpResponse.BodyHandlers.ofString(Charsets.UTF_8),
             )
-            assertEquals(200, settingsRes.statusCode())
-            assertTrue("team-bot-settings" in settingsRes.body(), "unexpected settings surface: ${settingsRes.body()}")
+            assertEquals(200, studioRes.statusCode())
+            assertTrue("team-bot-studio" in studioRes.body(), "unexpected studio surface: ${studioRes.body()}")
 
             val saveRes = http.send(
                 HttpRequest.newBuilder()

@@ -294,6 +294,7 @@ data class RelayUiState(
             agentKindsByHost = agentKindsByHost(),
             agentAliasesByHost = agentAliasesByHost(),
             agentSenderIds = agentSenders,
+            registeredBots = registeredBots,
             // 工作区 id → 名字：@ token 要的是名字（`@dsh-teahouse-mobile`），
             // 而 `virtualAgents` 只存 wsId。同一份状态里已有 `agentWorkspaces`，
             // 不需要额外请求。

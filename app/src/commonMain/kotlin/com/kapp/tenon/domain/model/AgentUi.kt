@@ -770,4 +770,6 @@ data class RegisteredBotUi(
     val pluginId: String? = null,
     val online: Boolean = true,
     val commands: List<BotCommandUi> = emptyList(),
+    val avatar: Int = -1,
+    val avatarHash: String? = null,
 )

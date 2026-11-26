@@ -1,0 +1,16 @@
+{
+  "type": "object",
+  "properties": {
+    "role_id": { "type": "string" },
+    "display_name": { "type": "string" },
+    "title": { "type": "string" },
+    "description": { "type": "string" },
+    "avatar": { "type": "integer" },
+    "isolation": { "type": "string", "enum": ["none", "worktree"] },
+    "base_prompt": { "type": "string" },
+    "enabled_skills": { "type": "array", "items": { "type": "string" } },
+    "target_team_id": { "type": ["string", "null"] }
+  },
+  "required": ["role_id", "display_name", "title", "description", "base_prompt"],
+  "additionalProperties": false
+}

@@ -93,7 +93,7 @@ class PluginCatalogManagerTest {
 
             val teamHandle = cat1.enablePlugin("team-bot", boundMcpServerIds = listOf("fast-llm"))
             assertEquals(ManagedPluginState.RUNNING, teamHandle.state)
-            assertEquals(setOf("chief", "coder", "reviewer"), teamHandle.registeredBotIds.toSet())
+            assertEquals(setOf("guide"), teamHandle.registeredBotIds.toSet())
 
             val liveCatalog = cat1.scanCatalog().associateBy { it.pluginId }
             assertTrue(liveCatalog["llm-api-mcp"]!!.enabled)

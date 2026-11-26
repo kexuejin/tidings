@@ -73,6 +73,8 @@ public data class PublicBotDescriptor(
     val privacyMode: BotPrivacyMode = BotPrivacyMode.MENTION_ONLY,
     val commands: List<BotCommandSpec> = emptyList(),
     val online: Boolean = true,
+    val avatar: Int = -1,
+    val avatarHash: String? = null,
 )
 
 @Serializable

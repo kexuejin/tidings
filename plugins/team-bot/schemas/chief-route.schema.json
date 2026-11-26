@@ -3,13 +3,17 @@
   "properties": {
     "action": {
       "type": "string",
-      "enum": ["direct_reply", "dispatch", "pipeline", "ask_user"]
+      "enum": ["direct_reply", "dispatch", "pipeline", "ask_user", "propose_role", "propose_team"]
     },
     "project": {
       "type": ["string", "null"]
     },
     "target_role": {
       "type": "string"
+    },
+    "pipeline_roles": {
+      "type": "array",
+      "items": { "type": "string" }
     },
     "task_prompt": {
       "type": "string"
@@ -19,6 +23,57 @@
     },
     "question": {
       "type": "string"
+    },
+    "proposed_role": {
+      "type": "object",
+      "properties": {
+        "role_id": { "type": "string" },
+        "display_name": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "avatar": { "type": "integer" },
+        "isolation": { "type": "string", "enum": ["none", "worktree"] },
+        "base_prompt": { "type": "string" },
+        "enabled_skills": { "type": "array", "items": { "type": "string" } },
+        "target_team_id": { "type": ["string", "null"] }
+      }
+    },
+    "proposed_team": {
+      "type": "object",
+      "properties": {
+        "team_id": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "avatar": { "type": "integer" },
+        "workflow_mode": { "type": "string", "enum": ["leader_auto", "pipeline", "direct"] },
+        "leader": {
+          "type": "object",
+          "properties": {
+            "role_id": { "type": "string" },
+            "display_name": { "type": "string" },
+            "title": { "type": "string" },
+            "description": { "type": "string" },
+            "avatar": { "type": "integer" },
+            "base_prompt": { "type": "string" }
+          }
+        },
+        "members": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "role_id": { "type": "string" },
+              "display_name": { "type": "string" },
+              "title": { "type": "string" },
+              "description": { "type": "string" },
+              "avatar": { "type": "integer" },
+              "isolation": { "type": "string", "enum": ["none", "worktree"] },
+              "base_prompt": { "type": "string" }
+            }
+          }
+        },
+        "pipeline_order": { "type": "array", "items": { "type": "string" } }
+      }
     }
   },
   "required": ["action", "reply"],

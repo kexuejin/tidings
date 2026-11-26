@@ -12,6 +12,7 @@ import java.nio.file.attribute.PosixFilePermissions
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.locks.ReentrantReadWriteLock
 import kotlin.concurrent.read
 import kotlin.concurrent.write
@@ -27,6 +28,8 @@ public data class RegisteredBot(
     val commands: List<BotCommandSpec> = emptyList(),
     val enabled: Boolean = true,
     val createdAt: Long,
+    val avatar: Int = -1,
+    val avatarFilePath: String? = null,
 )
 
 @Serializable
@@ -89,11 +92,23 @@ public class BotRegistry(
     private val botIdByTokenHash = HashMap<String, String>()
     private val pluginTokenHashById = HashMap<String, String>()
     private val pluginIdByTokenHash = HashMap<String, String>()
+    private val changeListeners = CopyOnWriteArrayList<() -> Unit>()
 
     init {
         // Validate hostNodeId budget upfront via core BotSenderId contract.
         BotSenderId.of(hostNodeId, "probe")
         loadFromDiskIfPresent()
+    }
+
+    public fun addChangeListener(listener: () -> Unit): AutoCloseable {
+        changeListeners.add(listener)
+        return AutoCloseable { changeListeners.remove(listener) }
+    }
+
+    private fun notifyChanged() {
+        for (listener in changeListeners) {
+            runCatching { listener() }
+        }
     }
 
     /**
@@ -122,6 +137,8 @@ public class BotRegistry(
             commands = commands,
             enabled = true,
             createdAt = clock(),
+            avatar = -1,
+            avatarFilePath = null,
         )
         val token = mintToken("tbot")
         val hash = sha256Hex(token)
@@ -129,6 +146,7 @@ public class BotRegistry(
         botTokenHashById[botId] = hash
         botIdByTokenHash[hash] = botId
         persistToDiskLocked()
+        notifyChanged()
         MintedBotCredential(bot = entry, senderId = senderId, botToken = token)
     }
 
@@ -179,6 +197,8 @@ public class BotRegistry(
                 commands = spec.commands,
                 enabled = true,
                 createdAt = botsById[botId]?.createdAt ?: clock(),
+                avatar = normalizeAvatarIndex(spec.avatar),
+                avatarFilePath = spec.avatarFilePath?.trim()?.takeIf { it.isNotEmpty() },
             )
             val botToken = mintToken("tbot")
             val botHash = sha256Hex(botToken)
@@ -188,7 +208,79 @@ public class BotRegistry(
             mintedBots += MintedBotCredential(bot = entry, senderId = senderId, botToken = botToken)
         }
         persistToDiskLocked()
+        notifyChanged()
         MintedPluginCredentials(pluginId = cleanPluginId, pluginToken = pluginToken, bots = mintedBots)
+    }
+
+    /**
+     * Dynamically synchronizes the full set of bots owned by a running [pluginId] without
+     * rotating its plugin bundle token. Strictly isolated to [pluginId]: refuses to overwrite
+     * bots owned by other plugins or manual BotFather registrations.
+     */
+    public fun syncPluginBots(
+        pluginId: String,
+        botSpecs: List<ManifestBotSpec>,
+        webhookUrl: String? = null,
+    ): List<RegisteredBot> {
+        val updated = lock.write {
+            val cleanPluginId = pluginId.trim()
+            require(cleanPluginId.isNotEmpty()) { "pluginId must not be blank" }
+            val inheritedWebhook = webhookUrl?.trim()?.takeIf { it.isNotEmpty() }
+                ?: botsById.values.firstOrNull { it.pluginId == cleanPluginId && !it.webhookUrl.isNullOrBlank() }?.webhookUrl
+            val deliveryMode = if (inheritedWebhook != null) BotDeliveryMode.WEBHOOK else BotDeliveryMode.LONG_POLL
+            validateDelivery(deliveryMode, inheritedWebhook)
+
+            val normalizedIds = botSpecs.map { normalizeBotId(it.botId) }
+            require(normalizedIds.size == normalizedIds.toSet().size) {
+                "duplicate botId in plugin '$cleanPluginId' sync request"
+            }
+            for (id in normalizedIds) {
+                val existing = botsById[id]
+                require(existing == null || existing.pluginId == cleanPluginId) {
+                    "botId '$id' is already owned by another plugin or manual registration"
+                }
+            }
+
+            val desiredSet = normalizedIds.toSet()
+            val toRemove = botsById.values
+                .filter { it.pluginId == cleanPluginId && it.botId !in desiredSet }
+                .map { it.botId }
+            for (oldId in toRemove) {
+                botsById.remove(oldId)
+                botTokenHashById.remove(oldId)?.let { botIdByTokenHash.remove(it) }
+            }
+
+            val result = ArrayList<RegisteredBot>(botSpecs.size)
+            for (spec in botSpecs) {
+                val botId = normalizeBotId(spec.botId)
+                val existing = botsById[botId]
+                val entry = RegisteredBot(
+                    botId = botId,
+                    displayName = spec.displayName.trim().ifEmpty { botId },
+                    pluginId = cleanPluginId,
+                    privacyMode = spec.privacyMode,
+                    deliveryMode = deliveryMode,
+                    webhookUrl = inheritedWebhook,
+                    commands = spec.commands,
+                    enabled = true,
+                    createdAt = existing?.createdAt ?: clock(),
+                    avatar = normalizeAvatarIndex(spec.avatar),
+                    avatarFilePath = spec.avatarFilePath?.trim()?.takeIf { it.isNotEmpty() },
+                )
+                botsById[botId] = entry
+                if (!botTokenHashById.containsKey(botId)) {
+                    val botToken = mintToken("tbot")
+                    val botHash = sha256Hex(botToken)
+                    botTokenHashById[botId] = botHash
+                    botIdByTokenHash[botHash] = botId
+                }
+                result += entry
+            }
+            persistToDiskLocked()
+            result
+        }
+        notifyChanged()
+        return updated
     }
 
     /**
@@ -209,12 +301,16 @@ public class BotRegistry(
     /**
      * Revokes and removes a registered bot and its bearer token.
      */
-    public fun revokeBot(botId: String): Boolean = lock.write {
-        val clean = normalizeBotId(botId)
-        val removed = botsById.remove(clean) != null
-        botTokenHashById.remove(clean)?.let { botIdByTokenHash.remove(it) }
-        if (removed) persistToDiskLocked()
-        removed
+    public fun revokeBot(botId: String): Boolean {
+        val removed = lock.write {
+            val clean = normalizeBotId(botId)
+            val ok = botsById.remove(clean) != null
+            botTokenHashById.remove(clean)?.let { botIdByTokenHash.remove(it) }
+            if (ok) persistToDiskLocked()
+            ok
+        }
+        if (removed) notifyChanged()
+        return removed
     }
 
     public fun getBot(botId: String): RegisteredBot? = lock.read {
@@ -232,6 +328,8 @@ public class BotRegistry(
                 privacyMode = bot.privacyMode,
                 commands = bot.commands,
                 online = bot.enabled,
+                avatar = normalizeAvatarIndex(bot.avatar),
+                avatarHash = computeBotAvatarHash(bot.avatarFilePath),
             )
         }
     }
@@ -255,7 +353,6 @@ public class BotRegistry(
                 .filter { it.enabled && it.pluginId == pluginId }
                 .map { it.botId }
                 .toSet()
-            if (owned.isEmpty()) return null
             return TokenAuthPrincipal.PluginBundle(pluginId = pluginId, allowedBotIds = owned)
         }
         null
@@ -279,6 +376,22 @@ public class BotRegistry(
                 }
             }
         }
+    }
+
+    private fun normalizeAvatarIndex(raw: Int): Int =
+        if (raw in 0..199) raw else -1
+
+    private fun computeBotAvatarHash(filePath: String?): String? {
+        val trimmed = filePath?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return runCatching {
+            val path = Path.of(trimmed)
+            if (!Files.isRegularFile(path)) return null
+            val size = Files.size(path)
+            if (size <= 0L || size > 512L * 1024L) return null
+            val bytes = Files.readAllBytes(path)
+            val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+            "botav-" + digest.take(12).joinToString("") { "%02x".format(it) }
+        }.getOrNull()
     }
 
     private fun normalizeBotId(raw: String): String {

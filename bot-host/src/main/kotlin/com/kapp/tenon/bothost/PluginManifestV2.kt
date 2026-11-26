@@ -26,6 +26,8 @@ public data class ManifestBotSpec(
     val displayName: String,
     val privacyMode: BotPrivacyMode = BotPrivacyMode.MENTION_ONLY,
     val commands: List<BotCommandSpec> = emptyList(),
+    val avatar: Int = -1,
+    val avatarFilePath: String? = null,
 )
 
 @Serializable

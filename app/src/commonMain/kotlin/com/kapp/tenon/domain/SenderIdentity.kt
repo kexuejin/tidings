@@ -64,6 +64,7 @@ data class SenderIdentity(
     /** 永不为空；最后一档是 8 位 id，配合 [hasProfile] = false 使用。 */
     val displayName: String,
     val avatar: Int? = null,
+    val avatarHash: String? = null,
     val isAgent: Boolean = false,
     /** agent 的 kind（`dsh` / `native` …）；真人恒 null。 */
     val agentKind: String? = null,
@@ -169,6 +170,7 @@ data class SenderIdentityContext(
     val bareNodeIdIsHuman: Boolean = false,
     val agentAliasesByHost: Map<String, String> = emptyMap(),
     val agentSenderIds: Set<String> = emptySet(),
+    val registeredBots: List<com.kapp.tenon.domain.model.RegisteredBotUi> = emptyList(),
     /**
      * 宿主 nodeId + kind → 该 agent **当前活跃会话**的 `wsId`。
      *
@@ -291,26 +293,30 @@ fun resolveSenderIdentity(senderId: String?, ctx: SenderIdentityContext): Sender
                 ?.name
                 ?.trim()
                 ?.takeIf { it.isNotBlank() }
-            // 名字优先级：声明名（virtualAgents.name）> agentId **原样**。
-            //
-            // 这里不做 uppercase，与两段形态 `bot:<kind>` 的 DSH 大写**不冲突**：
-            // 老形态里 kind 是驱动类型（当产品名显示，全大写），而三段式里的 agentId
-            // 是**宿主给这个 agent 起的名字**，用户起的名字不该被改大小写。
-        val name = virtualName ?: agentId ?: "Bot"
-        val hostPeer = hostNodeId?.let { ctx.peerOf(it) }
-        return SenderIdentity(
-            id = id,
-            displayName = name,
-            avatar = hostPeer?.avatar?.takeIf { it >= 0 },
-            isAgent = true,
-            agentKind = null,
-            agentAlias = virtualName,
-            online = hostPeer?.online,
-            isSelf = false,
-            isMember = ctx.isParticipant(hostNodeId),
-            nameSource = DisplayNameSource.AgentKind,
-            hasProfile = true,
-        )
+            val registeredBot = ctx.registeredBots.firstOrNull { bot ->
+                sameAgent(agentId, null, bot.botId) &&
+                    (hostNodeId == null || bot.hostNodeId == hostNodeId)
+            }
+            val registeredName = registeredBot?.displayName?.trim()?.takeIf { it.isNotBlank() }
+            // 名字优先级：已注册 Bot 目录名 > 群入驻声明名（virtualAgents.name）> agentId 原样。
+            val name = registeredName ?: virtualName ?: agentId ?: "Bot"
+            val hostPeer = hostNodeId?.let { ctx.peerOf(it) }
+            val resolvedAvatar = registeredBot?.avatar?.takeIf { it >= 0 }
+                ?: hostPeer?.avatar?.takeIf { it >= 0 }
+            return SenderIdentity(
+                id = id,
+                displayName = name,
+                avatar = resolvedAvatar,
+                avatarHash = registeredBot?.avatarHash,
+                isAgent = true,
+                agentKind = null,
+                agentAlias = registeredName ?: virtualName,
+                online = registeredBot?.online ?: hostPeer?.online,
+                isSelf = false,
+                isMember = ctx.isParticipant(hostNodeId),
+                nameSource = DisplayNameSource.AgentKind,
+                hasProfile = true,
+            )
     }
     return resolveNodeIdentity(id, ctx)
 }

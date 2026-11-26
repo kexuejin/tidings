@@ -1,0 +1,44 @@
+{
+  "type": "object",
+  "properties": {
+    "team_id": { "type": "string" },
+    "name": { "type": "string" },
+    "description": { "type": "string" },
+    "avatar": { "type": "integer" },
+    "workflow_mode": { "type": "string", "enum": ["leader_auto", "pipeline", "direct"] },
+    "leader": {
+      "type": "object",
+      "properties": {
+        "role_id": { "type": "string" },
+        "display_name": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "avatar": { "type": "integer" },
+        "base_prompt": { "type": "string" }
+      },
+      "required": ["role_id", "display_name", "title", "description", "base_prompt"]
+    },
+    "members": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "role_id": { "type": "string" },
+          "display_name": { "type": "string" },
+          "title": { "type": "string" },
+          "description": { "type": "string" },
+          "avatar": { "type": "integer" },
+          "isolation": { "type": "string", "enum": ["none", "worktree"] },
+          "base_prompt": { "type": "string" }
+        },
+        "required": ["role_id", "display_name", "title", "description", "base_prompt"]
+      }
+    },
+    "pipeline_order": {
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  },
+  "required": ["team_id", "name", "description", "leader", "members"],
+  "additionalProperties": false
+}

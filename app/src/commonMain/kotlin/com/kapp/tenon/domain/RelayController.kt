@@ -3373,9 +3373,16 @@ class RelayController(
         _state.update { it.copy(focusRequest = null) }
     }
 
-    /** 同步本机 `:bot-host` 已注册 Bot 公开目录到 UI 状态，供「新建会话」「建群」选人。 */
-    fun updateRegisteredBots(bots: List<com.kapp.tenon.domain.model.RegisteredBotUi>) {
-        _state.update { if (it.registeredBots == bots) it else it.copy(registeredBots = bots) }
+    /** 同步本机 `:bot-host` 已注册 Bot 公开目录（含头像编码与自定义头像字节）到 UI 状态。 */
+    fun updateRegisteredBots(
+        bots: List<com.kapp.tenon.domain.model.RegisteredBotUi>,
+        botAvatars: Map<String, ByteArray> = emptyMap(),
+    ) {
+        _state.update { cur ->
+            val nextCache = if (botAvatars.isEmpty()) cur.avatarCache else cur.avatarCache + botAvatars
+            if (cur.registeredBots == bots && nextCache === cur.avatarCache) cur
+            else cur.copy(registeredBots = bots, avatarCache = nextCache)
+        }
     }
 
     override fun refreshPeers() {

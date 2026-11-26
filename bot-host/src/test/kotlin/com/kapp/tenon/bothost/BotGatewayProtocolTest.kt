@@ -360,4 +360,73 @@ class BotGatewayProtocolTest {
             dir.toFile().deleteRecursively()
         }
     }
+
+    @Test
+    fun pluginDynamicBotSyncUpdatesCatalogAvatarsAndEnforcesOwnership() {
+        val dir = Files.createTempDirectory("tenon-bot-sync-")
+        val avatarPng = dir.resolve("pm.png")
+        Files.write(avatarPng, byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3, 4))
+
+        val registry = BotRegistry(hostNodeId = "desk-sync", stateFile = dir.resolve("registry.json"))
+        val bus = BotDeliveryBus(registry, BotGrantPolicy(setOf("owner")), BotMessageSink {})
+        val gateway = BotGatewayServer(registry, bus).start()
+        val http = HttpClient.newHttpClient()
+        try {
+            val otherCred = registry.registerBot("other-bot", "Other", pluginId = "other-plugin")
+            val teamCreds = registry.registerPluginBots(
+                pluginId = "team-bot",
+                botSpecs = listOf(ManifestBotSpec(botId = "guide", displayName = "向导", avatar = 17)),
+                deliveryMode = BotDeliveryMode.WEBHOOK,
+                webhookUrl = "http://127.0.0.1:41301/bot/event",
+            )
+
+            // Single-bot token is forbidden from syncing plugin roster
+            val forbiddenResp = http.send(
+                HttpRequest.newBuilder()
+                    .uri(URI.create("${gateway.baseUrl}/v1/plugin/bots/sync"))
+                    .header("Authorization", "Bearer ${otherCred.botToken}")
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString("""{"bots":[]}"""))
+                    .build(),
+                HttpResponse.BodyHandlers.ofString(Charsets.UTF_8),
+            )
+            assertEquals(403, forbiddenResp.statusCode())
+
+            // Cannot hijack a bot owned by another plugin
+            val hijackResp = http.send(
+                HttpRequest.newBuilder()
+                    .uri(URI.create("${gateway.baseUrl}/v1/plugin/bots/sync"))
+                    .header("Authorization", "Bearer ${teamCreds.pluginToken}")
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString("""{"bots":[{"botId":"other-bot","displayName":"Hijack"}]}"""))
+                    .build(),
+                HttpResponse.BodyHandlers.ofString(Charsets.UTF_8),
+            )
+            assertEquals(400, hijackResp.statusCode())
+
+            // Valid sync dynamically registers @pm with avatar + custom image file -> avatarHash exposed in /v1/bots
+            val syncPayload = """{"bots":[
+                {"botId":"guide","displayName":"团队向导","avatar":17},
+                {"botId":"pm","displayName":"产品负责人","avatar":128,"avatarFilePath":"${avatarPng.toAbsolutePath().toString().replace("\\", "\\\\")}"}
+            ]}"""
+            val syncResp = http.send(
+                HttpRequest.newBuilder()
+                    .uri(URI.create("${gateway.baseUrl}/v1/plugin/bots/sync"))
+                    .header("Authorization", "Bearer ${teamCreds.pluginToken}")
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(syncPayload))
+                    .build(),
+                HttpResponse.BodyHandlers.ofString(Charsets.UTF_8),
+            )
+            assertEquals(200, syncResp.statusCode(), syncResp.body())
+
+            val catalog = registry.listPublicCatalog().associateBy { it.botId }
+            assertEquals(128, catalog["pm"]!!.avatar)
+            assertTrue(catalog["pm"]!!.avatarHash?.startsWith("botav-") == true)
+            assertEquals("http://127.0.0.1:41301/bot/event", registry.getBot("pm")!!.webhookUrl)
+        } finally {
+            gateway.close()
+            dir.toFile().deleteRecursively()
+        }
+    }
 }

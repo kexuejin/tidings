@@ -159,6 +159,7 @@ public fun ChatPane(
                 nodeSlice = nodeSlice,
                 settingsSlice = settingsSlice,
                 chromeSlice = chromeSlice,
+                avatarCache = avatarSlice.avatarCache,
                 peerId = selectedPeerId,
                 wsId = selectedWsId,
                 activeSessionId = activeSessionId,

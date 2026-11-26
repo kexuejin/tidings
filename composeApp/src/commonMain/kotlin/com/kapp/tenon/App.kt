@@ -445,6 +445,7 @@ fun RelayApp(
                             nodeSlice = nodeSlice,
                             settingsSlice = settingsSlice,
                             chromeSlice = chromeSlice,
+                            avatarCache = avatarSlice.avatarCache,
                             peerId = nav.activeSessionId,
                             // 工作区收窄：从工作区列表点进来时非空，此时这一屏只画该工作区的会话
                             // （用户反馈「点击任何一个工作区，都是相同的会话列表」）。

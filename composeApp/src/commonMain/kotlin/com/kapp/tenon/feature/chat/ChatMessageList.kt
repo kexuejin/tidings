@@ -99,6 +99,7 @@ internal fun ChatMessageList(
     peerId: String?,
     now: Long,
     agentSlice: AgentSlice,
+    avatarCache: Map<String, ByteArray> = emptyMap(),
     listState: LazyListState,
     isNearBottom: Boolean,
     historyAtBeginning: Boolean,
@@ -424,6 +425,7 @@ internal fun ChatMessageList(
                                         name = identity.displayName,
                                         avatar = identity.avatar,
                                         isAgent = identity.isAgent,
+                                        avatarBytes = identity.avatarHash?.let { avatarCache[it] },
                                     )
                                 },
                                 // 长按发送者头像 = 直接 @ 这个人 / 这个 agent（自己除外）。
