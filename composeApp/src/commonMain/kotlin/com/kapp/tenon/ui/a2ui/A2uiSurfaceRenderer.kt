@@ -4,7 +4,9 @@ package com.kapp.tenon.ui.a2ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -13,17 +15,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,7 +33,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,8 +45,15 @@ import com.kapp.tenon.generated.resources.a2ui_cancel_label
 import com.kapp.tenon.generated.resources.a2ui_confirm_label
 import com.kapp.tenon.generated.resources.a2ui_fallback_badge
 import com.kapp.tenon.generated.resources.a2ui_unknown_component
+import com.kapp.tenon.ui.components.AppButton
+import com.kapp.tenon.ui.components.AppButtonSize
+import com.kapp.tenon.ui.components.AppButtonTone
+import com.kapp.tenon.ui.components.AppOutlinedButton
+import com.kapp.tenon.ui.components.AppSwitch
+import com.kapp.tenon.ui.components.PressableSurface
 import com.kapp.tenon.ui.theme.LocalAppSpacing
 import com.kapp.tenon.ui.theme.LocalCardShape
+import com.kapp.tenon.ui.theme.ShapeRoles
 import com.kapp.tenon.ui.theme.relayCardShadow
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -436,20 +442,18 @@ private fun RenderNode(
         is A2uiNode.Button -> {
             val label = A2uiDocumentParser.resolveString(node.label, liveData)
             if (node.tone == A2uiTone.MUTED || node.tone == A2uiTone.DEFAULT) {
-                OutlinedButton(onClick = { onEmitAction(node.actionId) }) {
-                    Text(text = label)
-                }
-            } else {
-                val (container, content) = toneButtonColors(node.tone)
-                Button(
+                AppOutlinedButton(
+                    text = label,
                     onClick = { onEmitAction(node.actionId) },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = container,
-                        contentColor = content,
-                    ),
-                ) {
-                    Text(text = label)
-                }
+                    size = AppButtonSize.Small,
+                )
+            } else {
+                AppButton(
+                    text = label,
+                    onClick = { onEmitAction(node.actionId) },
+                    size = AppButtonSize.Small,
+                    tone = if (node.tone == A2uiTone.DANGER) AppButtonTone.Danger else AppButtonTone.Primary,
+                )
             }
         }
 
@@ -466,7 +470,7 @@ private fun RenderNode(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-                Switch(
+                AppSwitch(
                     checked = checked,
                     onCheckedChange = { onDataChange(node.bindingPath, JsonPrimitive(it)) },
                 )
@@ -492,11 +496,24 @@ private fun RenderNode(
                     verticalArrangement = Arrangement.spacedBy(spacing.xs),
                 ) {
                     for (opt in node.options) {
-                        FilterChip(
-                            selected = opt.value == current,
+                        val selected = opt.value == current
+                        val bg = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.background
+                        val fg = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                        val borderColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                        PressableSurface(
                             onClick = { onDataChange(node.bindingPath, JsonPrimitive(opt.value)) },
-                            label = { Text(opt.label) },
-                        )
+                            shape = ShapeRoles.Avatar,
+                            color = bg,
+                            modifier = Modifier.border(BorderStroke(1.dp, borderColor), ShapeRoles.Avatar),
+                        ) {
+                            Text(
+                                text = opt.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = fg,
+                                modifier = Modifier.padding(horizontal = spacing.md10, vertical = spacing.oxs5),
+                            )
+                        }
                     }
                 }
             }
@@ -505,14 +522,54 @@ private fun RenderNode(
         is A2uiNode.TextInput -> {
             val label = A2uiDocumentParser.resolveString(node.label, liveData)
             val current = A2uiDocumentParser.resolveStringPath(node.bindingPath, node.defaultValue, liveData)
-            OutlinedTextField(
-                value = current,
-                onValueChange = { onDataChange(node.bindingPath, JsonPrimitive(it)) },
-                label = if (label.isNotBlank()) ({ Text(label) }) else null,
-                placeholder = if (node.placeholder.isNotBlank()) ({ Text(node.placeholder) }) else null,
+            var focused by remember(node.id) { mutableStateOf(false) }
+            val borderColor = if (focused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-            )
+                verticalArrangement = Arrangement.spacedBy(spacing.xs),
+            ) {
+                if (label.isNotBlank()) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = ShapeRoles.Avatar,
+                    color = MaterialTheme.colorScheme.background,
+                    border = BorderStroke(1.dp, borderColor),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = spacing.md10, vertical = spacing.sm),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        if (current.isEmpty() && node.placeholder.isNotBlank()) {
+                            Text(
+                                text = node.placeholder,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        BasicTextField(
+                            value = current,
+                            onValueChange = { onDataChange(node.bindingPath, JsonPrimitive(it)) },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.onSurface),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onFocusChanged { focused = it.isFocused },
+                        )
+                    }
+                }
+            }
         }
 
         is A2uiNode.ConfirmAction -> {
@@ -520,13 +577,12 @@ private fun RenderNode(
             val prompt = A2uiDocumentParser.resolveString(node.confirmPrompt, liveData)
             var armed by remember(node.id) { mutableStateOf(false) }
             if (!armed) {
-                val (container, content) = toneButtonColors(node.tone)
-                Button(
+                AppButton(
+                    text = label,
                     onClick = { armed = true },
-                    colors = ButtonDefaults.buttonColors(containerColor = container, contentColor = content),
-                ) {
-                    Text(text = label)
-                }
+                    size = AppButtonSize.Small,
+                    tone = if (node.tone == A2uiTone.DANGER) AppButtonTone.Danger else AppButtonTone.Primary,
+                )
             } else {
                 Column(
                     modifier = Modifier
@@ -541,21 +597,20 @@ private fun RenderNode(
                         color = MaterialTheme.colorScheme.onErrorContainer,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(spacing.sm)) {
-                        Button(
+                        AppButton(
+                            text = stringResource(Res.string.a2ui_confirm_label),
                             onClick = {
                                 armed = false
                                 onEmitAction(node.actionId)
                             },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.error,
-                                contentColor = MaterialTheme.colorScheme.onError,
-                            ),
-                        ) {
-                            Text(text = stringResource(Res.string.a2ui_confirm_label))
-                        }
-                        OutlinedButton(onClick = { armed = false }) {
-                            Text(text = stringResource(Res.string.a2ui_cancel_label))
-                        }
+                            size = AppButtonSize.Small,
+                            tone = AppButtonTone.Danger,
+                        )
+                        AppOutlinedButton(
+                            text = stringResource(Res.string.a2ui_cancel_label),
+                            onClick = { armed = false },
+                            size = AppButtonSize.Small,
+                        )
                     }
                 }
             }
@@ -591,11 +646,4 @@ private fun toneBadgeColors(tone: A2uiTone): Pair<Color, Color> = when (tone) {
         MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
     A2uiTone.DANGER ->
         MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
-}
-
-@Composable
-private fun toneButtonColors(tone: A2uiTone): Pair<Color, Color> = when (tone) {
-    A2uiTone.DANGER -> MaterialTheme.colorScheme.error to MaterialTheme.colorScheme.onError
-    A2uiTone.WARNING -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
-    else -> MaterialTheme.colorScheme.primary to MaterialTheme.colorScheme.onPrimary
 }

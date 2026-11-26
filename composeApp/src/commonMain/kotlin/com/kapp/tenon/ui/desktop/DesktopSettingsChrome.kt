@@ -84,6 +84,7 @@ import com.kapp.tenon.ui.theme.LocalAppSpacing
 import com.kapp.tenon.ui.theme.LocalCardShape
 import com.kapp.tenon.ui.theme.RelayElevations
 import com.kapp.tenon.ui.theme.RelayShapes
+import com.kapp.tenon.ui.theme.relayCardShadow
 import com.kapp.tenon.ui.components.AppSwitch
 import com.kapp.tenon.ui.theme.accents
 import org.jetbrains.compose.resources.StringResource
@@ -244,7 +245,7 @@ public fun DesktopSettingsSidebar(
 ) {
     val sp = LocalAppSpacing.current
     Surface(
-        color = MaterialTheme.colorScheme.surface,
+        color = MaterialTheme.colorScheme.background,
         modifier = modifier.width(220.dp),
     ) {
         Column(
@@ -286,6 +287,7 @@ public fun DesktopSettingsSidebar(
                             // 内层横向 8px 与 gap 8px 是逐字真值，外层 6dp 是条目外边距（snap 1dp，政策②）。
                             // 值一字未改 ⇒ 渲染逐字节不变。
                             .padding(horizontal = sp.sm6)
+                            .then(if (sel) Modifier.relayCardShadow(shape = RelayShapes.medium) else Modifier)
                             .then(if (stroke != null) Modifier.border(stroke, RelayShapes.medium) else Modifier),
                     ) {
                         Row(

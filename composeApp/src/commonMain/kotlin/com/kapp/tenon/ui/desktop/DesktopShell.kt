@@ -213,6 +213,8 @@ public fun DesktopShell(
      * 只影响 chrome，**不**影响档位判定本身的内容部分 —— 断点仍按窗口宽度算。
      */
     chromeMode: DesktopChromeMode = DesktopChromeMode.Desktop,
+    /** 原生窗口已有系统标题栏时传 false，避免窗口顶部叠出双标题栏；截图预览与平板测试维持默认 true。 */
+    showInWindowTitleBar: Boolean = true,
     /**
      * 外部入口（`relay://` 深链）要求切到「节点」视图的次数。
      *
@@ -786,7 +788,7 @@ public fun DesktopShell(
         // 窗口级标题栏只在 Expanded/Medium 画 —— 窄窗（Compact，< DesktopMetrics.MEDIUM_MIN_PX）
         // 不画它：右栏自带的 `.dhead` 里已经有身份与复制按钮，再叠一行「榫卯 Tenon」就是
         // 同一份信息占掉两行高度。原型见 `prototype/relay.html?size=compact`。
-        if (sizeClass != DesktopWindowSizeClass.Compact && chromeMode.showsDesktopChrome) {
+        if (showInWindowTitleBar && sizeClass != DesktopWindowSizeClass.Compact && chromeMode.showsDesktopChrome) {
             DesktopTitleBar(
                 nodeSlice = nodeSlice,
                 settingsSlice = settingsSlice,

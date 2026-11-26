@@ -168,9 +168,9 @@ public object DesktopMetrics {
     const val DEFAULT_WINDOW_WIDTH_PX = 1100
     const val DEFAULT_WINDOW_HEIGHT_PX = 720
 
-    /** 独立设置窗。 */
-    const val SETTINGS_WINDOW_WIDTH_PX = 720
-    const val SETTINGS_WINDOW_HEIGHT_PX = 560
+    /** 独立设置窗（含插件/MCP/BotFather/A2UI 工作台，留足舒展双栏宽度）。 */
+    const val SETTINGS_WINDOW_WIDTH_PX = 900
+    const val SETTINGS_WINDOW_HEIGHT_PX = 640
 
     /**
      * 平板只留工具栏，所以可用高度要按 46 扣而不是 112。

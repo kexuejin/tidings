@@ -766,6 +766,7 @@ private fun DesktopMainWindow(
                             windowHeightDp = windowSize.height,
                             darkTheme = effectiveDark,
                             controlPlanePort = host.hosting.controlPlanePort,
+                            showInWindowTitleBar = false,
                             actions = actions,
                             externalNodesRequest = host.nodesViewTicks,
                             externalAddNodeRequest = host.addNodeTicks,

@@ -398,7 +398,7 @@
             "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/components/Common.kt:288"
           },
           "background": {
-            "sites": 14,
+            "sites": 20,
             "status": "enforced",
             "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/App.kt:1170"
           },
@@ -412,14 +412,14 @@
             "status": "pending"
           },
           "error": {
-            "sites": 56,
+            "sites": 54,
             "status": "enforced",
-            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopChrome.kt:352"
+            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopChrome.kt:319"
           },
           "errorContainer": {
-            "sites": 9,
+            "sites": 10,
             "status": "enforced",
-            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/a2ui/A2uiSurfaceRenderer.kt:515"
+            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/a2ui/A2uiSurfaceRenderer.kt:590"
           },
           "inverseOnSurface": {
             "sites": 0,
@@ -443,41 +443,41 @@
             "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/components/Common.kt:950"
           },
           "onError": {
-            "sites": 6,
+            "sites": 4,
             "status": "enforced",
-            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/a2ui/A2uiSurfaceRenderer.kt:532"
+            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/components/AppButtons.kt:230"
           },
           "onErrorContainer": {
-            "sites": 16,
+            "sites": 17,
             "status": "enforced",
-            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopSettingsChrome.kt:494"
+            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopSettingsChrome.kt:496"
           },
           "onPrimary": {
-            "sites": 14,
+            "sites": 13,
             "status": "enforced",
-            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopChrome.kt:555"
+            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopChrome.kt:576"
           },
           "onPrimaryContainer": {
-            "sites": 35,
+            "sites": 40,
             "status": "enforced",
-            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopChrome.kt:556"
+            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopChrome.kt:577"
           },
           "onSecondary": {
             "sites": 0,
             "status": "pending"
           },
           "onSecondaryContainer": {
-            "sites": 27,
+            "sites": 25,
             "status": "enforced",
             "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopConversationsPane.kt:633"
           },
           "onSurface": {
-            "sites": 112,
+            "sites": 115,
             "status": "enforced",
-            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopChrome.kt:557"
+            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopChrome.kt:430"
           },
           "onSurfaceVariant": {
-            "sites": 477,
+            "sites": 485,
             "status": "enforced",
             "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/AppStates.kt:102"
           },
@@ -486,7 +486,7 @@
             "status": "pending"
           },
           "onTertiaryContainer": {
-            "sites": 1,
+            "sites": 2,
             "status": "enforced",
             "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/feature/chat/FileCardView.kt:223"
           },
@@ -496,9 +496,9 @@
             "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopNodesPane.kt:389"
           },
           "outline": {
-            "sites": 18,
+            "sites": 22,
             "status": "enforced",
-            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopComposer.kt:389"
+            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopChrome.kt:393"
           },
           "outlineStrong": {
             "sites": 7,
@@ -506,43 +506,43 @@
             "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/components/AppButtons.kt:290"
           },
           "outlineVariant": {
-            "sites": 59,
+            "sites": 60,
             "status": "enforced",
             "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopChatPane.kt:398"
           },
           "primary": {
-            "sites": 119,
+            "sites": 130,
             "status": "enforced",
             "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/AppStates.kt:48"
           },
           "primaryContainer": {
-            "sites": 44,
+            "sites": 49,
             "status": "enforced",
             "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/CabinetPane.kt:284"
           },
           "scrim": {
             "sites": 1,
             "status": "enforced",
-            "first": "desktopApp/src/main/kotlin/com/kapp/tenon/desktop/DesktopHosting.kt:1025"
+            "first": "desktopApp/src/main/kotlin/com/kapp/tenon/desktop/DesktopHosting.kt:1024"
           },
           "secondary": {
             "sites": 0,
             "status": "pending"
           },
           "secondaryContainer": {
-            "sites": 15,
+            "sites": 14,
             "status": "enforced",
             "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/CabinetPane.kt:325"
           },
           "surface": {
-            "sites": 103,
+            "sites": 107,
             "status": "enforced",
             "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/App.kt:227"
           },
           "surface3": {
             "sites": 6,
             "status": "enforced",
-            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopSettingsChrome.kt:299"
+            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopSettingsChrome.kt:301"
           },
           "surfaceBright": {
             "sites": 0,
@@ -556,17 +556,17 @@
           "surfaceContainerHigh": {
             "sites": 1,
             "status": "enforced",
-            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/a2ui/A2uiSurfaceRenderer.kt:406"
+            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/a2ui/A2uiSurfaceRenderer.kt:431"
           },
           "surfaceContainerHighest": {
-            "sites": 10,
+            "sites": 14,
             "status": "enforced",
-            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopChrome.kt:547"
+            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopChrome.kt:440"
           },
           "surfaceContainerLow": {
-            "sites": 12,
+            "sites": 3,
             "status": "enforced",
-            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopChrome.kt:262"
+            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopInspectorPane.kt:60"
           },
           "surfaceContainerLowest": {
             "sites": 0,
@@ -591,7 +591,7 @@
             "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopStatusBar.kt:70"
           },
           "tertiaryContainer": {
-            "sites": 2,
+            "sites": 3,
             "status": "enforced",
             "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/components/GroupInfoDialog.kt:782"
           },
@@ -613,7 +613,7 @@
             "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/AppStates.kt:101"
           },
           "bodySmall": {
-            "sites": 197,
+            "sites": 199,
             "status": "enforced",
             "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/CabinetPane.kt:335"
           },
@@ -628,17 +628,17 @@
             "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/components/PkPalette.kt:324"
           },
           "labelLarge": {
-            "sites": 19,
+            "sites": 20,
             "status": "enforced",
-            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopChrome.kt:581"
+            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopComposer.kt:804"
           },
           "labelMedium": {
-            "sites": 62,
+            "sites": 60,
             "status": "enforced",
             "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/SectionCard.kt:98"
           },
           "labelSmall": {
-            "sites": 268,
+            "sites": 275,
             "status": "enforced",
             "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/CabinetPane.kt:299"
           },
@@ -648,12 +648,12 @@
             "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/MobileNavigation.kt:134"
           },
           "titleMedium": {
-            "sites": 33,
+            "sites": 34,
             "status": "enforced",
             "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/AppStates.kt:93"
           },
           "titleSmall": {
-            "sites": 38,
+            "sites": 35,
             "status": "enforced",
             "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopConversationsPane.kt:435"
           }
@@ -670,39 +670,39 @@
             "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopConversationWidgets.kt:231"
           },
           "md": {
-            "sites": 78,
+            "sites": 77,
             "status": "enforced",
             "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/AppStates.kt:87"
           },
           "md10": {
-            "sites": 44,
+            "sites": 42,
             "status": "enforced",
             "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/CabinetPane.kt:290"
           },
           "olg11": {
             "sites": 4,
             "status": "enforced",
-            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopChrome.kt:370"
+            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopChrome.kt:337"
           },
           "olg13": {
             "sites": 8,
             "status": "enforced",
-            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopSettingsChrome.kt:222"
+            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopSettingsChrome.kt:223"
           },
           "osm7": {
-            "sites": 4,
+            "sites": 3,
             "status": "enforced",
-            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopChrome.kt:576"
+            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopComposer.kt:799"
           },
           "osm9": {
             "sites": 7,
             "status": "enforced",
-            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopChrome.kt:370"
+            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopChrome.kt:337"
           },
           "oxs3": {
-            "sites": 6,
+            "sites": 5,
             "status": "enforced",
-            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopNavigation.kt:180"
+            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopTransferLogPane.kt:104"
           },
           "oxs5": {
             "sites": 6,
@@ -715,7 +715,7 @@
             "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/CabinetPane.kt:144"
           },
           "sm6": {
-            "sites": 61,
+            "sites": 63,
             "status": "enforced",
             "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/SectionCard.kt:76"
           },
@@ -725,7 +725,7 @@
             "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/AppStates.kt:86"
           },
           "xs": {
-            "sites": 69,
+            "sites": 68,
             "status": "enforced",
             "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/CabinetPane.kt:320"
           },
@@ -742,7 +742,7 @@
           "xxxl": {
             "sites": 6,
             "status": "enforced",
-            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopChrome.kt:565"
+            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopChrome.kt:586"
           }
         },
         "shape": {
@@ -752,9 +752,9 @@
             "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/components/MessageComposer.kt:916"
           },
           "extraSmall": {
-            "sites": 10,
+            "sites": 6,
             "status": "enforced",
-            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/a2ui/A2uiSurfaceRenderer.kt:137"
+            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/a2ui/A2uiSurfaceRenderer.kt:430"
           },
           "large": {
             "sites": 12,
@@ -764,10 +764,10 @@
           "medium": {
             "sites": 56,
             "status": "enforced",
-            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopChrome.kt:498"
+            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopChrome.kt:519"
           },
           "small": {
-            "sites": 36,
+            "sites": 37,
             "status": "enforced",
             "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopHistorySearch.kt:341"
           }
@@ -781,7 +781,7 @@
           "floating": {
             "sites": 7,
             "status": "enforced",
-            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopChrome.kt:463"
+            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopChrome.kt:484"
           },
           "sheet": {
             "sites": 1,
@@ -791,14 +791,14 @@
         },
         "iconSizes": {
           "badge": {
-            "sites": 7,
+            "sites": 8,
             "status": "enforced",
-            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/components/PkPalette.kt:219"
+            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopChrome.kt:450"
           },
           "body": {
-            "sites": 10,
+            "sites": 11,
             "status": "enforced",
-            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopFilesPane.kt:581"
+            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopChrome.kt:442"
           },
           "hero": {
             "sites": 3,
@@ -806,14 +806,14 @@
             "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/AppStates.kt:55"
           },
           "inline": {
-            "sites": 27,
+            "sites": 29,
             "status": "enforced",
             "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/SectionCard.kt:74"
           },
           "label": {
-            "sites": 34,
+            "sites": 32,
             "status": "enforced",
-            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopChrome.kt:243"
+            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopChrome.kt:328"
           },
           "title": {
             "sites": 7,
@@ -823,9 +823,9 @@
         },
         "shapeRoles": {
           "avatar": {
-            "sites": 12,
+            "sites": 18,
             "status": "enforced",
-            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopChrome.kt:260"
+            "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopChrome.kt:396"
           },
           "dayCell": {
             "sites": 7,
@@ -833,7 +833,7 @@
             "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/components/SetGroupAgentWorkspacesDialog.kt:222"
           },
           "listCard": {
-            "sites": 8,
+            "sites": 3,
             "status": "enforced",
             "first": "composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopConversationsPane.kt:768"
           }
@@ -874,7 +874,7 @@
         "namedCornerRadii": {
           "28": 2
         },
-        "circleShapeSites": 96,
+        "circleShapeSites": 106,
         "offScale": {
           "6": 11,
           "10": 8,
@@ -892,7 +892,7 @@
         "typography": 5,
         "color": 11,
         "elevation": 6,
-        "iconSizes": 30,
+        "iconSizes": 29,
         "dimension": 126,
         "spacing": 81
       },
@@ -927,7 +927,7 @@
           "mode": "circle",
           "rawSites": 0,
           "slotSites": 0,
-          "circleShapeSites": 96
+          "circleShapeSites": 106
         },
         "sheet": {
           "radiusDp": 28,

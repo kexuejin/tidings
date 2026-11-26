@@ -22,16 +22,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,8 +38,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -228,48 +228,15 @@ public fun DesktopToolbar(
                     )
                 }
                 if (searchPanelVisible) {
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = onQueryChange,
-                        singleLine = true,
-                        // 原型 `.search input{font-size:12px;padding:6px 10px 6px 29px;border-radius:9px}`
-                        // （`prototype/relay.html:638-640`）—— 桌面搜索框本来就是 12px，不是 14px。
-                        // 之前用 `bodyMedium`（14sp/lineHeight 20sp，`AppTheme.kt:95-101`）时，
-                        // `singleLine` 会把行盒钉死在 20sp，而 14sp 的 CJK 字形需要 ≈23sp ⇒
-                        // 上端被裁掉：实测占位符「文件」墨盒高 26px，而同一 14sp 在工具条按钮里
-                        // （普通 `Text`，不受 TextField 行盒约束）是 34px。换成 `bodySmall`
-                        // （12sp/16sp）后字形不再溢出，也与原型逐字一致。
-                        textStyle = MaterialTheme.typography.bodySmall,
-                        leadingIcon = { Icon(painterResource(Res.drawable.ic_search), contentDescription = null, modifier = Modifier.size(IconSizes.Label)) },
-                        // 搜索框里的清除 ✕：原型 `prototype/relay.html:2602` 的 `.clr`，
-                        // 只有输入非空时才画。全局搜索结果面板的空态因此不再重复放一个
-                        // （`d27-search-empty` 的空态只有两行居中文字）。
-                        trailingIcon = if (query.isNotEmpty()) {
-                            {
-                                AppIconButton(
-                                    icon = Res.drawable.ic_close,
-                                    contentDescription = stringResource(Res.string.action_clear_search),
-                                    onClick = { onQueryChange("") },
-                                )
-                            }
-                        } else {
-                            null
-                        },
-                        placeholder = { Text(stringResource(Res.string.desktop_toolbar_search_placeholder), style = MaterialTheme.typography.bodySmall) },
-                        // 原型 `.search input{border-radius:9px}`（`prototype/relay.html:640`）。
-                        shape = ShapeRoles.Avatar,
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent,
-                        ),
-                        // 窄档位里输入框要和按钮抢一行：给它弹性但设上限，收起时也不至于把
-                        // 右侧动作按钮挤出可视区。
+                    DesktopCompactSearchField(
+                        query = query,
+                        onQueryChange = onQueryChange,
+                        placeholder = stringResource(Res.string.desktop_toolbar_search_placeholder),
+                        clearContentDescription = stringResource(Res.string.action_clear_search),
                         modifier = (if (sizeClass == DesktopWindowSizeClass.Expanded) {
-                            Modifier.width(300.dp)
+                            Modifier.width(DesktopMetrics.SIDEBAR_PX.dp)
                         } else {
-                            Modifier.weight(1f, fill = false).widthIn(min = 140.dp, max = 300.dp)
+                            Modifier.weight(1f, fill = false).widthIn(min = 140.dp, max = DesktopMetrics.SIDEBAR_PX.dp)
                         }).let { if (searchFocusRequester != null) it.focusRequester(searchFocusRequester) else it },
                     )
                 }
@@ -399,39 +366,93 @@ internal fun CompactSearchRow(
     modifier: Modifier = Modifier,
 ) {
     Surface(color = MaterialTheme.colorScheme.surface) {
-        OutlinedTextField(
-            value = query,
-            onValueChange = onQueryChange,
-            singleLine = true,
-            textStyle = MaterialTheme.typography.bodySmall,
-            leadingIcon = {
-                Icon(
-                    painterResource(Res.drawable.ic_search),
-                    contentDescription = null,
-                    modifier = Modifier.size(IconSizes.Label),
-                )
-            },
-            trailingIcon = if (query.isNotEmpty()) {
-                {
-                    AppIconButton(
-                        icon = Res.drawable.ic_close,
-                        contentDescription = stringResource(Res.string.action_clear_search),
-                        onClick = { onQueryChange("") },
+        DesktopCompactSearchField(
+            query = query,
+            onQueryChange = onQueryChange,
+            placeholder = stringResource(Res.string.desktop_toolbar_search_placeholder),
+            clearContentDescription = stringResource(Res.string.action_clear_search),
+            modifier = modifier.fillMaxWidth().padding(horizontal = LocalAppSpacing.current.md, vertical = LocalAppSpacing.current.sm6),
+        )
+    }
+}
+
+/**
+ * 桌面纤细搜索框：对齐原型 `.search input`（12sp / 9dp 圆角 / 暖纸底 + 1dp 细边 / ~30dp 视觉高），
+ * 替代 M3 默认 56dp 高的 `OutlinedTextField`，让 46dp 桌面工具条回到紧凑比例。
+ */
+@Composable
+private fun DesktopCompactSearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    placeholder: String,
+    clearContentDescription: String,
+    modifier: Modifier = Modifier,
+) {
+    val sp = LocalAppSpacing.current
+    var focused by remember { mutableStateOf(false) }
+    val borderColor = if (focused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+    Surface(
+        modifier = modifier,
+        shape = ShapeRoles.Avatar,
+        color = MaterialTheme.colorScheme.background,
+        border = BorderStroke(1.dp, borderColor),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = sp.md10, vertical = sp.sm6),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(sp.sm),
+        ) {
+            Icon(
+                painter = painterResource(Res.drawable.ic_search),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(IconSizes.Inline),
+            )
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (query.isEmpty()) {
+                    Text(
+                        text = placeholder,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-            } else {
-                null
-            },
-            placeholder = { Text(stringResource(Res.string.desktop_toolbar_search_placeholder), style = MaterialTheme.typography.bodySmall) },
-            shape = ShapeRoles.Avatar,
-            colors = TextFieldDefaults.colors(
-                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                focusedIndicatorColor = Color.Transparent,
-                unfocusedIndicatorColor = Color.Transparent,
-            ),
-            modifier = modifier.fillMaxWidth().padding(horizontal = LocalAppSpacing.current.md, vertical = LocalAppSpacing.current.xs),
-        )
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.onSurface),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { focused = it.isFocused },
+                )
+            }
+            if (query.isNotEmpty()) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    modifier = Modifier
+                        .size(IconSizes.Body)
+                        .clickable { onQueryChange("") },
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            painter = painterResource(Res.drawable.ic_close),
+                            contentDescription = clearContentDescription,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(IconSizes.Badge),
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -573,12 +594,12 @@ public fun ToolbarButton(
                 // （原型 .win .btn.sm：padding 5px 9px / font-size 11px / border-radius 9px），
                 // 它盖掉全局 .btn 的 12px。
                 .background(bg, ShapeRoles.Avatar)
-                .padding(horizontal = LocalAppSpacing.current.md, vertical = LocalAppSpacing.current.osm7),
+                .padding(horizontal = LocalAppSpacing.current.md10, vertical = LocalAppSpacing.current.sm6),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalAppSpacing.current.sm6),
         ) {
-            Icon(painter, contentDescription = null, tint = fg, modifier = Modifier.size(15.dp))
-            Text(label, style = MaterialTheme.typography.labelLarge, color = fg)
+            Icon(painter, contentDescription = null, tint = fg, modifier = Modifier.size(IconSizes.Inline))
+            Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium, color = fg)
         }
     }
 }

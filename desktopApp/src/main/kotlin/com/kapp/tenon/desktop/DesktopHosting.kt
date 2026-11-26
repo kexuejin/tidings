@@ -47,7 +47,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -1151,9 +1150,6 @@ internal fun DesktopSettingsPane(
         // 的默认值 16dp —— 那是 `.app`/手机的值）。与 `composeApp` 里 `DesktopSettingsChrome`
         // 的同一处覆盖配对：那个是给截图门禁用的共享壳，这个是生产路径。
         CompositionLocalProvider(LocalCardShape provides RelayShapes.medium) {
-        Column(Modifier.fillMaxSize()) {
-            DesktopSettingsTitleBar()
-            HorizontalDivider()
             Row(Modifier.fillMaxSize()) {
                 DesktopSettingsSidebar(
                     selected = selectedNav,
@@ -1398,7 +1394,6 @@ internal fun DesktopSettingsPane(
                     }
                 }
             }
-        }
         }
     }
 }

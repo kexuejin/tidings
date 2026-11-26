@@ -39,7 +39,9 @@ import com.kapp.tenon.domain.ChatSlice
 import com.kapp.tenon.ui.components.TitleBarDivider
 import com.kapp.tenon.ui.theme.IconSizes
 import com.kapp.tenon.ui.theme.LocalAppSpacing
+import com.kapp.tenon.ui.theme.ShapeRoles
 import com.kapp.tenon.ui.theme.accents
+import androidx.compose.ui.text.font.FontWeight
 import com.kapp.tenon.domain.model.FileCardUi
 import com.kapp.tenon.domain.model.TransferState
 import com.kapp.tenon.generated.resources.Res
@@ -105,16 +107,19 @@ public fun NavigationRail(
     badges: Map<DesktopView, Int> = emptyMap(),
     onOpenSettings: (() -> Unit)? = null,
 ) {
+    val sp = LocalAppSpacing.current
     Column(
         Modifier
             .width(DesktopMetrics.MEDIUM_RAIL_PX.dp)
             .fillMaxHeight()
             .background(MaterialTheme.colorScheme.surface)
+            .padding(horizontal = sp.sm6)
             // 竖导是一组互斥页签：缺 selectableGroup 时读屏不报「第 2 个，共 5 个」。
             .selectableGroup(),
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(sp.oxs3),
     ) {
-        Spacer(Modifier.height(LocalAppSpacing.current.md10))
+        Spacer(Modifier.height(sp.osm7))
         DesktopView.entries.forEach { item ->
             RailButton(
                 label = stringResource(desktopViewLabel(item)),
@@ -132,7 +137,7 @@ public fun NavigationRail(
                 selected = false,
                 onClick = onOpenSettings,
             )
-            Spacer(Modifier.height(LocalAppSpacing.current.md10))
+            Spacer(Modifier.height(sp.osm7))
         }
     }
 }
@@ -157,7 +162,9 @@ public fun RailButton(
     onClick: () -> Unit,
     badge: Int = 0,
 ) {
-    val tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    val sp = LocalAppSpacing.current
+    val container = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
+    val tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
     val haptics = LocalHapticFeedback.current
     PressableSurface(
         onClick = {
@@ -165,20 +172,26 @@ public fun RailButton(
             onClick()
         },
         role = Role.Tab,
-        color = Color.Transparent,
+        shape = ShapeRoles.ListCard,
+        color = container,
         modifier = Modifier
             .semantics(mergeDescendants = true) { this.selected = selected }
-            .width(DesktopMetrics.MEDIUM_RAIL_PX.dp),
+            .fillMaxWidth(),
     ) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .padding(vertical = LocalAppSpacing.current.md10),
+                .padding(vertical = sp.sm),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             NavIconWithBadge(icon = icon, label = label, tint = tint, badge = badge)
-            Spacer(Modifier.height(LocalAppSpacing.current.oxs3))
-            Text(label, style = MaterialTheme.typography.labelSmall, color = tint)
+            Spacer(Modifier.height(sp.oxs3))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                color = tint,
+            )
         }
     }
 }

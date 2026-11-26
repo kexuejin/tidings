@@ -10,22 +10,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,12 +33,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.kapp.tenon.ui.components.AppButton
+import com.kapp.tenon.ui.components.AppButtonSize
+import com.kapp.tenon.ui.components.AppButtonTone
+import com.kapp.tenon.ui.components.AppOutlinedButton
+import com.kapp.tenon.ui.components.AppSwitch
+import com.kapp.tenon.ui.components.PressableSurface
 import com.kapp.tenon.bothost.BotPrivacyMode
 import com.kapp.tenon.bothost.DiscoveredPluginEntry
 import com.kapp.tenon.bothost.ManagedPluginState
@@ -182,15 +185,11 @@ internal fun DesktopPluginPagesSection(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            OutlinedButton(
+            AppOutlinedButton(
+                text = stringResource(Res.string.bot_host_plugins_refresh),
                 onClick = { refreshNonce += 1 },
-                contentPadding = PaddingValues(horizontal = spacing.lg14, vertical = spacing.sm6),
-            ) {
-                Text(
-                    text = stringResource(Res.string.bot_host_plugins_refresh),
-                    style = MaterialTheme.typography.labelMedium,
-                )
-            }
+                size = AppButtonSize.Compact,
+            )
         }
 
         val err = actionError
@@ -304,10 +303,10 @@ internal fun DesktopPluginPagesSection(
                         verticalArrangement = Arrangement.spacedBy(spacing.xs),
                     ) {
                         for (item in pageEntries) {
-                            FilterChip(
+                            CompactTogglePill(
+                                label = item.label,
                                 selected = selectedPage?.pluginId == item.pluginId && selectedPage?.pageId == item.pageId,
                                 onClick = { selectedPage = item },
-                                label = { Text(item.label) },
                             )
                         }
                     }
@@ -356,18 +355,16 @@ internal fun DesktopPluginPagesSection(
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(spacing.xs)) {
-                        Button(
+                        AppButton(
+                            text = stringResource(Res.string.bot_host_botfather_copy_token),
                             onClick = { clipboard.setText(AnnotatedString(tokenBanner.token)) },
-                            contentPadding = PaddingValues(horizontal = spacing.lg14, vertical = spacing.sm6),
-                        ) {
-                            Text(text = stringResource(Res.string.bot_host_botfather_copy_token))
-                        }
-                        OutlinedButton(
+                            size = AppButtonSize.Compact,
+                        )
+                        AppOutlinedButton(
+                            text = stringResource(Res.string.bot_host_botfather_dismiss_token),
                             onClick = { issuedToken = null },
-                            contentPadding = PaddingValues(horizontal = spacing.lg14, vertical = spacing.sm6),
-                        ) {
-                            Text(text = stringResource(Res.string.bot_host_botfather_dismiss_token))
-                        }
+                            size = AppButtonSize.Compact,
+                        )
                     }
                 }
             }
@@ -387,18 +384,16 @@ internal fun DesktopPluginPagesSection(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(spacing.sm),
                 ) {
-                    OutlinedTextField(
+                    CompactInputField(
+                        label = stringResource(Res.string.bot_host_botfather_id_label),
                         value = newBotId,
                         onValueChange = { newBotId = it },
-                        label = { Text(stringResource(Res.string.bot_host_botfather_id_label)) },
-                        singleLine = true,
                         modifier = Modifier.weight(1f),
                     )
-                    OutlinedTextField(
+                    CompactInputField(
+                        label = stringResource(Res.string.bot_host_botfather_name_label),
                         value = newBotName,
                         onValueChange = { newBotName = it },
-                        label = { Text(stringResource(Res.string.bot_host_botfather_name_label)) },
-                        singleLine = true,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -410,9 +405,9 @@ internal fun DesktopPluginPagesSection(
                     Row(
                         modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                        horizontalArrangement = Arrangement.spacedBy(spacing.xs),
                     ) {
-                        Switch(
+                        AppSwitch(
                             checked = newBotAllMessages,
                             onCheckedChange = { newBotAllMessages = it },
                         )
@@ -422,9 +417,10 @@ internal fun DesktopPluginPagesSection(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Button(
+                    AppButton(
+                        text = stringResource(Res.string.bot_host_botfather_create),
                         enabled = newBotId.isNotBlank(),
-                        contentPadding = PaddingValues(horizontal = spacing.lg, vertical = spacing.sm),
+                        size = AppButtonSize.Compact,
                         onClick = {
                             scope.launch {
                                 actionError = null
@@ -456,9 +452,7 @@ internal fun DesktopPluginPagesSection(
                                 refreshNonce += 1
                             }
                         },
-                    ) {
-                        Text(text = stringResource(Res.string.bot_host_botfather_create))
-                    }
+                    )
                 }
             }
 
@@ -607,6 +601,76 @@ private fun PillBadge(
     }
 }
 
+/** Compact prototype-matched input field (~34dp tall, 9dp corners, paper background). */
+@Composable
+private fun CompactInputField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val spacing = LocalAppSpacing.current
+    var focused by remember { mutableStateOf(false) }
+    val borderColor = if (focused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(spacing.xs),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Surface(
+            shape = ShapeRoles.Avatar,
+            color = MaterialTheme.colorScheme.background,
+            border = BorderStroke(1.dp, borderColor),
+        ) {
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.onSurface),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = spacing.md10, vertical = spacing.sm)
+                    .onFocusChanged { focused = it.isFocused },
+            )
+        }
+    }
+}
+
+/** Compact prototype-matched selectable pill replacing chunky M3 FilterChip. */
+@Composable
+private fun CompactTogglePill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+) {
+    val spacing = LocalAppSpacing.current
+    val bg = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.background
+    val fg = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+    val borderColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+    PressableSurface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = ShapeRoles.Avatar,
+        color = bg,
+        modifier = Modifier.border(BorderStroke(1.dp, borderColor), ShapeRoles.Avatar),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = fg,
+            modifier = Modifier.padding(horizontal = spacing.md10, vertical = spacing.oxs5),
+        )
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RegisteredBotRow(
@@ -669,25 +733,17 @@ private fun RegisteredBotRow(
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(spacing.xs)) {
-                OutlinedButton(
+                AppOutlinedButton(
+                    text = stringResource(Res.string.bot_host_botfather_rotate),
                     onClick = onRotateToken,
-                    contentPadding = PaddingValues(horizontal = spacing.md10, vertical = spacing.xs),
-                ) {
-                    Text(
-                        text = stringResource(Res.string.bot_host_botfather_rotate),
-                        style = MaterialTheme.typography.labelSmall,
-                    )
-                }
-                OutlinedButton(
+                    size = AppButtonSize.Compact,
+                )
+                AppOutlinedButton(
+                    text = stringResource(Res.string.bot_host_botfather_revoke),
                     onClick = onRevokeBot,
-                    contentPadding = PaddingValues(horizontal = spacing.md10, vertical = spacing.xs),
-                ) {
-                    Text(
-                        text = stringResource(Res.string.bot_host_botfather_revoke),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
+                    size = AppButtonSize.Compact,
+                    tone = AppButtonTone.Danger,
+                )
             }
         }
 
@@ -717,10 +773,10 @@ private fun RegisteredBotRow(
                         val seated = group.virtualAgents.orEmpty().any {
                             it.hostNodeId == hostNodeId && it.agentId.equals(bot.botId, ignoreCase = true)
                         }
-                        FilterChip(
+                        CompactTogglePill(
+                            label = group.name,
                             selected = seated,
                             onClick = { onToggleGroupSeat(group.groupId, seated) },
-                            label = { Text(group.name) },
                         )
                     }
                 }
@@ -825,7 +881,7 @@ private fun ManagedPluginRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Switch(
+            AppSwitch(
                 checked = entry.state == ManagedPluginState.RUNNING,
                 enabled = !busy,
                 onCheckedChange = onToggleEnabled,
@@ -865,11 +921,11 @@ private fun ManagedPluginRow(
                         verticalArrangement = Arrangement.spacedBy(spacing.xs),
                     ) {
                         for (serverId in availableMcpServerIds) {
-                            FilterChip(
+                            CompactTogglePill(
+                                label = serverId,
                                 selected = serverId in entry.boundMcpServerIds,
                                 enabled = !busy,
                                 onClick = { onToggleMcpBinding(serverId) },
-                                label = { Text(serverId) },
                             )
                         }
                     }
@@ -897,11 +953,11 @@ private fun ManagedPluginRow(
                                 it.hostNodeId == hostNodeId && it.agentId.equals(bot.botId, ignoreCase = true)
                             }
                         }
-                        FilterChip(
+                        CompactTogglePill(
+                            label = group.name,
                             selected = allSeated,
                             enabled = !busy,
                             onClick = { onAddAllBotsToGroup(group.groupId) },
-                            label = { Text(group.name) },
                         )
                     }
                 }
