@@ -178,8 +178,8 @@ class A2uiDocumentParserTest {
                     {"id":"drawer","component":"Collapsible","title":"View diff (+2 / -1)","defaultExpanded":false,"child":"diff_code"},
                     {"id":"diff_code","component":"CodeBlock","language":"diff","code":"@@ -1,2 +1,3 @@\n-old\n+new"},
                     {"id":"actions","component":"Row","children":["btn_approve","btn_reject"]},
-                    {"id":"btn_approve","component":"Button","label":"Approve","actionId":"approve","tone":"primary","disabled":{"path":"/locked"}},
-                    {"id":"btn_reject","component":"ConfirmAction","label":"Reject","confirmPrompt":"Discard patch?","actionId":"reject","disabled":true}
+                    {"id":"btn_approve","component":"Button","label":"Approve","action":{"event":{"name":"approve_ev"}},"tone":"primary","disabled":{"path":"/locked"}},
+                    {"id":"btn_reject","component":"ConfirmAction","label":"Reject","confirmBody":"Discard patch?","action":{"event":{"name":"reject_ev"}},"disabled":true}
                   ]
                 }
               },
@@ -201,9 +201,12 @@ class A2uiDocumentParserTest {
         assertEquals(false, drawer.defaultExpanded)
 
         val btnApprove = assertIs<A2uiNode.Button>(doc.components["btn_approve"])
+        assertEquals("approve_ev", btnApprove.actionId)
         assertTrue(A2uiDocumentParser.resolveBooleanElement(btnApprove.disabled, doc.dataModel))
 
         val btnReject = assertIs<A2uiNode.ConfirmAction>(doc.components["btn_reject"])
+        assertEquals("reject_ev", btnReject.actionId)
+        assertEquals("Discard patch?", A2uiDocumentParser.resolveString(btnReject.confirmPrompt, doc.dataModel))
         assertTrue(A2uiDocumentParser.resolveBooleanElement(btnReject.disabled, doc.dataModel))
 
         // Dangling child inside Collapsible must fail closed

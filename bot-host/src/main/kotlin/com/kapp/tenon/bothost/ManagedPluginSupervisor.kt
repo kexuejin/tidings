@@ -178,10 +178,21 @@ public class ManagedPluginSupervisor(
         }
 
         val resolvedArgv = entrypointResolver(argv)
-        val pb = ProcessBuilder(resolvedArgv)
+        val pb = ProcessBuilder()
             .directory(options.pluginDir.toFile())
             .redirectErrorStream(true)
-        pb.environment().putAll(env)
+        val childEnv = pb.environment()
+        val effectivePath = augmentChildPath(env["PATH"] ?: childEnv["PATH"])
+        if (effectivePath.isNotEmpty()) {
+            childEnv["PATH"] = effectivePath
+        }
+        childEnv.putAll(env)
+        val finalArgv = if (resolvedArgv.isNotEmpty()) {
+            listOf(resolveExecutableOnPath(resolvedArgv.first(), childEnv["PATH"].orEmpty())) + resolvedArgv.drop(1)
+        } else {
+            resolvedArgv
+        }
+        pb.command(finalArgv)
 
         val process = pb.start()
         val logRing = ArrayDeque<String>(64)
@@ -314,6 +325,50 @@ public class ManagedPluginSupervisor(
 
     private fun splitEntrypoint(entrypoint: String): List<String> =
         entrypoint.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+
+    private fun augmentChildPath(existingPath: String?): String {
+        val sep = java.io.File.pathSeparator
+        val current = existingPath.orEmpty().split(sep).map { it.trim() }.filter { it.isNotEmpty() }
+        val home = System.getProperty("user.home").orEmpty()
+        val candidates = buildList {
+            if (home.isNotEmpty()) {
+                add("$home/.local/bin")
+                add("$home/.volta/bin")
+                add("$home/.asdf/shims")
+                val nvmRoot = Path.of(home, ".nvm", "versions", "node")
+                if (Files.isDirectory(nvmRoot)) {
+                    runCatching {
+                        Files.list(nvmRoot).use { stream ->
+                            stream.filter { Files.isDirectory(it) }
+                                .sorted(Comparator.reverseOrder())
+                                .findFirst()
+                                .ifPresent { add(it.resolve("bin").toString()) }
+                        }
+                    }
+                }
+            }
+            add("/opt/homebrew/bin")
+            add("/opt/homebrew/sbin")
+            add("/usr/local/bin")
+        }.filter { Files.isDirectory(Path.of(it)) }
+        val merged = LinkedHashSet<String>()
+        merged.addAll(current)
+        merged.addAll(candidates)
+        return merged.joinToString(sep)
+    }
+
+    private fun resolveExecutableOnPath(command: String, pathEnv: String): String {
+        if (command.contains('/') || command.contains('\\')) return command
+        val sep = java.io.File.pathSeparator
+        for (dir in pathEnv.split(sep)) {
+            if (dir.isBlank()) continue
+            val candidate = Path.of(dir.trim(), command)
+            if (Files.isRegularFile(candidate) && Files.isExecutable(candidate)) {
+                return candidate.toAbsolutePath().toString()
+            }
+        }
+        return command
+    }
 
     private fun mintSecret(prefix: String): String {
         val bytes = ByteArray(24)

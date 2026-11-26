@@ -22,6 +22,9 @@ export interface BotInboundEvent {
   replyToMessageId?: string | null;
   callbackId?: string | null;
   callbackData?: string | null;
+  surfaceId?: string | null;
+  actionId?: string | null;
+  dataModel?: Record<string, unknown> | null;
   ts: number;
 }
 
@@ -426,7 +429,13 @@ export class TeamOrchestrator {
     tone: "primary" | "warning" | "success" | "danger";
     summary: string;
     branch?: string | null;
+    running?: boolean;
   }): unknown[] {
+    const isRunning = params.running === true;
+    const rootChildren = ["badge", "prog", "callout"];
+    if (params.branch) rootChildren.push("branch_kv");
+    if (isRunning) rootChildren.push("actions_row");
+
     return [
       {
         createSurface: {
@@ -443,15 +452,32 @@ export class TeamOrchestrator {
               id: "root",
               component: "Card",
               title: "Team Pipeline",
-              children: params.branch
-                ? ["badge", "prog", "summary", "branch_kv"]
-                : ["badge", "prog", "summary"],
+              children: rootChildren,
             },
             { id: "badge", component: "Badge", label: { path: "/phase" }, tone: params.tone },
             { id: "prog", component: "Progress", value: { path: "/progress" }, label: { path: "/phase" } },
-            { id: "summary", component: "Text", text: { path: "/summary" }, style: "body" },
+            {
+              id: "callout",
+              component: "Callout",
+              title: { path: "/phase" },
+              text: { path: "/summary" },
+              tone: params.tone,
+            },
             ...(params.branch
               ? [{ id: "branch_kv", component: "KeyValue", label: "Branch", value: { path: "/branch" } }]
+              : []),
+            ...(isRunning
+              ? [
+                  { id: "actions_row", component: "Row", children: ["btn_stop_pipe"] },
+                  {
+                    id: "btn_stop_pipe",
+                    component: "ConfirmAction",
+                    label: "停止流水线",
+                    confirmPrompt: "确认中止当前协作流水线并取消运行中的任务？",
+                    actionId: "stop_pipeline",
+                    tone: "danger",
+                  },
+                ]
               : []),
           ],
         },
@@ -482,10 +508,20 @@ export class TeamOrchestrator {
     }
 
     if (event.type === "callback") {
+      const action = (event.actionId ?? event.callbackData ?? "").trim();
+      if (action === "stop_pipeline") {
+        await this.handleCommand({
+          ...event,
+          type: "command",
+          command: "stop",
+          args: [],
+        });
+        return;
+      }
       await this.emit(
         event.botId,
         event.conversationId,
-        `已收到回调操作: \`${event.callbackData ?? ""}\``,
+        `已收到回调操作: \`${action}\``,
         event.messageId,
         `${event.eventId}:cb`,
       );
@@ -837,6 +873,7 @@ export class TeamOrchestrator {
           progress: 25,
           tone: "primary",
           summary: chiefReply,
+          running: true,
         }),
         surfaceUpdate: { surfaceId: pipelineSurfaceId, rev: pipelineRev },
       },

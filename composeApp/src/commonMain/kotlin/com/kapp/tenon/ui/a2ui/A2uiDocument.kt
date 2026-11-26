@@ -460,8 +460,8 @@ public object A2uiDocumentParser {
             "Button" -> A2uiNode.Button(
                 id = id,
                 label = obj["label"] ?: JsonPrimitive("Action"),
-                actionId = obj.str("actionId") ?: obj.str("action") ?: id,
-                tone = parseTone(obj.str("tone")),
+                actionId = extractActionId(obj, id),
+                tone = parseTone(obj.str("tone") ?: obj.str("variant")),
                 disabled = obj["disabled"],
             )
             "Switch" -> A2uiNode.Switch(
@@ -495,9 +495,9 @@ public object A2uiDocumentParser {
             "ConfirmAction" -> A2uiNode.ConfirmAction(
                 id = id,
                 label = obj["label"] ?: JsonPrimitive("Confirm"),
-                confirmPrompt = obj["confirmPrompt"] ?: obj["label"] ?: JsonPrimitive(""),
-                actionId = obj.str("actionId") ?: obj.str("action") ?: id,
-                tone = parseTone(obj.str("tone") ?: "danger"),
+                confirmPrompt = obj["confirmPrompt"] ?: obj["confirmBody"] ?: obj["confirmTitle"] ?: obj["label"] ?: JsonPrimitive(""),
+                actionId = extractActionId(obj, id),
+                tone = parseTone(obj.str("tone") ?: obj.str("variant") ?: "danger"),
                 disabled = obj["disabled"],
             )
             else -> A2uiNode.Unknown(id = id, rawType = compType)
@@ -532,6 +532,19 @@ public object A2uiDocumentParser {
         }
 
         return dfs(rootId)
+    }
+
+    private fun extractActionId(obj: JsonObject, fallbackId: String): String {
+        obj.str("actionId")?.let { return it }
+        obj.str("action")?.let { return it }
+        val actionObj = obj["action"] as? JsonObject
+        if (actionObj != null) {
+            actionObj.str("name")?.let { return it }
+            actionObj.str("actionId")?.let { return it }
+            val eventObj = actionObj["event"] as? JsonObject
+            eventObj?.str("name")?.let { return it }
+        }
+        return fallbackId
     }
 
     private fun parseTone(raw: String?): A2uiTone = when (raw?.trim()?.lowercase()) {
