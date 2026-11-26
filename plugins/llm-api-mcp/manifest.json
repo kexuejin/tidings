@@ -7,7 +7,7 @@
   "ui": {
     "a2uiCatalog": "https://tenon.app/catalogs/relay-v0.9.json",
     "pages": [
-      { "id": "settings", "title": "LLM API Settings", "placement": "plugin" }
+      { "id": "settings", "title": "LLM API 配置", "placement": "plugin" }
     ]
   },
   "mcp": {

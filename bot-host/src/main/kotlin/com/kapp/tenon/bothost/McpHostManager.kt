@@ -38,6 +38,7 @@ public data class StandardMcpConfigFile(
 public data class RegisteredUiPluginPages(
     val pluginId: String,
     val pages: List<ManifestUiPageSpec>,
+    val webUrl: String? = null,
 )
 
 /**
@@ -51,6 +52,7 @@ public class McpHostManager {
     private val serversById = LinkedHashMap<String, McpServerRegistration>()
     private val bindingsByConsumer = HashMap<String, MutableSet<String>>()
     private val uiSurfaceBaseUrlByPlugin = HashMap<String, String>()
+    private val uiWebPathByPlugin = HashMap<String, String>()
     private val uiPagesByPlugin = LinkedHashMap<String, List<ManifestUiPageSpec>>()
 
     public fun registerServer(registration: McpServerRegistration) = lock.write {
@@ -132,6 +134,7 @@ public class McpHostManager {
         pluginId: String,
         baseUrl: String,
         pages: List<ManifestUiPageSpec> = emptyList(),
+        webPath: String? = null,
     ) = lock.write {
         val cleanId = pluginId.trim()
         val cleanUrl = baseUrl.trim().trimEnd('/')
@@ -143,12 +146,21 @@ public class McpHostManager {
         ) { "UI surface endpoint must be loopback: '$cleanUrl'" }
         uiSurfaceBaseUrlByPlugin[cleanId] = cleanUrl
         uiPagesByPlugin[cleanId] = pages
+        val cleanWebPath = webPath?.trim()?.takeIf { path ->
+            path.startsWith("/") && !path.contains("..") && path.none { it.isWhitespace() }
+        }
+        if (cleanWebPath != null) {
+            uiWebPathByPlugin[cleanId] = cleanWebPath
+        } else {
+            uiWebPathByPlugin.remove(cleanId)
+        }
     }
 
     public fun unregisterUiEndpoint(pluginId: String) = lock.write {
         val cleanId = pluginId.trim()
         uiSurfaceBaseUrlByPlugin.remove(cleanId)
         uiPagesByPlugin.remove(cleanId)
+        uiWebPathByPlugin.remove(cleanId)
     }
 
     public fun resolveUiEndpoint(pluginId: String): String? = lock.read {
@@ -157,7 +169,14 @@ public class McpHostManager {
 
     public fun listUiPages(): List<RegisteredUiPluginPages> = lock.read {
         uiPagesByPlugin.map { (pluginId, pages) ->
-            RegisteredUiPluginPages(pluginId = pluginId, pages = pages)
+            val resolvedWebUrl = uiWebPathByPlugin[pluginId]?.let { path ->
+                uiSurfaceBaseUrlByPlugin[pluginId]?.let { base -> "$base$path" }
+            }
+            RegisteredUiPluginPages(
+                pluginId = pluginId,
+                pages = pages,
+                webUrl = resolvedWebUrl,
+            )
         }
     }
 

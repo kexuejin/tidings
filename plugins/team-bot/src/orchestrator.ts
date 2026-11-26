@@ -215,6 +215,36 @@ export class TeamOrchestrator {
     return { ok: true, notice: "Refreshed", a2ui: this.getUiSurface(page) };
   }
 
+  /** Returns structured JSON state for the local DSH-style /ui Web Console. */
+  getConsoleSnapshot(): Record<string, unknown> {
+    const runningJobs = [...this.activeJobs.entries()].flatMap(([convId, jobs]) =>
+      jobs.map((j) => ({
+        conversationId: convId,
+        roleId: j.botId,
+        serverId: j.runnerServerId,
+        runId: j.jobId,
+        startedAt: j.startedAt,
+      })),
+    );
+    return {
+      ok: true,
+      pluginId: "team-bot",
+      status: runningJobs.length > 0 ? "WORKING" : "IDLE",
+      notice: this.lastUiNotice,
+      maxHops: this.config.maxHops,
+      runners: this.runners.listServerIds(),
+      activeJobs: runningJobs,
+      roles: Object.entries(this.config.roles).map(([roleId, r]) => ({
+        roleId,
+        displayName: r.displayName,
+        runner: r.runner,
+        provider: r.provider ?? "",
+        model: r.model ?? "",
+        isolation: r.isolation ?? "none",
+      })),
+    };
+  }
+
   private buildBoardSurface(): unknown[] {
     const runningJobs = [...this.activeJobs.values()].flat();
     const runnerIds = this.runners.listServerIds();
@@ -229,7 +259,7 @@ export class TeamOrchestrator {
       {
         id: "summary_card",
         component: "Card",
-        title: "Team Bot Live Board",
+        title: "团队实时看板",
         children: ["state_badge", "kv_running", "kv_runners", "kv_max_hops"],
       },
       {
@@ -238,13 +268,13 @@ export class TeamOrchestrator {
         label: { path: "/boardState" },
         tone: runningJobs.length > 0 ? "warning" : "success",
       },
-      { id: "kv_running", component: "KeyValue", label: "Active Jobs", value: { path: "/activeJobCount" } },
-      { id: "kv_runners", component: "KeyValue", label: "Mounted Runners", value: { path: "/runners" } },
-      { id: "kv_max_hops", component: "KeyValue", label: "Max Hops", value: { path: "/maxHops" } },
+      { id: "kv_running", component: "KeyValue", label: "活跃任务数", value: { path: "/activeJobCount" } },
+      { id: "kv_runners", component: "KeyValue", label: "已挂载 Runner", value: { path: "/runners" } },
+      { id: "kv_max_hops", component: "KeyValue", label: "最大交接轮数", value: { path: "/maxHops" } },
       {
         id: "roles_card",
         component: "Card",
-        title: "Configured Roles",
+        title: "团队成员与运行槽位",
         children: roleIds.map((id) => `role_kv_${id}`),
       },
       ...roleIds.map((id) => {
@@ -252,8 +282,8 @@ export class TeamOrchestrator {
         return {
           id: `role_kv_${id}`,
           component: "KeyValue",
-          label: `@${id} (${r.displayName})`,
-          value: `${r.runner}${r.model ? ` / ${r.model}` : ""} [${r.isolation ?? "none"}]`,
+          label: `@${id}（${r.displayName}）`,
+          value: `${r.runner}${r.model ? ` / ${r.model}` : ""} · ${r.isolation === "worktree" ? "Worktree 隔离" : "共享工作区"}`,
         };
       }),
       {
@@ -261,14 +291,14 @@ export class TeamOrchestrator {
         component: "Row",
         children: runningJobs.length > 0 ? ["btn_refresh", "btn_stop_all"] : ["btn_refresh"],
       },
-      { id: "btn_refresh", component: "Button", label: "Refresh", actionId: "refresh_board", tone: "muted" },
+      { id: "btn_refresh", component: "Button", label: "刷新看板", actionId: "refresh_board", tone: "muted" },
       ...(runningJobs.length > 0
         ? [
             {
               id: "btn_stop_all",
               component: "ConfirmAction",
-              label: "Stop All",
-              confirmPrompt: "Cancel all active jobs and halt handoffs?",
+              label: "停止全部任务",
+              confirmPrompt: "确认取消所有运行中任务并中止流水线交接？",
               actionId: "stop_all_jobs",
               tone: "danger",
             },
@@ -294,9 +324,9 @@ export class TeamOrchestrator {
         updateDataModel: {
           surfaceId: "team-bot-board",
           value: {
-            boardState: this.lastUiNotice || (runningJobs.length > 0 ? "WORKING" : "IDLE"),
+            boardState: this.lastUiNotice || (runningJobs.length > 0 ? "执行中" : "空闲待命"),
             activeJobCount: String(runningJobs.length),
-            runners: runnerIds.join(", ") || "none",
+            runners: runnerIds.join(", ") || "未挂载",
             maxHops: String(this.config.maxHops),
           },
         },
@@ -314,10 +344,11 @@ export class TeamOrchestrator {
 
     const dataModel: Record<string, unknown> = {
       maxHops: String(this.config.maxHops),
-      notice: this.lastUiNotice || "Configure runner, model, and isolation per role",
+      notice: this.lastUiNotice || "按角色分别配置执行引擎（Runner MCP）、模型与目录隔离策略",
     };
 
-    const roleCards: Array<Record<string, unknown>> = [];
+    const roleTabs: Array<{ id: string; label: string; child: string }> = [];
+    const roleNodes: Array<Record<string, unknown>> = [];
     for (const roleId of roleIds) {
       const r = this.config.roles[roleId];
       dataModel[`role_${roleId}_runner`] = r.runner;
@@ -325,11 +356,15 @@ export class TeamOrchestrator {
       dataModel[`role_${roleId}_model`] = r.model ?? "";
       dataModel[`role_${roleId}_isolation`] = r.isolation ?? "none";
 
-      roleCards.push(
+      roleTabs.push({
+        id: `tab_${roleId}`,
+        label: `@${roleId} · ${r.displayName}`,
+        child: `cfg_panel_${roleId}`,
+      });
+      roleNodes.push(
         {
-          id: `cfg_card_${roleId}`,
-          component: "Card",
-          title: `@${roleId} (${r.displayName})`,
+          id: `cfg_panel_${roleId}`,
+          component: "Column",
           children: [
             `cfg_runner_${roleId}`,
             `cfg_provider_${roleId}`,
@@ -340,7 +375,7 @@ export class TeamOrchestrator {
         {
           id: `cfg_runner_${roleId}`,
           component: "Select",
-          label: "Runner MCP Server",
+          label: "执行引擎（Runner MCP）",
           bindingPath: `role_${roleId}_runner`,
           options: runnerOptions,
           defaultValue: r.runner,
@@ -348,27 +383,27 @@ export class TeamOrchestrator {
         {
           id: `cfg_provider_${roleId}`,
           component: "TextInput",
-          label: "Provider (optional)",
+          label: "模型提供方（可选）",
           bindingPath: `role_${roleId}_provider`,
-          placeholder: "e.g. antigravity / openai",
+          placeholder: "如 antigravity / openai / ollama",
           defaultValue: r.provider ?? "",
         },
         {
           id: `cfg_model_${roleId}`,
           component: "TextInput",
-          label: "Model (optional)",
+          label: "模型名称（留空用默认）",
           bindingPath: `role_${roleId}_model`,
-          placeholder: "Default model if empty",
+          placeholder: "留空使用 Runner 默认模型",
           defaultValue: r.model ?? "",
         },
         {
           id: `cfg_iso_${roleId}`,
           component: "Select",
-          label: "Workspace Isolation",
+          label: "工作区隔离模式",
           bindingPath: `role_${roleId}_isolation`,
           options: [
-            { value: "none", label: "None" },
-            { value: "worktree", label: "Git Worktree" },
+            { value: "none", label: "共享工作区（None）" },
+            { value: "worktree", label: "独立 Git Worktree" },
           ],
           defaultValue: r.isolation ?? "none",
         },
@@ -379,24 +414,36 @@ export class TeamOrchestrator {
       {
         id: "root",
         component: "Column",
-        children: ["header_card", ...roleIds.map((id) => `cfg_card_${id}`), "btn_save"],
+        children: ["header_card", "roles_tabs_card", "actions_row"],
       },
       {
         id: "header_card",
         component: "Card",
-        title: "Team Bot Settings",
+        title: "全局编排策略",
         children: ["cfg_notice", "cfg_max_hops"],
       },
       { id: "cfg_notice", component: "Text", text: { path: "/notice" }, style: "caption", tone: "muted" },
       {
         id: "cfg_max_hops",
         component: "TextInput",
-        label: "Max Pipeline Hops (1-12)",
+        label: "单次流水线最大交接轮数（1–12）",
         bindingPath: "maxHops",
         defaultValue: String(this.config.maxHops),
       },
-      ...roleCards,
-      { id: "btn_save", component: "Button", label: "Save Settings", actionId: "save_settings", tone: "primary" },
+      {
+        id: "roles_tabs_card",
+        component: "Card",
+        title: "按角色配置",
+        children: ["roles_tabs"],
+      },
+      {
+        id: "roles_tabs",
+        component: "Tabs",
+        tabs: roleTabs,
+      },
+      ...roleNodes,
+      { id: "actions_row", component: "Row", children: ["btn_save"] },
+      { id: "btn_save", component: "Button", label: "保存配置", actionId: "save_settings", tone: "primary" },
     ];
 
     return [

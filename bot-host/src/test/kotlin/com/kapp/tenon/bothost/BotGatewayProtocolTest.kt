@@ -309,6 +309,51 @@ class BotGatewayProtocolTest {
             )
             assertEquals(502, badPage.statusCode())
             assertTrue("invalid_a2ui" in badPage.body())
+
+            // Valid loopback webPath resolves webUrl via /v1/ui/pages; unsafe paths sanitize to null.
+            val uiPort = fakePluginUi.address.port
+            mcpHost.registerUiEndpoint(
+                pluginId = "team-bot",
+                baseUrl = "http://127.0.0.1:$uiPort",
+                pages = listOf(ManifestUiPageSpec(id = "board", title = "Board")),
+                webPath = "/ui",
+            )
+            mcpHost.registerUiEndpoint(
+                pluginId = "traversal-plugin",
+                baseUrl = "http://127.0.0.1:$uiPort",
+                pages = listOf(ManifestUiPageSpec(id = "p", title = "P")),
+                webPath = "/../etc/passwd",
+            )
+            mcpHost.registerUiEndpoint(
+                pluginId = "external-plugin",
+                baseUrl = "http://127.0.0.1:$uiPort",
+                pages = listOf(ManifestUiPageSpec(id = "p", title = "P")),
+                webPath = "https://evil.invalid/ui",
+            )
+            mcpHost.registerUiEndpoint(
+                pluginId = "space-plugin",
+                baseUrl = "http://127.0.0.1:$uiPort",
+                pages = listOf(ManifestUiPageSpec(id = "p", title = "P")),
+                webPath = "/bad path",
+            )
+            val pagesResp = http.send(
+                HttpRequest.newBuilder()
+                    .uri(URI.create("${gateway.baseUrl}/v1/ui/pages"))
+                    .GET()
+                    .build(),
+                HttpResponse.BodyHandlers.ofString(Charsets.UTF_8),
+            )
+            assertEquals(200, pagesResp.statusCode())
+            val pluginsById = json.parseToJsonElement(pagesResp.body())
+                .jsonObject["plugins"]!!.jsonArray
+                .associate { it.jsonObject["pluginId"]!!.jsonPrimitive.content to it.jsonObject }
+            assertEquals(
+                "http://127.0.0.1:$uiPort/ui",
+                pluginsById["team-bot"]!!["webUrl"]?.jsonPrimitive?.content,
+            )
+            assertTrue(pluginsById["traversal-plugin"]!!["webUrl"]?.toString() in setOf(null, "null"))
+            assertTrue(pluginsById["external-plugin"]!!["webUrl"]?.toString() in setOf(null, "null"))
+            assertTrue(pluginsById["space-plugin"]!!["webUrl"]?.toString() in setOf(null, "null"))
         } finally {
             gateway.close()
             fakePluginUi.stop(0)

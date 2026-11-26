@@ -2238,4 +2238,9 @@ Collaboration channel connected; project directory events and progress will sync
     <string name="bot_host_botfather_groups_label">Group Seats (synced to mobile)</string>
     <string name="bot_host_botfather_add_all_to_group">Add all plugin bots to group</string>
     <string name="bot_host_botfather_no_groups">No groups available yet</string>
+    <string name="bot_host_tab_plugins">Plugins</string>
+    <string name="bot_host_tab_botfather">BotFather</string>
+    <string name="bot_host_open_web_console">Web Console</string>
+    <string name="bot_host_back_to_plugins">Back to Plugins</string>
+    <string name="bot_host_open_page_hint">Pages</string>
 </resources>

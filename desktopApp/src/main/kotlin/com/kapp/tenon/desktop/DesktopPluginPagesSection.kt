@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +38,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -50,12 +52,15 @@ import com.kapp.tenon.ui.components.PressableSurface
 import com.kapp.tenon.bothost.BotPrivacyMode
 import com.kapp.tenon.bothost.DiscoveredPluginEntry
 import com.kapp.tenon.bothost.ManagedPluginState
+import com.kapp.tenon.bothost.ManifestUiPageSpec
 import com.kapp.tenon.bothost.PublicBotDescriptor
+import com.kapp.tenon.bothost.RegisteredUiPluginPages
 import com.kapp.tenon.core.protocol.GroupMeta
 import com.kapp.tenon.desktop.hosting.DesktopBotHostBridge
 import com.kapp.tenon.desktop.hosting.DesktopPluginA2uiClient
 import com.kapp.tenon.domain.RelayController
 import com.kapp.tenon.generated.resources.Res
+import com.kapp.tenon.generated.resources.bot_host_back_to_plugins
 import com.kapp.tenon.generated.resources.bot_host_botfather_add_all_to_group
 import com.kapp.tenon.generated.resources.bot_host_botfather_chat
 import com.kapp.tenon.generated.resources.bot_host_botfather_copy_token
@@ -72,14 +77,19 @@ import com.kapp.tenon.generated.resources.bot_host_botfather_revoke
 import com.kapp.tenon.generated.resources.bot_host_botfather_rotate
 import com.kapp.tenon.generated.resources.bot_host_botfather_title
 import com.kapp.tenon.generated.resources.bot_host_botfather_token_title
+import com.kapp.tenon.generated.resources.bot_host_open_page_hint
+import com.kapp.tenon.generated.resources.bot_host_open_web_console
 import com.kapp.tenon.generated.resources.bot_host_plugin_mcp_bindings
 import com.kapp.tenon.generated.resources.bot_host_plugin_no_mcp_servers
-import com.kapp.tenon.generated.resources.bot_host_plugin_pages_title
 import com.kapp.tenon.generated.resources.bot_host_plugin_state_failed
 import com.kapp.tenon.generated.resources.bot_host_plugin_state_running
 import com.kapp.tenon.generated.resources.bot_host_plugin_state_stopped
 import com.kapp.tenon.generated.resources.bot_host_plugins_refresh
 import com.kapp.tenon.generated.resources.bot_host_plugins_section_title
+import com.kapp.tenon.generated.resources.bot_host_tab_botfather
+import com.kapp.tenon.generated.resources.bot_host_tab_plugins
+import com.kapp.tenon.generated.resources.ic_arrow_back
+import com.kapp.tenon.generated.resources.ic_external
 import com.kapp.tenon.ui.a2ui.PluginA2uiPageHost
 import com.kapp.tenon.ui.theme.ComponentSizes
 import com.kapp.tenon.ui.theme.LocalAppSpacing
@@ -91,10 +101,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
 
-private data class PluginPageSelection(
+private enum class PluginWorkbenchTab {
+    PLUGINS,
+    BOTFATHER,
+}
+
+private data class ActivePluginPage(
     val pluginId: String,
+    val pluginName: String,
     val pageId: String,
-    val label: String,
 )
 
 private data class IssuedTokenBanner(
@@ -123,14 +138,16 @@ internal fun DesktopPluginPagesSection(
     val spacing = LocalAppSpacing.current
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
+    val uriHandler = LocalUriHandler.current
     val client = remember(bridge) { DesktopPluginA2uiClient { bridge.gateway.baseUrl } }
 
     var refreshNonce by remember(bridge) { mutableIntStateOf(0) }
     var catalogEntries by remember(bridge) { mutableStateOf<List<DiscoveredPluginEntry>>(emptyList()) }
     var availableMcpServerIds by remember(bridge) { mutableStateOf<List<String>>(emptyList()) }
     var registeredBots by remember(bridge) { mutableStateOf<List<PublicBotDescriptor>>(emptyList()) }
-    var pageEntries by remember(bridge) { mutableStateOf<List<PluginPageSelection>>(emptyList()) }
-    var selectedPage by remember(bridge) { mutableStateOf<PluginPageSelection?>(null) }
+    var registeredUiPlugins by remember(bridge) { mutableStateOf<Map<String, RegisteredUiPluginPages>>(emptyMap()) }
+    var activeTab by remember(bridge) { mutableStateOf(PluginWorkbenchTab.PLUGINS) }
+    var activePage by remember(bridge) { mutableStateOf<ActivePluginPage?>(null) }
     var busyPluginId by remember(bridge) { mutableStateOf<String?>(null) }
     var actionError by remember(bridge) { mutableStateOf<String?>(null) }
 
@@ -143,23 +160,94 @@ internal fun DesktopPluginPagesSection(
         val scanned = withContext(Dispatchers.IO) { bridge.catalog.scanCatalog() }
         val servers = withContext(Dispatchers.IO) { bridge.mcpHost.listServers().map { it.serverId } }
         val bots = withContext(Dispatchers.IO) { bridge.registry.listPublicCatalog() }
-        val pages = client.listRegisteredPages().flatMap { plugin ->
-            plugin.pages.map { page ->
-                PluginPageSelection(
-                    pluginId = plugin.pluginId,
-                    pageId = page.id,
-                    label = "${plugin.pluginId} · ${page.title}",
-                )
-            }
-        }
+        val uiPlugins = client.listRegisteredPages().associateBy { it.pluginId }
         catalogEntries = scanned
         availableMcpServerIds = servers
         registeredBots = bots
         controller?.let { bridge.syncRegisteredBotsTo(it) }
-        pageEntries = pages
-        if (selectedPage == null || pages.none { it.pluginId == selectedPage?.pluginId && it.pageId == selectedPage?.pageId }) {
-            selectedPage = pages.firstOrNull()
+        registeredUiPlugins = uiPlugins
+        val current = activePage
+        if (current != null && current.pluginId !in uiPlugins) {
+            activePage = null
         }
+    }
+
+    // 独立插件页面钻取模式（DSH 式独立视图：顶部返回 + 同插件页签 + 一键打开本地 Web 控制台，零卡片套卡片）
+    val drilledPage = activePage
+    if (drilledPage != null) {
+        val uiInfo = registeredUiPlugins[drilledPage.pluginId]
+        val pluginPages = uiInfo?.pages.orEmpty()
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = spacing.lg, vertical = spacing.md),
+            verticalArrangement = Arrangement.spacedBy(spacing.md),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AppOutlinedButton(
+                        text = stringResource(Res.string.bot_host_back_to_plugins),
+                        onClick = { activePage = null },
+                        leadingIcon = Res.drawable.ic_arrow_back,
+                        size = AppButtonSize.Compact,
+                    )
+                    Text(
+                        text = drilledPage.pluginName,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(spacing.xs)) {
+                    val webUrl = uiInfo?.webUrl
+                    if (!webUrl.isNullOrBlank()) {
+                        AppButton(
+                            text = stringResource(Res.string.bot_host_open_web_console),
+                            onClick = { runCatching { uriHandler.openUri(webUrl) } },
+                            leadingIcon = Res.drawable.ic_external,
+                            size = AppButtonSize.Compact,
+                        )
+                    }
+                    AppOutlinedButton(
+                        text = stringResource(Res.string.bot_host_plugins_refresh),
+                        onClick = { refreshNonce += 1 },
+                        size = AppButtonSize.Compact,
+                    )
+                }
+            }
+            if (pluginPages.size > 1) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(spacing.xs),
+                ) {
+                    for (page in pluginPages) {
+                        CompactTogglePill(
+                            label = page.title,
+                            selected = page.id == drilledPage.pageId,
+                            onClick = { activePage = drilledPage.copy(pageId = page.id) },
+                        )
+                    }
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            key(drilledPage.pluginId, drilledPage.pageId, refreshNonce) {
+                PluginA2uiPageHost(
+                    pluginId = drilledPage.pluginId,
+                    pageId = drilledPage.pageId,
+                    client = client,
+                    scrollable = false,
+                )
+            }
+        }
+        return
     }
 
     Column(
@@ -169,7 +257,7 @@ internal fun DesktopPluginPagesSection(
             .padding(horizontal = spacing.lg, vertical = spacing.md),
         verticalArrangement = Arrangement.spacedBy(spacing.md),
     ) {
-        // Top workbench header bar
+        // Top workbench header bar + clean segmented switcher (Plugins | BotFather)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -188,11 +276,26 @@ internal fun DesktopPluginPagesSection(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            AppOutlinedButton(
-                text = stringResource(Res.string.bot_host_plugins_refresh),
-                onClick = { refreshNonce += 1 },
-                size = AppButtonSize.Compact,
-            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CompactTogglePill(
+                    label = stringResource(Res.string.bot_host_tab_plugins),
+                    selected = activeTab == PluginWorkbenchTab.PLUGINS,
+                    onClick = { activeTab = PluginWorkbenchTab.PLUGINS },
+                )
+                CompactTogglePill(
+                    label = stringResource(Res.string.bot_host_tab_botfather),
+                    selected = activeTab == PluginWorkbenchTab.BOTFATHER,
+                    onClick = { activeTab = PluginWorkbenchTab.BOTFATHER },
+                )
+                AppOutlinedButton(
+                    text = stringResource(Res.string.bot_host_plugins_refresh),
+                    onClick = { refreshNonce += 1 },
+                    size = AppButtonSize.Compact,
+                )
+            }
         }
 
         val err = actionError
@@ -211,122 +314,100 @@ internal fun DesktopPluginPagesSection(
             }
         }
 
-        // 1. Grouped elevated card for Managed Bot & MCP Plugins
-        if (catalogEntries.isNotEmpty()) {
-            val runningCount = catalogEntries.count { it.state == ManagedPluginState.RUNNING }
-            PrototypeGroupedCard(
-                title = stringResource(Res.string.bot_host_plugins_section_title),
-                trailingNote = "$runningCount / ${catalogEntries.size}",
-            ) {
-                catalogEntries.forEachIndexed { idx, entry ->
-                    if (idx > 0) {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    }
-                    ManagedPluginRow(
-                        entry = entry,
-                        availableMcpServerIds = availableMcpServerIds,
-                        groups = if (controller != null) groups else emptyList(),
-                        hostNodeId = bridge.hostNodeId,
-                        busy = busyPluginId == entry.pluginId,
-                        onToggleEnabled = { enable ->
-                            scope.launch {
-                                busyPluginId = entry.pluginId
-                                actionError = null
-                                val outcome = withContext(Dispatchers.IO) {
-                                    runCatching {
-                                        if (enable) {
-                                            val defaultBindings = if (
-                                                entry.boundMcpServerIds.isEmpty() &&
-                                                entry.manifest.mcp?.consumes?.isNotEmpty() == true
-                                            ) {
-                                                bridge.mcpHost.listServers().map { it.serverId }
+        if (activeTab == PluginWorkbenchTab.PLUGINS) {
+            if (catalogEntries.isNotEmpty()) {
+                val runningCount = catalogEntries.count { it.state == ManagedPluginState.RUNNING }
+                PrototypeGroupedCard(
+                    title = stringResource(Res.string.bot_host_plugins_section_title),
+                    trailingNote = "$runningCount / ${catalogEntries.size}",
+                ) {
+                    catalogEntries.forEachIndexed { idx, entry ->
+                        if (idx > 0) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        }
+                        val uiInfo = registeredUiPlugins[entry.pluginId]
+                        ManagedPluginRow(
+                            entry = entry,
+                            availableMcpServerIds = availableMcpServerIds,
+                            groups = if (controller != null) groups else emptyList(),
+                            hostNodeId = bridge.hostNodeId,
+                            uiPages = uiInfo?.pages.orEmpty(),
+                            webUrl = uiInfo?.webUrl,
+                            busy = busyPluginId == entry.pluginId,
+                            onOpenPage = { pageId ->
+                                activePage = ActivePluginPage(
+                                    pluginId = entry.pluginId,
+                                    pluginName = entry.name,
+                                    pageId = pageId,
+                                )
+                            },
+                            onOpenWebConsole = { url ->
+                                runCatching { uriHandler.openUri(url) }
+                            },
+                            onToggleEnabled = { enable ->
+                                scope.launch {
+                                    busyPluginId = entry.pluginId
+                                    actionError = null
+                                    val outcome = withContext(Dispatchers.IO) {
+                                        runCatching {
+                                            if (enable) {
+                                                val defaultBindings = if (
+                                                    entry.boundMcpServerIds.isEmpty() &&
+                                                    entry.manifest.mcp?.consumes?.isNotEmpty() == true
+                                                ) {
+                                                    bridge.mcpHost.listServers().map { it.serverId }
+                                                } else {
+                                                    null
+                                                }
+                                                bridge.catalog.enablePlugin(entry.pluginId, boundMcpServerIds = defaultBindings)
                                             } else {
-                                                null
+                                                bridge.catalog.disablePlugin(entry.pluginId)
                                             }
-                                            bridge.catalog.enablePlugin(entry.pluginId, boundMcpServerIds = defaultBindings)
-                                        } else {
-                                            bridge.catalog.disablePlugin(entry.pluginId)
                                         }
                                     }
+                                    outcome.onFailure { t ->
+                                        actionError = "${entry.pluginId}: ${t.message ?: t::class.simpleName}"
+                                    }
+                                    busyPluginId = null
+                                    refreshNonce += 1
                                 }
-                                outcome.onFailure { t ->
-                                    actionError = "${entry.pluginId}: ${t.message ?: t::class.simpleName}"
+                            },
+                            onToggleMcpBinding = { serverId ->
+                                scope.launch {
+                                    busyPluginId = entry.pluginId
+                                    actionError = null
+                                    val next = if (serverId in entry.boundMcpServerIds) {
+                                        entry.boundMcpServerIds.filterNot { it == serverId }
+                                    } else {
+                                        entry.boundMcpServerIds + serverId
+                                    }
+                                    val outcome = withContext(Dispatchers.IO) {
+                                        runCatching {
+                                            bridge.catalog.setConsumerMcpBindings(entry.pluginId, next, restartIfRunning = true)
+                                        }
+                                    }
+                                    outcome.onFailure { t ->
+                                        actionError = "${entry.pluginId}: ${t.message ?: t::class.simpleName}"
+                                    }
+                                    busyPluginId = null
+                                    refreshNonce += 1
                                 }
-                                busyPluginId = null
-                                refreshNonce += 1
-                            }
-                        },
-                        onToggleMcpBinding = { serverId ->
-                            scope.launch {
-                                busyPluginId = entry.pluginId
-                                actionError = null
-                                val next = if (serverId in entry.boundMcpServerIds) {
-                                    entry.boundMcpServerIds.filterNot { it == serverId }
-                                } else {
-                                    entry.boundMcpServerIds + serverId
-                                }
-                                val outcome = withContext(Dispatchers.IO) {
-                                    runCatching {
-                                        bridge.catalog.setConsumerMcpBindings(entry.pluginId, next, restartIfRunning = true)
+                            },
+                            onAddAllBotsToGroup = { groupId ->
+                                if (controller != null) {
+                                    for (bot in entry.manifest.bots) {
+                                        controller.addGroupBot(groupId, bot.botId, bot.botId)
                                     }
                                 }
-                                outcome.onFailure { t ->
-                                    actionError = "${entry.pluginId}: ${t.message ?: t::class.simpleName}"
-                                }
-                                busyPluginId = null
-                                refreshNonce += 1
-                            }
-                        },
-                        onAddAllBotsToGroup = { groupId ->
-                            if (controller != null) {
-                                for (bot in entry.manifest.bots) {
-                                    controller.addGroupBot(groupId, bot.botId, bot.botId)
-                                }
-                            }
-                        },
-                    )
-                }
-            }
-        }
-
-        // 2. Native A2UI Standalone Plugin Pages (placed right below plugins for quick configuration)
-        if (pageEntries.isNotEmpty()) {
-            PrototypeGroupedCard(
-                title = stringResource(Res.string.bot_host_plugin_pages_title),
-                trailingNote = "${pageEntries.size}",
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = spacing.lg14, vertical = spacing.sm),
-                    verticalArrangement = Arrangement.spacedBy(spacing.sm),
-                ) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(spacing.xs),
-                        verticalArrangement = Arrangement.spacedBy(spacing.xs),
-                    ) {
-                        for (item in pageEntries) {
-                            CompactTogglePill(
-                                label = item.label,
-                                selected = selectedPage?.pluginId == item.pluginId && selectedPage?.pageId == item.pageId,
-                                onClick = { selectedPage = item },
-                            )
-                        }
-                    }
-                    val active = selectedPage
-                    if (active != null) {
-                        PluginA2uiPageHost(
-                            pluginId = active.pluginId,
-                            pageId = active.pageId,
-                            client = client,
-                            scrollable = false,
+                            },
                         )
                     }
                 }
             }
+            return
         }
 
-        // 3. Local BotFather card (one-time token banner + creation form + registered bots & group seats)
+        // BotFather tab (one-time token banner + creation form + registered bots & group seats)
         val tokenBanner = issuedToken
         if (tokenBanner != null) {
             Surface(
@@ -804,7 +885,11 @@ private fun ManagedPluginRow(
     availableMcpServerIds: List<String>,
     groups: List<GroupMeta>,
     hostNodeId: String,
+    uiPages: List<ManifestUiPageSpec>,
+    webUrl: String?,
     busy: Boolean,
+    onOpenPage: (String) -> Unit,
+    onOpenWebConsole: (String) -> Unit,
     onToggleEnabled: (Boolean) -> Unit,
     onToggleMcpBinding: (String) -> Unit,
     onAddAllBotsToGroup: (String) -> Unit,
@@ -901,6 +986,38 @@ private fun ManagedPluginRow(
         }
 
         val indent = ComponentSizes.MessageAvatarPhone + spacing.sm
+        if (entry.state == ManagedPluginState.RUNNING && (uiPages.isNotEmpty() || !webUrl.isNullOrBlank())) {
+            Column(
+                modifier = Modifier.padding(start = indent),
+                verticalArrangement = Arrangement.spacedBy(spacing.xs),
+            ) {
+                Text(
+                    text = stringResource(Res.string.bot_host_open_page_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(spacing.xs),
+                ) {
+                    for (page in uiPages) {
+                        AppOutlinedButton(
+                            text = page.title,
+                            onClick = { onOpenPage(page.id) },
+                            size = AppButtonSize.Compact,
+                        )
+                    }
+                    if (!webUrl.isNullOrBlank()) {
+                        AppButton(
+                            text = stringResource(Res.string.bot_host_open_web_console),
+                            onClick = { onOpenWebConsole(webUrl) },
+                            leadingIcon = Res.drawable.ic_external,
+                            size = AppButtonSize.Compact,
+                        )
+                    }
+                }
+            }
+        }
         val err = entry.lastError
         if (!err.isNullOrBlank()) {
             Text(

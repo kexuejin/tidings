@@ -167,7 +167,12 @@ public class ManagedPluginSupervisor(
         }
 
         if (manifest.ui != null) {
-            mcpHost.registerUiEndpoint(pluginId, "http://127.0.0.1:$port", manifest.ui.pages)
+            mcpHost.registerUiEndpoint(
+                pluginId = pluginId,
+                baseUrl = "http://127.0.0.1:$port",
+                pages = manifest.ui.pages,
+                webPath = manifest.ui.effectiveWebPath(),
+            )
         }
 
         // Apply caller overrides last (cannot override pluginId or loopback host).

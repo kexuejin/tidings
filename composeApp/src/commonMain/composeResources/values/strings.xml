@@ -2433,4 +2433,9 @@
     <string name="bot_host_botfather_groups_label">拉入群聊（同步至手机）</string>
     <string name="bot_host_botfather_add_all_to_group">一键拉全组进群</string>
     <string name="bot_host_botfather_no_groups">暂无可加入的群聊</string>
+    <string name="bot_host_tab_plugins">插件目录</string>
+    <string name="bot_host_tab_botfather">BotFather</string>
+    <string name="bot_host_open_web_console">Web 控制台</string>
+    <string name="bot_host_back_to_plugins">返回插件列表</string>
+    <string name="bot_host_open_page_hint">独立页面</string>
 </resources>

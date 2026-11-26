@@ -432,6 +432,15 @@ test("A2UI board/settings pages and save_settings action persist role runner/mod
     const onDisk = JSON.parse(readFileSync(rolesFile, "utf8")) as TeamConfig;
     assert.equal(onDisk.maxHops, 6);
     assert.equal(onDisk.roles.coder.model, "gpt-5-codex");
+
+    const snapshot = orch.getConsoleSnapshot() as {
+      maxHops: number;
+      runners: string[];
+      roles: Array<{ roleId: string; model: string }>;
+    };
+    assert.equal(snapshot.maxHops, 6);
+    assert.deepEqual(snapshot.runners, ["fast-llm", "t3code"]);
+    assert.equal(snapshot.roles.find((r) => r.roleId === "coder")?.model, "gpt-5-codex");
     store.close();
   } finally {
     rmSync(dir, { recursive: true, force: true });

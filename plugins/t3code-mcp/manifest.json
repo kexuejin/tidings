@@ -7,7 +7,7 @@
   "ui": {
     "a2uiCatalog": "https://tenon.app/catalogs/relay-v0.9.json",
     "pages": [
-      { "id": "settings", "title": "T3 Code Settings", "placement": "plugin" }
+      { "id": "settings", "title": "T3 Code 配置", "placement": "plugin" }
     ]
   },
   "mcp": {

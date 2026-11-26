@@ -30,9 +30,10 @@
   ],
   "ui": {
     "a2uiCatalog": "https://tenon.app/catalogs/relay-v0.9.json",
+    "webPath": "/ui",
     "pages": [
-      { "id": "board", "title": "Team Board", "placement": "nav" },
-      { "id": "settings", "title": "Team Settings", "placement": "plugin" }
+      { "id": "board", "title": "团队看板", "placement": "nav" },
+      { "id": "settings", "title": "角色与模型配置", "placement": "plugin" }
     ]
   },
   "mcp": {

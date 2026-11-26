@@ -31,8 +31,11 @@ public data class ManifestBotSpec(
 public data class ManifestUiSpec(
     val a2uiCatalog: String = BotHostConstants.A2UI_CATALOG_ID,
     val pages: List<ManifestUiPageSpec> = emptyList(),
+    val webPath: String? = null,
     val webFallback: String? = null,
-)
+) {
+    public fun effectiveWebPath(): String? = (webPath ?: webFallback)?.trim()?.takeIf { it.isNotEmpty() }
+}
 
 @Serializable
 public data class ManifestUiPageSpec(
