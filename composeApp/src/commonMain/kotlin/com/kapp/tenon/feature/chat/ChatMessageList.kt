@@ -75,18 +75,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.text.font.FontWeight
 import org.jetbrains.compose.resources.painterResource
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-
-/**
- * 本机乐观置灰的存活上限：点下审批按钮后若在此时长内没等到宿主判定帧，
- * 就把按钮恢复成可点。
- *
- * 无定时器、不读系统时钟 —— 渲染时拿会话已有的 `now` 时钟逐个相减，纯函数、可截帧。
- * 与域层派单截止时间 `ACTION_INVOKE_DEADLINE_MS` 同档：过了派单截止还没判定，
- * 继续挂着「等待宿主确认」只会把按钮永久锁死（宿主拒绝只发 result 帧、不翻 rev 卡）。
- */
-private const val CARD_ACTION_PENDING_TTL_MS: Long = 15_000L
 
 /**
  * 消息列表主体（ARP-14 后半 · ChatScreen 最后一块 god 区）。
@@ -135,11 +123,9 @@ internal fun ChatMessageList(
     previewingImagePathState: MutableState<String?>,
     replyingToMessageState: MutableState<MessageUi?>,
     lastRecalledTextState: MutableState<String?>,
-    pendingCardActionsState: MutableState<Map<String, Long>>,
     draftState: MutableState<String>,
 ) {
-    // ChatScreen 顶部的本地解包（actions 同名回调）与五个回写状态的 var 委托：
-    // 全部为了块体逐字保留。
+    // ChatScreen 顶部的本地解包（actions 同名回调）与回写状态的 var 委托：
     val onSend = actions.onSend
     val onAcceptTransfer = actions.onAcceptTransfer
     val onDeclineTransfer = actions.onDeclineTransfer
@@ -153,7 +139,6 @@ internal fun ChatMessageList(
     var previewingImagePath by previewingImagePathState
     var replyingToMessage by replyingToMessageState
     var lastRecalledText by lastRecalledTextState
-    var pendingCardActions by pendingCardActionsState
     var draft by draftState
     val sp = LocalAppSpacing.current
     Box(modifier = Modifier.fillMaxSize()) {
@@ -293,101 +278,6 @@ internal fun ChatMessageList(
                                     fallbackText = message.text,
                                     onAction = { event ->
                                         actions.onA2uiCardAction?.invoke(message, event)
-                                    },
-                                )
-                            }
-                        } else if (render?.kind == ChatRowKind.AgentCard) {
-                            val card = checkNotNull(render.card)
-                            // 声明式卡片（方案 §4.3）：数据源是消息库（`MessageUi.card`），
-                            // 与其它消息同一条读回路径。画不画由 `cardRowOutcome` 一处判：
-                            //  · 解析不出身份键（cardId/rev 缺失）⇒ 退成普通文本（S21），
-                            //    这一支**接不到**那种消息 —— 它落到下面的文本分支去了；
-                            //  · 不是本 cardId 的最新 rev ⇒ 原位刷新把它收起（§5.3）。
-                            Box(
-                                modifier = Modifier.fillMaxWidth(),
-                                contentAlignment = if (message.mine) Alignment.CenterEnd else Alignment.CenterStart,
-                            ) {
-                                // 产物 → 消息流里同卡关联的已落盘路径。三处判据共用这一份
-                                // （条目入口 / 本地动作可见性 / 本地动作执行），各写一遍
-                                // 迟早各差一个字（本仓最常见的分叉形态）。
-                                // `message.at` = 这张卡在这一侧的时间锚：同名文件可能存了
-                                // 好几轮，只有「卡之后最早落盘的那份」是它自己的投递。
-                                val savedPathOf: (AgentCardArtifact) -> String? = {
-                                    artifactSavedPathOf(messages, card.cardId, it.name, message.at)
-                                }
-                                AgentCardBubble(
-                                    card = card,
-                                    // TTL 回收：超时的乐观置灰视同没点过，按钮恢复可点。
-                                    // 用会话已有的 now 时钟判断，不读系统时钟、无定时器。
-                                    pendingActions = pendingCardActions
-                                        .filterValues { at -> now - at < CARD_ACTION_PENDING_TTL_MS }
-                                        .keys
-                                        .toSet(),
-                                    // D7：decidedBy（拍板节点的 nodeId）走与气泡同一套名字
-                                    // 解析 —— 气泡口径（裸 nodeId = 人）正是这行的口径：
-                                    // 拍板的是"人点了按钮"，不是那台机器上的 agent。
-                                    decidedByCtx = bubbleCtx,
-                                    // 产物预览（升级计划 §4.2-3）：同 cardId 的文件行里
-                                    // 找「同名字 + 已落盘」的那份 —— 找不到入口不画，
-                                    // 不做孤立路径展示。
-                                    artifactSavedPathFor = savedPathOf,
-                                    // 端内渲染不了的产物（网页原型 .html）交给平台出口 ——
-                                    // 三端 `ReceivedFileActions` 现成（Android `ACTION_VIEW` +
-                                    // FileProvider / 桌面 `Desktop.open` / iOS Quick Look）。
-                                    // 刻意**不**拼成 `file://` 可点链接：那条路被
-                                    // `ChatReviewLogicTest` 明令禁止（本机文件路径不该成为
-                                    // 文本里的可点目标），这里走的是系统应用打开通路。
-                                    onPreviewArtifact = receivedFileActions?.let { fileActions ->
-                                        { _, path -> fileActions.open(path) }
-                                    },
-                                    // 「在浏览器打开原型」是**本地动作**：产物还没落到本机时
-                                    // 整颗不画（画一颗点了没反应的比没有更糟）。
-                                    isActionVisible = { action ->
-                                        when (action.actionId) {
-                                            // 原型入口：产物没落到本机就整颗不画。
-                                            SYSTEM_ACTION_OPEN_PROTOTYPE ->
-                                                prototypeSavedPathOf(card, savedPathOf) != null
-                                            // 合并按钮：卡上没有 diff 摘要、也没有 patch.diff 产物
-                                            // 条目 ⇒ 这张卡本就没有可合并的东西（零补丁收尾的
-                                            // 卡被人为挂上 merge 的历史形态）。画一颗点了只会
-                                            // 得到 Conflict 的按钮比没有更糟。磁盘事后被删仍由
-                                            // 宿主点击时的 ref==null 兜底，这里只拦"卡本身没产物"。
-                                            SYSTEM_ACTION_MERGE_PATCH ->
-                                                card.diff != null ||
-                                                    card.artifacts.any { it.name == "patch.diff" }
-                                            else -> true
-                                        }
-                                    },
-                                    // 会话里已经有一份时钟（屏幕协助卡在用同一个）：
-                                    // 过期子态跟着它走，组件自己不读表 —— 可测、可截帧。
-                                    now = now,
-                                    sessionId = message.agentSessionId,
-                                    onAgentBadgeClick = actions.onOpenAgentConsole?.let { openConsole ->
-                                        { sid -> openConsole(sid) }
-                                    },
-                                    // 可空槽：null = 这个壳没有动作通路（跨端派发 M4 才接），
-                                    // 按钮组整块不画 —— 按下去没反应的按钮比没有更糟。
-                                    onAction = actions.onCardAction?.let { dispatch ->
-                                        { card: AgentCardUi, actionId: String ->
-                                            val localPath = if (isLocalCardAction(actionId)) {
-                                                prototypeSavedPathOf(card, savedPathOf)
-                                            } else {
-                                                null
-                                            }
-                                            if (actionId == SYSTEM_ACTION_BIND_WORKSPACE) {
-                                                dispatch(peer.nodeId, card, actionId)
-                                            } else if (localPath != null) {
-                                                // 本地兑现：不置 pending（宿主不会回这一帧，
-                                                // 置灰会永久留着），也不派发（宿主没有这条语义，
-                                                // 发过去只会被丢并顺手把卡翻成 stale）。
-                                                receivedFileActions?.open(localPath)
-                                            } else {
-                                                // 本机乐观置灰先行（§5.3）：即使动作派发失败，
-                                                // 「我点过了」也是本机事实；宿主判定到达后三态接管。
-                                                pendingCardActions = pendingCardActions + ("${card.cardId}|$actionId" to now)
-                                                dispatch(peer.nodeId, card, actionId)
-                                            }
-                                        }
                                     },
                                 )
                             }

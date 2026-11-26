@@ -100,8 +100,6 @@ class TabChromeConsistencyGuardTest {
     private val fullScreenSurfaceAllowed = mapOf(
         "com/kapp/tenon/App.kt:RelayApp" to
             "外层整窗 Surface，只负责状态栏/导航栏 inset 底色；原型 .topbar/.nav 用 --surface",
-        "com/kapp/tenon/feature/chat/ArtifactPreview.kt:ArtifactPreviewDialog" to
-            "Dialog 内的全屏预览，是抬起的对话框面而不是页内容区",
         "com/kapp/tenon/feature/chat/HistorySearchOverlay.kt:HistorySearchOverlay" to
             "整屏浮层，原型 .hsbd{background:var(--surface)} 明确如此",
     )

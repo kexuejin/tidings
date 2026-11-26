@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontFamily
@@ -54,6 +55,7 @@ import com.kapp.tenon.ui.components.PressableSurface
 import com.kapp.tenon.ui.theme.LocalAppSpacing
 import com.kapp.tenon.ui.theme.LocalCardShape
 import com.kapp.tenon.ui.theme.ShapeRoles
+import com.kapp.tenon.ui.theme.accents
 import com.kapp.tenon.ui.theme.relayCardShadow
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -355,19 +357,34 @@ private fun RenderNode(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                val barModifier = Modifier
-                    .fillMaxWidth()
-                    .height(spacing.sm6)
-                    .clip(CircleShape)
                 if (fraction != null) {
-                    LinearProgressIndicator(
-                        progress = { fraction },
-                        modifier = barModifier,
-                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        modifier = Modifier.fillMaxWidth().height(spacing.sm6),
+                    ) {
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(fraction.coerceIn(0f, 1f))
+                                    .height(spacing.sm6)
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            listOf(
+                                                MaterialTheme.colorScheme.primary,
+                                                MaterialTheme.accents.accentGradientEnd,
+                                            ),
+                                        ),
+                                    ),
+                            )
+                        }
+                    }
                 } else {
                     LinearProgressIndicator(
-                        modifier = barModifier,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(spacing.sm6)
+                            .clip(CircleShape),
                         trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                     )
                 }

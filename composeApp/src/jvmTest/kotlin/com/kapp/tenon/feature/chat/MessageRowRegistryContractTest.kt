@@ -9,6 +9,7 @@ import com.kapp.tenon.domain.model.ChatRowKinds
 import com.kapp.tenon.domain.model.MessageUi
 import com.kapp.tenon.domain.model.NoticeKind
 import com.kapp.tenon.domain.model.ScreenRecordUi
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlin.test.Test
@@ -18,11 +19,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * 注册表的运行期真值表（轮 16 / WP3）。
- *
- * 断言的是「判定结果 ≡ 改造前那六支 if/else」，而不是实现细节：
- * 系统行 > 屏幕历史卡 > 卡片三态 > 状态横幅 > 普通气泡。
- * 反向验证：把 `CardRowAdapter` 的 Hidden 分支改成 Render，旧 rev 那两条会红。
+ * 注册表的运行期真值表：系统行 > 屏幕历史卡 > 动态 A2UI 卡片三态 > 状态横幅 > 普通气泡。
  */
 class MessageRowRegistryContractTest {
 
@@ -36,13 +33,32 @@ class MessageRowRegistryContractTest {
         at = 0L,
     )
 
-    private fun card(): kotlinx.serialization.json.JsonObject = buildJsonObject {
+    private fun a2uiCard(): kotlinx.serialization.json.JsonObject = buildJsonObject {
         put("cardId", "c1")
         put("rev", 1)
+        put(
+            "a2ui",
+            buildJsonArray {
+                add(
+                    buildJsonObject {
+                        put("version", "v0.9")
+                        put(
+                            "createSurface",
+                            buildJsonObject {
+                                put("surfaceId", "c1")
+                            },
+                        )
+                    },
+                )
+            },
+        )
     }
 
-    private fun brokenCard(): kotlinx.serialization.json.JsonObject = buildJsonObject {
-        put("oops", true)
+    private fun legacyNonA2uiCard(): kotlinx.serialization.json.JsonObject = buildJsonObject {
+        put("cardId", "c1")
+        put("rev", 1)
+        put("type", "team-task-board")
+        put("title", "legacy")
     }
 
     private fun resolve(message: MessageUi, visible: Set<String> = emptySet()): RowDecision =
@@ -80,30 +96,30 @@ class MessageRowRegistryContractTest {
     }
 
     @Test
-    fun visibleCardRevisionRendersTheCard() {
-        val decision = assertIs<RowDecision.Render>(resolve(base().copy(card = card()), setOf("m1")))
+    fun visibleA2uiCardRevisionRendersSurface() {
+        val decision = assertIs<RowDecision.Render>(resolve(base().copy(card = a2uiCard()), setOf("m1")))
         assertEquals(ChatRowKind.AgentCard, decision.kind)
-        assertTrue(decision.card != null, "渲染态必须把解析后的卡片交给渲染块")
+        assertTrue(decision.a2ui != null, "渲染态必须把 A2UI 信封数组交给渲染块")
     }
 
     @Test
-    fun staleCardRevisionIsHidden() {
-        assertIs<RowDecision.Hidden>(resolve(base().copy(card = card()), emptySet()))
+    fun staleA2uiCardRevisionIsHidden() {
+        assertIs<RowDecision.Hidden>(resolve(base().copy(card = a2uiCard()), emptySet()))
     }
 
     @Test
-    fun unreadableCardDelegatesToBubbleKeepingOriginalText() {
+    fun legacyNonA2uiCardDelegatesToBubbleKeepingOriginalText() {
         val decision = assertIs<RowDecision.Delegate>(
-            resolve(base(text = "原始正文").copy(card = brokenCard()), setOf("m1")),
+            resolve(base(text = "原始正文").copy(card = legacyNonA2uiCard()), setOf("m1")),
         )
         assertEquals(ChatRowKind.Bubble, decision.kind)
         assertEquals("原始正文", decision.message.text)
     }
 
     @Test
-    fun unreadableCardWithBlankTextUsesTheInjectedFallback() {
+    fun legacyNonA2uiCardWithBlankTextUsesTheInjectedFallback() {
         val decision = assertIs<RowDecision.Delegate>(
-            resolve(base(text = "   ").copy(card = brokenCard()), setOf("m1")),
+            resolve(base(text = "   ").copy(card = legacyNonA2uiCard()), setOf("m1")),
         )
         assertEquals(unreadable, decision.message.text)
     }
@@ -118,16 +134,14 @@ class MessageRowRegistryContractTest {
 
     @Test
     fun priorityComesFromOrderNotFromFieldPresence() {
-        // 同一帧既带 notice 又带卡又带状态：系统行是主体，卡片与横幅都不重复画。
         val all = base().copy(
-            card = card(),
+            card = a2uiCard(),
             agentState = "accept",
             notice = NoticeKind.NudgedByPeer,
         )
         assertEquals(ChatRowKind.Notice, resolve(all, setOf("m1")).renderKind())
 
-        // 去掉 notice 后卡片胜过状态横幅。
-        val cardAndState = base().copy(card = card(), agentState = "accept")
+        val cardAndState = base().copy(card = a2uiCard(), agentState = "accept")
         assertEquals(ChatRowKind.AgentCard, resolve(cardAndState, setOf("m1")).renderKind())
     }
 

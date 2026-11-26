@@ -37,7 +37,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.unit.dp
 import com.kapp.tenon.domain.SenderIdentity
-import com.kapp.tenon.domain.AssistantQuestCardPayload
 import com.kapp.tenon.domain.DispatchWorkspaceChoice
 import com.kapp.tenon.domain.directChatMentionTargets
 import com.kapp.tenon.domain.groupParticipantRows
@@ -428,13 +427,6 @@ fun ChatScreen(
     var lastRecalledText by lastRecalledTextState
     val replyingToMessageState = remember(peerId) { mutableStateOf<MessageUi?>(null) }
     var replyingToMessage by replyingToMessageState
-    // 声明式卡片的**本机乐观记账**（方案 §5.3）：点击审批按钮先置灰再发动作，
-    // 键是 "cardId|actionId"，值是点击时的会话锚（now），供渲染侧按 TTL 过滤。
-    // 会话切换即重建（remember(peerId)）—— 换个会话看别的卡，这份 pending 没有意义；
-    // 宿主判定（rev+1 新帧）到达后由三态判据接管。宿主拒绝只发 result 帧不翻 rev 卡，
-    // 那类按钮由 ChatMessageList 按 now 做 TTL 回收，不会永久停在「等待宿主确认」。
-    val pendingCardActionsState = remember(peerId) { mutableStateOf<Map<String, Long>>(emptyMap()) }
-    var pendingCardActions by pendingCardActionsState
 
     // ── 上下文唤起胶囊（方案 §5.2，交付 2）──────────────────────────────
     // 键是 @ token —— 与 @ 候选（MentionTarget.token）、气泡署名同一份事实
@@ -572,7 +564,6 @@ fun ChatScreen(
     var showGroupInfo by showGroupInfoState
     val showConversationInfoState = remember(peerId) { mutableStateOf(false) }
     var showConversationInfo by showConversationInfoState
-    var interventionCard by remember { mutableStateOf<AgentCardUi?>(null) }
     var activeQuestId by remember(data.questId) { mutableStateOf(data.questId) }
     var activeSubagentId by remember(data.subagentId) { mutableStateOf(data.subagentId) }
 
@@ -648,10 +639,9 @@ fun ChatScreen(
         enabled = forwardingMessage != null || previewingImagePath != null ||
             showClearConfirm || showCloseAndClearConfirm || showGroupInfo || showVoiceRecord || showPkPicker ||
             showHistorySearch || showSessionPicker || showTaskPicker || showWorkspacePicker ||
-            showConversationInfo || interventionCard != null || activeSubagentId != null || activeQuestId != null,
+            showConversationInfo || activeSubagentId != null || activeQuestId != null,
     ) {
         when {
-            interventionCard != null -> interventionCard = null
             showConversationInfo -> showConversationInfo = false
             activeSubagentId != null -> activeSubagentId = null
             activeQuestId != null -> activeQuestId = null
@@ -976,86 +966,22 @@ fun ChatScreen(
             }
         }
 
-        // 支线卡动作的唯一路由表：消息列表的劫持守卫与作战室状态行共用这一份 ——
-        // 两个入口各抄一张 when 表，迟早分家。
-        val effectiveActions = remember(actions, activeQuestId, group) {
-                actions.copy(
-                    onCardAction = { convId, card, actionId ->
-                        if (actionId == SYSTEM_ACTION_BIND_WORKSPACE || actionId == "bind-workspace" || actionId == "open-workspace-picker") {
-                            if (group != null) {
-                                showGroupInfo = true
-                            } else {
-                                showWorkspacePicker = true
-                            }
-                            return@copy
-                        }
-                        // 劫持守卫：quest 动作分支只认**支线卡**（type 标或助理会话）。
-                        // 群工单卡的 merge-patch 是既有动作（BoardCardFlip 发出），语义走
-                        // HostCardActions 的补丁合并 —— 不加这道守卫，它会被本分支吃掉，
-                        // 而 applyQuestPatch 按 assistant 会话查卡查不到 ⇒ 群卡合并静默丢失。
-                        val isQuestCard = card.type == AssistantQuestCardPayload.TYPE_ASSISTANT_QUEST ||
-                            com.kapp.tenon.core.protocol.ConvId.isAssistant(convId)
-                        if (!isQuestCard) {
-                            actions.onCardAction?.invoke(convId, card, actionId)
-                            return@copy
-                        }
-                        when (actionId) {
-                            AssistantQuestCardPayload.Actions.OPEN_QUEST, "open_quest" -> {
-                                activeQuestId = card.cardId
-                                activeSubagentId = null
-                                actions.onNavigateQuest?.invoke(card.cardId)
-                            }
-                            AssistantQuestCardPayload.Actions.REPLY_TUNE, "reply",
-                            AssistantQuestCardPayload.Actions.RESUME_QUEST, "resume",
-                            -> {
-                                interventionCard = card
-                            }
-                            AssistantQuestCardPayload.Actions.MERGE_PATCH, "merge" -> {
-                                actions.onApplyQuestPatch?.invoke(card.cardId)
-                                    ?: actions.onCardAction?.invoke(convId, card, actionId)
-                            }
-                            AssistantQuestCardPayload.Actions.CANCEL_QUEST -> {
-                                actions.onCancelQuest?.invoke(card.cardId)
-                            }
-                            AssistantQuestCardPayload.Actions.RETRY_QUEST -> {
-                                actions.onRetryQuest?.invoke(card.cardId)
-                            }
-                            else -> {
-                                actions.onCardAction?.invoke(convId, card, actionId)
-                            }
-                        }
-                    }
-                )
-            }
-
-        // 支线分支（整页化）：quest 分支主体 = 作战室整页（状态行 + 全高终端 + 补丁审查），
-        // 白盒分支保持「内嵌终端 + 白盒主体」（现状）；非支线 = 消息列表。
-        // 任务卡时间线没有丢：面包屑回退就是会话，卡片都在那里 —— 三层导航：会话 → 作战室 → 白盒。
+        // 支线分支（整页化）：quest 分支主体 = 作战室整页（标题摘要 + 全高终端 + 补丁审查），
+        // 白盒分支保持「内嵌终端 + 白盒主体」；非支线 = 消息列表。
         if (activeQuestId != null && activeSubagentId == null) {
-            // 最新一张 quest 卡（状态行数据源）：进入作战室但首条通知未到时为 null，
-            // 状态行整行不画（宁可少一行，不画编造的「未知状态」）。
-            val warRoomCard = remember(messages, activeQuestId) {
-                activeQuestId?.let { qid ->
-                    messages.lastOrNull { it.questId == qid }?.renderCard?.let { parseAgentCard(it) }
-                }
+            val questMessage = remember(messages, activeQuestId) {
+                activeQuestId?.let { qid -> messages.lastOrNull { it.questId == qid } }
             }
+            val questTitle = (questMessage?.renderCard?.get("title") as? kotlinx.serialization.json.JsonPrimitive)?.content
+                ?: activeQuestId
+            val questSummary = questMessage?.text?.takeIf { it.isNotBlank() }
             WarRoomView(
-                card = warRoomCard,
+                title = questTitle,
+                summary = questSummary,
                 state = data.questStreamState,
                 unavailableReason = data.questStreamUnavailableReason,
                 lines = data.questStreamLines,
                 patchText = data.questPatchText,
-                onCardAction = { actionId ->
-                    // 与消息列表同一条路由表：quest 卡动作都按 cardId 兑现，convId 只是
-                    // 兜底分支的信封（quest 卡都在助理会话）。
-                    warRoomCard?.let {
-                        effectiveActions.onCardAction?.invoke(
-                            com.kapp.tenon.core.protocol.ConvId.ASSISTANT,
-                            it,
-                            actionId,
-                        )
-                    }
-                },
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             )
         } else {
@@ -1117,14 +1043,13 @@ fun ChatScreen(
                         quotedSenderNameOf = ::quotedSenderNameOf,
                         mentionSender = mentionSender,
                         coroutineScope = coroutineScope,
-                        actions = effectiveActions,
+                        actions = actions,
                         receivedFileActions = receivedFileActions,
                         onDraftChangeExternal = onDraftChangeExternal,
                         forwardingMessageState = forwardingMessageState,
                         previewingImagePathState = previewingImagePathState,
                         replyingToMessageState = replyingToMessageState,
                         lastRecalledTextState = lastRecalledTextState,
-                        pendingCardActionsState = pendingCardActionsState,
                         draftState = draftState,
                     )
                 }
@@ -1502,26 +1427,6 @@ fun ChatScreen(
                 actions.onUpdateAssistantConfig?.invoke(customName, roleKey)
             },
             onOpenAutomationConsole = actions.onOpenAutomationConsole,
-        )
-    }
-
-    interventionCard?.let { card ->
-        val isResume = card.actions.any { it.actionId == "resume" || it.actionId == "resume-quest" }
-        QuestInterventionDialog(
-            questTitle = card.title ?: card.cardId,
-            prompt = card.context,
-            onDismiss = { interventionCard = null },
-            onSubmit = { input ->
-                val questId = card.cardId
-                interventionCard = null
-                if (isResume) {
-                    actions.onResumePausedQuest?.invoke(questId, input)
-                        ?: actions.onCardAction?.invoke(peer.nodeId, card, "resume-quest:$input")
-                } else {
-                    actions.onSubmitQuestIntervention?.invoke(questId, input)
-                        ?: actions.onCardAction?.invoke(peer.nodeId, card, "reply-tune:$input")
-                }
-            },
         )
     }
     // 根 Box 收口（见函数头的说明：内容 Column + 浮层宿主同层）。

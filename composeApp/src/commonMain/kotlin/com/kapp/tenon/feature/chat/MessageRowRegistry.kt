@@ -21,10 +21,9 @@ import kotlinx.serialization.json.JsonArray
  */
 sealed interface RowDecision {
 
-    /** 按 [kind] 找渲染块；[card] 为旧式声明卡，[a2ui] 为 A2UI v0.9 声明式表面。 */
+    /** 按 [kind] 找渲染块；[a2ui] 为 A2UI v0.9 声明式表面。 */
     data class Render(
         val kind: ChatRowKind,
-        val card: AgentCardUi? = null,
         val a2ui: JsonArray? = null,
     ) : RowDecision
 
@@ -65,7 +64,6 @@ private class CardRowAdapter : MessageRowAdapter {
         if (ChatRowKinds.of(context.message) != kind) return null
         // 三态判据不在这里重算，仍问 cardRowOutcome —— 新增卡片行为只有一处要改。
         return when (val outcome = cardRowOutcome(context.message, context.visibleCardIds)) {
-            is CardRowOutcome.Render -> RowDecision.Render(kind, card = outcome.card)
             is CardRowOutcome.RenderA2ui -> RowDecision.Render(kind, a2ui = outcome.a2ui)
             CardRowOutcome.Hidden -> RowDecision.Hidden
             is CardRowOutcome.FallbackToText -> RowDecision.Delegate(

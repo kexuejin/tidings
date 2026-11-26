@@ -8,27 +8,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/**
- * agent 残留批 4 的**上层反向钉**：跨模块的那两半判据住在这里，不放在 `:app`。
- *
- * 原因见 [GuardsLiveInTheUpperLayerTest]：`:composeApp` 依赖 `:app`，只有上层能同时
- * 读两边的源码；在 `:app` 的测试里拼 `composeApp/...` 相对路径会触发那条守卫。
- *
- * 钉住两件事：① 死枚举摘除后，live 的 `attach-team:` wire 前缀及其 composeApp 消费点
- * 仍在；② 21 条自迭代死文案中英成对退场，键集仍逐键对齐且非空。
- */
+/** 上层反向守卫：自迭代死文案中英成对退场，键集逐键对齐且非空。 */
 class AgentResidueUpperLayerGuardTest {
-
-    @Test
-    fun attachTeamWirePrefixStillHasItsLiveConsumer() {
-        val cardActions = GuardSourceScan.stripComments(
-            GuardSourceScan.read("composeApp/src/commonMain/kotlin/com/kapp/tenon/feature/chat/AgentCards.kt"),
-        )
-        assertTrue(
-            "ATTACH_TEAM_ACTION_PREFIX + card.attachTeamId" in cardActions,
-            "attach-team: 是 live 派单卡动作前缀，不能随 DispatchBlockedCode 死枚举一起删",
-        )
-    }
 
     @Test
     fun deadSelfIterationStringKeysAreGoneFromBothLocales() {
