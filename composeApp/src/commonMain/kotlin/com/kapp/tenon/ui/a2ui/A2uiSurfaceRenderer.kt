@@ -5,25 +5,35 @@ package com.kapp.tenon.ui.a2ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -37,21 +47,25 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.kapp.tenon.feature.chat.MarkdownMessage
 import com.kapp.tenon.generated.resources.Res
 import com.kapp.tenon.generated.resources.a2ui_cancel_label
 import com.kapp.tenon.generated.resources.a2ui_confirm_label
 import com.kapp.tenon.generated.resources.a2ui_fallback_badge
 import com.kapp.tenon.generated.resources.a2ui_unknown_component
+import com.kapp.tenon.generated.resources.ic_down
 import com.kapp.tenon.ui.components.AppButton
 import com.kapp.tenon.ui.components.AppButtonSize
 import com.kapp.tenon.ui.components.AppButtonTone
 import com.kapp.tenon.ui.components.AppOutlinedButton
 import com.kapp.tenon.ui.components.AppSwitch
 import com.kapp.tenon.ui.components.PressableSurface
+import com.kapp.tenon.ui.theme.IconSizes
 import com.kapp.tenon.ui.theme.LocalAppSpacing
 import com.kapp.tenon.ui.theme.LocalCardShape
 import com.kapp.tenon.ui.theme.ShapeRoles
@@ -61,6 +75,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -75,6 +90,7 @@ public fun A2uiSurfaceRenderer(
     envelopes: JsonArray,
     fallbackText: String,
     modifier: Modifier = Modifier,
+    optimisticLockOnAction: Boolean = false,
     onAction: (A2uiActionEvent) -> Unit = {},
 ) {
     val parsed = remember(envelopes) { A2uiDocumentParser.parse(envelopes) }
@@ -82,6 +98,7 @@ public fun A2uiSurfaceRenderer(
         result = parsed,
         fallbackText = fallbackText,
         modifier = modifier,
+        optimisticLockOnAction = optimisticLockOnAction,
         onAction = onAction,
     )
 }
@@ -91,6 +108,7 @@ public fun A2uiSurfaceRenderer(
     rawJson: String,
     fallbackText: String,
     modifier: Modifier = Modifier,
+    optimisticLockOnAction: Boolean = false,
     onAction: (A2uiActionEvent) -> Unit = {},
 ) {
     val parsed = remember(rawJson) { A2uiDocumentParser.parseRaw(rawJson) }
@@ -98,6 +116,7 @@ public fun A2uiSurfaceRenderer(
         result = parsed,
         fallbackText = fallbackText,
         modifier = modifier,
+        optimisticLockOnAction = optimisticLockOnAction,
         onAction = onAction,
     )
 }
@@ -107,6 +126,7 @@ public fun A2uiParsedSurfaceRenderer(
     result: A2uiParseResult,
     fallbackText: String,
     modifier: Modifier = Modifier,
+    optimisticLockOnAction: Boolean = false,
     onAction: (A2uiActionEvent) -> Unit = {},
 ) {
     when (result) {
@@ -118,6 +138,7 @@ public fun A2uiParsedSurfaceRenderer(
         is A2uiParseResult.Valid -> A2uiValidSurface(
             document = result.document,
             modifier = modifier,
+            optimisticLockOnAction = optimisticLockOnAction,
             onAction = onAction,
         )
     }
@@ -181,6 +202,7 @@ private fun A2uiFallbackCard(
 private fun A2uiValidSurface(
     document: A2uiSurfaceDocument,
     modifier: Modifier = Modifier,
+    optimisticLockOnAction: Boolean = false,
     onAction: (A2uiActionEvent) -> Unit,
 ) {
     val liveData = remember(document.surfaceId, document.dataModel) {
@@ -188,8 +210,13 @@ private fun A2uiValidSurface(
             putAll(document.dataModel)
         }
     }
+    var pendingActions by remember(document) { mutableStateOf(emptySet<String>()) }
 
     fun emitAction(actionId: String) {
+        if (optimisticLockOnAction) {
+            if (actionId in pendingActions) return
+            pendingActions = pendingActions + actionId
+        }
         onAction(
             A2uiActionEvent(
                 surfaceId = document.surfaceId,
@@ -204,6 +231,7 @@ private fun A2uiValidSurface(
             nodeId = document.rootId,
             document = document,
             liveData = liveData,
+            pendingActions = pendingActions,
             onDataChange = { path, value -> liveData[path.trim().trim('/')] = value },
             onEmitAction = ::emitAction,
         )
@@ -216,6 +244,7 @@ private fun RenderNode(
     nodeId: String,
     document: A2uiSurfaceDocument,
     liveData: Map<String, JsonElement>,
+    pendingActions: Set<String>,
     onDataChange: (String, JsonElement) -> Unit,
     onEmitAction: (String) -> Unit,
 ) {
@@ -229,7 +258,7 @@ private fun RenderNode(
                 verticalArrangement = Arrangement.spacedBy(spacing.sm),
             ) {
                 for (childId in node.children) {
-                    RenderNode(childId, document, liveData, onDataChange, onEmitAction)
+                    RenderNode(childId, document, liveData, pendingActions, onDataChange, onEmitAction)
                 }
             }
         }
@@ -241,7 +270,7 @@ private fun RenderNode(
                 verticalArrangement = Arrangement.spacedBy(spacing.xs),
             ) {
                 for (childId in node.children) {
-                    RenderNode(childId, document, liveData, onDataChange, onEmitAction)
+                    RenderNode(childId, document, liveData, pendingActions, onDataChange, onEmitAction)
                 }
             }
         }
@@ -269,7 +298,7 @@ private fun RenderNode(
                         )
                     }
                     for (childId in node.children) {
-                        RenderNode(childId, document, liveData, onDataChange, onEmitAction)
+                        RenderNode(childId, document, liveData, pendingActions, onDataChange, onEmitAction)
                     }
                 }
             }
@@ -281,7 +310,7 @@ private fun RenderNode(
                 verticalArrangement = Arrangement.spacedBy(spacing.xs),
             ) {
                 for (childId in node.children) {
-                    RenderNode(childId, document, liveData, onDataChange, onEmitAction)
+                    RenderNode(childId, document, liveData, pendingActions, onDataChange, onEmitAction)
                 }
             }
         }
@@ -303,7 +332,60 @@ private fun RenderNode(
                         )
                     }
                 }
-                RenderNode(node.tabs[clamped].childId, document, liveData, onDataChange, onEmitAction)
+                RenderNode(node.tabs[clamped].childId, document, liveData, pendingActions, onDataChange, onEmitAction)
+            }
+        }
+
+        is A2uiNode.Collapsible -> {
+            var expanded by remember(node.id) { mutableStateOf(node.defaultExpanded) }
+            val title = A2uiDocumentParser.resolveString(node.title, liveData)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.small,
+                color = MaterialTheme.colorScheme.background,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { expanded = !expanded }
+                            .padding(horizontal = spacing.md10, vertical = spacing.sm),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Icon(
+                            painter = painterResource(Res.drawable.ic_down),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .size(IconSizes.Inline)
+                                .graphicsLayer { rotationZ = if (expanded) 180f else 0f },
+                        )
+                    }
+                    if (expanded && node.children.isNotEmpty()) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = spacing.md10, vertical = spacing.sm),
+                            verticalArrangement = Arrangement.spacedBy(spacing.xs),
+                        ) {
+                            for (childId in node.children) {
+                                RenderNode(childId, document, liveData, pendingActions, onDataChange, onEmitAction)
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -324,6 +406,61 @@ private fun RenderNode(
                 style = textStyle,
                 color = toneTextColor(node.tone),
             )
+        }
+
+        is A2uiNode.Markdown -> {
+            val resolved = A2uiDocumentParser.resolveString(node.text, liveData)
+            if (resolved.isNotBlank()) {
+                CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+                    MarkdownMessage(text = resolved, modifier = Modifier.fillMaxWidth())
+                }
+            }
+        }
+
+        is A2uiNode.Callout -> {
+            val title = node.title?.let { A2uiDocumentParser.resolveString(it, liveData) }
+            val body = A2uiDocumentParser.resolveString(node.text, liveData)
+            val (container, contentColor) = toneBadgeColors(node.tone)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.small,
+                color = container,
+                contentColor = contentColor,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .width(spacing.oxs3)
+                            .background(contentColor),
+                    )
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = spacing.md, vertical = spacing.sm),
+                        verticalArrangement = Arrangement.spacedBy(spacing.xxs),
+                    ) {
+                        if (!title.isNullOrBlank()) {
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = contentColor,
+                            )
+                        }
+                        if (body.isNotBlank()) {
+                            Text(
+                                text = body,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = contentColor,
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         is A2uiNode.Badge -> {
@@ -415,6 +552,8 @@ private fun RenderNode(
 
         is A2uiNode.CodeBlock -> {
             val code = A2uiDocumentParser.resolveString(node.code, liveData)
+            val isDiff = node.language.equals("diff", ignoreCase = true) ||
+                node.language.equals("patch", ignoreCase = true)
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = MaterialTheme.shapes.small,
@@ -431,11 +570,57 @@ private fun RenderNode(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Text(
-                        text = code,
-                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
+                    if (isDiff) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                        ) {
+                            for (line in code.lines()) {
+                                val (lineBg, lineFg, weight) = when {
+                                    line.startsWith("@@") -> Triple(
+                                        Color.Transparent,
+                                        MaterialTheme.colorScheme.primary,
+                                        FontWeight.SemiBold,
+                                    )
+                                    line.startsWith("+") && !line.startsWith("+++") -> Triple(
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                                        MaterialTheme.colorScheme.onPrimaryContainer,
+                                        FontWeight.Normal,
+                                    )
+                                    line.startsWith("-") && !line.startsWith("---") -> Triple(
+                                        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
+                                        MaterialTheme.colorScheme.onErrorContainer,
+                                        FontWeight.Normal,
+                                    )
+                                    else -> Triple(
+                                        Color.Transparent,
+                                        MaterialTheme.colorScheme.onSurface,
+                                        FontWeight.Normal,
+                                    )
+                                }
+                                Text(
+                                    text = line.ifEmpty { " " },
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                    fontWeight = weight,
+                                    color = lineFg,
+                                    softWrap = false,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(lineBg)
+                                        .padding(horizontal = spacing.xs),
+                                )
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = code,
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            softWrap = false,
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        )
+                    }
                 }
             }
         }
@@ -458,16 +643,20 @@ private fun RenderNode(
 
         is A2uiNode.Button -> {
             val label = A2uiDocumentParser.resolveString(node.label, liveData)
+            val enabled = !A2uiDocumentParser.resolveBooleanElement(node.disabled, liveData) &&
+                node.actionId !in pendingActions
             if (node.tone == A2uiTone.MUTED || node.tone == A2uiTone.DEFAULT) {
                 AppOutlinedButton(
                     text = label,
                     onClick = { onEmitAction(node.actionId) },
+                    enabled = enabled,
                     size = AppButtonSize.Small,
                 )
             } else {
                 AppButton(
                     text = label,
                     onClick = { onEmitAction(node.actionId) },
+                    enabled = enabled,
                     size = AppButtonSize.Small,
                     tone = if (node.tone == A2uiTone.DANGER) AppButtonTone.Danger else AppButtonTone.Primary,
                 )
@@ -592,11 +781,14 @@ private fun RenderNode(
         is A2uiNode.ConfirmAction -> {
             val label = A2uiDocumentParser.resolveString(node.label, liveData)
             val prompt = A2uiDocumentParser.resolveString(node.confirmPrompt, liveData)
+            val enabled = !A2uiDocumentParser.resolveBooleanElement(node.disabled, liveData) &&
+                node.actionId !in pendingActions
             var armed by remember(node.id) { mutableStateOf(false) }
             if (!armed) {
                 AppButton(
                     text = label,
                     onClick = { armed = true },
+                    enabled = enabled,
                     size = AppButtonSize.Small,
                     tone = if (node.tone == A2uiTone.DANGER) AppButtonTone.Danger else AppButtonTone.Primary,
                 )
@@ -620,6 +812,7 @@ private fun RenderNode(
                                 armed = false
                                 onEmitAction(node.actionId)
                             },
+                            enabled = enabled,
                             size = AppButtonSize.Small,
                             tone = AppButtonTone.Danger,
                         )

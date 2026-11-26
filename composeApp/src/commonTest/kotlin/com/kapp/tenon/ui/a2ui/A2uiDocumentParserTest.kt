@@ -162,4 +162,52 @@ class A2uiDocumentParserTest {
         val a2ui = assertNotNull(latest.a2ui)
         assertIs<A2uiParseResult.Valid>(A2uiDocumentParser.parse(a2ui))
     }
+
+    @Test
+    fun parsesCollapsibleMarkdownCalloutDiffAndButtonDisabledBindings() {
+        val raw = """
+            [
+              {"createSurface":{"surfaceId":"agent-rich-1","catalogId":"$A2UI_V09_CATALOG_ID","rootId":"root"}},
+              {
+                "updateComponents": {
+                  "surfaceId": "agent-rich-1",
+                  "components": [
+                    {"id":"root","component":"Card","title":"Patch Ready","children":["callout","md","drawer","actions"]},
+                    {"id":"callout","component":"Callout","title":"All checks green","text":"6 gates passed","tone":"success"},
+                    {"id":"md","component":"Markdown","text":"**Summary**: tightened `clampGroupText` to 32 KiB."},
+                    {"id":"drawer","component":"Collapsible","title":"View diff (+2 / -1)","defaultExpanded":false,"child":"diff_code"},
+                    {"id":"diff_code","component":"CodeBlock","language":"diff","code":"@@ -1,2 +1,3 @@\n-old\n+new"},
+                    {"id":"actions","component":"Row","children":["btn_approve","btn_reject"]},
+                    {"id":"btn_approve","component":"Button","label":"Approve","actionId":"approve","tone":"primary","disabled":{"path":"/locked"}},
+                    {"id":"btn_reject","component":"ConfirmAction","label":"Reject","confirmPrompt":"Discard patch?","actionId":"reject","disabled":true}
+                  ]
+                }
+              },
+              {"updateDataModel":{"surfaceId":"agent-rich-1","value":{"locked":true}}}
+            ]
+        """.trimIndent()
+
+        val valid = assertIs<A2uiParseResult.Valid>(A2uiDocumentParser.parseRaw(raw))
+        val doc = valid.document
+        val callout = assertIs<A2uiNode.Callout>(doc.components["callout"])
+        assertEquals(A2uiTone.SUCCESS, callout.tone)
+        assertEquals("All checks green", A2uiDocumentParser.resolveString(callout.title, doc.dataModel))
+
+        val md = assertIs<A2uiNode.Markdown>(doc.components["md"])
+        assertTrue(A2uiDocumentParser.resolveString(md.text, doc.dataModel).contains("**Summary**"))
+
+        val drawer = assertIs<A2uiNode.Collapsible>(doc.components["drawer"])
+        assertEquals(listOf("diff_code"), drawer.children)
+        assertEquals(false, drawer.defaultExpanded)
+
+        val btnApprove = assertIs<A2uiNode.Button>(doc.components["btn_approve"])
+        assertTrue(A2uiDocumentParser.resolveBooleanElement(btnApprove.disabled, doc.dataModel))
+
+        val btnReject = assertIs<A2uiNode.ConfirmAction>(doc.components["btn_reject"])
+        assertTrue(A2uiDocumentParser.resolveBooleanElement(btnReject.disabled, doc.dataModel))
+
+        // Dangling child inside Collapsible must fail closed
+        val badDrawer = """[{"createSurface":{"surfaceId":"s","catalogId":"$A2UI_V09_CATALOG_ID"}},{"updateComponents":{"surfaceId":"s","components":[{"id":"root","component":"Collapsible","title":"Bad","child":"ghost"}]}}]"""
+        assertEquals("dangling_child_ref", assertIs<A2uiParseResult.Invalid>(A2uiDocumentParser.parseRaw(badDrawer)).reasonCode)
+    }
 }

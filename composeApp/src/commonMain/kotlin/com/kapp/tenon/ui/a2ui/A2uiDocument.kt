@@ -54,12 +54,30 @@ public sealed class A2uiNode {
     public data class Card(override val id: String, val title: String?, val children: List<String>) : A2uiNode()
     public data class ListContainer(override val id: String, val children: List<String>) : A2uiNode()
     public data class Tabs(override val id: String, val tabs: List<A2uiTabItem>) : A2uiNode()
+    public data class Collapsible(
+        override val id: String,
+        val title: JsonElement,
+        val children: List<String>,
+        val defaultExpanded: Boolean = false,
+    ) : A2uiNode()
     public data class Divider(override val id: String) : A2uiNode()
 
     public data class Text(
         override val id: String,
         val text: JsonElement,
         val style: A2uiTextStyle = A2uiTextStyle.BODY,
+        val tone: A2uiTone = A2uiTone.DEFAULT,
+    ) : A2uiNode()
+
+    public data class Markdown(
+        override val id: String,
+        val text: JsonElement,
+    ) : A2uiNode()
+
+    public data class Callout(
+        override val id: String,
+        val text: JsonElement,
+        val title: JsonElement? = null,
         val tone: A2uiTone = A2uiTone.DEFAULT,
     ) : A2uiNode()
 
@@ -98,6 +116,7 @@ public sealed class A2uiNode {
         val label: JsonElement,
         val actionId: String,
         val tone: A2uiTone = A2uiTone.PRIMARY,
+        val disabled: JsonElement? = null,
     ) : A2uiNode()
 
     public data class Switch(
@@ -129,6 +148,7 @@ public sealed class A2uiNode {
         val confirmPrompt: JsonElement,
         val actionId: String,
         val tone: A2uiTone = A2uiTone.DANGER,
+        val disabled: JsonElement? = null,
     ) : A2uiNode()
 
     public data class Unknown(
@@ -329,6 +349,12 @@ public object A2uiDocumentParser {
         return el.booleanOrNull ?: fallback
     }
 
+    public fun resolveBooleanElement(value: JsonElement?, dataModel: Map<String, JsonElement>): Boolean {
+        if (value == null || value is JsonNull) return false
+        val resolved = resolveElement(value, dataModel) as? JsonPrimitive ?: return false
+        return resolved.booleanOrNull ?: false
+    }
+
     public fun resolveStringPath(path: String, fallback: String, dataModel: Map<String, JsonElement>): String {
         val el = lookupPath(path, dataModel) as? JsonPrimitive ?: return fallback
         return if (el.isString) el.content else el.toString()
@@ -378,11 +404,32 @@ public object A2uiDocumentParser {
                 }
                 A2uiNode.Tabs(id, items)
             }
+            "Collapsible" -> {
+                val kids = obj.stringList("children").ifEmpty {
+                    listOfNotNull(obj.str("child") ?: obj.str("childId"))
+                }
+                A2uiNode.Collapsible(
+                    id = id,
+                    title = obj["title"] ?: obj["label"] ?: JsonPrimitive(""),
+                    children = kids,
+                    defaultExpanded = (obj["defaultExpanded"] as? JsonPrimitive)?.booleanOrNull ?: false,
+                )
+            }
             "Divider" -> A2uiNode.Divider(id)
             "Text" -> A2uiNode.Text(
                 id = id,
                 text = obj["text"] ?: JsonPrimitive(""),
                 style = parseTextStyle(obj.str("style") ?: obj.str("usageHint")),
+                tone = parseTone(obj.str("tone")),
+            )
+            "Markdown" -> A2uiNode.Markdown(
+                id = id,
+                text = obj["text"] ?: obj["markdown"] ?: JsonPrimitive(""),
+            )
+            "Callout" -> A2uiNode.Callout(
+                id = id,
+                text = obj["text"] ?: JsonPrimitive(""),
+                title = obj["title"],
                 tone = parseTone(obj.str("tone")),
             )
             "Badge" -> A2uiNode.Badge(
@@ -415,6 +462,7 @@ public object A2uiDocumentParser {
                 label = obj["label"] ?: JsonPrimitive("Action"),
                 actionId = obj.str("actionId") ?: obj.str("action") ?: id,
                 tone = parseTone(obj.str("tone")),
+                disabled = obj["disabled"],
             )
             "Switch" -> A2uiNode.Switch(
                 id = id,
@@ -450,6 +498,7 @@ public object A2uiDocumentParser {
                 confirmPrompt = obj["confirmPrompt"] ?: obj["label"] ?: JsonPrimitive(""),
                 actionId = obj.str("actionId") ?: obj.str("action") ?: id,
                 tone = parseTone(obj.str("tone") ?: "danger"),
+                disabled = obj["disabled"],
             )
             else -> A2uiNode.Unknown(id = id, rawType = compType)
         }
@@ -461,6 +510,7 @@ public object A2uiDocumentParser {
         is A2uiNode.Card -> node.children
         is A2uiNode.ListContainer -> node.children
         is A2uiNode.Tabs -> node.tabs.map { it.childId }
+        is A2uiNode.Collapsible -> node.children
         else -> emptyList()
     }
 
