@@ -390,3 +390,60 @@ fun groupBoundToWorkspace(wsId: String?, groups: List<GroupMeta>): GroupMeta? {
         }
     }
 }
+
+/**
+ * 「新建会话」与「建群」共用的可选联系人清单（设备 + 本机已注册 Bot + 群内已知远端 Bot）。
+ *
+ * 按 `nodeId` 去重，保证每个 Bot（`bot:<hostNodeId>:<botId>`）只出现一次且带 `CAP_AGENT`，
+ * 在线状态直接跟随宿主节点在线态。
+ */
+fun selectableChatTargets(
+    nodeSlice: NodeSlice,
+    agentSlice: AgentSlice,
+    settingsSlice: SettingsSlice,
+): List<PeerUi> {
+    val selfNodeId = settingsSlice.settings.nodeId
+    val peersById = nodeSlice.peers.associateBy { it.nodeId }
+    val out = LinkedHashMap<String, PeerUi>()
+    for (p in nodeSlice.peers) {
+        if (p.nodeId != selfNodeId) {
+            out[p.nodeId] = p
+        }
+    }
+    for (bot in agentSlice.registeredBots) {
+        val label = if (bot.displayName.isBlank() || bot.displayName.equals(bot.botId, ignoreCase = true)) {
+            "@${bot.botId}"
+        } else {
+            "${bot.displayName} (@${bot.botId})"
+        }
+        out[bot.senderId] = PeerUi(
+            nodeId = bot.senderId,
+            nick = label,
+            caps = listOf(MsgTypes.CAP_AGENT),
+            online = bot.online,
+        )
+    }
+    for (group in settingsSlice.settings.groups) {
+        for (seat in group.virtualAgents.orEmpty()) {
+            val botId = seat.agentId.trim()
+            val hostId = seat.hostNodeId.trim()
+            if (botId.isEmpty() || hostId.isEmpty()) continue
+            val senderId = com.kapp.tenon.core.protocol.BotSenderId.of(hostId, botId)
+            if (out.containsKey(senderId)) continue
+            val hostOnline = hostId == selfNodeId || peersById[hostId]?.online == true
+            val seatName = seat.name.trim()
+            val label = if (seatName.isEmpty() || seatName.equals(botId, ignoreCase = true)) {
+                "@$botId"
+            } else {
+                "$seatName (@$botId)"
+            }
+            out[senderId] = PeerUi(
+                nodeId = senderId,
+                nick = label,
+                caps = listOf(MsgTypes.CAP_AGENT),
+                online = hostOnline,
+            )
+        }
+    }
+    return out.values.toList()
+}

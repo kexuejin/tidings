@@ -2424,6 +2424,11 @@
     <string name="bot_host_botfather_rotate">轮换 Token</string>
     <string name="bot_host_botfather_revoke">吊销</string>
     <string name="bot_host_botfather_chat">私聊</string>
+    <string name="new_conv_title">新建会话</string>
+    <string name="new_conv_bots_section">机器人与智能体</string>
+    <string name="new_conv_peers_section">已配对设备</string>
+    <string name="new_conv_empty">还没有可用的设备或机器人，可以先配对设备或在设置里启用插件。</string>
+    <string name="new_conv_pair_device">配对新设备</string>
     <string name="bot_host_botfather_manual_badge">手工建号</string>
     <string name="bot_host_botfather_groups_label">拉入群聊（同步至手机）</string>
     <string name="bot_host_botfather_add_all_to_group">一键拉全组进群</string>

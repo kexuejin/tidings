@@ -101,6 +101,22 @@ class DesktopBotHostImWiringTest {
     }
 
     @Test
+    fun createGroupWithSelectedBotsSeatsThemAtomicallyWithoutRequiringHumanPeers() {
+        val chief = bridge.registry.registerBot("chief", "Chief")
+        val coder = bridge.registry.registerBot("coder", "Coder")
+        bridge.syncRegisteredBotsTo(controller)
+
+        assertEquals(2, controller.state.value.registeredBots.size)
+
+        val gid = assertNotNull(
+            controller.createGroup("Solo Bot Team", listOf(chief.senderId, coder.senderId)),
+        )
+        val group = controller.state.value.settings.groups.first { it.groupId == gid }
+        assertEquals(listOf(controller.state.value.selfNodeId), group.members)
+        assertEquals(setOf("chief", "coder"), group.virtualAgents.orEmpty().map { it.agentId }.toSet())
+    }
+
+    @Test
     fun inboundGroupMentionAndOutboundInPlaceA2uiCardFoldingAndEchoGuardWorkEndToEnd() {
         val selfId = controller.state.value.selfNodeId
         val groupId = assertNotNull(controller.createGroup("Bot Room", listOf("phone-owner", "stranger")))

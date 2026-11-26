@@ -251,9 +251,32 @@ fun ConversationsScreen(
         }
     }
 
+    var pickingNewConv by remember { mutableStateOf(false) }
+
+    if (pickingNewConv) {
+        com.kapp.tenon.ui.components.NewConversationDialog(
+            targets = com.kapp.tenon.domain.selectableChatTargets(nodeSlice, agentSlice, settingsSlice),
+            onDismiss = { pickingNewConv = false },
+            onSelectTarget = { targetId ->
+                pickingNewConv = false
+                onOpenChat(targetId)
+            },
+            onCreateGroup = onCreateGroup?.let {
+                {
+                    pickingNewConv = false
+                    creating = true
+                }
+            },
+            onPairNewDevice = {
+                pickingNewConv = false
+                onGoToPairing()
+            },
+        )
+    }
+
     if (creating && onCreateGroup != null) {
         GroupCreateDialog(
-            peers = nodeSlice.peers,
+            peers = com.kapp.tenon.domain.selectableChatTargets(nodeSlice, agentSlice, settingsSlice),
             onDismiss = { creating = false },
             onConfirm = { name, members ->
                 creating = false
@@ -324,7 +347,7 @@ fun ConversationsScreen(
                         ConversationsOverflowItems(
                             onCreateGroup = onCreateGroup?.let { { creating = true } },
                             onCreateWorkspaceGroup = onCreateWorkspaceGroup,
-                            onGoToPairing = onGoToPairing,
+                            onGoToPairing = { pickingNewConv = true },
                             onOnlyUnread = { filter = "unread" },
                             onMarkAllRead = onMarkAllRead,
                         )

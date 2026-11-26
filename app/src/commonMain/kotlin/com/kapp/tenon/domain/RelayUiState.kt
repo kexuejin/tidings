@@ -173,6 +173,8 @@ data class RelayUiState(
      * 留着这个结论会让「加载更多」永远不再出现。
      */
     val sessionPageExhausted: Set<String> = emptySet(),
+    /** 已注册的本地 Bot 公开目录（由桌面 `:bot-host` 实时同步，供「新建会话」「建群」选人）。 */
+    val registeredBots: List<RegisteredBotUi> = emptyList(),
     /** 应用软件版本检查与更新状态。 */
     val updateState: UpdateCheckState = UpdateCheckState(),
     /** 共享文件柜状态。 */

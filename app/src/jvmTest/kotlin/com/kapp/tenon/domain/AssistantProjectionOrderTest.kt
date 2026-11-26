@@ -148,5 +148,35 @@ class AssistantProjectionOrderTest {
         assertEquals(botConvId, peer?.nodeId)
         assertEquals("@chief", peer?.nick)
         assertEquals(true, peer?.online)
+
+        // selectableChatTargets merges paired devices + registered local bots without duplicates.
+        val targets = selectableChatTargets(
+            nodeSlice = NodeSlice(
+                peers = listOf(
+                    com.kapp.tenon.domain.model.PeerUi(
+                        nodeId = "phone-1",
+                        nick = "Pixel 6",
+                        online = true,
+                    ),
+                ),
+            ),
+            agentSlice = AgentSlice(
+                registeredBots = listOf(
+                    com.kapp.tenon.domain.model.RegisteredBotUi(
+                        botId = "chief",
+                        senderId = botConvId,
+                        hostNodeId = hostId,
+                        displayName = "Chief",
+                        pluginId = "team-bot",
+                        online = true,
+                    ),
+                ),
+            ),
+            settingsSlice = settingsSlice,
+        )
+        assertEquals(2, targets.size)
+        val botTarget = targets.first { it.nodeId == botConvId }
+        assertTrue(botTarget.isAgent)
+        assertEquals("@chief", botTarget.displayName)
     }
 }

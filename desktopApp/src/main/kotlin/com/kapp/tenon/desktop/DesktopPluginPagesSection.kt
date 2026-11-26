@@ -155,6 +155,7 @@ internal fun DesktopPluginPagesSection(
         catalogEntries = scanned
         availableMcpServerIds = servers
         registeredBots = bots
+        controller?.let { bridge.syncRegisteredBotsTo(it) }
         pageEntries = pages
         if (selectedPage == null || pages.none { it.pluginId == selectedPage?.pluginId && it.pageId == selectedPage?.pageId }) {
             selectedPage = pages.firstOrNull()

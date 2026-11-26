@@ -207,7 +207,7 @@ public fun ConversationsPane(
     var showWsQrFor by remember { mutableStateOf<WorkspaceUi?>(null) }
     if (creatingGroup && onCreateGroup != null) {
         GroupCreateDialog(
-            peers = nodeSlice.peers,
+            peers = com.kapp.tenon.domain.selectableChatTargets(nodeSlice, agentSlice, settingsSlice),
             onDismiss = { creatingGroup = false },
             onConfirm = { name, members ->
                 creatingGroup = false

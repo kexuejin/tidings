@@ -750,3 +750,15 @@ data class ScanProgressUi(
     val totalHosts: Int,
     val discoveredCount: Int = 0,
 )
+
+/**
+ * 本地或远端已注册 Bot 的公开目录投影（供「新建会话」「建群」选择器消费）。
+ */
+data class RegisteredBotUi(
+    val botId: String,
+    val senderId: String,
+    val hostNodeId: String,
+    val displayName: String,
+    val pluginId: String? = null,
+    val online: Boolean = true,
+)

@@ -40,7 +40,7 @@ class RelayStateSlicesGuardTest {
             // 同一族的宿主事实）。readFailed 是它的伴生格：读没送出去的宿主，
             // 界面据此区分「读不到」与「没有规则」（真机走查抓到的首帧撒谎）。
             "toolApprovalRules", "toolRulesReadFailed", "pendingGrantRequests",
-            "sessionPageLoading", "sessionPageExhausted",
+            "sessionPageLoading", "sessionPageExhausted", "registeredBots",
         ),
         // selfNodeId（ARP-10）：身份恢复会换值，QR/分享面必须响应式读它 —— 归网络面
         // （身份/地址事实同面），不是跨面塞入。

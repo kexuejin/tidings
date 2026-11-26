@@ -165,6 +165,22 @@ public class DesktopBotHostBridge private constructor(
                 dataModel = dataModel,
             )
         }
+        syncRegisteredBotsTo(controller)
+    }
+
+    /** 将本机已注册 Bot 公开目录推给 [RelayController]，供「新建会话」「建群」选择器实时展示。 */
+    public fun syncRegisteredBotsTo(controller: RelayController) {
+        val list = registry.listPublicCatalog().map { desc ->
+            com.kapp.tenon.domain.model.RegisteredBotUi(
+                botId = desc.botId,
+                senderId = desc.senderId,
+                hostNodeId = desc.hostNodeId,
+                displayName = desc.displayName,
+                pluginId = desc.pluginId,
+                online = desc.online,
+            )
+        }
+        controller.updateRegisteredBots(list)
     }
 
     public fun detachFromController(controller: RelayController) {

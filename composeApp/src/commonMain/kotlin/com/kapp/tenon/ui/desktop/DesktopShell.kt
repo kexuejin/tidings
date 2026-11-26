@@ -507,6 +507,7 @@ public fun DesktopShell(
         view = DesktopView.Conversations
         selectedPeerId = target
         selectedWsId = null
+        openConversation(target)
     }
 
     // 列表数据流走与手机端同一个入口（orderConversationList = 查询词筛选 + orderInboxFeed）：
@@ -533,10 +534,54 @@ public fun DesktopShell(
     // 现在三条入口（工具栏 / ⌘N / 系统菜单）表达的是同一件事：面板真的打开。
     // 面板的开合归 `NodesPane` 自己，这里只递增一个意图计数。
     var addNodeRequest by remember { mutableStateOf(0) }
+    var showNewConversationDialog by remember { mutableStateOf(false) }
+    var showGroupCreateFromNewConv by remember { mutableStateOf(false) }
     val newConversation: () -> Unit = {
-        view = DesktopView.Nodes
-        addNodeRequest++
+        showNewConversationDialog = true
         actions.onNewConversation()
+    }
+
+    if (showNewConversationDialog) {
+        com.kapp.tenon.ui.components.NewConversationDialog(
+            targets = com.kapp.tenon.domain.selectableChatTargets(nodeSlice, agentSlice, settingsSlice),
+            onDismiss = { showNewConversationDialog = false },
+            onSelectTarget = { targetId ->
+                showNewConversationDialog = false
+                view = DesktopView.Conversations
+                selectedPeerId = targetId
+                selectedWsId = null
+                selectedAgentSessionId = null
+                openConversation(targetId)
+            },
+            onCreateGroup = {
+                showNewConversationDialog = false
+                showGroupCreateFromNewConv = true
+            },
+            onPairNewDevice = {
+                showNewConversationDialog = false
+                view = DesktopView.Nodes
+                addNodeRequest++
+            },
+        )
+    }
+
+    if (showGroupCreateFromNewConv) {
+        com.kapp.tenon.ui.components.GroupCreateDialog(
+            peers = com.kapp.tenon.domain.selectableChatTargets(nodeSlice, agentSlice, settingsSlice),
+            onDismiss = { showGroupCreateFromNewConv = false },
+            onConfirm = { name, members ->
+                showGroupCreateFromNewConv = false
+                val gid = controller.createGroup(name, members, "")
+                if (gid != null) {
+                    val convId = com.kapp.tenon.core.protocol.ConvId.group(gid)
+                    view = DesktopView.Conversations
+                    selectedPeerId = convId
+                    selectedWsId = null
+                    selectedAgentSessionId = null
+                    openConversation(convId)
+                }
+            },
+        )
     }
 
     fun handleShortcut(shortcut: DesktopShortcut): Boolean = when (shortcut) {

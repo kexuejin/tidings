@@ -80,6 +80,7 @@ data class AgentSlice(
     val pendingGrantRequests: Set<String> = emptySet(),
     val sessionPageLoading: Set<String> = emptySet(),
     val sessionPageExhausted: Set<String> = emptySet(),
+    val registeredBots: List<com.kapp.tenon.domain.model.RegisteredBotUi> = emptyList(),
 )
 
 data class NodeSlice(
@@ -156,6 +157,7 @@ fun RelayUiState.toAgentSlice(): AgentSlice = AgentSlice(
     pendingGrantRequests = pendingGrantRequests,
     sessionPageLoading = sessionPageLoading,
     sessionPageExhausted = sessionPageExhausted,
+    registeredBots = registeredBots,
 )
 
 fun RelayUiState.toNodeSlice(): NodeSlice = NodeSlice(

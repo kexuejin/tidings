@@ -174,9 +174,24 @@ private fun handleCreateGroupInternal(
         return null
     }
     val self = host.state.value.selfNodeId
-    val others = memberIds.map { it.trim() }.filter { it.isNotEmpty() && it != self }.distinct()
+    val normalizedIds = memberIds.map { it.trim() }.filter { it.isNotEmpty() && it != self }.distinct()
+    val others = normalizedIds.filter { BotSenderId.parse(it) == null }
+    val selectedBotSeats = normalizedIds.mapNotNull { raw ->
+        val (hostNode, botId) = BotSenderId.parse(raw) ?: return@mapNotNull null
+        val display = host.state.value.registeredBots
+            .firstOrNull { it.botId.equals(botId, ignoreCase = true) && (hostNode == null || it.hostNodeId == hostNode) }
+            ?.displayName
+            ?: botId
+        seatDeclarationFor(
+            agentId = botId,
+            hostNodeId = hostNode ?: self,
+            name = display,
+        )
+    }
     val seat = workspace?.let { virtualAgentMemberFor(it) }
-    if (others.isEmpty() && !allowEmptyMembers) {
+    val combinedSeats = (listOfNotNull(seat) + selectedBotSeats)
+        .distinctBy { "${it.hostNodeId}:${it.agentId.lowercase()}" }
+    if (others.isEmpty() && combinedSeats.isEmpty() && !allowEmptyMembers) {
         host.warn(BannerMessage.GroupNeedsMember)
         return null
     }
@@ -191,10 +206,10 @@ private fun handleCreateGroupInternal(
         updatedTs = nowMillis(),
         description = autoDesc,
     )
-    // agent 声明与群一起落库（rev = 1）：别人收到的第一份 `group.info` 里就带着它，
+    // agent / bot 声明与群一起落库（rev = 1）：别人收到的第一份 `group.info` 里就带着它，
     // 不必再等一次额外的「入驻」往返 —— 那条路要成员在线才发得出去，而这里恰恰
     // 可能一个成员都没有。
-    val meta = if (seat == null) created else created.copy(virtualAgents = listOf(seat))
+    val meta = if (combinedSeats.isEmpty()) created else created.copy(virtualAgents = combinedSeats)
     host.handlePersist { it.copy(groups = it.groups + meta) }
     // 建群这条路径也要把 rev 登记进 need 游标：我们**刚刚**有这个群的元数据了。
     // 漏了它会怎样？建完群收到的第一条同 rev 群消息会回一发 `op:need` —— 去问一份
@@ -308,20 +323,27 @@ private fun handleCreateGroupInternal(
  */
 private fun virtualAgentMemberFor(ws: WorkspaceUi): VirtualAgentMember? {
     val agentId = resolveVirtualAgentKey(null, ws.agentId, ws.agentKind) ?: return null
-    // 新席位：previous = null ⇒ declarationFor 按默认值开（单兵、空组员）。
-    // 构造点收口在 declarationFor（见它的 KDoc）——这里不再手写 VirtualAgentMember。
-    // hostNodeId 挂 **agent 真正运行的那台宿主**（A22-R5：工作区宣告方），
-    // 不是本机 —— 手机上建的绑定群，agent 在桌面。本机自建的桌面流程
-    // 里 ws.peerId == self，两种情形下这一行都对。
-    return declarationFor(
+    return seatDeclarationFor(
         agentId = agentId,
         hostNodeId = ws.peerId,
-        // D13：席位名 = kind + 职责，不再含目录（换目录不改名）。新席位默认单兵职责。
         name = AgentMemberName.base(ws.agentKind, agentId, AgentDuties.DEFAULT_SINGLE),
         defaultWsId = ws.wsId,
-        previous = null,
     )
 }
+
+/** 建群随群席位的唯一声明出口（经 core `declarationFor` 收口）。 */
+private fun seatDeclarationFor(
+    agentId: String,
+    hostNodeId: String,
+    name: String,
+    defaultWsId: String? = null,
+): VirtualAgentMember = declarationFor(
+    agentId = agentId,
+    hostNodeId = hostNodeId,
+    name = name,
+    defaultWsId = defaultWsId,
+    previous = null,
+)
 
 
 fun handleAddGroupMembers(groupId: String, newMemberIds: List<String>) {
