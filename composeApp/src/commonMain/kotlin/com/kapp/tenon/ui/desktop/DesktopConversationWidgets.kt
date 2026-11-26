@@ -53,11 +53,9 @@ import com.kapp.tenon.generated.resources.desktop_conv_empty_hint
 import com.kapp.tenon.generated.resources.desktop_conv_go_pairing
 import com.kapp.tenon.generated.resources.desktop_no_match
 import com.kapp.tenon.generated.resources.desktop_conv_no_match_hint
-import com.kapp.tenon.generated.resources.ic_folder
 import com.kapp.tenon.generated.resources.desktop_peer_connected
 import com.kapp.tenon.generated.resources.desktop_peer_last_seen
 import com.kapp.tenon.generated.resources.desktop_view_conversations
-import com.kapp.tenon.generated.resources.workspace_group_label
 import com.kapp.tenon.generated.resources.ic_close
 import com.kapp.tenon.generated.resources.ic_groups
 import org.jetbrains.compose.resources.painterResource
@@ -233,14 +231,6 @@ public fun ConversationSidebar(
         ) {
             Text(stringResource(Res.string.desktop_view_conversations), style = MaterialTheme.typography.labelLarge)
             Spacer(Modifier.weight(1f))
-            onCreateWorkspaceGroup?.let { createWs ->
-                AppTextButton(
-                    text = stringResource(Res.string.workspace_group_label),
-                    onClick = createWs,
-                    size = AppButtonSize.Small,
-                    leadingIcon = Res.drawable.ic_folder,
-                )
-            }
             onCreateGroup?.let { create ->
                 // 图标 + 文字都要：这一列里没有任何别的按钮，光一个「+」说不清是加会话
                 // 还是加节点。窄侧栏（240dp）也放得下两个字。

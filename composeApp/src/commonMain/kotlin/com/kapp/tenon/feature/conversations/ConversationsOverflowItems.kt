@@ -15,9 +15,7 @@ import com.kapp.tenon.generated.resources.conv_menu_new_session
 import com.kapp.tenon.generated.resources.conv_menu_only_unread
 import com.kapp.tenon.generated.resources.conv_menu_sort_recent
 import com.kapp.tenon.generated.resources.conv_new_group
-import com.kapp.tenon.generated.resources.ic_folder
 import com.kapp.tenon.generated.resources.ic_groups
-import com.kapp.tenon.generated.resources.workspace_create_group_title
 import com.kapp.tenon.generated.resources.ic_list
 import com.kapp.tenon.generated.resources.ic_refresh
 import com.kapp.tenon.generated.resources.ic_sort
@@ -76,17 +74,6 @@ public fun ConversationsOverflowItems(
                 Icon(painterResource(Res.drawable.ic_groups), contentDescription = null)
             },
             onClick = onCreateGroup,
-        )
-    }
-    // 紧跟普通建群：两者是同一个动作的两档（拉人 / 绑工作区），分开放会让用户以为
-    // 后者是别处的功能。图标用文件夹 —— 与工作区卡片一致，不另造一枚。
-    if (onCreateWorkspaceGroup != null) {
-        DropdownMenuItem(
-            text = { Text(stringResource(Res.string.workspace_create_group_title)) },
-            leadingIcon = {
-                Icon(painterResource(Res.drawable.ic_folder), contentDescription = null)
-            },
-            onClick = onCreateWorkspaceGroup,
         )
     }
     DropdownMenuItem(

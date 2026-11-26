@@ -19,7 +19,6 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -45,22 +44,13 @@ import com.kapp.tenon.generated.resources.desk_nav_group_appear
 import com.kapp.tenon.generated.resources.desk_nav_group_conn
 import com.kapp.tenon.generated.resources.desk_nav_group_data
 import com.kapp.tenon.generated.resources.ic_chev
-import com.kapp.tenon.generated.resources.ic_clock_pending
 import com.kapp.tenon.generated.resources.ic_grid
 import com.kapp.tenon.generated.resources.ic_refresh
-import com.kapp.tenon.generated.resources.ic_shield
 import com.kapp.tenon.generated.resources.r2_set_profile_rev_chip
-import com.kapp.tenon.generated.resources.set_access_subtitle
-import com.kapp.tenon.generated.resources.set_access_title
-import com.kapp.tenon.generated.resources.set_automation_entry_desc
-import com.kapp.tenon.generated.resources.set_automation_entry_title
 import com.kapp.tenon.generated.resources.set_appear_subtitle
 import com.kapp.tenon.generated.resources.set_caps_none
 import com.kapp.tenon.generated.resources.set_caps_peer_visible
 import com.kapp.tenon.generated.resources.set_caps_title
-import com.kapp.tenon.generated.resources.set_home_host_auth_count
-import com.kapp.tenon.generated.resources.set_host_auth_desc
-import com.kapp.tenon.generated.resources.set_host_auth_title
 import com.kapp.tenon.generated.resources.set_conn_subtitle
 import com.kapp.tenon.generated.resources.set_conn_title
 import com.kapp.tenon.generated.resources.set_data_dir
@@ -247,19 +237,6 @@ internal fun SettingsHomeScreen(
                         onClick = onNavigateConnection,
                     )
                     HorizontalDivider(modifier = Modifier.padding(horizontal = LocalAppSpacing.current.lg))
-                    // 接入与通道（§4.8）：节点链路 / 外部桥的注入判定 / 配对入口。
-                    // 它排在「连接」之后而不是塞进「数据与诊断」：这一页问的是「谁在跟我说话」，
-                    // 与端口一样属于连接语境；诊断页只回答「这台机器自己的读数」。
-                    SettingsNavRow(
-                        icon = Res.drawable.ic_shield,
-                        title = stringResource(Res.string.set_access_title),
-                        sub = stringResource(Res.string.set_access_subtitle),
-                        // 与诊断页那一行同一个读数（在线节点数）—— 不另编一个指标：
-                        // 这一页的第一块就是「这对节点」。
-                        valText = stringResource(Res.string.set_home_online_nodes, onlinePeerCount),
-                        onClick = { onOpenPage?.invoke(SETTINGS_PAGE_ACCESS) },
-                    )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = LocalAppSpacing.current.lg))
                     SettingsNavRow(
                         icon = Icons.Outlined.Notifications,
                         title = stringResource(Res.string.set_more_notif_title),
@@ -314,28 +291,6 @@ internal fun SettingsHomeScreen(
                         sub = pluginHomeTexts.first,
                         valText = pluginHomeTexts.second,
                         onClick = { onOpenPage?.invoke(SETTINGS_PAGE_PLUGINS) },
-                    )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = LocalAppSpacing.current.lg))
-                    // 定时任务（bot 派活）入口：与插件管理同组，icon 走主题色容器，
-                    // 副标题直接说清「定时给 bot 派活」——打开这一页就知道能做什么。
-                    // 这条路由此前只有常量、没有首页入口，是用户最初问的「界面入口」。
-                    SettingsNavRow(
-                        icon = Res.drawable.ic_clock_pending,
-                        title = stringResource(Res.string.set_automation_entry_title),
-                        sub = stringResource(Res.string.set_automation_entry_desc),
-                        valText = null,
-                        onClick = { onOpenPage?.invoke(SETTINGS_PAGE_AUTOMATION) },
-                    )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = LocalAppSpacing.current.lg))
-                    // 宿主授权（免批规则读撤，cap atr1）：补发现性 —— 原先唯一入口在
-                    // 智能体工作区详情里两层深（真机走查的发现）。值列 = 可读宿主数，
-                    // 与「接入与通道」行的在线节点数同一口径（不另编指标）。
-                    SettingsNavRow(
-                        icon = Icons.Outlined.VerifiedUser,
-                        title = stringResource(Res.string.set_host_auth_title),
-                        sub = stringResource(Res.string.set_host_auth_desc),
-                        valText = stringResource(Res.string.set_home_host_auth_count, hostAuthPeerCount),
-                        onClick = { onOpenPage?.invoke(SETTINGS_PAGE_HOST_AUTH) },
                     )
                 }
             }

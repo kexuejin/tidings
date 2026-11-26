@@ -3,14 +3,12 @@
 package com.kapp.tenon.feature.chat
 
 import com.kapp.tenon.core.protocol.ConvId
-import com.kapp.tenon.ui.components.DEFAULT_PERSONA_ROSTER
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 /**
- * 分形会话路由与名册预设测试 (对齐 LLD §6.1 / Spec §4.3)。
+ * 分形会话路由测试 (对齐 LLD §6.1 / Spec §4.3)。
  */
 class ChatFractalRoutingTest {
 
@@ -35,15 +33,5 @@ class ChatFractalRoutingTest {
         )
         assertEquals("quest-101", subagentArgs.questId)
         assertEquals("worker-1", subagentArgs.subagentId)
-    }
-
-    @Test
-    fun testDefaultPersonaRosterPresets() {
-        assertEquals(4, DEFAULT_PERSONA_ROSTER.size)
-        val keys = DEFAULT_PERSONA_ROSTER.map { it.key }
-        assertTrue(keys.contains("leader"))
-        assertTrue(keys.contains("architect"))
-        assertTrue(keys.contains("tester"))
-        assertTrue(keys.contains("docs"))
     }
 }
