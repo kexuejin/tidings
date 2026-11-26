@@ -1326,11 +1326,17 @@ internal fun DesktopSettingsPane(
                                     DesktopSettingsNav.Plugins -> {
                                         // 与手机共用同一屏；数据源是控制器里注入的桌面实现
                                         // （直连本机控制面），控制面没起时屏上给原因与重试。
-                                        SettingsPluginsSubpage(
-                                            catalog = controller.pluginCatalog,
-                                            onBack = null,
-                                            modifier = Modifier.fillMaxSize(),
-                                        )
+                                        // 若受管插件声明了 A2UI 独立页面（settings/board），自动在下方挂出原生渲染入口。
+                                        Column(modifier = Modifier.fillMaxSize()) {
+                                            SettingsPluginsSubpage(
+                                                catalog = controller.pluginCatalog,
+                                                onBack = null,
+                                                modifier = Modifier.weight(1f, fill = false),
+                                            )
+                                            DesktopPluginPagesSection(
+                                                bridge = host.hosting.botHostBridge,
+                                            )
+                                        }
                                     }
                                     DesktopSettingsNav.DataStorage -> {
                                         SettingsDataSubpage(

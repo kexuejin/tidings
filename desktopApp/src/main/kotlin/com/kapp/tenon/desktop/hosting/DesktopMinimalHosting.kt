@@ -68,6 +68,10 @@ class DesktopMinimalHosting(
     private var pluginHost: PluginHost? = null
     private var bridge: BotMessageBridge? = null
 
+    /** 纯净 IM Bot 底座桥接实例；与运行时同生命周期，挂起后提供本地 Bot 与 UI 回环网关。 */
+    var botHostBridge: DesktopBotHostBridge? = null
+        private set
+
     /** 控制面实际监听端口；未挂载时为 0（菜单栏/状态栏据此画「未连接」）。 */
     val controlPlanePort: Int
         get() = plane?.boundPort ?: 0
@@ -248,6 +252,18 @@ class DesktopMinimalHosting(
             }.onFailure { t ->
                 println("[minimal-hosting] plugin host failed (ignored): " + (t.message ?: t::class.simpleName))
             }
+            // 新一代纯 Bot 底座回环网关（独立随机回环端口，不与旧 8788 控制面冲突）。
+            runCatching {
+                val newBotHost = DesktopBotHostBridge(
+                    controller = controller,
+                    hostNodeId = runtime.nodeId,
+                    dataDirectory = File(dataDir, "bot-host").toPath(),
+                    bindPort = 0,
+                ).start()
+                botHostBridge = newBotHost
+            }.onFailure { t ->
+                println("[minimal-hosting] bot-host gateway failed (ignored): " + (t.message ?: t::class.simpleName))
+            }
         } catch (t: Throwable) {
             // 半挂状态比没挂更危险：控制面在监听而订阅/台账没接好。整拍回滚，下一拍重试。
             detach()
@@ -257,6 +273,8 @@ class DesktopMinimalHosting(
 
     private fun detach() {
         bridge = null
+        runCatching { botHostBridge?.close() }
+        botHostBridge = null
         // 先停插件（注销要走控制面 HTTP）再停控制面；最后撤入站订阅（collector 会发帧）。
         runCatching { pluginHost?.stop() }
         pluginHost = null

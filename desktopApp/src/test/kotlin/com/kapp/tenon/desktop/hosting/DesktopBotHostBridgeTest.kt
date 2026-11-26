@@ -5,6 +5,7 @@ package com.kapp.tenon.desktop.hosting
 import com.kapp.tenon.bothost.BotHostConstants
 import com.kapp.tenon.bothost.BotOutboundRequest
 import com.kapp.tenon.bothost.InboundDispatchResult
+import com.kapp.tenon.bothost.ManifestUiPageSpec
 import com.kapp.tenon.bothost.OutboundSendResult
 import com.kapp.tenon.bothost.SurfaceUpdateMeta
 import com.kapp.tenon.domain.model.ChatRowKind
@@ -12,16 +13,24 @@ import com.kapp.tenon.domain.model.MessageUi
 import com.kapp.tenon.feature.chat.RowDecision
 import com.kapp.tenon.feature.chat.latestRevCardMessageIds
 import com.kapp.tenon.feature.chat.resolveRow
+import com.kapp.tenon.ui.a2ui.A2uiActionEvent
 import com.kapp.tenon.ui.a2ui.A2uiDocumentParser
 import com.kapp.tenon.ui.a2ui.A2uiParseResult
+import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.put
+import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 class DesktopBotHostBridgeTest {
 
@@ -115,6 +124,73 @@ class DesktopBotHostBridgeTest {
             assertEquals("pipe-42", parsed.document.surfaceId)
         } finally {
             bridge.close()
+            dir.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun desktopPluginA2uiClientListsFetchesAndSubmitsActionsThroughLocalGateway() = runTest {
+        val dir = Files.createTempDirectory("tenon-desktop-a2ui-client-")
+        val fakePlugin = HttpServer.create(InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 0)
+        fakePlugin.createContext("/ui/surface") { ex ->
+            val body = """[
+                {"createSurface":{"surfaceId":"cfg-1","catalogId":"${BotHostConstants.A2UI_CATALOG_ID}","rootId":"root"}},
+                {"updateComponents":{"surfaceId":"cfg-1","components":[{"id":"root","component":"Text","text":"Initial"}]}}
+            ]""".toByteArray(Charsets.UTF_8)
+            ex.responseHeaders.set("Content-Type", "application/json")
+            ex.sendResponseHeaders(200, body.size.toLong())
+            ex.responseBody.use { it.write(body) }
+        }
+        fakePlugin.createContext("/ui/action") { ex ->
+            val body = """{
+                "ok": true,
+                "notice": "Saved",
+                "a2ui": [
+                    {"createSurface":{"surfaceId":"cfg-1","catalogId":"${BotHostConstants.A2UI_CATALOG_ID}","rootId":"root"}},
+                    {"updateComponents":{"surfaceId":"cfg-1","components":[{"id":"root","component":"Text","text":"Updated"}]}}
+                ]
+            }""".toByteArray(Charsets.UTF_8)
+            ex.responseHeaders.set("Content-Type", "application/json")
+            ex.sendResponseHeaders(200, body.size.toLong())
+            ex.responseBody.use { it.write(body) }
+        }
+        fakePlugin.start()
+
+        val bridge = DesktopBotHostBridge(
+            hostNodeId = "desk-ui",
+            dataDirectory = dir,
+            appendToConversation = {},
+        ).start()
+
+        try {
+            bridge.mcpHost.registerUiEndpoint(
+                pluginId = "llm-api-mcp",
+                baseUrl = "http://127.0.0.1:${fakePlugin.address.port}",
+                pages = listOf(ManifestUiPageSpec(id = "settings", title = "LLM API Settings")),
+            )
+
+            val client = DesktopPluginA2uiClient { bridge.gateway.baseUrl }
+            val pages = client.listRegisteredPages()
+            assertEquals(1, pages.size)
+            assertEquals("llm-api-mcp", pages[0].pluginId)
+            assertEquals("settings", pages[0].pages[0].id)
+
+            val fetched = client.fetchPageRaw("llm-api-mcp", "settings").getOrThrow()
+            assertIs<A2uiParseResult.Valid>(A2uiDocumentParser.parseRaw(fetched))
+
+            val updated = client.submitActionRaw(
+                pluginId = "llm-api-mcp",
+                event = A2uiActionEvent(
+                    surfaceId = "cfg-1",
+                    actionId = "save_settings",
+                    dataModel = buildJsonObject { put("model", "qwen2.5:14b") },
+                ),
+            ).getOrThrow()
+            assertTrue("Updated" in updated)
+            assertIs<A2uiParseResult.Valid>(A2uiDocumentParser.parseRaw(updated))
+        } finally {
+            bridge.close()
+            fakePlugin.stop(0)
             dir.toFile().deleteRecursively()
         }
     }
