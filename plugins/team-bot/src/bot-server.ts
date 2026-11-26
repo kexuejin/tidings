@@ -80,22 +80,22 @@ function renderTeamWebConsoleHtml(): string {
 <title>Team Bot · 研发团队控制台</title>
 <style>
 :root{
-  --bg:#F7F7F5;--card:#FFFFFF;--muted:#EFEFED;--surface2:#F3F3F0;
-  --fg:#181918;--sub:#646764;--border:rgba(24,25,24,.10);
-  --pri:#2563EB;--on-pri:#FFFFFF;--pri-s:rgba(37,99,235,.10);
-  --ok:#16A34A;--ok-s:rgba(22,163,74,.12);
+  --bg:#FAFAF8;--card:#FFFFFF;--muted:#EFEFED;--surface2:#F3F3F0;
+  --fg:#181918;--sub:#5E635E;--border:rgba(24,25,24,.10);
+  --pri:#2D6A4F;--on-pri:#FFFFFF;--pri-s:rgba(45,106,79,.12);
+  --ok:#1E8E5A;--ok-s:rgba(30,142,90,.12);
   --warn:#D97706;--warn-s:rgba(217,119,6,.13);
   --err:#DC2626;--err-s:rgba(220,38,38,.11);
   --r:12px;--mono:ui-monospace,SFMono-Regular,Menlo,monospace;
 }
 @media(prefers-color-scheme:dark){
   :root{
-    --bg:#0E100F;--card:#161918;--muted:#1D201F;--surface2:#141716;
-    --fg:#ECEEEB;--sub:#969B96;--border:rgba(255,255,255,.09);
-    --pri:#3B82F6;--on-pri:#FFFFFF;--pri-s:rgba(59,130,246,.16);
-    --ok:#22C55E;--ok-s:rgba(34,197,94,.16);
+    --bg:#121413;--card:#1C1F1D;--muted:#252927;--surface2:#171A18;
+    --fg:#E8EAE8;--sub:#9AA09B;--border:rgba(255,255,255,.09);
+    --pri:#74C69D;--on-pri:#003826;--pri-s:rgba(116,198,157,.16);
+    --ok:#52B788;--ok-s:rgba(82,183,136,.16);
     --warn:#F59E0B;--warn-s:rgba(245,158,11,.16);
-    --err:#F87171;--err-s:rgba(248,113,113,.16);
+    --err:#FFB4AB;--err-s:rgba(255,180,171,.14);
   }
 }
 *{box-sizing:border-box;margin:0;padding:0}
@@ -158,7 +158,7 @@ textarea{font-family:var(--mono);font-size:12.5px;line-height:1.55;resize:vertic
 .tcard-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11.5px;color:var(--sub)}
 .tcard-sum{font-size:12px;color:var(--sub);line-height:1.45;word-break:break-word}
 .prog-track{height:4px;border-radius:99px;background:var(--muted);overflow:hidden}
-.prog-fill{height:100%;border-radius:99px;background:linear-gradient(90deg,var(--pri),#60A5FA)}
+.prog-fill{height:100%;border-radius:99px;background:linear-gradient(90deg,var(--pri),var(--ok))}
 details.tl{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:6px 9px}
 details.tl summary{cursor:pointer;font-size:11.5px;color:var(--sub);list-style:none;display:flex;justify-content:space-between}
 .tl-list{margin-top:6px;padding-top:6px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:4px;font-size:11.5px;color:var(--sub)}
@@ -304,6 +304,9 @@ a.tlink:hover{text-decoration:underline}
 <script>
 let state = null;
 let activeTab = 'board';
+let activePromptRole = '';
+let promptDrafts = {};
+let skillDrafts = {};
 let autoRefresh = true;
 let dirtyPrompts = false;
 let dirtySettings = false;
@@ -456,41 +459,69 @@ async function submitNewTask(autoStart){
   toggleComposer(false);
 }
 
+function selectPromptRole(roleId){
+  captureCurrentPromptDraft();
+  activePromptRole=roleId;
+  renderPrompts();
+}
+function captureCurrentPromptDraft(){
+  const ta=document.querySelector('[data-prompt-role]');
+  if(ta){promptDrafts[ta.getAttribute('data-prompt-role')]=ta.value;}
+  if(activePromptRole){
+    const chks=document.querySelectorAll('[data-skill-role="'+activePromptRole+'"]');
+    if(chks.length){
+      const ids=[];
+      chks.forEach(c=>{if(c.checked)ids.push(c.getAttribute('data-skill-id'));});
+      skillDrafts[activePromptRole]=ids;
+    }
+  }
+}
 function renderPrompts(){
   if(!state)return;
   document.getElementById('chk-agents-md').checked=Boolean(state.autoReadRepoAgentsMd);
   document.getElementById('chk-agents-md').onchange=()=>{dirtyPrompts=true;};
   const skills=state.skills||[];
   const roles=state.roles||[];
+  if(!dirtyPrompts){
+    promptDrafts={};
+    skillDrafts={};
+    for(const r of roles){
+      promptDrafts[r.roleId]=r.prompt||'';
+      skillDrafts[r.roleId]=[...(r.enabledSkills||[])];
+    }
+  }
+  if(!activePromptRole||!roles.some(r=>r.roleId===activePromptRole)){
+    activePromptRole=roles[0]?roles[0].roleId:'';
+  }
   document.getElementById('sk-role').innerHTML='<option value="">仅加入 Skill 库</option>'+
     roles.map(r=>'<option value="'+esc(r.roleId)+'">@'+esc(r.roleId)+' · '+esc(r.displayName)+'</option>').join('');
-  document.getElementById('prompts-roles').innerHTML=roles.map(r=>{
-    const enabled=new Set(r.enabledSkills||[]);
-    const chips=skills.map(s=>{
-      const on=enabled.has(s.id);
-      const del=!s.builtin?' <span title="删除" style="color:var(--err);margin-left:4px" onclick="event.preventDefault();event.stopPropagation();doAction(\\'team-bot-prompts\\',\\'delete_custom_skill:'+esc(s.id)+'\\',{})">×</span>':'';
-      return '<label class="skill-chip'+(on?' on':'')+'"><input type="checkbox" data-skill-role="'+esc(r.roleId)+'" data-skill-id="'+esc(s.id)+'"'+(on?' checked':'')+' onchange="dirtyPrompts=true;this.parentElement.classList.toggle(\\'on\\',this.checked)"/>'+esc(s.name)+del+'</label>';
-    }).join('');
-    return '<div class="card"><div class="card-head"><h2>@'+esc(r.roleId)+' · '+esc(r.displayName)+'</h2>'+
-      '<div style="display:flex;gap:8px;align-items:center"><span class="pill '+(r.promptCustomized?'pri':'muted')+'">'+(r.promptCustomized?'已自定义':'内置默认')+'</span>'+
-      '<button class="btn sm" onclick="doAction(\\'team-bot-prompts\\',\\'reset_prompt_'+esc(r.roleId)+'\\',{})">恢复默认</button></div></div>'+
-      '<label>系统提示词（System Prompt）</label>'+
-      '<textarea rows="6" data-prompt-role="'+esc(r.roleId)+'" oninput="dirtyPrompts=true">'+esc(r.prompt||'')+'</textarea>'+
-      '<label>挂载 Skills（勾选即注入上下文）</label><div class="skill-grid">'+chips+'</div></div>';
+  const r=roles.find(x=>x.roleId===activePromptRole)||roles[0];
+  if(!r){document.getElementById('prompts-roles').innerHTML='';return;}
+  const pills='<div class="subtabs" style="margin-bottom:12px">'+roles.map(x=>
+    '<button class="subtab'+(x.roleId===r.roleId?' active':'')+'" onclick="selectPromptRole(\\''+esc(x.roleId)+'\\')">@'+esc(x.roleId)+' · '+esc(x.displayName)+'</button>'
+  ).join('')+'</div>';
+  const enabled=new Set(skillDrafts[r.roleId]||r.enabledSkills||[]);
+  const chips=skills.map(s=>{
+    const on=enabled.has(s.id);
+    const del=!s.builtin?' <span title="删除" style="color:var(--err);margin-left:4px" onclick="event.preventDefault();event.stopPropagation();doAction(\\'team-bot-prompts\\',\\'delete_custom_skill:'+esc(s.id)+'\\',{})">×</span>':'';
+    return '<label class="skill-chip'+(on?' on':'')+'"><input type="checkbox" data-skill-role="'+esc(r.roleId)+'" data-skill-id="'+esc(s.id)+'"'+(on?' checked':'')+' onchange="dirtyPrompts=true;this.parentElement.classList.toggle(\\'on\\',this.checked);captureCurrentPromptDraft()"/>'+esc(s.name)+del+'</label>';
   }).join('');
+  const curText=promptDrafts[r.roleId]!==undefined?promptDrafts[r.roleId]:(r.prompt||'');
+  document.getElementById('prompts-roles').innerHTML='<div class="card">'+pills+
+    '<div class="card-head"><h2>@'+esc(r.roleId)+' · '+esc(r.displayName)+'</h2>'+
+    '<div style="display:flex;gap:8px;align-items:center"><span class="pill '+(r.promptCustomized?'pri':'muted')+'">'+(r.promptCustomized?'已自定义':'内置默认')+'</span>'+
+    '<button class="btn sm" onclick="doAction(\\'team-bot-prompts\\',\\'reset_prompt_'+esc(r.roleId)+'\\',{})">恢复默认</button></div></div>'+
+    '<label>系统提示词（System Prompt）</label>'+
+    '<textarea rows="8" data-prompt-role="'+esc(r.roleId)+'" oninput="dirtyPrompts=true;captureCurrentPromptDraft()">'+esc(curText)+'</textarea>'+
+    '<label>挂载 Skills（勾选即注入上下文）</label><div class="skill-grid">'+chips+'</div></div>';
 }
 
 async function savePrompts(){
+  captureCurrentPromptDraft();
   const dm={autoReadRepoAgentsMd:document.getElementById('chk-agents-md').checked};
-  document.querySelectorAll('[data-prompt-role]').forEach(el=>{
-    dm['prompt_'+el.getAttribute('data-prompt-role')]=el.value;
-  });
   for(const r of (state.roles||[])){
-    const ids=[];
-    document.querySelectorAll('[data-skill-role="'+r.roleId+'"]').forEach(chk=>{
-      if(chk.checked)ids.push(chk.getAttribute('data-skill-id'));
-    });
-    dm['skills_'+r.roleId]=ids;
+    dm['prompt_'+r.roleId]=promptDrafts[r.roleId]!==undefined?promptDrafts[r.roleId]:(r.prompt||'');
+    dm['skills_'+r.roleId]=skillDrafts[r.roleId]!==undefined?skillDrafts[r.roleId]:(r.enabledSkills||[]);
   }
   await doAction('team-bot-prompts','save_prompts',dm);
 }
@@ -535,7 +566,8 @@ function onAgentChange(roleId){
 function renderSettings(){
   if(!state)return;
   const def=state.defaultAgent||{};
-  document.getElementById('def-hint').textContent='未单独覆盖时，角色自动继承全局/插件默认（'+(def.provider||def.runner||'自动')+' · '+(def.model||'引擎默认')+'）';
+  const defSummary=state.effectiveDefaultSummary||((def.provider||def.runner||'自动')+' · '+(def.model||'引擎默认'));
+  document.getElementById('def-hint').textContent='未单独覆盖时，角色自动继承全局/插件默认（'+defSummary+'）';
   document.getElementById('inp-hops').value=String(state.maxHops||4);
   const catalog=state.agentCatalog||[];
   const roles=state.roles||[];

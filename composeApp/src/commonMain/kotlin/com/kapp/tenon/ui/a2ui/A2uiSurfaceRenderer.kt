@@ -33,9 +33,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -69,7 +67,7 @@ import com.kapp.tenon.generated.resources.a2ui_cancel_label
 import com.kapp.tenon.generated.resources.a2ui_confirm_label
 import com.kapp.tenon.generated.resources.a2ui_fallback_badge
 import com.kapp.tenon.generated.resources.a2ui_unknown_component
-import com.kapp.tenon.generated.resources.ic_down
+import com.kapp.tenon.generated.resources.ic_chevd
 import com.kapp.tenon.generated.resources.ic_external
 import com.kapp.tenon.platform.decodeImageBytes
 import com.kapp.tenon.platform.fetchRemoteImageBytes
@@ -382,13 +380,41 @@ private fun RenderNode(
                     modifier = Modifier.padding(horizontal = spacing.lg14, vertical = spacing.md),
                     verticalArrangement = Arrangement.spacedBy(spacing.sm),
                 ) {
-                    if (!node.title.isNullOrBlank()) {
-                        Text(
-                            text = node.title,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = cardTitleColor,
-                        )
+                    val cardBadgeText = node.badge?.let { A2uiDocumentParser.resolveString(it, liveData) }
+                        ?.takeIf { it.isNotBlank() }
+                    if (!node.title.isNullOrBlank() || cardBadgeText != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (!node.title.isNullOrBlank()) {
+                                Text(
+                                    text = node.title,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = cardTitleColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            if (cardBadgeText != null) {
+                                val (bBg, bFg) = toneBadgeColors(node.badgeTone)
+                                Surface(
+                                    shape = CircleShape,
+                                    color = bBg,
+                                ) {
+                                    Text(
+                                        text = cardBadgeText,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = bFg,
+                                        modifier = Modifier.padding(horizontal = spacing.sm, vertical = spacing.xxs),
+                                    )
+                                }
+                            }
+                        }
                     }
                     for (childId in node.children) {
                         RenderNode(childId, document, liveData, pendingActions, onDataChange, onEmitAction)
@@ -416,13 +442,36 @@ private fun RenderNode(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(spacing.sm),
             ) {
-                PrimaryScrollableTabRow(selectedTabIndex = clamped) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(spacing.xs),
+                ) {
                     node.tabs.forEachIndexed { idx, tab ->
-                        Tab(
-                            selected = idx == clamped,
+                        val selected = idx == clamped
+                        PressableSurface(
                             onClick = { selectedIndex = idx },
-                            text = { Text(tab.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        )
+                            shape = MaterialTheme.shapes.small,
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            },
+                        ) {
+                            Text(
+                                text = tab.label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = spacing.md, vertical = spacing.xs),
+                            )
+                        }
                     }
                 }
                 RenderNode(node.tabs[clamped].childId, document, liveData, pendingActions, onDataChange, onEmitAction)
@@ -457,7 +506,7 @@ private fun RenderNode(
                             modifier = Modifier.weight(1f),
                         )
                         Icon(
-                            painter = painterResource(Res.drawable.ic_down),
+                            painter = painterResource(Res.drawable.ic_chevd),
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier
@@ -973,7 +1022,7 @@ private fun RenderNode(
                                 modifier = Modifier.weight(1f),
                             )
                             Icon(
-                                painter = painterResource(Res.drawable.ic_down),
+                                painter = painterResource(Res.drawable.ic_chevd),
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier

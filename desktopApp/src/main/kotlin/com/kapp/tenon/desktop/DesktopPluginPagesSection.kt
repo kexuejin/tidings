@@ -108,7 +108,7 @@ import com.kapp.tenon.generated.resources.bot_host_section_runners
 import com.kapp.tenon.generated.resources.bot_host_tab_botfather
 import com.kapp.tenon.generated.resources.bot_host_tab_plugins
 import com.kapp.tenon.generated.resources.ic_arrow_back
-import com.kapp.tenon.generated.resources.ic_down
+import com.kapp.tenon.generated.resources.ic_chevd
 import com.kapp.tenon.generated.resources.ic_external
 import com.kapp.tenon.ui.a2ui.PluginA2uiPageHost
 import com.kapp.tenon.ui.components.AppButton
@@ -1530,7 +1530,7 @@ private fun CompactDropdownSelect(
                         modifier = Modifier.weight(1f),
                     )
                     Icon(
-                        painter = painterResource(Res.drawable.ic_down),
+                        painter = painterResource(Res.drawable.ic_chevd),
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier

@@ -199,6 +199,7 @@ export class TeamOrchestrator {
   private readonly activeJobs = new Map<string, ActiveJobRef[]>();
   private readonly cancelledConversations = new Set<string>();
   private readonly runnerTargetsCache = new Map<string, DiscoveredRunnerTarget[]>();
+  private readonly runnerDefaultSelectionCache = new Map<string, { provider?: string; model?: string }>();
   private lastCatalogRefreshAt = 0;
   private lastUiNotice = "";
 
@@ -260,6 +261,17 @@ export class TeamOrchestrator {
             parsed.push({ id: id || model, label, provider, model });
           }
           this.runnerTargetsCache.set(serverId, parsed);
+          if (res.defaultSelection && typeof res.defaultSelection === "object") {
+            const ds = res.defaultSelection as Record<string, unknown>;
+            const dp = typeof ds.provider === "string" ? ds.provider.trim() : "";
+            const dm = typeof ds.model === "string" ? ds.model.trim() : "";
+            if (dp || dm) {
+              this.runnerDefaultSelectionCache.set(serverId, {
+                provider: dp || undefined,
+                model: dm || undefined,
+              });
+            }
+          }
         } catch {
           // Preserve previous cache if a single runner is momentarily unreachable.
         }
@@ -335,6 +347,23 @@ export class TeamOrchestrator {
     return this.getConsoleSnapshot();
   }
 
+  private getEffectiveDefaultSummary(): string {
+    const runnerIds = this.runners.listServerIds();
+    const runner = this.defaultAgent.runner || runnerIds[0] || "t3code";
+    const runnerDef = this.runnerDefaultSelectionCache.get(runner);
+    const provider = this.defaultAgent.provider || runnerDef?.provider;
+    const model = this.defaultAgent.model || runnerDef?.model;
+    const catalog = this.getUnifiedAgentCatalog();
+    const agentKey = provider ? `${runner}::${provider}` : runner;
+    const matchedAgent = catalog.find((a) => a.key === agentKey);
+    const agentName = matchedAgent?.label || provider || runner;
+    const matchedModel = matchedAgent?.models.find(
+      (m) => m.model === model || m.value === (provider ? `${provider}::${model}` : model),
+    );
+    const modelName = matchedModel?.label || model || "引擎默认模型";
+    return `${agentName} · ${modelName}`;
+  }
+
   private resolveRoleExecution(role: RoleDefinition): {
     runner: string;
     provider?: string;
@@ -348,19 +377,24 @@ export class TeamOrchestrator {
       this.defaultAgent.runner ||
       available[0] ||
       "t3code";
-    const provider = role.provider?.trim() || this.defaultAgent.provider || undefined;
-    const model = role.model?.trim() || this.defaultAgent.model || undefined;
+    const runnerDef = this.runnerDefaultSelectionCache.get(runner);
+    const explicitProvider = role.provider?.trim() || this.defaultAgent.provider || undefined;
+    const explicitModel = role.model?.trim() || this.defaultAgent.model || undefined;
+    const displayProvider = explicitProvider || runnerDef?.provider;
+    const displayModel = explicitModel || runnerDef?.model;
     const isOverridden = Boolean(role.runner?.trim() || role.provider?.trim() || role.model?.trim());
     const catalog = this.getUnifiedAgentCatalog();
-    const agentKey = provider ? `${runner}::${provider}` : runner;
+    const agentKey = displayProvider ? `${runner}::${displayProvider}` : runner;
     const matchedAgent = catalog.find((a) => a.key === agentKey);
-    const agentName = matchedAgent?.label || provider || runner;
-    const matchedModel = matchedAgent?.models.find((m) => m.model === model || m.value === (provider ? `${provider}::${model}` : model));
-    const modelName = matchedModel?.label || model || "引擎默认模型";
+    const agentName = matchedAgent?.label || displayProvider || runner;
+    const matchedModel = matchedAgent?.models.find(
+      (m) => m.model === displayModel || m.value === (displayProvider ? `${displayProvider}::${displayModel}` : displayModel),
+    );
+    const modelName = matchedModel?.label || displayModel || "引擎默认模型";
     return {
       runner,
-      provider,
-      model,
+      provider: explicitProvider,
+      model: explicitModel,
       isOverridden,
       displayLabel: `${agentName} · ${modelName}`,
     };
@@ -768,6 +802,7 @@ export class TeamOrchestrator {
       notice: this.lastUiNotice,
       maxHops: this.config.maxHops,
       defaultAgent: this.defaultAgent,
+      effectiveDefaultSummary: this.getEffectiveDefaultSummary(),
       runners: this.runners.listServerIds(),
       targetsByRunner: Object.fromEntries(this.runnerTargetsCache.entries()),
       agentCatalog,
@@ -856,7 +891,6 @@ export class TeamOrchestrator {
       const eff = this.resolveRoleExecution(r);
       const active = activeByRole.get(roleId);
       const cardId = `station_${roleId}`;
-      const badgeId = `station_badge_${roleId}`;
       const modelId = `station_model_${roleId}`;
       const srcId = `station_src_${roleId}`;
       const cardTone = active
@@ -867,9 +901,9 @@ export class TeamOrchestrator {
       const elapsedSec = active ? Math.max(1, Math.round((Date.now() - active.startedAt) / 1000)) : 0;
       const stateText = active
         ? roleId === "reviewer"
-          ? `审查中 ${elapsedSec}s`
-          : `工作中 ${elapsedSec}s`
-        : "空闲";
+          ? `● 审查中 ${elapsedSec}s`
+          : `● 工作中 ${elapsedSec}s`
+        : "● 空闲";
       stationCardIds.push(cardId);
       components.push(
         {
@@ -877,13 +911,9 @@ export class TeamOrchestrator {
           component: "Card",
           title: `@${roleId} · ${r.displayName}`,
           tone: cardTone,
-          children: [badgeId, modelId, srcId],
-        },
-        {
-          id: badgeId,
-          component: "Badge",
-          label: stateText,
-          tone: active ? (roleId === "reviewer" ? "warning" : "primary") : "muted",
+          badge: stateText,
+          badgeTone: active ? (roleId === "reviewer" ? "warning" : "primary") : "muted",
+          children: [modelId, srcId],
         },
         {
           id: modelId,
@@ -1529,14 +1559,11 @@ export class TeamOrchestrator {
   }
 
   private buildSettingsSurface(): unknown[] {
-    const runnerIds = this.runners.listServerIds();
     const agentCatalog = this.getUnifiedAgentCatalog();
-    const defaultRunnerHint = this.defaultAgent.runner || runnerIds[0] || "自动";
-    const defaultProvHint = this.defaultAgent.provider || "";
-    const defaultModelHint = this.defaultAgent.model || "引擎默认";
-    const defaultSummary = defaultProvHint
-      ? `${defaultProvHint} · ${defaultModelHint}`
-      : `${defaultRunnerHint} · ${defaultModelHint}`;
+    const defaultSummary = this.getEffectiveDefaultSummary();
+    const defaultModelHint = defaultSummary.includes("·")
+      ? defaultSummary.split("·").slice(1).join("·").trim()
+      : defaultSummary;
 
     const agentOptions = [
       { value: "", label: `跟随全局/插件默认（当前：${defaultSummary}）` },

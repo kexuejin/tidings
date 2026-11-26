@@ -323,7 +323,7 @@ class A2uiDocumentParserTest {
                   "surfaceId": "kanban-1",
                   "components": [
                     {"id":"root","component":"Grid","columns":3,"children":["lane_a","lane_b","prompt_inp"]},
-                    {"id":"lane_a","component":"Card","title":"In Progress","tone":"primary","children":["t1"]},
+                    {"id":"lane_a","component":"Card","title":"In Progress","tone":"primary","badge":"Working","badgeTone":"primary","children":["t1"]},
                     {"id":"lane_b","component":"Card","title":"Backlog","tone":"muted","children":[]},
                     {"id":"t1","component":"Text","text":"Implement Grid"},
                     {"id":"prompt_inp","component":"TextInput","label":"System Prompt","bindingPath":"prompt","multiline":true,"minLines":5}
@@ -339,6 +339,8 @@ class A2uiDocumentParserTest {
 
         val laneA = assertIs<A2uiNode.Card>(valid.document.components["lane_a"])
         assertEquals(A2uiTone.PRIMARY, laneA.tone)
+        assertEquals("Working", A2uiDocumentParser.resolveString(laneA.badge, valid.document.dataModel))
+        assertEquals(A2uiTone.PRIMARY, laneA.badgeTone)
         val laneB = assertIs<A2uiNode.Card>(valid.document.components["lane_b"])
         assertEquals(A2uiTone.MUTED, laneB.tone)
 

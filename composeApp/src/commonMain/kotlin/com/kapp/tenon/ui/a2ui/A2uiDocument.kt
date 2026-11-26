@@ -64,6 +64,8 @@ public sealed class A2uiNode {
         val title: String?,
         val children: List<String>,
         val tone: A2uiTone = A2uiTone.DEFAULT,
+        val badge: JsonElement? = null,
+        val badgeTone: A2uiTone = A2uiTone.MUTED,
     ) : A2uiNode()
     public data class ListContainer(override val id: String, val children: List<String>) : A2uiNode()
     public data class Tabs(override val id: String, val tabs: List<A2uiTabItem>) : A2uiNode()
@@ -466,6 +468,8 @@ public object A2uiDocumentParser {
                 title = obj.str("title"),
                 children = obj.stringList("children"),
                 tone = parseTone(obj.str("tone")),
+                badge = obj["badge"],
+                badgeTone = parseTone(obj.str("badgeTone") ?: "muted"),
             )
             "List" -> A2uiNode.ListContainer(id, obj.stringList("children"))
             "Tabs" -> {
