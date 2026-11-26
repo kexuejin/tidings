@@ -17,6 +17,7 @@ const port = Number(process.env.TENON_MCP_PORT ?? process.env.TENON_PLUGIN_PORT 
 const token = process.env.TENON_MCP_TOKEN ?? process.env.T3CODE_MCP_TOKEN ?? "";
 const dataDir = process.env.TENON_DATA_DIR ?? join(process.cwd(), ".data");
 const dbPath = process.env.T3CODE_MCP_DB ?? join(dataDir, "t3code-mcp.sqlite");
+const configPath = process.env.T3CODE_MCP_CONFIG_FILE ?? join(dataDir, "t3code-mcp-config.json");
 
 if (dbPath !== ":memory:") {
   mkdirSync(dirname(dbPath), { recursive: true });
@@ -25,6 +26,7 @@ if (dbPath !== ":memory:") {
 const executor = new RealT3CliExecutor(process.env.T3_BIN);
 const service = new RunnerService(executor, {
   dbPath,
+  configPath,
   defaultProject: process.env.T3CODE_DEFAULT_PROJECT,
   scratchProject: process.env.T3CODE_SCRATCH_PROJECT,
   targets: loadTargets(process.env.T3CODE_TARGETS_FILE),

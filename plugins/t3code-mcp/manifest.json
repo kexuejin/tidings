@@ -4,6 +4,12 @@
   "version": "0.1.0",
   "entrypoint": "node src/main.ts",
   "bots": [],
+  "ui": {
+    "a2uiCatalog": "https://tenon.app/catalogs/relay-v0.9.json",
+    "pages": [
+      { "id": "settings", "title": "T3 Code Settings", "placement": "plugin" }
+    ]
+  },
   "mcp": {
     "server": {
       "transport": "streamable-http",

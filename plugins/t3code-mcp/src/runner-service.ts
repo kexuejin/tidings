@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 import { randomUUID } from "node:crypto";
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { resolveT3ScratchProject, type RunningHandle, type T3CliExecutor } from "./t3-cli.ts";
+
+const A2UI_CATALOG_ID = "https://tenon.app/catalogs/relay-v0.9.json";
 
 export interface RunnerSessionRecord {
   sessionId: string;
@@ -47,6 +51,7 @@ export interface TargetConfig {
 
 export interface RunnerServiceConfig {
   dbPath?: string;
+  configPath?: string;
   defaultProject?: string;
   scratchProject?: string;
   targets?: TargetConfig[];
@@ -55,17 +60,22 @@ export interface RunnerServiceConfig {
 export class RunnerService {
   private readonly executor: T3CliExecutor;
   private readonly db: DatabaseSync;
-  private readonly defaultProject?: string;
-  private readonly scratchProject: string;
+  private readonly configPath?: string;
+  private defaultProject?: string;
+  private scratchProject: string;
   private readonly targets: TargetConfig[];
   private readonly jobs = new Map<string, RunnerJobRecord>();
   private readonly activeHandles = new Map<string, RunningHandle>();
+  private lastUiNotice = "Scratch (no-directory) mode is used automatically unless a project is bound";
+  private lastUiTone: "muted" | "success" | "danger" = "muted";
   private closed = false;
 
   constructor(executor: T3CliExecutor, config: RunnerServiceConfig = {}) {
     this.executor = executor;
+    this.configPath = config.configPath;
     this.defaultProject = config.defaultProject?.trim() || undefined;
     this.scratchProject = resolveT3ScratchProject(config.scratchProject);
+    this.loadPersistedSettings();
     this.targets = config.targets ?? [
       { id: "default", label: "T3 Project Default Model" },
     ];
@@ -366,6 +376,144 @@ export class RunnerService {
 
   getSession(sessionId: string): RunnerSessionRecord | null {
     return this.loadSession(sessionId);
+  }
+
+  getSettingsSurface(): unknown[] {
+    return [
+      {
+        createSurface: {
+          surfaceId: "t3code-mcp-settings",
+          catalogId: A2UI_CATALOG_ID,
+          rootId: "root",
+        },
+      },
+      {
+        updateComponents: {
+          surfaceId: "t3code-mcp-settings",
+          components: [
+            {
+              id: "root",
+              component: "Column",
+              children: ["card", "actions"],
+            },
+            {
+              id: "card",
+              component: "Card",
+              title: "T3 Code Runner Settings",
+              children: ["notice", "inp_scratch", "inp_default_project"],
+            },
+            { id: "notice", component: "Text", text: { path: "/notice" }, style: "caption", tone: this.lastUiTone },
+            {
+              id: "inp_scratch",
+              component: "TextInput",
+              label: "Scratch Project Directory (no-directory chat)",
+              bindingPath: "scratchProject",
+              defaultValue: this.scratchProject,
+            },
+            {
+              id: "inp_default_project",
+              component: "TextInput",
+              label: "Default Project Override (leave blank for Scratch mode)",
+              bindingPath: "defaultProject",
+              placeholder: "Empty = Scratch mode by default",
+              defaultValue: this.defaultProject ?? "",
+            },
+            {
+              id: "actions",
+              component: "Row",
+              children: ["btn_save", "btn_probe"],
+            },
+            { id: "btn_save", component: "Button", label: "Save Settings", actionId: "save_settings", tone: "primary" },
+            { id: "btn_probe", component: "Button", label: "Probe T3 Server", actionId: "probe_t3", tone: "muted" },
+          ],
+        },
+      },
+      {
+        updateDataModel: {
+          surfaceId: "t3code-mcp-settings",
+          value: {
+            notice: this.lastUiNotice,
+            scratchProject: this.scratchProject,
+            defaultProject: this.defaultProject ?? "",
+          },
+        },
+      },
+    ];
+  }
+
+  async handleUiAction(payload: {
+    actionId?: string;
+    dataModel?: Record<string, unknown>;
+  }): Promise<{ ok: boolean; notice: string; a2ui: unknown[] }> {
+    const actionId = typeof payload.actionId === "string" ? payload.actionId.trim() : "";
+    const data = payload.dataModel && typeof payload.dataModel === "object" ? payload.dataModel : {};
+
+    if (actionId === "save_settings") {
+      if (typeof data.scratchProject === "string" && data.scratchProject.trim()) {
+        this.scratchProject = data.scratchProject.trim();
+      }
+      if (typeof data.defaultProject === "string") {
+        this.defaultProject = data.defaultProject.trim() || undefined;
+      }
+      this.persistSettings();
+      this.lastUiNotice = "Settings saved (0600)";
+      this.lastUiTone = "success";
+      return { ok: true, notice: this.lastUiNotice, a2ui: this.getSettingsSurface() };
+    }
+
+    if (actionId === "probe_t3") {
+      const probe = await this.executor.probeHealth(this.defaultProject ?? this.scratchProject);
+      this.lastUiNotice = probe.healthy ? `T3 Server online: ${probe.detail}` : `T3 Server offline: ${probe.detail}`;
+      this.lastUiTone = probe.healthy ? "success" : "danger";
+      return { ok: probe.healthy, notice: this.lastUiNotice, a2ui: this.getSettingsSurface() };
+    }
+
+    return { ok: true, notice: "Refreshed", a2ui: this.getSettingsSurface() };
+  }
+
+  private loadPersistedSettings(): void {
+    if (!this.configPath || !existsSync(this.configPath)) return;
+    try {
+      const parsed = JSON.parse(readFileSync(this.configPath, "utf8")) as {
+        scratchProject?: string;
+        defaultProject?: string;
+      };
+      if (typeof parsed.scratchProject === "string" && parsed.scratchProject.trim()) {
+        this.scratchProject = parsed.scratchProject.trim();
+      }
+      if (typeof parsed.defaultProject === "string") {
+        this.defaultProject = parsed.defaultProject.trim() || undefined;
+      }
+    } catch {
+      // Ignore corrupt local settings file.
+    }
+  }
+
+  private persistSettings(): void {
+    if (!this.configPath) return;
+    mkdirSync(dirname(this.configPath), { recursive: true });
+    const tmp = `${this.configPath}.tmp`;
+    const body =
+      JSON.stringify(
+        {
+          scratchProject: this.scratchProject,
+          defaultProject: this.defaultProject ?? "",
+        },
+        null,
+        2,
+      ) + "\n";
+    writeFileSync(tmp, body, { encoding: "utf8", mode: 0o600 });
+    try {
+      chmodSync(tmp, 0o600);
+    } catch {
+      // Non-POSIX fallback.
+    }
+    renameSync(tmp, this.configPath);
+    try {
+      chmodSync(this.configPath, 0o600);
+    } catch {
+      // Non-POSIX fallback.
+    }
   }
 
   private loadSession(sessionId: string): RunnerSessionRecord | null {

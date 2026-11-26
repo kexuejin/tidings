@@ -63,6 +63,41 @@ private data class UiPagesCatalogResponse(
     val plugins: List<RegisteredUiPluginPages>,
 )
 
+@Serializable
+private data class AdminCreateBotRequest(
+    val botId: String,
+    val displayName: String = "",
+    val privacyMode: BotPrivacyMode = BotPrivacyMode.MENTION_ONLY,
+    val commands: List<BotCommandSpec> = emptyList(),
+)
+
+@Serializable
+private data class AdminBotIdRequest(
+    val botId: String,
+)
+
+@Serializable
+private data class AdminCreatedBotResponse(
+    val ok: Boolean = true,
+    val botId: String,
+    val senderId: String,
+    val botToken: String,
+)
+
+@Serializable
+private data class AdminRotatedTokenResponse(
+    val ok: Boolean = true,
+    val botId: String,
+    val botToken: String,
+)
+
+@Serializable
+private data class AdminRevokedBotResponse(
+    val ok: Boolean = true,
+    val botId: String,
+    val revoked: Boolean,
+)
+
 /**
  * Local loopback HTTP Bot Gateway (pure IM Bot base + A2UI surface proxy).
  *
@@ -80,6 +115,8 @@ public class BotGatewayServer(
     private val bindHost: String = "127.0.0.1",
     private val requestedPort: Int = 0,
     private val maxLongPollSeconds: Long = 30L,
+    /** Optional admin bearer token enabling local BotFather routes (/v1/admin/bots*). Disabled when blank. */
+    private val adminToken: String? = null,
 ) : AutoCloseable {
 
     private val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
@@ -114,6 +151,9 @@ public class BotGatewayServer(
         http.createContext("/v1/ui/pages") { ex -> handleSafely(ex, ::handleUiPagesCatalog) }
         http.createContext("/v1/ui/surface") { ex -> handleSafely(ex, ::handleUiSurfaceProxy) }
         http.createContext("/v1/ui/action") { ex -> handleSafely(ex, ::handleUiActionProxy) }
+        http.createContext("/v1/admin/bots") { ex -> handleSafely(ex, ::handleAdminCreateBot) }
+        http.createContext("/v1/admin/bots/rotate") { ex -> handleSafely(ex, ::handleAdminRotateBot) }
+        http.createContext("/v1/admin/bots/revoke") { ex -> handleSafely(ex, ::handleAdminRevokeBot) }
         http.start()
         this.executor = pool
         this.server = http
@@ -353,6 +393,83 @@ public class BotGatewayServer(
             return
         }
         writeJson(exchange, 200, json.encodeToString(JsonElement.serializer(), parsed))
+    }
+
+    private fun handleAdminCreateBot(exchange: HttpExchange) {
+        if (exchange.requestMethod != "POST") {
+            writeError(exchange, 405, "method_not_allowed")
+            return
+        }
+        if (!authorizeAdmin(exchange)) return
+        val raw = readBoundedBody(exchange, BotHostConstants.MAX_HTTP_BODY_BYTES)
+            ?: return writeError(exchange, 413, "payload_too_large")
+        val req = runCatching { json.decodeFromString(AdminCreateBotRequest.serializer(), raw) }.getOrNull()
+            ?: return writeError(exchange, 400, "invalid_json")
+        val minted = runCatching {
+            registry.registerBot(
+                rawBotId = req.botId,
+                displayName = req.displayName,
+                privacyMode = req.privacyMode,
+                deliveryMode = BotDeliveryMode.LONG_POLL,
+                commands = req.commands,
+            )
+        }.getOrElse { err ->
+            writeError(exchange, 400, "invalid_bot_registration", err.message)
+            return
+        }
+        val resp = AdminCreatedBotResponse(
+            botId = minted.bot.botId,
+            senderId = minted.senderId,
+            botToken = minted.botToken,
+        )
+        writeJson(exchange, 200, json.encodeToString(AdminCreatedBotResponse.serializer(), resp))
+    }
+
+    private fun handleAdminRotateBot(exchange: HttpExchange) {
+        if (exchange.requestMethod != "POST") {
+            writeError(exchange, 405, "method_not_allowed")
+            return
+        }
+        if (!authorizeAdmin(exchange)) return
+        val raw = readBoundedBody(exchange, BotHostConstants.MAX_HTTP_BODY_BYTES)
+            ?: return writeError(exchange, 413, "payload_too_large")
+        val req = runCatching { json.decodeFromString(AdminBotIdRequest.serializer(), raw) }.getOrNull()
+            ?: return writeError(exchange, 400, "invalid_json")
+        val fresh = runCatching { registry.rotateBotToken(req.botId) }.getOrElse { err ->
+            writeError(exchange, 404, "bot_not_found", err.message)
+            return
+        }
+        val resp = AdminRotatedTokenResponse(botId = req.botId.trim(), botToken = fresh)
+        writeJson(exchange, 200, json.encodeToString(AdminRotatedTokenResponse.serializer(), resp))
+    }
+
+    private fun handleAdminRevokeBot(exchange: HttpExchange) {
+        if (exchange.requestMethod != "POST") {
+            writeError(exchange, 405, "method_not_allowed")
+            return
+        }
+        if (!authorizeAdmin(exchange)) return
+        val raw = readBoundedBody(exchange, BotHostConstants.MAX_HTTP_BODY_BYTES)
+            ?: return writeError(exchange, 413, "payload_too_large")
+        val req = runCatching { json.decodeFromString(AdminBotIdRequest.serializer(), raw) }.getOrNull()
+            ?: return writeError(exchange, 400, "invalid_json")
+        val revoked = registry.revokeBot(req.botId)
+        val resp = AdminRevokedBotResponse(botId = req.botId.trim(), revoked = revoked)
+        writeJson(exchange, 200, json.encodeToString(AdminRevokedBotResponse.serializer(), resp))
+    }
+
+    private fun authorizeAdmin(exchange: HttpExchange): Boolean {
+        val expected = adminToken?.trim()?.takeIf { it.isNotEmpty() }
+        if (expected == null) {
+            writeError(exchange, 403, "admin_routes_disabled", "Admin token is not configured on this gateway")
+            return false
+        }
+        val header = exchange.requestHeaders.getFirst("Authorization")?.trim().orEmpty()
+        if (header != "Bearer $expected") {
+            writeError(exchange, 401, "unauthorized", "Missing or invalid admin Bearer token")
+            return false
+        }
+        return true
     }
 
     private fun authenticateExchange(exchange: HttpExchange): TokenAuthPrincipal? {

@@ -69,6 +69,35 @@ export function createMcpHttpServer(
       return;
     }
 
+    if (url.startsWith("/ui/surface") && method === "GET") {
+      writeJson(res, 200, service.getSettingsSurface());
+      return;
+    }
+
+    if (url === "/ui/action" && method === "POST") {
+      const raw = await readBoundedBody(req, MAX_BODY_BYTES);
+      if (raw === null) {
+        writeJson(res, 413, { ok: false, error: "payload_too_large" });
+        return;
+      }
+      let payload: Record<string, unknown>;
+      try {
+        payload = JSON.parse(raw) as Record<string, unknown>;
+      } catch {
+        writeJson(res, 400, { ok: false, error: "invalid_json" });
+        return;
+      }
+      const outcome = await service.handleUiAction({
+        actionId: typeof payload.actionId === "string" ? payload.actionId : undefined,
+        dataModel:
+          payload.dataModel && typeof payload.dataModel === "object"
+            ? (payload.dataModel as Record<string, unknown>)
+            : undefined,
+      });
+      writeJson(res, 200, outcome);
+      return;
+    }
+
     if (url !== "/mcp" || method !== "POST") {
       writeJson(res, 404, { error: "not_found", message: `Unsupported route ${method} ${url}` });
       return;

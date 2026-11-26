@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -246,5 +246,51 @@ test("MCP HTTP server enforces Bearer token auth and exposes 5 vendor-neutral to
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     service.close();
+  }
+});
+
+test("t3code-mcp serves A2UI settings page, persists 0600 config, and probes T3 server", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "t3mcp-ui-"));
+  const cfgPath = join(dir, "t3code-mcp-config.json");
+  const exec = new FakeT3Executor();
+  const service = new RunnerService(exec, { configPath: cfgPath, scratchProject: join(dir, "scratch-a") });
+  const server = createMcpHttpServer(service, { token: "tok" });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as AddressInfo;
+
+  try {
+    const surfaceRes = await fetch(`http://127.0.0.1:${port}/ui/surface?page=settings`);
+    assert.equal(surfaceRes.status, 200);
+    const surface = (await surfaceRes.json()) as unknown[];
+    assert.equal(surface.length, 3);
+
+    const newScratch = join(dir, "scratch-b");
+    const saveRes = await fetch(`http://127.0.0.1:${port}/ui/action`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        actionId: "save_settings",
+        dataModel: { scratchProject: newScratch, defaultProject: "" },
+      }),
+    });
+    assert.equal(saveRes.status, 200);
+    const saved = (await saveRes.json()) as { ok: boolean; notice: string };
+    assert.equal(saved.ok, true);
+    assert.equal(statSync(cfgPath).mode & 0o777, 0o600);
+    assert.ok(readFileSync(cfgPath, "utf8").includes("scratch-b"));
+
+    const probeRes = await fetch(`http://127.0.0.1:${port}/ui/action`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ actionId: "probe_t3" }),
+    });
+    assert.equal(probeRes.status, 200);
+    const probed = (await probeRes.json()) as { ok: boolean; notice: string };
+    assert.equal(probed.ok, true);
+    assert.match(probed.notice, /online/);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    service.close();
+    rmSync(dir, { recursive: true, force: true });
   }
 });

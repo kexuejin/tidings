@@ -9,6 +9,7 @@
 - `llm-api-mcp/`：第二个独立执行插件（兼容 OpenAI / DeepSeek / OpenRouter / 本地 Ollama `/v1/chat/completions`），同样暴露 5 个异步 `runner_*` 工具，并自带 A2UI `settings` 独立配置页（配置 Base URL / `0600` API Key / Model / Temperature / 测试连通性）。
 - `team-bot/`：多角色群聊/私聊编排 Bot 插件（GrokBot / DS-Bot 形态），读取 `roles.json`、`mcp.json` 与 `skills/*.md`，按 `(serverId, toolName)` 同时路由调用多个 Runner MCP，自带 A2UI `board` 看板页与 `settings` 角色热切配置页。
 - `rss-bot/`：非 Agent 试金石 Bot 插件（零 LLM、零 MCP 依赖），内置 SQLite 订阅存储与 RSS 2.0 / Atom 解析器，提供 `/feeds` `/add` `/remove` `/latest` 命令、A2UI `digest` 看板页、`settings` 订阅配置页及群聊 A2UI 摘要卡片，验证 Tenon `:bot-host` 底座与 Agent 完全解耦。
+- `examples/long-poll-echo-bot.ts`：极简外部长轮询 Bot 示例（无需打包插件目录、无需监听端口），演示本地 BotFather 手工建号后仅凭 `TENON_BOT_TOKEN` 拉取 `GET /v1/bot/updates` 接入 Tenon。
 - `mock-tenon-host/`：本地 Mock Tenon 纯 Bot 宿主（含鉴权、`botId` 归属、32 KiB 帧预算与防回声），用于独立调试和真 T3 冒烟。
 
 ## 单元测试
