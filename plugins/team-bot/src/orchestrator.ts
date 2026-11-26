@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { writeFileSync } from "node:fs";
 import type { RunnerClient } from "./mcp-client.ts";
-import type { TeamStateStore } from "./state-store.ts";
+import { TeamPromptStore } from "./prompt-store.ts";
+import type { TaskLane, TaskRunRecord, TeamStateStore } from "./state-store.ts";
 
 const A2UI_CATALOG_ID = "https://tenon.app/catalogs/relay-v0.9.json";
 
@@ -75,6 +75,7 @@ interface ActiveJobRef {
   botId: string;
   runnerServerId: string;
   jobId: string;
+  runId?: string;
   startedAt: number;
 }
 
@@ -87,6 +88,32 @@ interface TurnOutcome {
   worktreePath: string | null;
   branch: string | null;
   error: string | null;
+}
+
+export interface DefaultAgentEnv {
+  runner?: string;
+  provider?: string;
+  model?: string;
+}
+
+export interface DiscoveredRunnerTarget {
+  id: string;
+  label: string;
+  provider: string;
+  model: string;
+}
+
+export interface AgentOptionEntry {
+  key: string; // "runner::provider" or "runner"
+  runner: string;
+  provider: string;
+  label: string;
+  models: Array<{
+    value: string; // "provider::model" or "model"
+    model: string;
+    label: string;
+    favorite: boolean;
+  }>;
 }
 
 // Keep outbound text strictly below Tenon's 32 KiB group / 4 KiB DM wire budgets.
@@ -114,23 +141,55 @@ export function chunkTextByBytes(text: string, maxBytes: number): string[] {
   return chunks;
 }
 
-export interface DefaultAgentEnv {
-  runner?: string;
-  provider?: string;
-  model?: string;
+function summarizeTitle(raw: string): string {
+  const oneLine = raw.replace(/\s+/g, " ").trim();
+  if (!oneLine) return "未命名任务";
+  return oneLine.length > 48 ? `${oneLine.slice(0, 47)}…` : oneLine;
 }
 
-export interface DiscoveredRunnerTarget {
-  id: string;
-  label: string;
-  provider: string;
-  model: string;
+function formatClock(ts: number): string {
+  const d = new Date(ts);
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  const ss = String(d.getSeconds()).padStart(2, "0");
+  return `${hh}:${mm}:${ss}`;
+}
+
+function isHttpUrl(raw: string | null | undefined): boolean {
+  if (!raw) return false;
+  return raw.startsWith("http://") || raw.startsWith("https://");
+}
+
+function extractProviderAndModelLabels(target: DiscoveredRunnerTarget): {
+  providerLabel: string;
+  modelLabel: string;
+  favorite: boolean;
+} {
+  const raw = target.label.trim();
+  const favorite = raw.startsWith("★");
+  const clean = favorite ? raw.slice(1).trim() : raw;
+  const sepIdx = clean.indexOf("·");
+  if (sepIdx > 0) {
+    const provPart = clean.slice(0, sepIdx).trim();
+    const modelPart = clean.slice(sepIdx + 1).trim();
+    return {
+      providerLabel: provPart || target.provider || "默认",
+      modelLabel: `${favorite ? "★ " : ""}${modelPart || target.model}`,
+      favorite,
+    };
+  }
+  return {
+    providerLabel: target.provider || "默认",
+    modelLabel: `${favorite ? "★ " : ""}${clean || target.model}`,
+    favorite,
+  };
 }
 
 export class TeamOrchestrator {
   private readonly config: TeamConfig;
   private readonly baseDir: string;
   private readonly rolesFilePath?: string;
+  private readonly promptStore: TeamPromptStore;
   private readonly runners: RunnerClient;
   private readonly store: TeamStateStore;
   private readonly sender: BotSender;
@@ -147,6 +206,7 @@ export class TeamOrchestrator {
     config: TeamConfig;
     baseDir: string;
     rolesFilePath?: string;
+    promptsFilePath?: string;
     runners: RunnerClient;
     store: TeamStateStore;
     sender: BotSender;
@@ -157,6 +217,10 @@ export class TeamOrchestrator {
     this.config = params.config;
     this.baseDir = params.baseDir;
     this.rolesFilePath = params.rolesFilePath;
+    this.promptStore = new TeamPromptStore({
+      baseDir: params.baseDir,
+      storeFilePath: params.promptsFilePath,
+    });
     this.runners = params.runners;
     this.store = params.store;
     this.sender = params.sender;
@@ -204,8 +268,63 @@ export class TeamOrchestrator {
     this.lastCatalogRefreshAt = Date.now();
   }
 
+  /**
+   * Builds unified 2-level Agent -> Model catalog across all bound MCP runners.
+   * Each Agent corresponds to one real provider (e.g. OpenCode, Antigravity, Codex)
+   * or a providerless runner server (e.g. fast-llm).
+   */
+  getUnifiedAgentCatalog(): AgentOptionEntry[] {
+    const runnerIds = this.runners.listServerIds();
+    const multiRunner = runnerIds.length > 1;
+    const byAgentKey = new Map<string, AgentOptionEntry>();
+
+    for (const runnerId of runnerIds) {
+      const targets = this.runnerTargetsCache.get(runnerId) ?? [];
+      if (targets.length === 0) {
+        byAgentKey.set(runnerId, {
+          key: runnerId,
+          runner: runnerId,
+          provider: "",
+          label: runnerId,
+          models: [],
+        });
+        continue;
+      }
+      for (const t of targets) {
+        const prov = t.provider.trim();
+        const key = prov ? `${runnerId}::${prov}` : runnerId;
+        const { providerLabel, modelLabel, favorite } = extractProviderAndModelLabels(t);
+        let entry = byAgentKey.get(key);
+        if (!entry) {
+          const agentLabel = prov
+            ? multiRunner
+              ? `${providerLabel}（${runnerId}）`
+              : providerLabel
+            : runnerId;
+          entry = {
+            key,
+            runner: runnerId,
+            provider: prov,
+            label: agentLabel,
+            models: [],
+          };
+          byAgentKey.set(key, entry);
+        }
+        const value = prov ? `${prov}::${t.model}` : t.model;
+        if (!entry.models.some((m) => m.value === value)) {
+          entry.models.push({ value, model: t.model, label: modelLabel, favorite });
+        }
+      }
+    }
+
+    for (const entry of byAgentKey.values()) {
+      entry.models.sort((a, b) => Number(b.favorite) - Number(a.favorite));
+    }
+    return [...byAgentKey.values()];
+  }
+
   async getUiSurfaceAsync(pageId: string): Promise<unknown[]> {
-    if (pageId === "settings") {
+    if (pageId === "settings" || pageId === "board") {
       await this.refreshRunnerCatalog(false);
     }
     return this.getUiSurface(pageId);
@@ -220,6 +339,8 @@ export class TeamOrchestrator {
     runner: string;
     provider?: string;
     model?: string;
+    isOverridden: boolean;
+    displayLabel: string;
   } {
     const available = this.runners.listServerIds();
     const runner =
@@ -229,22 +350,38 @@ export class TeamOrchestrator {
       "t3code";
     const provider = role.provider?.trim() || this.defaultAgent.provider || undefined;
     const model = role.model?.trim() || this.defaultAgent.model || undefined;
-    return { runner, provider, model };
+    const isOverridden = Boolean(role.runner?.trim() || role.provider?.trim() || role.model?.trim());
+    const catalog = this.getUnifiedAgentCatalog();
+    const agentKey = provider ? `${runner}::${provider}` : runner;
+    const matchedAgent = catalog.find((a) => a.key === agentKey);
+    const agentName = matchedAgent?.label || provider || runner;
+    const matchedModel = matchedAgent?.models.find((m) => m.model === model || m.value === (provider ? `${provider}::${model}` : model));
+    const modelName = matchedModel?.label || model || "引擎默认模型";
+    return {
+      runner,
+      provider,
+      model,
+      isOverridden,
+      displayLabel: `${agentName} · ${modelName}`,
+    };
   }
 
   /**
-   * Builds a declarative A2UI v0.9 Page Surface for either 'board' or 'settings'.
+   * Builds a declarative A2UI v0.9 Page Surface for 'board', 'prompts', or 'settings'.
    */
   getUiSurface(pageId: string): unknown[] {
     if (pageId === "settings") {
       return this.buildSettingsSurface();
     }
+    if (pageId === "prompts") {
+      return this.buildPromptsSurface();
+    }
     return this.buildBoardSurface();
   }
 
   /**
-   * Handles interactive actions posted from Tenon's native A2UI renderer (e.g. saving role
-   * runner/model/maxHops config or refreshing/stopping board jobs) and returns refreshed A2UI.
+   * Handles interactive actions posted from Tenon's native A2UI renderer or /ui Web Console
+   * and returns the refreshed A2UI surface.
    */
   async handleUiAction(payload: UiActionPayload): Promise<{ ok: boolean; notice: string; a2ui: unknown[] }> {
     const actionId = typeof payload.actionId === "string" ? payload.actionId.trim() : "";
@@ -257,26 +394,49 @@ export class TeamOrchestrator {
       }
       const availableRunners = new Set(this.runners.listServerIds());
       for (const [roleId, role] of Object.entries(this.config.roles)) {
-        const nextRunner = data[`role_${roleId}_runner`];
-        if (typeof nextRunner === "string") {
-          const cleanRunner = nextRunner.trim();
-          if (cleanRunner === "") {
+        const nextAgent = data[`role_${roleId}_agent`];
+        if (typeof nextAgent === "string") {
+          const cleanAgent = nextAgent.trim();
+          if (!cleanAgent) {
             role.runner = "";
-          } else if (availableRunners.size === 0 || availableRunners.has(cleanRunner)) {
-            role.runner = cleanRunner;
+            role.provider = undefined;
+          } else if (cleanAgent.includes("::")) {
+            const [srv, prov] = cleanAgent.split("::", 2);
+            const cleanSrv = srv.trim();
+            if (availableRunners.size === 0 || availableRunners.has(cleanSrv)) {
+              role.runner = cleanSrv;
+            }
+            role.provider = prov.trim() || undefined;
+          } else {
+            if (availableRunners.size === 0 || availableRunners.has(cleanAgent)) {
+              role.runner = cleanAgent;
+            }
+            role.provider = undefined;
+          }
+        } else {
+          // Legacy backward-compatible runner + provider fields
+          const nextRunner = data[`role_${roleId}_runner`];
+          if (typeof nextRunner === "string") {
+            const cleanRunner = nextRunner.trim();
+            if (cleanRunner === "") {
+              role.runner = "";
+            } else if (availableRunners.size === 0 || availableRunners.has(cleanRunner)) {
+              role.runner = cleanRunner;
+            }
+          }
+          const nextProvider = data[`role_${roleId}_provider`];
+          if (typeof nextProvider === "string") {
+            role.provider = nextProvider.trim() || undefined;
           }
         }
-        const nextProvider = data[`role_${roleId}_provider`];
-        if (typeof nextProvider === "string") {
-          role.provider = nextProvider.trim() || undefined;
-        }
+
         const customModel = data[`role_${roleId}_model_custom`];
         const nextModel = data[`role_${roleId}_model`];
         if (typeof customModel === "string" && customModel.trim()) {
           const clean = customModel.trim();
           if (clean.includes("::")) {
             const [prov, slug] = clean.split("::", 2);
-            role.provider = prov.trim() || undefined;
+            role.provider = prov.trim() || role.provider;
             role.model = slug.trim() || undefined;
           } else {
             role.model = clean;
@@ -285,17 +445,15 @@ export class TeamOrchestrator {
           const clean = nextModel.trim();
           if (!clean) {
             role.model = undefined;
-            if (!(typeof nextProvider === "string" && nextProvider.trim())) {
-              role.provider = undefined;
-            }
           } else if (clean.includes("::")) {
             const [prov, slug] = clean.split("::", 2);
-            role.provider = prov.trim() || undefined;
+            role.provider = prov.trim() || role.provider;
             role.model = slug.trim() || undefined;
           } else {
             role.model = clean;
           }
         }
+
         const nextIso = data[`role_${roleId}_isolation`];
         if (nextIso === "none" || nextIso === "worktree") {
           role.isolation = nextIso;
@@ -304,8 +462,210 @@ export class TeamOrchestrator {
       if (this.rolesFilePath) {
         writeFileSync(this.rolesFilePath, JSON.stringify(this.config, null, 2) + "\n", "utf8");
       }
-      this.lastUiNotice = "配置已保存，新任务立即生效";
+      this.lastUiNotice = "角色配置已保存，新任务立即生效";
       return { ok: true, notice: this.lastUiNotice, a2ui: this.buildSettingsSurface() };
+    }
+
+    if (actionId === "save_prompts") {
+      if (typeof data.autoReadRepoAgentsMd === "boolean") {
+        this.promptStore.setAutoReadRepoAgentsMd(data.autoReadRepoAgentsMd);
+      }
+      const allSkills = this.promptStore.listAllSkills();
+      for (const [roleId, role] of Object.entries(this.config.roles)) {
+        const rawPrompt = data[`prompt_${roleId}`];
+        if (typeof rawPrompt === "string") {
+          const def = this.promptStore.getDefaultRolePrompt(role.skill);
+          this.promptStore.updateRolePrompt(roleId, rawPrompt, def);
+        }
+        if (Array.isArray(data[`skills_${roleId}`])) {
+          const ids = (data[`skills_${roleId}`] as unknown[]).filter(
+            (x): x is string => typeof x === "string",
+          );
+          this.promptStore.setRoleSkills(roleId, ids);
+        } else {
+          // A2UI Switch per skill: skill_<roleId>_<skillId>
+          const hasAnySwitch = allSkills.some(
+            (s) => typeof data[`skill_${roleId}_${s.id}`] === "boolean",
+          );
+          if (hasAnySwitch) {
+            const enabledIds = allSkills
+              .filter((s) => data[`skill_${roleId}_${s.id}`] === true)
+              .map((s) => s.id);
+            this.promptStore.setRoleSkills(roleId, enabledIds);
+          }
+        }
+      }
+      this.lastUiNotice = "角色 Prompt 与 Skill 配置已保存";
+      return { ok: true, notice: this.lastUiNotice, a2ui: this.buildPromptsSurface() };
+    }
+
+    if (actionId.startsWith("reset_prompt_")) {
+      const roleId = actionId.slice("reset_prompt_".length).trim();
+      if (this.config.roles[roleId]) {
+        this.promptStore.resetRolePrompt(roleId);
+        this.lastUiNotice = `已恢复 @${roleId} 默认 Prompt 与 Skill`;
+      }
+      return { ok: true, notice: this.lastUiNotice, a2ui: this.buildPromptsSurface() };
+    }
+
+    if (actionId === "add_custom_skill") {
+      const name = typeof data.new_skill_name === "string" ? data.new_skill_name.trim() : "";
+      const content = typeof data.new_skill_content === "string" ? data.new_skill_content.trim() : "";
+      const attachRole = typeof data.new_skill_role === "string" ? data.new_skill_role.trim() : "";
+      if (!name || !content) {
+        this.lastUiNotice = "请填写自定义 Skill 名称与内容";
+        return { ok: false, notice: this.lastUiNotice, a2ui: this.buildPromptsSurface() };
+      }
+      const created = this.promptStore.addCustomSkill(
+        name,
+        content,
+        attachRole && this.config.roles[attachRole] ? attachRole : undefined,
+      );
+      this.lastUiNotice = `已创建自定义 Skill「${created.name}」`;
+      return { ok: true, notice: this.lastUiNotice, a2ui: this.buildPromptsSurface() };
+    }
+
+    if (actionId.startsWith("delete_custom_skill:")) {
+      const skillId = actionId.slice("delete_custom_skill:".length).trim();
+      const deleted = this.promptStore.deleteCustomSkill(skillId);
+      this.lastUiNotice = deleted ? "已删除自定义 Skill" : "未找到对应自定义 Skill";
+      return { ok: deleted, notice: this.lastUiNotice, a2ui: this.buildPromptsSurface() };
+    }
+
+    if (actionId === "create_task" || actionId === "create_and_dispatch_task") {
+      const title = typeof data.new_task_title === "string" ? data.new_task_title.trim() : "";
+      const prompt = typeof data.new_task_prompt === "string" ? data.new_task_prompt.trim() : "";
+      const fullPrompt = prompt || title;
+      if (!fullPrompt) {
+        this.lastUiNotice = "请填写任务标题或需求说明";
+        return { ok: false, notice: this.lastUiNotice, a2ui: this.buildBoardSurface() };
+      }
+      const rawRole = typeof data.new_task_role === "string" ? data.new_task_role.trim() : "";
+      const roleId = this.config.roles[rawRole] ? rawRole : this.config.coordinatorBotId;
+      const conversations = this.store.listConversationSettings();
+      const rawConv = typeof data.new_task_conversation === "string" ? data.new_task_conversation.trim() : "";
+      const conversationId =
+        rawConv ||
+        conversations.find((c) => Boolean(c.projectPath))?.conversationId ||
+        conversations[0]?.conversationId ||
+        "group:team-board";
+      const resolved = this.resolveRoleExecution(this.config.roles[roleId]);
+      const runId = `task-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      const autoDispatch = actionId === "create_and_dispatch_task" || data.autoStart === true;
+
+      this.store.createTaskRun({
+        runId,
+        conversationId,
+        title: title || summarizeTitle(fullPrompt),
+        prompt: fullPrompt,
+        roleId,
+        lane: autoDispatch ? "developing" : "backlog",
+        maxHops: this.config.maxHops,
+        modelLabel: resolved.displayLabel,
+        summary: autoDispatch
+          ? `已从看板直接派单给 @${roleId}，正在启动…`
+          : `已录入待规划队列，等待 @${roleId} 拆解派单。`,
+      });
+
+      if (autoDispatch) {
+        void this.launchKanbanTask(runId);
+        this.lastUiNotice = `已新建并派单：${title || summarizeTitle(fullPrompt)}`;
+      } else {
+        this.lastUiNotice = `已加入待规划队列：${title || summarizeTitle(fullPrompt)}`;
+      }
+      return { ok: true, notice: this.lastUiNotice, a2ui: this.buildBoardSurface() };
+    }
+
+    if (actionId === "dispatch_task" || actionId.startsWith("dispatch_task:")) {
+      const runId = actionId.startsWith("dispatch_task:")
+        ? actionId.slice("dispatch_task:".length).trim()
+        : String(data.runId ?? "").trim();
+      const task = this.store.getTaskRun(runId);
+      if (!task) {
+        this.lastUiNotice = "未找到对应任务";
+        return { ok: false, notice: this.lastUiNotice, a2ui: this.buildBoardSurface() };
+      }
+      this.store.updateTaskRun(
+        runId,
+        { lane: "developing", verdict: null, finishedAt: null, summary: `已从看板派单给 @${task.roleId}，正在启动…` },
+        { at: Date.now(), actor: "看板", summary: `派单给 @${task.roleId} 开始执行` },
+      );
+      void this.launchKanbanTask(runId);
+      this.lastUiNotice = `已派单执行：${task.title}`;
+      return { ok: true, notice: this.lastUiNotice, a2ui: this.buildBoardSurface() };
+    }
+
+    if (actionId === "retry_task" || actionId.startsWith("retry_task:")) {
+      const runId = actionId.startsWith("retry_task:")
+        ? actionId.slice("retry_task:".length).trim()
+        : String(data.runId ?? "").trim();
+      const task = this.store.getTaskRun(runId);
+      if (!task) {
+        this.lastUiNotice = "未找到对应任务";
+        return { ok: false, notice: this.lastUiNotice, a2ui: this.buildBoardSurface() };
+      }
+      this.store.updateTaskRun(
+        runId,
+        {
+          lane: "developing",
+          verdict: null,
+          hops: 0,
+          finishedAt: null,
+          summary: `已重新触发 @${task.roleId} 返工执行…`,
+        },
+        { at: Date.now(), actor: "看板", summary: "人工触发重试返工" },
+      );
+      void this.launchKanbanTask(runId);
+      this.lastUiNotice = `已重新派单：${task.title}`;
+      return { ok: true, notice: this.lastUiNotice, a2ui: this.buildBoardSurface() };
+    }
+
+    if (actionId === "approve_task" || actionId.startsWith("approve_task:")) {
+      const runId = actionId.startsWith("approve_task:")
+        ? actionId.slice("approve_task:".length).trim()
+        : String(data.runId ?? "").trim();
+      const task = this.store.getTaskRun(runId);
+      if (!task) {
+        this.lastUiNotice = "未找到对应任务";
+        return { ok: false, notice: this.lastUiNotice, a2ui: this.buildBoardSurface() };
+      }
+      this.store.updateTaskRun(
+        runId,
+        { lane: "done", verdict: "APPROVED", finishedAt: Date.now(), summary: "人工确认通过并归档。" },
+        { at: Date.now(), actor: "人工", summary: "确认通过并结束任务" },
+      );
+      this.lastUiNotice = `已确认通过：${task.title}`;
+      return { ok: true, notice: this.lastUiNotice, a2ui: this.buildBoardSurface() };
+    }
+
+    if (actionId === "stop_task" || actionId.startsWith("stop_task:")) {
+      const runId = actionId.startsWith("stop_task:")
+        ? actionId.slice("stop_task:".length).trim()
+        : String(data.runId ?? "").trim();
+      const task = this.store.getTaskRun(runId);
+      if (!task) {
+        this.lastUiNotice = "未找到对应任务";
+        return { ok: false, notice: this.lastUiNotice, a2ui: this.buildBoardSurface() };
+      }
+      this.cancelledConversations.add(task.conversationId);
+      const jobs = [...(this.activeJobs.get(task.conversationId) ?? [])];
+      for (const j of jobs) {
+        await this.runners.callTool(j.runnerServerId, "runner_cancel_job", { jobId: j.jobId }, 5000).catch(() => {});
+      }
+      this.activeJobs.delete(task.conversationId);
+      this.store.updateTaskRun(
+        runId,
+        { lane: "done", verdict: "CANCELLED", finishedAt: Date.now(), summary: "已在看板手动中止。" },
+        { at: Date.now(), actor: "看板", summary: "手动中止任务并取消底层运行" },
+      );
+      this.lastUiNotice = `已中止任务：${task.title}`;
+      return { ok: true, notice: this.lastUiNotice, a2ui: this.buildBoardSurface() };
+    }
+
+    if (actionId === "clear_done_tasks") {
+      const cleared = this.store.clearDoneTaskRuns();
+      this.lastUiNotice = cleared > 0 ? `已清理 ${cleared} 条已完成任务` : "没有可清理的已完成任务";
+      return { ok: true, notice: this.lastUiNotice, a2ui: this.buildBoardSurface() };
     }
 
     if (actionId === "stop_all_jobs") {
@@ -313,10 +673,17 @@ export class TeamOrchestrator {
         this.cancelledConversations.add(convId);
         for (const j of jobs) {
           await this.runners.callTool(j.runnerServerId, "runner_cancel_job", { jobId: j.jobId }, 5000).catch(() => {});
+          if (j.runId) {
+            this.store.updateTaskRun(
+              j.runId,
+              { lane: "done", verdict: "CANCELLED", finishedAt: Date.now(), summary: "已触发全部停止。" },
+              { at: Date.now(), actor: "看板", summary: "全部停止中止任务" },
+            );
+          }
         }
       }
       this.activeJobs.clear();
-      this.lastUiNotice = "Stopped all running jobs";
+      this.lastUiNotice = "已停止全部运行中任务";
       return { ok: true, notice: this.lastUiNotice, a2ui: this.buildBoardSurface() };
     }
 
@@ -328,11 +695,50 @@ export class TeamOrchestrator {
     }
 
     this.lastUiNotice = "";
-    const page = payload.surfaceId === "team-bot-settings" ? "settings" : "board";
-    if (page === "settings") {
+    const page =
+      payload.surfaceId === "team-bot-settings"
+        ? "settings"
+        : payload.surfaceId === "team-bot-prompts"
+          ? "prompts"
+          : "board";
+    if (page === "settings" || page === "board") {
       await this.refreshRunnerCatalog(true);
     }
     return { ok: true, notice: "已刷新", a2ui: this.getUiSurface(page) };
+  }
+
+  private async launchKanbanTask(runId: string): Promise<void> {
+    const task = this.store.getTaskRun(runId);
+    if (!task) return;
+    const syntheticEvent: BotInboundEvent = {
+      schemaVersion: 1,
+      eventId: `board-${runId}-${Date.now().toString(36)}`,
+      type: "message",
+      botId: task.roleId,
+      conversationId: task.conversationId,
+      messageId: `board-msg-${runId}`,
+      senderId: "desktop-board",
+      text: task.prompt,
+      ts: Date.now(),
+    };
+    try {
+      if (task.roleId === this.config.coordinatorBotId) {
+        await this.runChiefFlow(syntheticEvent, task.prompt, runId);
+      } else {
+        await this.runSingleRoleFlow(syntheticEvent, task.roleId, task.prompt, runId);
+      }
+    } catch (err) {
+      this.store.updateTaskRun(
+        runId,
+        {
+          lane: "done",
+          verdict: "FAILED",
+          finishedAt: Date.now(),
+          summary: `派单执行异常：${err instanceof Error ? err.message : String(err)}`,
+        },
+        { at: Date.now(), actor: "系统", summary: "执行异常终止" },
+      );
+    }
   }
 
   /** Returns structured JSON state for the local DSH-style /ui Web Console. */
@@ -342,10 +748,19 @@ export class TeamOrchestrator {
         conversationId: convId,
         roleId: j.botId,
         serverId: j.runnerServerId,
-        runId: j.jobId,
+        runId: j.runId ?? j.jobId,
+        jobId: j.jobId,
         startedAt: j.startedAt,
       })),
     );
+    const activeByRole = new Map<string, (typeof runningJobs)[number]>();
+    for (const j of runningJobs) {
+      activeByRole.set(j.roleId, j);
+    }
+    const tasks = this.store.listTaskRuns(40);
+    const conversations = this.store.listConversationSettings();
+    const agentCatalog = this.getUnifiedAgentCatalog();
+
     return {
       ok: true,
       pluginId: "team-bot",
@@ -355,18 +770,39 @@ export class TeamOrchestrator {
       defaultAgent: this.defaultAgent,
       runners: this.runners.listServerIds(),
       targetsByRunner: Object.fromEntries(this.runnerTargetsCache.entries()),
+      agentCatalog,
       activeJobs: runningJobs,
+      conversations,
+      tasks,
+      autoReadRepoAgentsMd: this.promptStore.getAutoReadRepoAgentsMd(),
+      skills: this.promptStore.listAllSkills(),
       roles: Object.entries(this.config.roles).map(([roleId, r]) => {
         const resolved = this.resolveRoleExecution(r);
+        const promptView = this.promptStore.getRoleView(roleId, r.skill);
+        const activeJob = activeByRole.get(roleId);
+        const agentKey = r.runner
+          ? r.provider
+            ? `${r.runner}::${r.provider}`
+            : r.runner
+          : "";
         return {
           roleId,
           displayName: r.displayName,
           runner: r.runner,
           effectiveRunner: resolved.runner,
           provider: r.provider ?? "",
+          effectiveProvider: resolved.provider ?? "",
+          agentKey,
           model: r.model ?? "",
           effectiveModel: resolved.model ?? "",
+          displayLabel: resolved.displayLabel,
+          isOverridden: resolved.isOverridden,
           isolation: r.isolation ?? "none",
+          activeJob: activeJob ?? null,
+          prompt: promptView.effectivePrompt,
+          defaultPrompt: promptView.defaultPrompt,
+          promptCustomized: promptView.isCustomized,
+          enabledSkills: promptView.enabledSkills,
         };
       }),
     };
@@ -374,54 +810,451 @@ export class TeamOrchestrator {
 
   private buildBoardSurface(): unknown[] {
     const runningJobs = [...this.activeJobs.values()].flat();
-    const runnerIds = this.runners.listServerIds();
-    const roleIds = Object.keys(this.config.roles);
+    const activeByRole = new Map<string, ActiveJobRef>();
+    for (const j of runningJobs) activeByRole.set(j.botId, j);
 
-    const components: Array<Record<string, unknown>> = [
+    const roleIds = Object.keys(this.config.roles);
+    const allTasks = this.store.listTaskRuns(24);
+    const conversations = this.store.listConversationSettings();
+    const byLane: Record<TaskLane, TaskRunRecord[]> = {
+      backlog: [],
+      developing: [],
+      review: [],
+      done: [],
+    };
+    for (const t of allTasks) {
+      byLane[t.lane].push(t);
+    }
+
+    const components: Array<Record<string, unknown>> = [];
+    const dataModel: Record<string, unknown> = {
+      new_task_title: "",
+      new_task_prompt: "",
+      new_task_role: this.config.coordinatorBotId,
+      new_task_conversation:
+        conversations.find((c) => Boolean(c.projectPath))?.conversationId ||
+        conversations[0]?.conversationId ||
+        "group:team-board",
+    };
+
+    const rootChildren: string[] = [];
+    if (this.lastUiNotice) {
+      rootChildren.push("board_notice");
+      components.push({
+        id: "board_notice",
+        component: "Callout",
+        title: "状态提示",
+        text: this.lastUiNotice,
+        tone: "success",
+      });
+    }
+
+    // 1. 3-column live role station strip (Grid columns=3)
+    const stationCardIds: string[] = [];
+    for (const roleId of roleIds) {
+      const r = this.config.roles[roleId];
+      const eff = this.resolveRoleExecution(r);
+      const active = activeByRole.get(roleId);
+      const cardId = `station_${roleId}`;
+      const badgeId = `station_badge_${roleId}`;
+      const modelId = `station_model_${roleId}`;
+      const srcId = `station_src_${roleId}`;
+      const cardTone = active
+        ? roleId === "reviewer"
+          ? "warning"
+          : "primary"
+        : "default";
+      const elapsedSec = active ? Math.max(1, Math.round((Date.now() - active.startedAt) / 1000)) : 0;
+      const stateText = active
+        ? roleId === "reviewer"
+          ? `审查中 ${elapsedSec}s`
+          : `工作中 ${elapsedSec}s`
+        : "空闲";
+      stationCardIds.push(cardId);
+      components.push(
+        {
+          id: cardId,
+          component: "Card",
+          title: `@${roleId} · ${r.displayName}`,
+          tone: cardTone,
+          children: [badgeId, modelId, srcId],
+        },
+        {
+          id: badgeId,
+          component: "Badge",
+          label: stateText,
+          tone: active ? (roleId === "reviewer" ? "warning" : "primary") : "muted",
+        },
+        {
+          id: modelId,
+          component: "Text",
+          text: eff.displayLabel,
+          style: "caption",
+          tone: "muted",
+        },
+        {
+          id: srcId,
+          component: "Badge",
+          label: eff.isOverridden ? "已覆盖" : "跟随默认",
+          tone: eff.isOverridden ? "primary" : "muted",
+        },
+      );
+    }
+
+    rootChildren.push("stations_grid");
+    components.push({
+      id: "stations_grid",
+      component: "Grid",
+      columns: Math.min(3, Math.max(1, stationCardIds.length)),
+      children: stationCardIds,
+    });
+
+    // 2. Collapsible "+ 新建任务" direct dispatch composer
+    const convOptions = [
+      ...conversations.map((c) => ({
+        value: c.conversationId,
+        label: c.projectPath ? `${c.conversationId}（${c.projectPath}）` : `${c.conversationId}（Scratch）`,
+      })),
+    ];
+    if (convOptions.length === 0) {
+      convOptions.push({ value: "group:team-board", label: "看板默认会话（Scratch）" });
+    }
+    const roleOptions = roleIds.map((id) => ({
+      value: id,
+      label:
+        id === this.config.coordinatorBotId
+          ? `@${id} · 统筹拆解与流水线（推荐）`
+          : `@${id} · ${this.config.roles[id].displayName}`,
+    }));
+
+    rootChildren.push("new_task_drawer");
+    components.push(
       {
-        id: "root",
-        component: "Column",
-        children: ["summary_card", "roles_card", "actions_row"],
+        id: "new_task_drawer",
+        component: "Collapsible",
+        title: "+ 新建任务（直接派单并同步群聊）",
+        defaultExpanded: false,
+        children: [
+          "new_task_title_inp",
+          "new_task_prompt_inp",
+          "new_task_meta_grid",
+          "new_task_actions",
+        ],
       },
       {
-        id: "summary_card",
+        id: "new_task_title_inp",
+        component: "TextInput",
+        label: "任务标题",
+        bindingPath: "new_task_title",
+        placeholder: "例如：新增导出 Markdown 报表功能并补齐单元测试",
+        defaultValue: "",
+      },
+      {
+        id: "new_task_prompt_inp",
+        component: "TextInput",
+        label: "任务详细要求",
+        bindingPath: "new_task_prompt",
+        placeholder: "描述目标文件、验收标准或约束条件…",
+        defaultValue: "",
+        multiline: true,
+        minLines: 3,
+      },
+      {
+        id: "new_task_meta_grid",
+        component: "Grid",
+        columns: 2,
+        children: ["new_task_conv_sel", "new_task_role_sel"],
+      },
+      {
+        id: "new_task_conv_sel",
+        component: "Select",
+        label: "目标会话 / 工作区",
+        bindingPath: "new_task_conversation",
+        options: convOptions,
+        defaultValue: String(dataModel.new_task_conversation),
+      },
+      {
+        id: "new_task_role_sel",
+        component: "Select",
+        label: "首棒负责人",
+        bindingPath: "new_task_role",
+        options: roleOptions,
+        defaultValue: this.config.coordinatorBotId,
+      },
+      {
+        id: "new_task_actions",
+        component: "Row",
+        children: ["btn_add_backlog", "btn_dispatch_now"],
+      },
+      { id: "btn_add_backlog", component: "Button", label: "加入待规划", actionId: "create_task", tone: "muted" },
+      { id: "btn_dispatch_now", component: "Button", label: "立即派单执行", actionId: "create_and_dispatch_task", tone: "primary" },
+    );
+
+    // 3. 4-Stage Kanban Grid (2x2 on desktop, 1-col on phone)
+    const laneSpecs: Array<{ lane: TaskLane; title: string; emptyText: string }> = [
+      { lane: "backlog", title: "待规划 / 排队", emptyText: "暂无待规划任务，点上方「+ 新建任务」或在群里 @chief 录入" },
+      { lane: "developing", title: "开发中", emptyText: "当前无进行中的开发任务" },
+      { lane: "review", title: "审查 / 待确认", emptyText: "当前无待审查或待确认任务" },
+      { lane: "done", title: "已完成 / 异常", emptyText: "尚无已完成记录" },
+    ];
+
+    const laneCardIds: string[] = [];
+    for (const spec of laneSpecs) {
+      const items = byLane[spec.lane].slice(0, 3); // Keep A2UI safely under 24 KiB budget
+      const laneId = `lane_${spec.lane}`;
+      laneCardIds.push(laneId);
+      const laneChildren: string[] = [];
+
+      if (items.length === 0) {
+        const emptyId = `lane_empty_${spec.lane}`;
+        laneChildren.push(emptyId);
+        components.push({
+          id: emptyId,
+          component: "Text",
+          text: spec.emptyText,
+          style: "caption",
+          tone: "muted",
+        });
+      } else {
+        for (let idx = 0; idx < items.length; idx++) {
+          const t = items[idx];
+          const prefix = `t_${spec.lane}_${idx}`;
+          const cardId = `${prefix}_card`;
+          laneChildren.push(cardId);
+          const cardChildren: string[] = [`${prefix}_meta`];
+
+          const verdictTone =
+            t.verdict === "PASS" || t.verdict === "APPROVED" || t.verdict === "DONE"
+              ? "success"
+              : t.verdict === "HALTED_MAX_HOPS" || t.verdict === "FAILED" || t.verdict === "CANCELLED"
+                ? "danger"
+                : spec.lane === "review"
+                  ? "warning"
+                  : spec.lane === "developing"
+                    ? "primary"
+                    : "muted";
+          const pillLabel = t.verdict ? t.verdict : `@${t.roleId}`;
+
+          components.push(
+            {
+              id: `${prefix}_meta`,
+              component: "Row",
+              children: [`${prefix}_badge`, `${prefix}_hops`],
+            },
+            {
+              id: `${prefix}_badge`,
+              component: "Badge",
+              label: pillLabel,
+              tone: verdictTone,
+            },
+            {
+              id: `${prefix}_hops`,
+              component: "Text",
+              text: `${t.hops}/${t.maxHops} 棒${t.modelLabel ? ` · ${t.modelLabel}` : ""}`,
+              style: "caption",
+              tone: "muted",
+            },
+          );
+
+          if (spec.lane === "developing" || spec.lane === "review") {
+            const pct = Math.min(95, Math.max(20, Math.round(((t.hops || 1) / Math.max(1, t.maxHops)) * 100)));
+            cardChildren.push(`${prefix}_prog`);
+            components.push({
+              id: `${prefix}_prog`,
+              component: "Progress",
+              value: pct,
+            });
+          }
+
+          if (t.summary) {
+            cardChildren.push(`${prefix}_sum`);
+            components.push({
+              id: `${prefix}_sum`,
+              component: "Text",
+              text: t.summary.length > 140 ? `${t.summary.slice(0, 139)}…` : t.summary,
+              style: "caption",
+              tone: "default",
+            });
+          }
+
+          if (t.timeline.length > 0) {
+            const tlId = `${prefix}_tl`;
+            const tlLines = t.timeline
+              .slice(-6)
+              .map((step) => `${formatClock(step.at)} · ${step.actor} · ${step.summary}`)
+              .join("\n");
+            cardChildren.push(tlId);
+            components.push(
+              {
+                id: tlId,
+                component: "Collapsible",
+                title: `交接时间线（${t.timeline.length} 步）`,
+                defaultExpanded: false,
+                children: [`${prefix}_tl_txt`],
+              },
+              {
+                id: `${prefix}_tl_txt`,
+                component: "Text",
+                text: tlLines,
+                style: "caption",
+                tone: "muted",
+              },
+            );
+          }
+
+          if (isHttpUrl(t.externalRef)) {
+            cardChildren.push(`${prefix}_link`);
+            components.push({
+              id: `${prefix}_link`,
+              component: "Link",
+              label: "查看 T3 线程",
+              url: t.externalRef!,
+              subtitle: t.branch || undefined,
+            });
+          } else if (t.branch) {
+            cardChildren.push(`${prefix}_branch`);
+            components.push({
+              id: `${prefix}_branch`,
+              component: "Text",
+              text: `分支 / 工作区：${t.branch}`,
+              style: "caption",
+              tone: "muted",
+            });
+          }
+
+          const cardActionIds: string[] = [];
+          if (spec.lane === "backlog") {
+            cardActionIds.push(`${prefix}_act_dispatch`);
+            components.push({
+              id: `${prefix}_act_dispatch`,
+              component: "Button",
+              label: "派单执行",
+              actionId: `dispatch_task:${t.runId}`,
+              tone: "primary",
+            });
+          } else if (spec.lane === "developing") {
+            cardActionIds.push(`${prefix}_act_stop`);
+            components.push({
+              id: `${prefix}_act_stop`,
+              component: "ConfirmAction",
+              label: "中止",
+              confirmPrompt: `确认中止任务「${t.title}」？`,
+              actionId: `stop_task:${t.runId}`,
+              tone: "danger",
+            });
+          } else if (spec.lane === "review") {
+            cardActionIds.push(`${prefix}_act_approve`, `${prefix}_act_retry`);
+            components.push(
+              {
+                id: `${prefix}_act_approve`,
+                component: "Button",
+                label: "确认通过",
+                actionId: `approve_task:${t.runId}`,
+                tone: "primary",
+              },
+              {
+                id: `${prefix}_act_retry`,
+                component: "Button",
+                label: "退回重做",
+                actionId: `retry_task:${t.runId}`,
+                tone: "muted",
+              },
+            );
+          } else if (t.verdict !== "PASS" && t.verdict !== "APPROVED" && t.verdict !== "DONE") {
+            cardActionIds.push(`${prefix}_act_retry`);
+            components.push({
+              id: `${prefix}_act_retry`,
+              component: "Button",
+              label: "重试返工",
+              actionId: `retry_task:${t.runId}`,
+              tone: "primary",
+            });
+          }
+
+          if (cardActionIds.length > 0) {
+            cardChildren.push(`${prefix}_acts`);
+            components.push({
+              id: `${prefix}_acts`,
+              component: "Row",
+              children: cardActionIds,
+            });
+          }
+
+          components.push({
+            id: cardId,
+            component: "Card",
+            title: t.title,
+            children: cardChildren,
+          });
+        }
+      }
+
+      components.push({
+        id: laneId,
         component: "Card",
-        title: "团队实时看板",
-        children: ["state_badge", "kv_running", "kv_runners", "kv_max_hops"],
-      },
+        title: `${spec.title}（${byLane[spec.lane].length}）`,
+        tone: "muted",
+        children: laneChildren,
+      });
+    }
+
+    rootChildren.push("kanban_grid");
+    components.push({
+      id: "kanban_grid",
+      component: "Grid",
+      columns: 2,
+      children: laneCardIds,
+    });
+
+    // 4. Bound workspaces footer + actions
+    const boundList = conversations.filter((c) => Boolean(c.projectPath));
+    rootChildren.push("workspaces_drawer", "actions_row");
+    components.push(
       {
-        id: "state_badge",
-        component: "Badge",
-        label: { path: "/boardState" },
-        tone: runningJobs.length > 0 ? "warning" : "success",
+        id: "workspaces_drawer",
+        component: "Collapsible",
+        title: `已绑定工作区会话（${boundList.length} 个）· ${this.promptStore.getAutoReadRepoAgentsMd() ? "自动读取 AGENTS.md" : "未开启 AGENTS.md 自动读取"}`,
+        defaultExpanded: false,
+        children: boundList.length > 0 ? boundList.slice(0, 6).map((_, i) => `ws_kv_${i}`) : ["ws_empty"],
       },
-      { id: "kv_running", component: "KeyValue", label: "活跃任务数", value: { path: "/activeJobCount" } },
-      { id: "kv_runners", component: "KeyValue", label: "已挂载 Runner", value: { path: "/runners" } },
-      { id: "kv_max_hops", component: "KeyValue", label: "最大交接轮数", value: { path: "/maxHops" } },
-      {
-        id: "roles_card",
-        component: "Card",
-        title: "团队成员与运行槽位",
-        children: roleIds.map((id) => `role_kv_${id}`),
-      },
-      ...roleIds.map((id) => {
-        const r = this.config.roles[id];
-        const eff = this.resolveRoleExecution(r);
-        const runnerTag = r.runner ? eff.runner : `${eff.runner}（跟随默认）`;
-        const modelTag = eff.model ? ` / ${eff.model}` : " / 默认模型";
-        return {
-          id: `role_kv_${id}`,
-          component: "KeyValue",
-          label: `@${id}（${r.displayName}）`,
-          value: `${runnerTag}${modelTag} · ${r.isolation === "worktree" ? "Worktree 隔离" : "共享工作区"}`,
-        };
-      }),
+      ...(boundList.length > 0
+        ? boundList.slice(0, 6).map((c, i) => ({
+            id: `ws_kv_${i}`,
+            component: "KeyValue",
+            label: `${c.conversationId}（${c.mode}）`,
+            value: c.projectPath ?? "Scratch",
+          }))
+        : [
+            {
+              id: "ws_empty",
+              component: "Text",
+              text: "尚无绑定本地目录的会话。在群聊或私聊中发送 /use <项目路径> 即可绑定代码仓库。",
+              style: "caption",
+              tone: "muted",
+            },
+          ]),
       {
         id: "actions_row",
         component: "Row",
-        children: runningJobs.length > 0 ? ["btn_refresh", "btn_stop_all"] : ["btn_refresh"],
+        children: [
+          "btn_refresh",
+          ...(byLane.done.length > 0 ? ["btn_clear_done"] : []),
+          ...(runningJobs.length > 0 ? ["btn_stop_all"] : []),
+        ],
       },
       { id: "btn_refresh", component: "Button", label: "刷新看板", actionId: "refresh_board", tone: "muted" },
+      ...(byLane.done.length > 0
+        ? [
+            {
+              id: "btn_clear_done",
+              component: "ConfirmAction",
+              label: "清理已完成",
+              confirmPrompt: "确认清空「已完成 / 异常」泳道中的历史任务记录？",
+              actionId: "clear_done_tasks",
+              tone: "danger",
+            },
+          ]
+        : []),
       ...(runningJobs.length > 0
         ? [
             {
@@ -434,7 +1267,13 @@ export class TeamOrchestrator {
             },
           ]
         : []),
-    ];
+    );
+
+    components.unshift({
+      id: "root",
+      component: "Column",
+      children: rootChildren,
+    });
 
     return [
       {
@@ -453,12 +1292,237 @@ export class TeamOrchestrator {
       {
         updateDataModel: {
           surfaceId: "team-bot-board",
-          value: {
-            boardState: this.lastUiNotice || (runningJobs.length > 0 ? "执行中" : "空闲待命"),
-            activeJobCount: String(runningJobs.length),
-            runners: runnerIds.join(", ") || "未挂载",
-            maxHops: String(this.config.maxHops),
+          value: dataModel,
+        },
+      },
+    ];
+  }
+
+  private buildPromptsSurface(): unknown[] {
+    const roleIds = Object.keys(this.config.roles);
+    const allSkills = this.promptStore.listAllSkills();
+    const dataModel: Record<string, unknown> = {
+      autoReadRepoAgentsMd: this.promptStore.getAutoReadRepoAgentsMd(),
+      new_skill_name: "",
+      new_skill_content: "",
+      new_skill_role: roleIds[0] ?? "coder",
+    };
+
+    const roleTabs: Array<{ id: string; label: string; child: string }> = [];
+    const roleNodes: Array<Record<string, unknown>> = [];
+
+    for (const roleId of roleIds) {
+      const role = this.config.roles[roleId];
+      const view = this.promptStore.getRoleView(roleId, role.skill);
+      dataModel[`prompt_${roleId}`] = view.effectivePrompt;
+      for (const s of allSkills) {
+        dataModel[`skill_${roleId}_${s.id}`] = view.enabledSkills.includes(s.id);
+      }
+
+      roleTabs.push({
+        id: `ptab_${roleId}`,
+        label: `@${roleId} · ${role.displayName}`,
+        child: `ppanel_${roleId}`,
+      });
+
+      const skillSwitchIds = allSkills.map((s) => `sw_${roleId}_${s.id}`);
+      roleNodes.push(
+        {
+          id: `ppanel_${roleId}`,
+          component: "Column",
+          children: [
+            `pbadge_${roleId}`,
+            `pinp_${roleId}`,
+            `pskills_card_${roleId}`,
+            `prole_acts_${roleId}`,
+          ],
+        },
+        {
+          id: `pbadge_${roleId}`,
+          component: "Badge",
+          label: view.isCustomized ? "已自定义 Prompt（保存在插件数据目录）" : "当前使用内置默认 Prompt",
+          tone: view.isCustomized ? "primary" : "muted",
+        },
+        {
+          id: `pinp_${roleId}`,
+          component: "TextInput",
+          label: `@${roleId} 系统提示词（System Prompt）`,
+          bindingPath: `prompt_${roleId}`,
+          placeholder: "输入角色职责与执行规则…",
+          defaultValue: view.effectivePrompt,
+          multiline: true,
+          minLines: 6,
+        },
+        {
+          id: `pskills_card_${roleId}`,
+          component: "Card",
+          title: "挂载 Skills（勾选后自动注入该角色上下文）",
+          tone: "muted",
+          children: skillSwitchIds,
+        },
+        ...allSkills.map((s) => ({
+          id: `sw_${roleId}_${s.id}`,
+          component: "Switch",
+          label: s.builtin ? `${s.name}` : `${s.name}（自定义）`,
+          bindingPath: `skill_${roleId}_${s.id}`,
+          defaultChecked: view.enabledSkills.includes(s.id),
+        })),
+        {
+          id: `prole_acts_${roleId}`,
+          component: "Row",
+          children: [`btn_reset_prompt_${roleId}`],
+        },
+        {
+          id: `btn_reset_prompt_${roleId}`,
+          component: "ConfirmAction",
+          label: "恢复该角色默认",
+          confirmPrompt: `确认将 @${roleId} 的 Prompt 与 Skill 重置为出厂默认值？`,
+          actionId: `reset_prompt_${roleId}`,
+          tone: "danger",
+        },
+      );
+    }
+
+    const customSkills = allSkills.filter((s) => !s.builtin);
+    const customSkillNodes: Array<Record<string, unknown>> = [];
+    if (customSkills.length > 0) {
+      customSkillNodes.push(
+        {
+          id: "custom_skills_card",
+          component: "Collapsible",
+          title: `已创建的自定义 Skills（${customSkills.length} 个）`,
+          defaultExpanded: false,
+          children: customSkills.map((s) => `cskill_row_${s.id}`),
+        },
+        ...customSkills.flatMap((s) => [
+          {
+            id: `cskill_row_${s.id}`,
+            component: "Row",
+            children: [`cskill_txt_${s.id}`, `cskill_del_${s.id}`],
           },
+          {
+            id: `cskill_txt_${s.id}`,
+            component: "Text",
+            text: `${s.name}：${s.content.length > 60 ? `${s.content.slice(0, 59)}…` : s.content}`,
+            style: "caption",
+            tone: "muted",
+          },
+          {
+            id: `cskill_del_${s.id}`,
+            component: "ConfirmAction",
+            label: "删除",
+            confirmPrompt: `确认删除自定义 Skill「${s.name}」？`,
+            actionId: `delete_custom_skill:${s.id}`,
+            tone: "danger",
+          },
+        ]),
+      );
+    }
+
+    const rootChildren = [
+      ...(this.lastUiNotice ? ["prompts_notice"] : []),
+      "repo_guide_card",
+      "prompts_tabs_card",
+      "add_skill_drawer",
+      ...(customSkills.length > 0 ? ["custom_skills_card"] : []),
+      "prompts_actions",
+    ];
+
+    const components: Array<Record<string, unknown>> = [
+      { id: "root", component: "Column", children: rootChildren },
+      ...(this.lastUiNotice
+        ? [
+            {
+              id: "prompts_notice",
+              component: "Callout",
+              title: "操作结果",
+              text: this.lastUiNotice,
+              tone: "success",
+            },
+          ]
+        : []),
+      {
+        id: "repo_guide_card",
+        component: "Card",
+        title: "仓库规范自动注入",
+        children: ["sw_auto_agents_md"],
+      },
+      {
+        id: "sw_auto_agents_md",
+        component: "Switch",
+        label: "绑定本地代码仓时自动读取根目录 AGENTS.md / CLAUDE.md",
+        bindingPath: "autoReadRepoAgentsMd",
+        defaultChecked: this.promptStore.getAutoReadRepoAgentsMd(),
+      },
+      {
+        id: "prompts_tabs_card",
+        component: "Card",
+        title: "按角色编辑 Prompt 与 Skills",
+        children: ["prompts_tabs"],
+      },
+      { id: "prompts_tabs", component: "Tabs", tabs: roleTabs },
+      ...roleNodes,
+      {
+        id: "add_skill_drawer",
+        component: "Collapsible",
+        title: "+ 新建自定义 Skill（可复用到任意角色）",
+        defaultExpanded: false,
+        children: ["inp_skill_name", "inp_skill_content", "sel_skill_role", "add_skill_row"],
+      },
+      {
+        id: "inp_skill_name",
+        component: "TextInput",
+        label: "Skill 名称",
+        bindingPath: "new_skill_name",
+        placeholder: "例如：禁止修改数据库表结构 / 严格按 Conventional Commits 提交",
+        defaultValue: "",
+      },
+      {
+        id: "inp_skill_content",
+        component: "TextInput",
+        label: "Skill 规则说明",
+        bindingPath: "new_skill_content",
+        placeholder: "写清该 Skill 要注入给智能体的具体约束…",
+        defaultValue: "",
+        multiline: true,
+        minLines: 3,
+      },
+      {
+        id: "sel_skill_role",
+        component: "Select",
+        label: "创建后默认挂载给",
+        bindingPath: "new_skill_role",
+        options: [
+          { value: "", label: "仅加入 Skill 库，暂不挂载" },
+          ...roleIds.map((id) => ({ value: id, label: `@${id} · ${this.config.roles[id].displayName}` })),
+        ],
+        defaultValue: roleIds[0] ?? "coder",
+      },
+      { id: "add_skill_row", component: "Row", children: ["btn_add_skill"] },
+      { id: "btn_add_skill", component: "Button", label: "创建自定义 Skill", actionId: "add_custom_skill", tone: "primary" },
+      ...customSkillNodes,
+      { id: "prompts_actions", component: "Row", children: ["btn_save_prompts"] },
+      { id: "btn_save_prompts", component: "Button", label: "保存 Prompt 与 Skill", actionId: "save_prompts", tone: "primary" },
+    ];
+
+    return [
+      {
+        createSurface: {
+          surfaceId: "team-bot-prompts",
+          catalogId: A2UI_CATALOG_ID,
+          rootId: "root",
+        },
+      },
+      {
+        updateComponents: {
+          surfaceId: "team-bot-prompts",
+          components,
+        },
+      },
+      {
+        updateDataModel: {
+          surfaceId: "team-bot-prompts",
+          value: dataModel,
         },
       },
     ];
@@ -466,61 +1530,77 @@ export class TeamOrchestrator {
 
   private buildSettingsSurface(): unknown[] {
     const runnerIds = this.runners.listServerIds();
+    const agentCatalog = this.getUnifiedAgentCatalog();
     const defaultRunnerHint = this.defaultAgent.runner || runnerIds[0] || "自动";
+    const defaultProvHint = this.defaultAgent.provider || "";
     const defaultModelHint = this.defaultAgent.model || "引擎默认";
-    const runnerOptions = [
-      { value: "", label: `跟随插件默认（当前：${defaultRunnerHint}）` },
-      ...(runnerIds.length > 0 ? runnerIds : ["t3code"]).map((id) => ({
-        value: id,
-        label: id,
-      })),
-    ];
-    const roleIds = Object.keys(this.config.roles);
+    const defaultSummary = defaultProvHint
+      ? `${defaultProvHint} · ${defaultModelHint}`
+      : `${defaultRunnerHint} · ${defaultModelHint}`;
 
+    const agentOptions = [
+      { value: "", label: `跟随全局/插件默认（当前：${defaultSummary}）` },
+      ...agentCatalog.map((a) => ({ value: a.key, label: a.label })),
+    ];
+
+    const roleIds = Object.keys(this.config.roles);
     const dataModel: Record<string, unknown> = {
       maxHops: String(this.config.maxHops),
       notice:
         this.lastUiNotice ||
-        `未单独指定引擎或模型时，自动继承插件默认设置（引擎：${defaultRunnerHint} · 模型：${defaultModelHint}）`,
+        `未单独指定智能体或模型时，角色自动继承全局/插件默认（${defaultSummary}）`,
     };
 
     const roleTabs: Array<{ id: string; label: string; child: string }> = [];
     const roleNodes: Array<Record<string, unknown>> = [];
+
+    // Cap per-agent models in A2UI dropdowns so 3 roles always stay comfortably below 24 KiB
+    const perAgentCap = agentCatalog.length > 4 ? 8 : 16;
+
     for (const roleId of roleIds) {
       const r = this.config.roles[roleId];
       const eff = this.resolveRoleExecution(r);
-      const currentSelectionKey = r.model
+      const currentAgentKey = r.runner
+        ? r.provider
+          ? `${r.runner}::${r.provider}`
+          : r.runner
+        : "";
+      const currentModelKey = r.model
         ? r.provider
           ? `${r.provider}::${r.model}`
           : r.model
         : "";
+
+      const roleAgentOptions = [...agentOptions];
+      if (currentAgentKey && !roleAgentOptions.some((o) => o.value === currentAgentKey)) {
+        roleAgentOptions.push({ value: currentAgentKey, label: `当前已配置：${currentAgentKey}` });
+      }
+
       const roleModelOptions: Array<{ value: string; label: string; group?: string }> = [
         { value: "", label: `跟随默认模型（${defaultModelHint}）` },
       ];
-      const seenValues = new Set<string>([""]);
-      // Keep per-role A2UI dropdown compact so multi-role surfaces stay safely within the 24 KiB A2UI wire budget
-      // (favorites always come first; full unfiltered catalog is always available in the /ui Web Console).
-      const runnersForRole = runnerIds.length > 0 ? runnerIds : [eff.runner];
-      const perRunnerCap = runnersForRole.length > 1 ? 14 : 28;
-      for (const srvId of runnersForRole) {
-        const targets = this.runnerTargetsCache.get(srvId) ?? [];
-        let addedForRunner = 0;
-        for (const t of targets) {
-          if (addedForRunner >= perRunnerCap) break;
-          const val = t.provider ? `${t.provider}::${t.model}` : t.model;
-          if (!val || seenValues.has(val)) continue;
-          seenValues.add(val);
-          roleModelOptions.push({ value: val, label: t.label, group: srvId });
-          addedForRunner += 1;
+      const seenModels = new Set<string>([""]);
+      for (const agent of agentCatalog) {
+        let added = 0;
+        for (const m of agent.models) {
+          if (added >= perAgentCap) break;
+          if (!m.value || seenModels.has(m.value)) continue;
+          seenModels.add(m.value);
+          roleModelOptions.push({ value: m.value, label: m.label, group: agent.key });
+          added += 1;
         }
       }
-      if (currentSelectionKey && !seenValues.has(currentSelectionKey)) {
-        const display = r.provider ? `${r.provider} · ${r.model}` : (r.model ?? currentSelectionKey);
-        roleModelOptions.push({ value: currentSelectionKey, label: `当前已配置：${display}`, group: eff.runner });
+      if (currentModelKey && !seenModels.has(currentModelKey)) {
+        const display = r.provider ? `${r.provider} · ${r.model}` : (r.model ?? currentModelKey);
+        roleModelOptions.push({
+          value: currentModelKey,
+          label: `当前已配置：${display}`,
+          group: currentAgentKey || undefined,
+        });
       }
-      dataModel[`role_${roleId}_runner`] = r.runner ?? "";
-      dataModel[`role_${roleId}_provider`] = r.provider ?? "";
-      dataModel[`role_${roleId}_model`] = currentSelectionKey;
+
+      dataModel[`role_${roleId}_agent`] = currentAgentKey;
+      dataModel[`role_${roleId}_model`] = currentModelKey;
       dataModel[`role_${roleId}_model_custom`] = "";
       dataModel[`role_${roleId}_isolation`] = r.isolation ?? "none";
 
@@ -529,41 +1609,52 @@ export class TeamOrchestrator {
         label: `@${roleId} · ${r.displayName}`,
         child: `cfg_panel_${roleId}`,
       });
+
       roleNodes.push(
         {
           id: `cfg_panel_${roleId}`,
           component: "Column",
           children: [
-            `cfg_runner_${roleId}`,
-            `cfg_model_${roleId}`,
-            `cfg_model_custom_${roleId}`,
-            `cfg_iso_${roleId}`,
+            `cfg_src_badge_${roleId}`,
+            `cfg_cascade_grid_${roleId}`,
+            `cfg_adv_${roleId}`,
           ],
         },
         {
-          id: `cfg_runner_${roleId}`,
+          id: `cfg_src_badge_${roleId}`,
+          component: "Badge",
+          label: eff.isOverridden ? `角色单独覆盖：${eff.displayLabel}` : `继承默认：${eff.displayLabel}`,
+          tone: eff.isOverridden ? "primary" : "muted",
+        },
+        {
+          id: `cfg_cascade_grid_${roleId}`,
+          component: "Grid",
+          columns: 2,
+          children: [`cfg_agent_${roleId}`, `cfg_model_${roleId}`],
+        },
+        {
+          id: `cfg_agent_${roleId}`,
           component: "Select",
-          label: "执行引擎（Runner MCP）",
-          bindingPath: `role_${roleId}_runner`,
-          options: runnerOptions,
-          defaultValue: r.runner ?? "",
+          label: "智能体（Agent）",
+          bindingPath: `role_${roleId}_agent`,
+          options: roleAgentOptions,
+          defaultValue: currentAgentKey,
         },
         {
           id: `cfg_model_${roleId}`,
           component: "Select",
-          label: "智能体与模型（随上方执行引擎实时过滤，不选即跟随默认）",
+          label: "模型（随上方智能体实时过滤，★ 常用置顶）",
           bindingPath: `role_${roleId}_model`,
-          filterByPath: `role_${roleId}_runner`,
+          filterByPath: `role_${roleId}_agent`,
           options: roleModelOptions,
-          defaultValue: currentSelectionKey,
+          defaultValue: currentModelKey,
         },
         {
-          id: `cfg_model_custom_${roleId}`,
-          component: "TextInput",
-          label: "自定义模型 ID（可选，填写后覆盖上方下拉）",
-          bindingPath: `role_${roleId}_model_custom`,
-          placeholder: "留空使用上方下拉模型",
-          defaultValue: "",
+          id: `cfg_adv_${roleId}`,
+          component: "Collapsible",
+          title: "高级选项（工作区隔离 / 自定义模型 ID）",
+          defaultExpanded: false,
+          children: [`cfg_iso_${roleId}`, `cfg_model_custom_${roleId}`],
         },
         {
           id: `cfg_iso_${roleId}`,
@@ -576,6 +1667,14 @@ export class TeamOrchestrator {
           ],
           defaultValue: r.isolation ?? "none",
         },
+        {
+          id: `cfg_model_custom_${roleId}`,
+          component: "TextInput",
+          label: "自定义模型 ID（可选，填写后覆盖下拉）",
+          bindingPath: `role_${roleId}_model_custom`,
+          placeholder: "留空使用上方下拉模型",
+          defaultValue: "",
+        },
       );
     }
 
@@ -583,7 +1682,7 @@ export class TeamOrchestrator {
       {
         id: "root",
         component: "Column",
-        children: ["status_callout", "header_card", "roles_tabs_card", "actions_row"],
+        children: ["status_callout", "roles_tabs_card", "global_adv_drawer", "actions_row"],
       },
       {
         id: "status_callout",
@@ -593,9 +1692,22 @@ export class TeamOrchestrator {
         tone: this.lastUiNotice ? "success" : "muted",
       },
       {
-        id: "header_card",
+        id: "roles_tabs_card",
         component: "Card",
-        title: "全局编排策略",
+        title: "按角色配置智能体与模型",
+        children: ["roles_tabs"],
+      },
+      {
+        id: "roles_tabs",
+        component: "Tabs",
+        tabs: roleTabs,
+      },
+      ...roleNodes,
+      {
+        id: "global_adv_drawer",
+        component: "Collapsible",
+        title: `全局编排高级设置（当前上限 ${this.config.maxHops} 棒）`,
+        defaultExpanded: false,
         children: ["cfg_max_hops"],
       },
       {
@@ -612,18 +1724,6 @@ export class TeamOrchestrator {
         ],
         defaultValue: String(this.config.maxHops),
       },
-      {
-        id: "roles_tabs_card",
-        component: "Card",
-        title: "按角色配置引擎与模型",
-        children: ["roles_tabs"],
-      },
-      {
-        id: "roles_tabs",
-        component: "Tabs",
-        tabs: roleTabs,
-      },
-      ...roleNodes,
       { id: "actions_row", component: "Row", children: ["btn_refresh_models", "btn_save"] },
       { id: "btn_refresh_models", component: "Button", label: "同步真实模型", actionId: "refresh_models", tone: "muted" },
       { id: "btn_save", component: "Button", label: "保存角色配置", actionId: "save_settings", tone: "primary" },
@@ -817,10 +1917,11 @@ export class TeamOrchestrator {
         );
         const lines = ["**团队角色清单**"];
         for (const [id, role] of Object.entries(this.config.roles)) {
-          const runnerState = healthMap.get(role.runner) ?? "unconfigured";
+          const eff = this.resolveRoleExecution(role);
+          const runnerState = healthMap.get(eff.runner) ?? "unconfigured";
           const sess = sessions.get(id) ?? "未启动";
           lines.push(
-            `- \`@${id}\` (${role.displayName}) · runner=\`${role.runner}\` [${runnerState}] · isolation=\`${role.isolation ?? "none"}\` · session=\`${sess}\``,
+            `- \`@${id}\` (${role.displayName}) · runner=\`${eff.runner}\` [${runnerState}] · model=\`${eff.displayLabel}\` · isolation=\`${role.isolation ?? "none"}\` · session=\`${sess}\``,
           );
         }
         await this.emit(replyBot, event.conversationId, lines.join("\n"), event.messageId, `${event.eventId}:bots`);
@@ -960,6 +2061,13 @@ export class TeamOrchestrator {
             const ref = typeof res.externalRef === "string" ? ` (${res.externalRef})` : "";
             const honest = res.backendStopGuaranteed === false ? "，注：已熔断后续交棒，底层远端回合可能仍在收尾" : "";
             notes.push(`- 已中止 \`@${j.botId}\` job=\`${j.jobId}\`${honest}${ref}`);
+            if (j.runId) {
+              this.store.updateTaskRun(
+                j.runId,
+                { lane: "done", verdict: "CANCELLED", finishedAt: Date.now(), summary: "已通过 /stop 中止。" },
+                { at: Date.now(), actor: "群指令", summary: "/stop 中止运行" },
+              );
+            }
           } catch (err) {
             notes.push(`- 中止 \`@${j.botId}\` 失败：${err instanceof Error ? err.message : String(err)}`);
           }
@@ -986,28 +2094,122 @@ export class TeamOrchestrator {
     }
   }
 
-  private async runSingleRoleFlow(event: BotInboundEvent, roleId: string, prompt: string): Promise<void> {
+  private async runSingleRoleFlow(
+    event: BotInboundEvent,
+    roleId: string,
+    prompt: string,
+    existingRunId?: string,
+  ): Promise<void> {
     this.cancelledConversations.delete(event.conversationId);
     const project = this.store.getConversationSettings(event.conversationId).projectPath;
+    const role = this.config.roles[roleId];
+    const eff = role ? this.resolveRoleExecution(role) : null;
+    const initialLane: TaskLane = roleId === "reviewer" ? "review" : "developing";
+
+    const runId = existingRunId ?? `run-${event.eventId}`;
+    if (!existingRunId) {
+      this.store.createTaskRun({
+        runId,
+        conversationId: event.conversationId,
+        title: summarizeTitle(prompt),
+        prompt,
+        roleId,
+        lane: initialLane,
+        maxHops: this.config.maxHops,
+        modelLabel: eff?.displayLabel ?? null,
+        summary: `@${roleId} 正在处理请求…`,
+      });
+    } else {
+      this.store.updateTaskRun(
+        runId,
+        {
+          roleId,
+          lane: initialLane,
+          hops: 1,
+          modelLabel: eff?.displayLabel ?? null,
+          summary: `@${roleId} 正在执行…`,
+        },
+        { at: Date.now(), actor: `@${roleId}`, summary: "开始执行单角色回合" },
+      );
+    }
 
     const outcome = await this.executeRoleTurn({
       conversationId: event.conversationId,
       roleId,
       project,
-      prompt: this.withSkill(roleId, prompt),
+      runId,
+      prompt: this.withSkill(roleId, prompt, project),
     });
+
+    const nextLane: TaskLane = outcome.status === "waiting_human" ? "review" : "done";
+    const verdict =
+      outcome.status === "done"
+        ? "DONE"
+        : outcome.status === "waiting_human"
+          ? "WAITING_HUMAN"
+          : outcome.status.toUpperCase();
+    this.store.updateTaskRun(
+      runId,
+      {
+        lane: nextLane,
+        hops: 1,
+        verdict,
+        branch: outcome.branch ?? outcome.worktreePath ?? null,
+        externalRef: outcome.externalRef,
+        summary:
+          outcome.status === "failed"
+            ? outcome.error || "执行失败"
+            : outcome.status === "waiting_human"
+              ? outcome.question || "等待人工响应"
+              : (outcome.text || "执行完成").slice(0, 220),
+        finishedAt: nextLane === "done" ? Date.now() : null,
+      },
+      { at: Date.now(), actor: `@${roleId}`, summary: `回合结束（${verdict}）` },
+    );
+
     await this.reportOutcome(roleId, event.conversationId, event.messageId, `${event.eventId}:single`, outcome);
   }
 
-  private async runChiefFlow(event: BotInboundEvent, userText: string): Promise<void> {
+  private async runChiefFlow(
+    event: BotInboundEvent,
+    userText: string,
+    existingRunId?: string,
+  ): Promise<void> {
     const chiefId = this.config.coordinatorBotId;
     this.cancelledConversations.delete(event.conversationId);
 
     const project = this.store.getConversationSettings(event.conversationId).projectPath;
+    const chiefEff = this.resolveRoleExecution(this.config.roles[chiefId]);
+    const runId = existingRunId ?? `run-${event.eventId}`;
+
+    if (!existingRunId) {
+      this.store.createTaskRun({
+        runId,
+        conversationId: event.conversationId,
+        title: summarizeTitle(userText),
+        prompt: userText,
+        roleId: chiefId,
+        lane: "backlog",
+        maxHops: this.config.maxHops,
+        modelLabel: chiefEff.displayLabel,
+        summary: `@${chiefId} 正在分析需求并规划路由…`,
+      });
+    } else {
+      this.store.updateTaskRun(
+        runId,
+        {
+          roleId: chiefId,
+          lane: "developing",
+          modelLabel: chiefEff.displayLabel,
+          summary: `@${chiefId} 正在拆解需求…`,
+        },
+        { at: Date.now(), actor: `@${chiefId}`, summary: "开始拆解规划" },
+      );
+    }
 
     const availableRoles = Object.keys(this.config.roles).filter((r) => r !== chiefId);
     const chiefPrompt = [
-      this.withSkill(chiefId, ""),
+      this.withSkill(chiefId, "", project),
       `Available specialist roles: ${availableRoles.join(", ")}`,
       `Bound project: ${project ?? "None (scratch / no directory bound)"}`,
       `User request:\n${userText}`,
@@ -1018,6 +2220,7 @@ export class TeamOrchestrator {
       conversationId: event.conversationId,
       roleId: chiefId,
       project,
+      runId,
       prompt: chiefPrompt,
       outputSchema: this.chiefSchema,
     });
@@ -1025,6 +2228,17 @@ export class TeamOrchestrator {
     if (this.cancelledConversations.has(event.conversationId)) return;
 
     if (planOutcome.status !== "done") {
+      this.store.updateTaskRun(
+        runId,
+        {
+          lane: planOutcome.status === "waiting_human" ? "review" : "done",
+          verdict: planOutcome.status.toUpperCase(),
+          externalRef: planOutcome.externalRef,
+          summary: planOutcome.error || planOutcome.question || "统筹规划失败",
+          finishedAt: planOutcome.status === "waiting_human" ? null : Date.now(),
+        },
+        { at: Date.now(), actor: `@${chiefId}`, summary: `规划中止（${planOutcome.status}）` },
+      );
       await this.reportOutcome(chiefId, event.conversationId, event.messageId, `${event.eventId}:plan-err`, planOutcome);
       return;
     }
@@ -1038,12 +2252,33 @@ export class TeamOrchestrator {
     const chiefReply = typeof plan?.reply === "string" && plan.reply.trim() ? plan.reply.trim() : planOutcome.text;
 
     if (action === "direct_reply") {
+      this.store.updateTaskRun(
+        runId,
+        {
+          lane: "done",
+          verdict: "DONE",
+          hops: 1,
+          summary: chiefReply.slice(0, 220),
+          finishedAt: Date.now(),
+        },
+        { at: Date.now(), actor: `@${chiefId}`, summary: "直接回复完成" },
+      );
       await this.emit(chiefId, event.conversationId, chiefReply, event.messageId, `${event.eventId}:direct`);
       return;
     }
 
     if (action === "ask_user") {
       const q = typeof plan?.question === "string" && plan.question.trim() ? plan.question.trim() : chiefReply;
+      this.store.updateTaskRun(
+        runId,
+        {
+          lane: "review",
+          verdict: "WAITING_HUMAN",
+          hops: 1,
+          summary: `等待确认：${q.slice(0, 180)}`,
+        },
+        { at: Date.now(), actor: `@${chiefId}`, summary: "等待人工补充确认" },
+      );
       await this.emit(chiefId, event.conversationId, `需要你确认：\n${q}`, event.messageId, `${event.eventId}:ask`);
       return;
     }
@@ -1059,9 +2294,22 @@ export class TeamOrchestrator {
           ? plan.target_role
           : availableRoles[0];
       if (!targetRole) {
+        this.store.updateTaskRun(runId, { lane: "done", verdict: "DONE", finishedAt: Date.now(), summary: chiefReply });
         await this.emit(chiefId, event.conversationId, chiefReply, event.messageId, `${event.eventId}:no-worker`);
         return;
       }
+      const targetEff = this.resolveRoleExecution(this.config.roles[targetRole]);
+      this.store.updateTaskRun(
+        runId,
+        {
+          roleId: targetRole,
+          lane: targetRole === "reviewer" ? "review" : "developing",
+          hops: 1,
+          modelLabel: targetEff.displayLabel,
+          summary: `${chiefReply} → 派单给 @${targetRole}`,
+        },
+        { at: Date.now(), actor: `@${chiefId}`, summary: `派单给 @${targetRole}` },
+      );
       await this.emit(
         chiefId,
         event.conversationId,
@@ -1073,9 +2321,24 @@ export class TeamOrchestrator {
         conversationId: event.conversationId,
         roleId: targetRole,
         project,
-        prompt: this.withSkill(targetRole, taskPrompt),
+        runId,
+        prompt: this.withSkill(targetRole, taskPrompt, project),
       });
       if (this.cancelledConversations.has(event.conversationId)) return;
+      const doneLane: TaskLane = workerOutcome.status === "waiting_human" ? "review" : "done";
+      const verdict = workerOutcome.status === "done" ? "DONE" : workerOutcome.status.toUpperCase();
+      this.store.updateTaskRun(
+        runId,
+        {
+          lane: doneLane,
+          verdict,
+          branch: workerOutcome.branch ?? workerOutcome.worktreePath ?? null,
+          externalRef: workerOutcome.externalRef,
+          summary: (workerOutcome.error || workerOutcome.text || "执行完成").slice(0, 220),
+          finishedAt: doneLane === "done" ? Date.now() : null,
+        },
+        { at: Date.now(), actor: `@${targetRole}`, summary: `执行完成（${verdict}）` },
+      );
       await this.reportOutcome(targetRole, event.conversationId, event.messageId, `${event.eventId}:worker`, workerOutcome);
       return;
     }
@@ -1084,9 +2347,23 @@ export class TeamOrchestrator {
     const coderRole = this.config.roles.coder ? "coder" : availableRoles[0];
     const reviewerRole = this.config.roles.reviewer ? "reviewer" : null;
     if (!coderRole) {
+      this.store.updateTaskRun(runId, { lane: "done", verdict: "DONE", finishedAt: Date.now(), summary: chiefReply });
       await this.emit(chiefId, event.conversationId, chiefReply, event.messageId, `${event.eventId}:no-coder`);
       return;
     }
+
+    const coderEff = this.resolveRoleExecution(this.config.roles[coderRole]);
+    this.store.updateTaskRun(
+      runId,
+      {
+        roleId: coderRole,
+        lane: "developing",
+        hops: 1,
+        modelLabel: coderEff.displayLabel,
+        summary: `启动协作流水线：@${coderRole}${reviewerRole ? ` → @${reviewerRole}` : ""}`,
+      },
+      { at: Date.now(), actor: `@${chiefId}`, summary: `启动流水线 → 派单给 @${coderRole}` },
+    );
 
     const pipelineSurfaceId = `pipe-${event.eventId}`;
     let pipelineRev = 1;
@@ -1113,20 +2390,31 @@ export class TeamOrchestrator {
     let currentPrompt = taskPrompt;
     let lastCoderSummary = "";
     let lastWorktreePath: string | null = null;
+    let lastExternalRef: string | null = null;
     let finalVerdict = "DONE";
 
     while (hops < this.config.maxHops) {
       if (this.cancelledConversations.has(event.conversationId)) return;
 
       hops += 1;
+      this.store.updateTaskRun(runId, {
+        roleId: coderRole,
+        lane: "developing",
+        hops,
+        modelLabel: coderEff.displayLabel,
+        summary: `@${coderRole} 第 ${hops}/${this.config.maxHops} 棒编码与自测中…`,
+      });
+
       const coderOutcome = await this.executeRoleTurn({
         conversationId: event.conversationId,
         roleId: coderRole,
         project,
-        prompt: this.withSkill(coderRole, currentPrompt),
+        runId,
+        prompt: this.withSkill(coderRole, currentPrompt, project),
       });
       if (this.cancelledConversations.has(event.conversationId)) return;
 
+      lastExternalRef = coderOutcome.externalRef ?? lastExternalRef;
       await this.reportOutcome(
         coderRole,
         event.conversationId,
@@ -1137,11 +2425,32 @@ export class TeamOrchestrator {
 
       if (coderOutcome.status !== "done") {
         finalVerdict = `STOPPED (${coderOutcome.status})`;
+        this.store.updateTaskRun(
+          runId,
+          {
+            lane: coderOutcome.status === "waiting_human" ? "review" : "done",
+            verdict: finalVerdict,
+            branch: coderOutcome.branch ?? coderOutcome.worktreePath ?? lastWorktreePath,
+            externalRef: lastExternalRef,
+            summary: (coderOutcome.error || coderOutcome.question || "编码阶段中止").slice(0, 220),
+            finishedAt: coderOutcome.status === "waiting_human" ? null : Date.now(),
+          },
+          { at: Date.now(), actor: `@${coderRole}`, summary: `编码中止（${coderOutcome.status}）` },
+        );
         break;
       }
 
       lastCoderSummary = coderOutcome.text;
       lastWorktreePath = coderOutcome.worktreePath ?? lastWorktreePath;
+      this.store.updateTaskRun(
+        runId,
+        {
+          branch: coderOutcome.branch ?? lastWorktreePath,
+          externalRef: lastExternalRef,
+          summary: lastCoderSummary.slice(0, 220),
+        },
+        { at: Date.now(), actor: `@${coderRole}`, summary: `第 ${hops} 棒编码完成` },
+      );
 
       if (!reviewerRole || hops >= this.config.maxHops) {
         finalVerdict = reviewerRole ? "HALTED_MAX_HOPS" : "DONE";
@@ -1149,6 +2458,19 @@ export class TeamOrchestrator {
       }
 
       hops += 1;
+      const reviewerEff = this.resolveRoleExecution(this.config.roles[reviewerRole]);
+      this.store.updateTaskRun(
+        runId,
+        {
+          roleId: reviewerRole,
+          lane: "review",
+          hops,
+          modelLabel: reviewerEff.displayLabel,
+          summary: `@${reviewerRole} 第 ${hops}/${this.config.maxHops} 棒独立审查中…`,
+        },
+        { at: Date.now(), actor: `@${reviewerRole}`, summary: "接棒进入独立只读审查" },
+      );
+
       const reviewPrompt = [
         `Original user task:\n${userText}`,
         `Coder summary:\n${lastCoderSummary}`,
@@ -1164,11 +2486,13 @@ export class TeamOrchestrator {
         conversationId: event.conversationId,
         roleId: reviewerRole,
         project,
-        prompt: this.withSkill(reviewerRole, reviewPrompt),
+        runId,
+        prompt: this.withSkill(reviewerRole, reviewPrompt, project),
         outputSchema: this.reviewSchema,
       });
       if (this.cancelledConversations.has(event.conversationId)) return;
 
+      lastExternalRef = reviewOutcome.externalRef ?? lastExternalRef;
       if (reviewOutcome.status !== "done") {
         await this.reportOutcome(
           reviewerRole,
@@ -1209,13 +2533,47 @@ export class TeamOrchestrator {
 
       if (verdict === "PASS") {
         finalVerdict = "PASS";
+        this.store.updateTaskRun(
+          runId,
+          {
+            lane: "done",
+            verdict: "PASS",
+            hops,
+            externalRef: lastExternalRef,
+            summary: summary.slice(0, 220),
+            finishedAt: Date.now(),
+          },
+          { at: Date.now(), actor: `@${reviewerRole}`, summary: `审查 PASS · ${summary.slice(0, 80)}` },
+        );
         break;
       }
 
       if (hops >= this.config.maxHops) {
         finalVerdict = "HALTED_MAX_HOPS";
+        this.store.updateTaskRun(
+          runId,
+          {
+            lane: "done",
+            verdict: "HALTED_MAX_HOPS",
+            hops,
+            externalRef: lastExternalRef,
+            summary: `达 ${this.config.maxHops} 棒上限自动熔断：${summary.slice(0, 160)}`,
+            finishedAt: Date.now(),
+          },
+          { at: Date.now(), actor: `@${reviewerRole}`, summary: "REJECT 并达最大棒数熔断" },
+        );
         break;
       }
+
+      this.store.updateTaskRun(
+        runId,
+        {
+          roleId: coderRole,
+          lane: "developing",
+          summary: `@${reviewerRole} 退回返工：${issues[0] || summary.slice(0, 120)}`,
+        },
+        { at: Date.now(), actor: `@${reviewerRole}`, summary: `REJECT，退回 @${coderRole} 返工` },
+      );
 
       currentPrompt = [
         `Reviewer rejected the previous change. Please fix all reported issues and re-verify:`,
@@ -1227,6 +2585,26 @@ export class TeamOrchestrator {
     }
 
     if (this.cancelledConversations.has(event.conversationId)) return;
+
+    const existingTask = this.store.getTaskRun(runId);
+    if (existingTask && existingTask.lane !== "done" && existingTask.verdict !== "WAITING_HUMAN") {
+      this.store.updateTaskRun(
+        runId,
+        {
+          lane: "done",
+          verdict: finalVerdict,
+          hops,
+          branch: lastWorktreePath,
+          externalRef: lastExternalRef,
+          summary:
+            finalVerdict === "HALTED_MAX_HOPS"
+              ? `达 ${this.config.maxHops} 棒上限自动熔断`
+              : `协作结束（${finalVerdict}）`,
+          finishedAt: Date.now(),
+        },
+        { at: Date.now(), actor: `@${chiefId}`, summary: `流水线结束（${finalVerdict}）` },
+      );
+    }
 
     const closing =
       finalVerdict === "HALTED_MAX_HOPS"
@@ -1258,6 +2636,7 @@ export class TeamOrchestrator {
     conversationId: string;
     roleId: string;
     project: string | null;
+    runId?: string;
     prompt: string;
     outputSchema?: Record<string, unknown>;
   }): Promise<TurnOutcome> {
@@ -1315,6 +2694,7 @@ export class TeamOrchestrator {
         botId: params.roleId,
         runnerServerId: resolved.runner,
         jobId,
+        runId: params.runId,
         startedAt: Date.now(),
       };
       this.trackActiveJob(jobRef);
@@ -1455,13 +2835,13 @@ export class TeamOrchestrator {
     }
   }
 
-  private withSkill(roleId: string, body: string): string {
-    const skillPath = this.config.roles[roleId]?.skill;
-    if (!skillPath) return body;
-    const full = resolve(this.baseDir, skillPath);
-    if (!existsSync(full)) return body;
-    const skillText = readFileSync(full, "utf8").trim();
-    return body ? `${skillText}\n\n---\n\n${body}` : skillText;
+  private withSkill(roleId: string, body: string, projectPath?: string | null): string {
+    return this.promptStore.composePrompt({
+      roleId,
+      skillRelPath: this.config.roles[roleId]?.skill,
+      projectPath,
+      body,
+    });
   }
 
   private trackActiveJob(ref: ActiveJobRef): void {

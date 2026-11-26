@@ -4,6 +4,34 @@ import { DatabaseSync } from "node:sqlite";
 
 export type GroupMode = "mention" | "chief";
 
+export type TaskLane = "backlog" | "developing" | "review" | "done";
+
+export interface TaskTimelineEntry {
+  at: number;
+  actor: string;
+  summary: string;
+}
+
+export interface TaskRunRecord {
+  runId: string;
+  conversationId: string;
+  title: string;
+  prompt: string;
+  roleId: string;
+  lane: TaskLane;
+  verdict: string | null;
+  hops: number;
+  maxHops: number;
+  modelLabel: string | null;
+  branch: string | null;
+  externalRef: string | null;
+  summary: string;
+  timeline: TaskTimelineEntry[];
+  startedAt: number;
+  updatedAt: number;
+  finishedAt: number | null;
+}
+
 export interface ConversationSettings {
   conversationId: string;
   projectPath: string | null;
@@ -40,6 +68,28 @@ export class TeamStateStore {
         updated_at INTEGER NOT NULL,
         PRIMARY KEY (conversation_id, bot_id)
       );
+
+      CREATE TABLE IF NOT EXISTS task_runs (
+        run_id TEXT PRIMARY KEY,
+        conversation_id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        prompt TEXT NOT NULL,
+        role_id TEXT NOT NULL,
+        lane TEXT NOT NULL DEFAULT 'backlog',
+        verdict TEXT,
+        hops INTEGER NOT NULL DEFAULT 0,
+        max_hops INTEGER NOT NULL DEFAULT 4,
+        model_label TEXT,
+        branch TEXT,
+        external_ref TEXT,
+        summary TEXT NOT NULL DEFAULT '',
+        timeline_json TEXT NOT NULL DEFAULT '[]',
+        started_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        finished_at INTEGER
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_task_runs_updated ON task_runs(updated_at DESC);
     `);
   }
 
@@ -144,5 +194,166 @@ export class TeamStateStore {
       sessionId: String(row.session_id),
       updatedAt: Number(row.updated_at),
     }));
+  }
+
+  listConversationSettings(): ConversationSettings[] {
+    const rows = this.db
+      .prepare(`SELECT * FROM conversation_settings ORDER BY updated_at DESC`)
+      .all() as Array<Record<string, unknown>>;
+    return rows.map((row) => ({
+      conversationId: String(row.conversation_id),
+      projectPath: typeof row.project_path === "string" ? row.project_path : null,
+      mode: row.mode === "chief" ? "chief" : "mention",
+      updatedAt: Number(row.updated_at),
+    }));
+  }
+
+  private mapTaskRow(row: Record<string, unknown>): TaskRunRecord {
+    const rawLane = String(row.lane ?? "backlog");
+    const lane: TaskLane =
+      rawLane === "developing" || rawLane === "review" || rawLane === "done"
+        ? rawLane
+        : "backlog";
+    let timeline: TaskTimelineEntry[] = [];
+    if (typeof row.timeline_json === "string" && row.timeline_json.trim()) {
+      try {
+        const parsed = JSON.parse(row.timeline_json);
+        if (Array.isArray(parsed)) {
+          timeline = parsed
+            .filter((e): e is Record<string, unknown> => Boolean(e && typeof e === "object"))
+            .map((e) => ({
+              at: typeof e.at === "number" ? e.at : 0,
+              actor: typeof e.actor === "string" ? e.actor : "system",
+              summary: typeof e.summary === "string" ? e.summary : "",
+            }));
+        }
+      } catch {
+        timeline = [];
+      }
+    }
+    return {
+      runId: String(row.run_id),
+      conversationId: String(row.conversation_id),
+      title: String(row.title),
+      prompt: String(row.prompt),
+      roleId: String(row.role_id),
+      lane,
+      verdict: typeof row.verdict === "string" ? row.verdict : null,
+      hops: Number(row.hops ?? 0),
+      maxHops: Number(row.max_hops ?? 4),
+      modelLabel: typeof row.model_label === "string" ? row.model_label : null,
+      branch: typeof row.branch === "string" ? row.branch : null,
+      externalRef: typeof row.external_ref === "string" ? row.external_ref : null,
+      summary: String(row.summary ?? ""),
+      timeline,
+      startedAt: Number(row.started_at ?? 0),
+      updatedAt: Number(row.updated_at ?? 0),
+      finishedAt: typeof row.finished_at === "number" ? row.finished_at : null,
+    };
+  }
+
+  createTaskRun(input: {
+    runId: string;
+    conversationId: string;
+    title: string;
+    prompt: string;
+    roleId: string;
+    lane: TaskLane;
+    maxHops: number;
+    modelLabel?: string | null;
+    summary?: string;
+    initialTimeline?: TaskTimelineEntry[];
+  }): TaskRunRecord {
+    const now = Date.now();
+    const timeline = input.initialTimeline ?? [
+      { at: now, actor: `@${input.roleId}`, summary: input.summary || "任务已创建" },
+    ];
+    this.db
+      .prepare(
+        `INSERT INTO task_runs (
+           run_id, conversation_id, title, prompt, role_id, lane, verdict, hops, max_hops,
+           model_label, branch, external_ref, summary, timeline_json, started_at, updated_at, finished_at
+         ) VALUES (?, ?, ?, ?, ?, ?, NULL, 0, ?, ?, NULL, NULL, ?, ?, ?, ?, NULL)`,
+      )
+      .run(
+        input.runId,
+        input.conversationId,
+        input.title,
+        input.prompt,
+        input.roleId,
+        input.lane,
+        input.maxHops,
+        input.modelLabel ?? null,
+        input.summary ?? "",
+        JSON.stringify(timeline),
+        now,
+        now,
+      );
+    return this.getTaskRun(input.runId)!;
+  }
+
+  getTaskRun(runId: string): TaskRunRecord | null {
+    const row = this.db
+      .prepare(`SELECT * FROM task_runs WHERE run_id = ?`)
+      .get(runId) as Record<string, unknown> | undefined;
+    return row ? this.mapTaskRow(row) : null;
+  }
+
+  updateTaskRun(
+    runId: string,
+    patch: {
+      roleId?: string;
+      lane?: TaskLane;
+      verdict?: string | null;
+      hops?: number;
+      modelLabel?: string | null;
+      branch?: string | null;
+      externalRef?: string | null;
+      summary?: string;
+      finishedAt?: number | null;
+    },
+    appendTimeline?: TaskTimelineEntry,
+  ): TaskRunRecord | null {
+    const existing = this.getTaskRun(runId);
+    if (!existing) return null;
+    const now = Date.now();
+    const nextTimeline = appendTimeline
+      ? [...existing.timeline, appendTimeline].slice(-24)
+      : existing.timeline;
+    this.db
+      .prepare(
+        `UPDATE task_runs
+         SET role_id = ?, lane = ?, verdict = ?, hops = ?, model_label = ?,
+             branch = ?, external_ref = ?, summary = ?, timeline_json = ?,
+             updated_at = ?, finished_at = ?
+         WHERE run_id = ?`,
+      )
+      .run(
+        patch.roleId ?? existing.roleId,
+        patch.lane ?? existing.lane,
+        patch.verdict !== undefined ? patch.verdict : existing.verdict,
+        patch.hops !== undefined ? patch.hops : existing.hops,
+        patch.modelLabel !== undefined ? patch.modelLabel : existing.modelLabel,
+        patch.branch !== undefined ? patch.branch : existing.branch,
+        patch.externalRef !== undefined ? patch.externalRef : existing.externalRef,
+        patch.summary !== undefined ? patch.summary : existing.summary,
+        JSON.stringify(nextTimeline),
+        now,
+        patch.finishedAt !== undefined ? patch.finishedAt : existing.finishedAt,
+        runId,
+      );
+    return this.getTaskRun(runId);
+  }
+
+  listTaskRuns(limit = 50): TaskRunRecord[] {
+    const rows = this.db
+      .prepare(`SELECT * FROM task_runs ORDER BY updated_at DESC LIMIT ?`)
+      .all(limit) as Array<Record<string, unknown>>;
+    return rows.map((row) => this.mapTaskRow(row));
+  }
+
+  clearDoneTaskRuns(): number {
+    const info = this.db.prepare(`DELETE FROM task_runs WHERE lane = 'done'`).run();
+    return Number(info.changes);
   }
 }

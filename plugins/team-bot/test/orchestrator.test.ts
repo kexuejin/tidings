@@ -453,3 +453,127 @@ test("A2UI board/settings pages and save_settings action persist role runner/mod
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("kanban task_runs lifecycle, prompt/skill persistence, AGENTS.md injection, and A2UI 24 KiB budget", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "teambot-v2-"));
+  const promptsFile = join(dir, "team-prompts.json");
+  const repoDir = join(dir, "sample-repo");
+  const { mkdirSync, writeFileSync } = await import("node:fs");
+  mkdirSync(repoDir, { recursive: true });
+  writeFileSync(join(repoDir, "AGENTS.md"), "# Repo Rules\nAlways run node --test before finishing.\n", "utf8");
+
+  try {
+    const runners = new FakeMultiRunnerClient(["t3code"]);
+    const capturedPrompts: string[] = [];
+    runners.turnHandler = (_serverId, _sessionId, args) => {
+      capturedPrompts.push(String(args.prompt ?? ""));
+      return { status: "done", text: "Implemented cleanly and tests passed." };
+    };
+    const sender = new RecordingSender();
+    const store = new TeamStateStore(":memory:");
+    const cfg = makeConfig({
+      roles: {
+        chief: { displayName: "Chief", runner: "", isolation: "none", skill: "skills/chief.md" },
+        coder: { displayName: "Coder", runner: "", isolation: "worktree", skill: "skills/coder.md" },
+        reviewer: { displayName: "Reviewer", runner: "", isolation: "none", skill: "skills/reviewer.md" },
+      },
+    });
+    const orch = new TeamOrchestrator({
+      config: cfg,
+      baseDir,
+      promptsFilePath: promptsFile,
+      runners,
+      store,
+      sender,
+      chiefSchema,
+      reviewSchema,
+    });
+
+    // 1. Bind repo and verify Prompt/Custom Skill persistence + AGENTS.md injection
+    await orch.handleEvent(msgEvent({ type: "command", command: "use", args: [repoDir] }));
+    const addSkill = await orch.handleUiAction({
+      surfaceId: "team-bot-prompts",
+      actionId: "add_custom_skill",
+      dataModel: {
+        new_skill_name: "严禁动表结构",
+        new_skill_content: "不要修改 SQLite schema 文件。",
+        new_skill_role: "coder",
+      },
+    });
+    assert.equal(addSkill.ok, true);
+
+    const savePrompts = await orch.handleUiAction({
+      surfaceId: "team-bot-prompts",
+      actionId: "save_prompts",
+      dataModel: {
+        autoReadRepoAgentsMd: true,
+        prompt_coder: "Custom Coder System Prompt",
+      },
+    });
+    assert.equal(savePrompts.ok, true);
+
+    // 2. Create backlog task from Kanban and dispatch it to @coder
+    const created = await orch.handleUiAction({
+      surfaceId: "team-bot-board",
+      actionId: "create_task",
+      dataModel: {
+        new_task_title: "补齐导出单测",
+        new_task_prompt: "给 markdown 导出函数加 3 个边界测试",
+        new_task_role: "coder",
+        new_task_conversation: "group:dev",
+      },
+    });
+    assert.equal(created.ok, true);
+    const backlogTasks = store.listTaskRuns(10);
+    assert.equal(backlogTasks.length, 1);
+    assert.equal(backlogTasks[0].lane, "backlog");
+
+    const dispatched = await orch.handleUiAction({
+      surfaceId: "team-bot-board",
+      actionId: `dispatch_task:${backlogTasks[0].runId}`,
+      dataModel: {},
+    });
+    assert.equal(dispatched.ok, true);
+
+    // Wait briefly for background kanban dispatch to finish against FakeMultiRunnerClient
+    for (let i = 0; i < 40; i++) {
+      if (store.getTaskRun(backlogTasks[0].runId)?.lane === "done") break;
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    const doneTask = store.getTaskRun(backlogTasks[0].runId)!;
+    assert.equal(doneTask.lane, "done");
+    assert.equal(doneTask.verdict, "DONE");
+    assert.ok(doneTask.timeline.length >= 3);
+
+    // Verify custom prompt, custom skill, and AGENTS.md were injected into @coder prompt
+    assert.ok(capturedPrompts.some((p) => p.includes("Custom Coder System Prompt")));
+    assert.ok(capturedPrompts.some((p) => p.includes("严禁动表结构")));
+    assert.ok(capturedPrompts.some((p) => p.includes("Always run node --test before finishing.")));
+
+    // 3. Verify 2-level cascaded agent -> model save_settings
+    const savedCascade = await orch.handleUiAction({
+      surfaceId: "team-bot-settings",
+      actionId: "save_settings",
+      dataModel: {
+        maxHops: "4",
+        role_coder_agent: "t3code::antigravity",
+        role_coder_model: "antigravity::gemini-4-neon",
+      },
+    });
+    assert.equal(savedCascade.ok, true);
+    assert.equal(cfg.roles.coder.runner, "t3code");
+    assert.equal(cfg.roles.coder.provider, "antigravity");
+    assert.equal(cfg.roles.coder.model, "gemini-4-neon");
+
+    // 4. Verify all 3 A2UI pages stay strictly under Tenon's 24 KiB wire budget
+    for (const page of ["board", "prompts", "settings"] as const) {
+      const surface = await orch.getUiSurfaceAsync(page);
+      const bytes = Buffer.byteLength(JSON.stringify(surface), "utf8");
+      assert.ok(bytes < 24_576, `A2UI page '${page}' exceeded 24 KiB (${bytes} B)`);
+    }
+
+    store.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

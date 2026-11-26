@@ -151,6 +151,92 @@ private data class DropdownChoice(
     val label: String,
 )
 
+private data class UnifiedModelOption(
+    val value: String,
+    val provider: String,
+    val model: String,
+    val label: String,
+    val favorite: Boolean,
+)
+
+private data class UnifiedAgentOption(
+    val key: String,
+    val runnerServerId: String,
+    val provider: String,
+    val label: String,
+    val models: List<UnifiedModelOption>,
+)
+
+private fun encodeAgentChoiceKey(runnerServerId: String, provider: String): String = when {
+    runnerServerId.isBlank() -> ""
+    provider.isNotBlank() -> "$runnerServerId::$provider"
+    else -> runnerServerId
+}
+
+private fun decodeAgentChoiceKey(key: String): Pair<String, String> {
+    val clean = key.trim()
+    if (clean.isEmpty()) return "" to ""
+    val idx = clean.indexOf("::")
+    return if (idx >= 0) {
+        clean.substring(0, idx).trim() to clean.substring(idx + 2).trim()
+    } else {
+        clean to ""
+    }
+}
+
+private fun buildUnifiedAgentCatalog(
+    runnerTargetsByServer: Map<String, DiscoveredRunnerInfo>,
+): List<UnifiedAgentOption> {
+    val multiRunner = runnerTargetsByServer.size > 1
+    val ordered = LinkedHashMap<String, MutableList<UnifiedModelOption>>()
+    val labels = LinkedHashMap<String, Triple<String, String, String>>()
+    for ((serverId, info) in runnerTargetsByServer) {
+        if (info.models.isEmpty()) {
+            val key = serverId
+            ordered.getOrPut(key) { mutableListOf() }
+            labels.putIfAbsent(key, Triple(serverId, "", serverId))
+            continue
+        }
+        for (m in info.models) {
+            val prov = m.provider.trim()
+            val key = encodeAgentChoiceKey(serverId, prov)
+            val rawLabel = m.label.trim()
+            val isFav = rawLabel.startsWith("★")
+            val stripped = if (isFav) rawLabel.removePrefix("★").trim() else rawLabel
+            val sep = stripped.indexOf('·')
+            val provLabel = if (sep > 0) stripped.substring(0, sep).trim() else prov.ifBlank { serverId }
+            val modelShort = if (sep > 0) stripped.substring(sep + 1).trim() else stripped.ifBlank { m.model }
+            val agentLabel = when {
+                prov.isBlank() -> serverId
+                multiRunner -> "$provLabel ($serverId)"
+                else -> provLabel
+            }
+            labels.putIfAbsent(key, Triple(serverId, prov, agentLabel))
+            val list = ordered.getOrPut(key) { mutableListOf() }
+            val modelVal = encodeModelChoiceKey(prov, m.model)
+            if (modelVal.isNotEmpty() && list.none { it.value == modelVal }) {
+                list += UnifiedModelOption(
+                    value = modelVal,
+                    provider = prov,
+                    model = m.model,
+                    label = if (isFav) "★ $modelShort" else modelShort,
+                    favorite = isFav,
+                )
+            }
+        }
+    }
+    return ordered.map { (key, models) ->
+        val (srv, prov, lbl) = labels.getValue(key)
+        UnifiedAgentOption(
+            key = key,
+            runnerServerId = srv,
+            provider = prov,
+            label = lbl,
+            models = models.sortedByDescending { it.favorite },
+        )
+    }
+}
+
 /**
  * Product-grade Desktop Settings -> Plugins workbench backed by the pure `:bot-host` module:
  * 1. Global Default Agent Runner & Model card (clean native dropdowns populated from live runner MCPs).
@@ -701,26 +787,37 @@ private fun GlobalDefaultAgentCard(
     val spacing = LocalAppSpacing.current
     val autoRunnerLabel = stringResource(Res.string.bot_host_auto_runner)
     val followRunnerModelLabel = stringResource(Res.string.bot_host_follow_runner_default)
-    val runnerIds = runnerTargetsByServer.keys.toList()
-    val runnerChoices = buildList {
+    val catalog = remember(runnerTargetsByServer) { buildUnifiedAgentCatalog(runnerTargetsByServer) }
+    val selectedAgentKey = encodeAgentChoiceKey(defaultAgent.runnerServerId, defaultAgent.provider)
+    val agentChoices = buildList {
         add(DropdownChoice("", autoRunnerLabel))
-        for (id in runnerIds) {
-            add(DropdownChoice(id, id))
+        for (agent in catalog) {
+            add(DropdownChoice(agent.key, agent.label))
         }
-        if (defaultAgent.runnerServerId.isNotBlank() && defaultAgent.runnerServerId !in runnerIds) {
-            add(DropdownChoice(defaultAgent.runnerServerId, defaultAgent.runnerServerId))
+        if (selectedAgentKey.isNotBlank() && catalog.none { it.key == selectedAgentKey }) {
+            val fallback = listOf(defaultAgent.provider, defaultAgent.runnerServerId)
+                .filter { it.isNotBlank() }
+                .joinToString(" · ")
+            add(DropdownChoice(selectedAgentKey, fallback))
         }
     }
-    val activeRunnerId = defaultAgent.runnerServerId.ifBlank { runnerIds.firstOrNull().orEmpty() }
-    val discoveredModels = runnerTargetsByServer[activeRunnerId]?.models.orEmpty()
+    val matchedAgent = catalog.firstOrNull { it.key == selectedAgentKey }
+    val filteredModels = if (matchedAgent != null) {
+        matchedAgent.models
+    } else if (defaultAgent.runnerServerId.isNotBlank()) {
+        catalog.filter { it.runnerServerId == defaultAgent.runnerServerId }.flatMap { it.models }
+    } else {
+        catalog.flatMap { it.models }
+    }
     val selectedModelKey = encodeModelChoiceKey(defaultAgent.provider, defaultAgent.model)
     val modelChoices = buildList {
         add(DropdownChoice("", followRunnerModelLabel))
         val seen = LinkedHashSet<String>()
-        for (m in discoveredModels) {
-            val key = encodeModelChoiceKey(m.provider, m.model)
-            if (key.isNotEmpty() && seen.add(key)) {
-                add(DropdownChoice(key, m.label))
+        val showAgentPrefix = matchedAgent == null && catalog.size > 1
+        for (m in filteredModels) {
+            if (m.value.isNotEmpty() && seen.add(m.value)) {
+                val lbl = if (showAgentPrefix && m.provider.isNotBlank()) "${m.provider} · ${m.label}" else m.label
+                add(DropdownChoice(m.value, lbl))
             }
         }
         if (selectedModelKey.isNotEmpty() && seen.add(selectedModelKey)) {
@@ -729,11 +826,9 @@ private fun GlobalDefaultAgentCard(
         }
     }
 
+    val selectedAgentLabel = agentChoices.firstOrNull { it.value == selectedAgentKey }?.label ?: autoRunnerLabel
     val selectedModelLabel = modelChoices.firstOrNull { it.value == selectedModelKey }?.label ?: followRunnerModelLabel
-    val summaryNote = listOf(
-        defaultAgent.runnerServerId.ifBlank { runnerIds.firstOrNull() ?: "—" },
-        selectedModelLabel,
-    ).joinToString(" · ")
+    val summaryNote = listOf(selectedAgentLabel, selectedModelLabel).joinToString(" · ")
 
     PrototypeGroupedCard(
         title = stringResource(Res.string.bot_host_default_agent_title),
@@ -750,7 +845,7 @@ private fun GlobalDefaultAgentCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (runnerIds.isEmpty()) {
+            if (runnerTargetsByServer.isEmpty()) {
                 Text(
                     text = stringResource(Res.string.bot_host_no_runners_running),
                     style = MaterialTheme.typography.bodySmall,
@@ -763,10 +858,11 @@ private fun GlobalDefaultAgentCard(
                 ) {
                     CompactDropdownSelect(
                         label = stringResource(Res.string.bot_host_default_runner_label),
-                        selectedValue = defaultAgent.runnerServerId,
-                        options = runnerChoices,
-                        onSelect = { nextRunner ->
-                            onUpdateDefault(defaultAgent.copy(runnerServerId = nextRunner, provider = "", model = ""))
+                        selectedValue = selectedAgentKey,
+                        options = agentChoices,
+                        onSelect = { nextAgentKey ->
+                            val (srv, prov) = decodeAgentChoiceKey(nextAgentKey)
+                            onUpdateDefault(AgentModelBinding(runnerServerId = srv, provider = prov, model = ""))
                         },
                         modifier = Modifier.weight(1f),
                     )
@@ -776,7 +872,16 @@ private fun GlobalDefaultAgentCard(
                         options = modelChoices,
                         onSelect = { nextKey ->
                             val (prov, mod) = decodeModelChoiceKey(nextKey)
-                            onUpdateDefault(defaultAgent.copy(provider = prov, model = mod))
+                            val inferredServer = defaultAgent.runnerServerId.ifBlank {
+                                catalog.firstOrNull { ag -> ag.models.any { it.value == nextKey } }?.runnerServerId.orEmpty()
+                            }
+                            onUpdateDefault(
+                                AgentModelBinding(
+                                    runnerServerId = inferredServer,
+                                    provider = prov.ifBlank { defaultAgent.provider },
+                                    model = mod,
+                                ),
+                            )
                         },
                         modifier = Modifier.weight(1f),
                     )
@@ -1126,6 +1231,7 @@ private fun PluginDetailView(
                     pageId = selectedTabId,
                     client = client,
                     scrollable = false,
+                    autoRefreshIntervalMs = if (selectedTabId == "board") 3_000L else 0L,
                 )
             }
         }
@@ -1152,34 +1258,45 @@ private fun PluginAgentAndPermissionsTab(
     val followRunnerModelLabel = stringResource(Res.string.bot_host_follow_runner_default)
 
     if (consumesRunner) {
-        var draftRunner by remember(entry.pluginId, entry.agentBinding) {
-            mutableStateOf(entry.agentBinding.runnerServerId)
+        val catalog = remember(runnerTargetsByServer) { buildUnifiedAgentCatalog(runnerTargetsByServer) }
+        var draftAgentKey by remember(entry.pluginId, entry.agentBinding) {
+            mutableStateOf(encodeAgentChoiceKey(entry.agentBinding.runnerServerId, entry.agentBinding.provider))
         }
         var draftModelKey by remember(entry.pluginId, entry.agentBinding) {
             mutableStateOf(encodeModelChoiceKey(entry.agentBinding.provider, entry.agentBinding.model))
         }
-        val runnerIds = runnerTargetsByServer.keys.toList()
-        val effectiveRunner = draftRunner.ifBlank { defaultAgent.runnerServerId.ifBlank { runnerIds.firstOrNull().orEmpty() } }
-        val discoveredModels = runnerTargetsByServer[effectiveRunner]?.models.orEmpty()
+        val effectiveAgentKey = draftAgentKey.ifBlank {
+            encodeAgentChoiceKey(defaultAgent.runnerServerId, defaultAgent.provider)
+        }
+        val matchedAgent = catalog.firstOrNull { it.key == effectiveAgentKey }
+        val filteredModels = if (matchedAgent != null) {
+            matchedAgent.models
+        } else {
+            catalog.flatMap { it.models }
+        }
 
-        val runnerChoices = buildList {
-            val inheritNote = defaultAgent.runnerServerId.ifBlank { runnerIds.firstOrNull() ?: autoRunnerLabel }
-            add(DropdownChoice("", "$followGlobalLabel ($inheritNote)"))
-            for (id in runnerIds) {
-                add(DropdownChoice(id, id))
+        val inheritAgentLabel = catalog.firstOrNull {
+            it.key == encodeAgentChoiceKey(defaultAgent.runnerServerId, defaultAgent.provider)
+        }?.label ?: defaultAgent.runnerServerId.ifBlank { autoRunnerLabel }
+
+        val agentChoices = buildList {
+            add(DropdownChoice("", "$followGlobalLabel ($inheritAgentLabel)"))
+            for (agent in catalog) {
+                add(DropdownChoice(agent.key, agent.label))
             }
-            if (draftRunner.isNotBlank() && draftRunner !in runnerIds) {
-                add(DropdownChoice(draftRunner, draftRunner))
+            if (draftAgentKey.isNotBlank() && catalog.none { it.key == draftAgentKey }) {
+                add(DropdownChoice(draftAgentKey, draftAgentKey))
             }
         }
         val modelChoices = buildList {
             val inheritModelNote = defaultAgent.model.ifBlank { followRunnerModelLabel }
             add(DropdownChoice("", "$followGlobalLabel ($inheritModelNote)"))
             val seen = LinkedHashSet<String>()
-            for (m in discoveredModels) {
-                val key = encodeModelChoiceKey(m.provider, m.model)
-                if (key.isNotEmpty() && seen.add(key)) {
-                    add(DropdownChoice(key, m.label))
+            val showAgentPrefix = matchedAgent == null && catalog.size > 1
+            for (m in filteredModels) {
+                if (m.value.isNotEmpty() && seen.add(m.value)) {
+                    val lbl = if (showAgentPrefix && m.provider.isNotBlank()) "${m.provider} · ${m.label}" else m.label
+                    add(DropdownChoice(m.value, lbl))
                 }
             }
             if (draftModelKey.isNotEmpty() && seen.add(draftModelKey)) {
@@ -1188,12 +1305,10 @@ private fun PluginAgentAndPermissionsTab(
                 add(DropdownChoice(draftModelKey, fallback))
             }
         }
-        val selectedLabel = modelChoices.firstOrNull { it.value == draftModelKey }?.label
+        val selectedAgentLabel = agentChoices.firstOrNull { it.value == draftAgentKey }?.label ?: inheritAgentLabel
+        val selectedModelLabel = modelChoices.firstOrNull { it.value == draftModelKey }?.label
             ?: defaultAgent.model.ifBlank { followRunnerModelLabel }
-        val effectiveSummary = listOf(
-            effectiveRunner.ifBlank { autoRunnerLabel },
-            selectedLabel,
-        ).joinToString(" · ")
+        val effectiveSummary = listOf(selectedAgentLabel, selectedModelLabel).joinToString(" · ")
 
         PrototypeGroupedCard(
             title = stringResource(Res.string.bot_host_plugin_agent_card_title),
@@ -1216,10 +1331,10 @@ private fun PluginAgentAndPermissionsTab(
                 ) {
                     CompactDropdownSelect(
                         label = stringResource(Res.string.bot_host_plugin_agent_runner_label),
-                        selectedValue = draftRunner,
-                        options = runnerChoices,
+                        selectedValue = draftAgentKey,
+                        options = agentChoices,
                         onSelect = { next ->
-                            draftRunner = next
+                            draftAgentKey = next
                             draftModelKey = ""
                         },
                         modifier = Modifier.weight(1f),
@@ -1241,11 +1356,19 @@ private fun PluginAgentAndPermissionsTab(
                         enabled = !busy,
                         size = AppButtonSize.Compact,
                         onClick = {
-                            val (prov, mod) = decodeModelChoiceKey(draftModelKey)
+                            val (srv, agentProv) = decodeAgentChoiceKey(draftAgentKey)
+                            val (modelProv, mod) = decodeModelChoiceKey(draftModelKey)
+                            val resolvedServer = srv.ifBlank {
+                                if (draftModelKey.isNotBlank()) {
+                                    catalog.firstOrNull { ag -> ag.models.any { it.value == draftModelKey } }?.runnerServerId.orEmpty()
+                                } else {
+                                    ""
+                                }
+                            }
                             onSaveAgentOverride(
                                 AgentModelBinding(
-                                    runnerServerId = draftRunner,
-                                    provider = prov,
+                                    runnerServerId = resolvedServer,
+                                    provider = modelProv.ifBlank { agentProv },
                                     model = mod,
                                 ),
                             )

@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -296,14 +297,86 @@ private fun RenderNode(
             }
         }
 
+        is A2uiNode.Grid -> {
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val twoColMin = ComponentSizes.EmptyGlyphCircle * 8
+                val threeColMin = ComponentSizes.EmptyGlyphCircle * 10
+                val fourColMin = ComponentSizes.EmptyGlyphCircle * 14
+                val effectiveCols = when {
+                    node.columns <= 1 || maxWidth < twoColMin -> 1
+                    node.columns == 2 -> 2
+                    node.columns == 3 -> if (maxWidth >= threeColMin) 3 else 2
+                    else -> when {
+                        maxWidth >= fourColMin -> 4
+                        maxWidth >= twoColMin -> 2
+                        else -> 1
+                    }
+                }
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(spacing.sm),
+                ) {
+                    if (effectiveCols <= 1) {
+                        for (childId in node.children) {
+                            RenderNode(childId, document, liveData, pendingActions, onDataChange, onEmitAction)
+                        }
+                    } else {
+                        for (rowItems in node.children.chunked(effectiveCols)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                                verticalAlignment = Alignment.Top,
+                            ) {
+                                for (childId in rowItems) {
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        RenderNode(childId, document, liveData, pendingActions, onDataChange, onEmitAction)
+                                    }
+                                }
+                                repeat(effectiveCols - rowItems.size) {
+                                    Box(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         is A2uiNode.Card -> {
             val cardShape = LocalCardShape.current
+            val (cardBg, cardBorder, cardTitleColor) = when (node.tone) {
+                A2uiTone.MUTED -> Triple(
+                    MaterialTheme.colorScheme.surfaceContainerLow,
+                    MaterialTheme.colorScheme.outlineVariant,
+                    MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                A2uiTone.PRIMARY, A2uiTone.SUCCESS -> Triple(
+                    MaterialTheme.colorScheme.surface,
+                    MaterialTheme.colorScheme.primary,
+                    MaterialTheme.colorScheme.primary,
+                )
+                A2uiTone.WARNING -> Triple(
+                    MaterialTheme.colorScheme.surface,
+                    MaterialTheme.colorScheme.onSecondaryContainer,
+                    MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+                A2uiTone.DANGER -> Triple(
+                    MaterialTheme.colorScheme.surface,
+                    MaterialTheme.colorScheme.error,
+                    MaterialTheme.colorScheme.error,
+                )
+                A2uiTone.DEFAULT -> Triple(
+                    MaterialTheme.colorScheme.surface,
+                    MaterialTheme.colorScheme.outlineVariant,
+                    MaterialTheme.colorScheme.primary,
+                )
+            }
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = cardShape,
-                color = MaterialTheme.colorScheme.surface,
-                shadowElevation = RelayElevations.Card,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                color = cardBg,
+                shadowElevation = if (node.tone == A2uiTone.MUTED) RelayElevations.Card * 0f else RelayElevations.Card,
+                border = BorderStroke(1.dp, cardBorder),
             ) {
                 Column(
                     modifier = Modifier.padding(horizontal = spacing.lg14, vertical = spacing.md),
@@ -314,7 +387,7 @@ private fun RenderNode(
                             text = node.title,
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = cardTitleColor,
                         )
                     }
                     for (childId in node.children) {
@@ -968,22 +1041,31 @@ private fun RenderNode(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .then(
+                                if (node.multiline) {
+                                    Modifier.heightIn(min = spacing.xxxl + spacing.xl)
+                                } else {
+                                    Modifier
+                                },
+                            )
                             .padding(horizontal = spacing.md10, vertical = spacing.sm),
-                        contentAlignment = Alignment.CenterStart,
+                        contentAlignment = if (node.multiline) Alignment.TopStart else Alignment.CenterStart,
                     ) {
                         if (current.isEmpty() && node.placeholder.isNotBlank()) {
                             Text(
                                 text = node.placeholder,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
+                                maxLines = if (node.multiline) 2 else 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
                         BasicTextField(
                             value = current,
                             onValueChange = { onDataChange(node.bindingPath, JsonPrimitive(it)) },
-                            singleLine = true,
+                            singleLine = !node.multiline,
+                            minLines = if (node.multiline) node.minLines else 1,
+                            maxLines = if (node.multiline) (node.minLines * 2).coerceAtLeast(8) else 1,
                             textStyle = MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.onSurface),
                             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                             modifier = Modifier

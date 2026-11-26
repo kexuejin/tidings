@@ -54,7 +54,17 @@ public sealed class A2uiNode {
 
     public data class Column(override val id: String, val children: List<String>) : A2uiNode()
     public data class Row(override val id: String, val children: List<String>) : A2uiNode()
-    public data class Card(override val id: String, val title: String?, val children: List<String>) : A2uiNode()
+    public data class Grid(
+        override val id: String,
+        val columns: Int = 2,
+        val children: List<String>,
+    ) : A2uiNode()
+    public data class Card(
+        override val id: String,
+        val title: String?,
+        val children: List<String>,
+        val tone: A2uiTone = A2uiTone.DEFAULT,
+    ) : A2uiNode()
     public data class ListContainer(override val id: String, val children: List<String>) : A2uiNode()
     public data class Tabs(override val id: String, val tabs: List<A2uiTabItem>) : A2uiNode()
     public data class Collapsible(
@@ -165,6 +175,8 @@ public sealed class A2uiNode {
         val bindingPath: String,
         val placeholder: String = "",
         val defaultValue: String = "",
+        val multiline: Boolean = false,
+        val minLines: Int = 1,
     ) : A2uiNode()
 
     public data class ConfirmAction(
@@ -444,7 +456,17 @@ public object A2uiDocumentParser {
         return when (compType) {
             "Column" -> A2uiNode.Column(id, obj.stringList("children"))
             "Row" -> A2uiNode.Row(id, obj.stringList("children"))
-            "Card" -> A2uiNode.Card(id, obj.str("title"), obj.stringList("children"))
+            "Grid" -> A2uiNode.Grid(
+                id = id,
+                columns = ((obj["columns"] as? JsonPrimitive)?.content?.toIntOrNull() ?: 2).coerceIn(1, 4),
+                children = obj.stringList("children"),
+            )
+            "Card" -> A2uiNode.Card(
+                id = id,
+                title = obj.str("title"),
+                children = obj.stringList("children"),
+                tone = parseTone(obj.str("tone")),
+            )
             "List" -> A2uiNode.ListContainer(id, obj.stringList("children"))
             "Tabs" -> {
                 val tabsArr = obj["tabs"] as? JsonArray ?: JsonArray(emptyList())
@@ -551,13 +573,19 @@ public object A2uiDocumentParser {
                     filterByPath = obj.str("filterByPath"),
                 )
             }
-            "TextInput" -> A2uiNode.TextInput(
-                id = id,
-                label = obj["label"] ?: JsonPrimitive(""),
-                bindingPath = obj.str("bindingPath") ?: obj.str("path") ?: id,
-                placeholder = obj.str("placeholder").orEmpty(),
-                defaultValue = obj.str("defaultValue").orEmpty(),
-            )
+            "TextInput" -> {
+                val multiline = (obj["multiline"] as? JsonPrimitive)?.booleanOrNull ?: false
+                val rawMinLines = (obj["minLines"] as? JsonPrimitive)?.content?.toIntOrNull()
+                A2uiNode.TextInput(
+                    id = id,
+                    label = obj["label"] ?: JsonPrimitive(""),
+                    bindingPath = obj.str("bindingPath") ?: obj.str("path") ?: id,
+                    placeholder = obj.str("placeholder").orEmpty(),
+                    defaultValue = obj.rawStr("defaultValue").orEmpty(),
+                    multiline = multiline,
+                    minLines = (rawMinLines ?: if (multiline) 4 else 1).coerceIn(1, 12),
+                )
+            }
             "ConfirmAction" -> A2uiNode.ConfirmAction(
                 id = id,
                 label = obj["label"] ?: JsonPrimitive("Confirm"),
@@ -573,6 +601,7 @@ public object A2uiDocumentParser {
     private fun childIdsOf(node: A2uiNode): List<String> = when (node) {
         is A2uiNode.Column -> node.children
         is A2uiNode.Row -> node.children
+        is A2uiNode.Grid -> node.children
         is A2uiNode.Card -> node.children
         is A2uiNode.ListContainer -> node.children
         is A2uiNode.Tabs -> node.tabs.map { it.childId }

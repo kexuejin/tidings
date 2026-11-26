@@ -77,146 +77,497 @@ function renderTeamWebConsoleHtml(): string {
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
-<title>Team Bot · 独立控制台</title>
+<title>Team Bot · 研发团队控制台</title>
 <style>
-:root{--bg:#FAFAF8;--surface:#FFFFFF;--surface2:#F0EFE9;--text:#1A1C1A;--muted:#5C5F5C;--pri:#2D6A4F;--on-pri:#FFFFFF;--pri-c:#B7E4C7;--on-pri-c:#1B4332;--danger:#E63946;--hair:rgba(0,0,0,.08);--r:12px}
-@media(prefers-color-scheme:dark){:root{--bg:#121413;--surface:#232625;--surface2:#2A2C2B;--text:#E8E8E6;--muted:#A0A3A0;--pri:#74C69D;--on-pri:#003826;--pri-c:#1B4332;--on-pri-c:#B7E4C7;--danger:#FFB4AB;--hair:rgba(255,255,255,.09)}}
+:root{
+  --bg:#F7F7F5;--card:#FFFFFF;--muted:#EFEFED;--surface2:#F3F3F0;
+  --fg:#181918;--sub:#646764;--border:rgba(24,25,24,.10);
+  --pri:#2563EB;--on-pri:#FFFFFF;--pri-s:rgba(37,99,235,.10);
+  --ok:#16A34A;--ok-s:rgba(22,163,74,.12);
+  --warn:#D97706;--warn-s:rgba(217,119,6,.13);
+  --err:#DC2626;--err-s:rgba(220,38,38,.11);
+  --r:12px;--mono:ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+@media(prefers-color-scheme:dark){
+  :root{
+    --bg:#0E100F;--card:#161918;--muted:#1D201F;--surface2:#141716;
+    --fg:#ECEEEB;--sub:#969B96;--border:rgba(255,255,255,.09);
+    --pri:#3B82F6;--on-pri:#FFFFFF;--pri-s:rgba(59,130,246,.16);
+    --ok:#22C55E;--ok-s:rgba(34,197,94,.16);
+    --warn:#F59E0B;--warn-s:rgba(245,158,11,.16);
+    --err:#F87171;--err-s:rgba(248,113,113,.16);
+  }
+}
 *{box-sizing:border-box;margin:0;padding:0}
-body{font:14px/1.5 -apple-system,"PingFang SC",system-ui,sans-serif;background:var(--bg);color:var(--text);display:flex;min-height:100vh}
-aside{width:220px;border-right:1px solid var(--hair);padding:20px 14px;display:flex;flex-direction:column;gap:6px;background:var(--surface)}
-.brand{font-weight:700;font-size:15px;padding:4px 8px 12px;display:flex;align-items:center;gap:8px}
-.dot{width:8px;height:8px;border-radius:99px;background:#2E9E5B}
-.nav{border:0;background:transparent;color:var(--muted);text-align:left;padding:9px 12px;border-radius:10px;cursor:pointer;font:inherit;font-weight:500}
-.nav.active{background:var(--pri-c);color:var(--on-pri-c);font-weight:600}
-main{flex:1;padding:24px 28px;max-width:860px}
-h1{font-size:20px;font-weight:600;margin-bottom:4px}
-.sub{color:var(--muted);font-size:13px;margin-bottom:18px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:18px}
-.stat{background:var(--surface);border:1px solid var(--hair);border-radius:var(--r);padding:14px 16px}
-.stat .k{font-size:12px;color:var(--muted)}
-.stat .v{font-size:22px;font-weight:700;margin-top:4px}
-.card{background:var(--surface);border:1px solid var(--hair);border-radius:var(--r);padding:16px 18px;margin-bottom:14px}
-.card h2{font-size:13px;font-weight:600;color:var(--pri);margin-bottom:12px}
-.row{display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid var(--hair)}
-.row:first-of-type{border-top:0}
-label{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
-input,select{width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--hair);background:var(--bg);color:var(--text);font:inherit;margin-bottom:10px}
-.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.actions{display:flex;justify-content:flex-end;gap:10px;margin-top:10px}
-.btn{padding:8px 16px;border-radius:99px;border:1px solid var(--hair);background:transparent;color:var(--text);cursor:pointer;font:inherit;font-weight:500}
+body{font:13.5px/1.5 -apple-system,"PingFang SC",system-ui,sans-serif;background:var(--bg);color:var(--fg);min-height:100vh}
+.wrap{max-width:1240px;margin:0 auto;padding:18px 20px 36px}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.brand{display:flex;align-items:center;gap:10px}
+.brand h1{font-size:17px;font-weight:700;letter-spacing:-.01em}
+.live-pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:99px;font-size:11.5px;font-weight:500;background:var(--pri-s);color:var(--pri);cursor:pointer;border:0}
+.live-pill.paused{background:var(--muted);color:var(--sub)}
+.dot{width:7px;height:7px;border-radius:99px;background:var(--ok)}
+.live-pill.paused .dot{background:var(--sub)}
+.subtabs{display:inline-flex;gap:4px;background:var(--muted);padding:4px;border-radius:10px;margin-bottom:16px}
+.subtab{border:0;background:transparent;color:var(--sub);padding:6px 14px;border-radius:8px;cursor:pointer;font:inherit;font-size:13px;font-weight:500}
+.subtab.active{background:var(--card);color:var(--fg);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.bar-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;gap:5px;padding:6px 13px;border-radius:99px;border:1px solid var(--border);background:var(--card);color:var(--fg);cursor:pointer;font:inherit;font-size:12.5px;font-weight:500}
+.btn:hover{filter:brightness(1.04)}
 .btn.pri{background:var(--pri);color:var(--on-pri);border-color:var(--pri)}
-.btn.danger{border-color:var(--danger);color:var(--danger)}
-.toast{font-size:12px;color:var(--pri);margin-left:auto}
-.hidden{display:none}
+.btn.danger{border-color:var(--err);color:var(--err);background:var(--err-s)}
+.btn.sm{padding:4px 10px;font-size:11.5px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.toast{font-size:12px;color:var(--ok);margin-right:4px}
+.hidden{display:none!important}
+
+/* Role Station Strip */
+.stations{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:16px}
+@media(max-width:760px){.stations{grid-template-columns:1fr}}
+.station{background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.station.working{border-color:var(--pri)}
+.station.reviewing{border-color:var(--warn)}
+.st-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.st-name{font-weight:600;font-size:13.5px}
+.st-meta{font-family:var(--mono);font-size:11.5px;color:var(--sub);word-break:break-word}
+.pill{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:600;width:fit-content}
+.pill.muted{background:var(--muted);color:var(--sub)}
+.pill.pri{background:var(--pri-s);color:var(--pri)}
+.pill.ok{background:var(--ok-s);color:var(--ok)}
+.pill.warn{background:var(--warn-s);color:var(--warn)}
+.pill.err{background:var(--err-s);color:var(--err)}
+
+/* New Task Composer */
+.composer{background:var(--card);border:1px solid var(--pri);border-radius:var(--r);padding:14px 16px;margin-bottom:16px}
+.composer h3{font-size:13.5px;font-weight:600;margin-bottom:10px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:680px){.grid2{grid-template-columns:1fr}}
+label{display:block;font-size:11.5px;font-weight:500;color:var(--sub);margin-bottom:4px}
+input,select,textarea{width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--fg);font:inherit;font-size:13px;margin-bottom:10px}
+textarea{font-family:var(--mono);font-size:12.5px;line-height:1.55;resize:vertical}
+
+/* 4-Stage Kanban */
+.kanban{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:start}
+@media(max-width:1060px){.kanban{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){.kanban{grid-template-columns:1fr}}
+.lane{background:var(--surface2);border:1px solid var(--border);border-radius:var(--r);padding:10px;display:flex;flex-direction:column;gap:8px;min-height:140px}
+.lane-head{display:flex;align-items:center;justify-content:space-between;padding:2px 4px 4px;font-size:12.5px;font-weight:600;color:var(--sub)}
+.lane-count{font-size:11px;padding:1px 7px;border-radius:99px;background:var(--muted);color:var(--sub)}
+.tcard{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:11px 12px;display:flex;flex-direction:column;gap:7px}
+.tcard-title{font-weight:600;font-size:13px;line-height:1.35}
+.tcard-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11.5px;color:var(--sub)}
+.tcard-sum{font-size:12px;color:var(--sub);line-height:1.45;word-break:break-word}
+.prog-track{height:4px;border-radius:99px;background:var(--muted);overflow:hidden}
+.prog-fill{height:100%;border-radius:99px;background:linear-gradient(90deg,var(--pri),#60A5FA)}
+details.tl{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:6px 9px}
+details.tl summary{cursor:pointer;font-size:11.5px;color:var(--sub);list-style:none;display:flex;justify-content:space-between}
+.tl-list{margin-top:6px;padding-top:6px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:4px;font-size:11.5px;color:var(--sub)}
+.tcard-foot{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;padding-top:4px;border-top:1px solid var(--border)}
+.empty-lane{font-size:12px;color:var(--sub);padding:14px 6px;text-align:center}
+
+/* Cards & Forms */
+.card{background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:15px 17px;margin-bottom:12px}
+.card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+.card-head h2{font-size:14px;font-weight:600}
+.skill-grid{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 12px}
+.skill-chip{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);font-size:12px;cursor:pointer;user-select:none}
+.skill-chip.on{border-color:var(--pri);background:var(--pri-s);color:var(--pri);font-weight:500}
+.skill-chip input{width:auto;margin:0}
+.switch-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 0}
+.adv{border:1px solid var(--border);border-radius:8px;padding:8px 12px;background:var(--bg);margin-top:6px}
+.adv summary{cursor:pointer;font-size:12px;font-weight:500;color:var(--sub)}
+.adv-body{margin-top:10px}
+.footbar{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:10px}
+a.tlink{color:var(--pri);text-decoration:none;font-size:11.5px;font-weight:500}
+a.tlink:hover{text-decoration:underline}
 </style>
 </head>
 <body>
-<aside>
-  <div class="brand"><span class="dot"></span>Team Bot 控制台</div>
-  <button class="nav active" id="nav-board" onclick="switchTab('board')">团队实时看板</button>
-  <button class="nav" id="nav-settings" onclick="switchTab('settings')">角色与模型配置</button>
-</aside>
-<main>
+<div class="wrap">
+  <div class="topbar">
+    <div class="brand">
+      <h1>Team Bot 研发团队</h1>
+      <button class="live-pill" id="live-pill" onclick="toggleLive()"><span class="dot"></span><span id="live-label">自动刷新 3s</span></button>
+    </div>
+    <div class="bar-actions">
+      <span class="toast" id="global-toast"></span>
+      <button class="btn pri" onclick="toggleComposer()">+ 新建任务</button>
+      <button class="btn" onclick="loadState(true)">刷新</button>
+      <button class="btn danger hidden" id="btn-stop-all" onclick="doAction('team-bot-board','stop_all_jobs',{})">停止全部</button>
+    </div>
+  </div>
+
+  <div class="subtabs">
+    <button class="subtab active" id="tab-board" onclick="switchTab('board')">团队看板</button>
+    <button class="subtab" id="tab-prompts" onclick="switchTab('prompts')">角色与 Prompt</button>
+    <button class="subtab" id="tab-settings" onclick="switchTab('settings')">智能体与模型</button>
+  </div>
+
+  <!-- VIEW 1: 4-Stage Kanban -->
   <section id="view-board">
-    <h1>团队实时看板</h1>
-    <div class="sub">独立插件控制台 · 与 Tenon 聊天内 A2UI 卡片共享同一运行态</div>
-    <div class="grid">
-      <div class="stat"><div class="k">运行状态</div><div class="v" id="st-status">-</div></div>
-      <div class="stat"><div class="k">活跃任务</div><div class="v" id="st-jobs">0</div></div>
-      <div class="stat"><div class="k">最大交接轮数</div><div class="v" id="st-hops">6</div></div>
-      <div class="stat"><div class="k">已挂载 Runner</div><div class="v" id="st-runners" style="font-size:15px">-</div></div>
+    <div id="composer-box" class="composer hidden">
+      <h3>新建研发任务（同步群聊并写入看板）</h3>
+      <label>任务标题</label>
+      <input id="nt-title" placeholder="例如：新增导出 Markdown 报表功能并补齐单元测试"/>
+      <label>需求说明 / 验收标准</label>
+      <textarea id="nt-prompt" rows="3" placeholder="描述目标文件、约束条件或测试要求…"></textarea>
+      <div class="grid2">
+        <div>
+          <label>目标会话 / 工作区</label>
+          <select id="nt-conv"></select>
+        </div>
+        <div>
+          <label>首棒负责人</label>
+          <select id="nt-role"></select>
+        </div>
+      </div>
+      <div class="footbar">
+        <button class="btn" onclick="toggleComposer(false)">取消</button>
+        <button class="btn" onclick="submitNewTask(false)">加入待规划</button>
+        <button class="btn pri" onclick="submitNewTask(true)">立即派单执行</button>
+      </div>
     </div>
-    <div class="card">
-      <h2>团队成员槽位</h2>
-      <div id="board-roles"></div>
-    </div>
-    <div class="actions">
-      <span class="toast" id="board-toast"></span>
-      <button class="btn" onclick="loadState()">刷新</button>
-      <button class="btn danger" id="btn-stop" onclick="stopAll()">停止全部任务</button>
+
+    <div class="stations" id="stations-grid"></div>
+    <div class="kanban" id="kanban-grid"></div>
+
+    <div class="card" style="margin-top:14px">
+      <div class="card-head" style="margin-bottom:4px">
+        <h2 style="font-size:13px">已绑定工作区会话</h2>
+        <button class="btn sm" id="btn-clear-done" onclick="doAction('team-bot-board','clear_done_tasks',{})">清理已完成</button>
+      </div>
+      <div id="ws-list" style="font-size:12px;color:var(--sub)"></div>
     </div>
   </section>
-  <section id="view-settings" class="hidden">
-    <h1>角色与模型配置</h1>
-    <div class="sub">保存后立即生效，无需重启 Tenon 客户端</div>
+
+  <!-- VIEW 2: Role Prompts & Skills -->
+  <section id="view-prompts" class="hidden">
     <div class="card">
-      <h2>全局编排</h2>
-      <label>单次流水线最大交接轮数（1–12）</label>
-      <input id="inp-hops" type="number" min="1" max="12" value="6"/>
+      <div class="switch-row">
+        <div>
+          <div style="font-weight:600;font-size:13.5px">自动读取仓库 AGENTS.md / CLAUDE.md</div>
+          <div style="font-size:12px;color:var(--sub)">当会话绑定本地代码仓目录时，自动将根目录规范注入各角色上下文</div>
+        </div>
+        <input type="checkbox" id="chk-agents-md" style="width:18px;height:18px;margin:0"/>
+      </div>
+    </div>
+
+    <div id="prompts-roles"></div>
+
+    <div class="card">
+      <details>
+        <summary style="cursor:pointer;font-weight:600;font-size:13.5px">+ 新建自定义 Skill（可复用到任意角色）</summary>
+        <div style="margin-top:12px">
+          <div class="grid2">
+            <div><label>Skill 名称</label><input id="sk-name" placeholder="例如：禁止改动数据库迁移"/></div>
+            <div><label>创建后默认挂载给</label><select id="sk-role"></select></div>
+          </div>
+          <label>规则说明</label>
+          <textarea id="sk-content" rows="3" placeholder="输入具体约束说明…"></textarea>
+          <div class="footbar"><button class="btn pri" onclick="createCustomSkill()">创建 Skill</button></div>
+        </div>
+      </details>
+    </div>
+
+    <div class="footbar">
+      <button class="btn pri" onclick="savePrompts()">保存 Prompt 与 Skill</button>
+    </div>
+  </section>
+
+  <!-- VIEW 3: 2-Level Cascaded Agent -> Model -->
+  <section id="view-settings" class="hidden">
+    <div class="card" style="background:var(--surface2)">
+      <div style="font-size:12.5px;color:var(--sub)" id="def-hint">未单独覆盖时，角色自动继承全局/插件默认智能体与模型。</div>
     </div>
     <div id="settings-roles"></div>
-    <div class="actions">
-      <span class="toast" id="settings-toast"></span>
-      <button class="btn pri" onclick="saveSettings()">保存配置</button>
+    <div class="card">
+      <details class="adv" style="border:0;padding:0;background:transparent">
+        <summary>全局编排高级设置（最大交接棒数）</summary>
+        <div class="adv-body">
+          <label>单次流水线最大交接轮数</label>
+          <select id="inp-hops">
+            <option value="2">2 轮（轻量单次审查）</option>
+            <option value="4">4 轮（标准开发 + 审查，推荐）</option>
+            <option value="6">6 轮（复杂需求多轮返工）</option>
+            <option value="8">8 轮（深度迭代）</option>
+            <option value="12">12 轮（上限）</option>
+          </select>
+        </div>
+      </details>
+    </div>
+    <div class="footbar">
+      <button class="btn" onclick="doAction('team-bot-settings','refresh_models',{})">同步真实模型</button>
+      <button class="btn pri" onclick="saveSettings()">保存角色配置</button>
     </div>
   </section>
-</main>
+</div>
 <script>
-let current = null;
+let state = null;
+let activeTab = 'board';
+let autoRefresh = true;
+let dirtyPrompts = false;
+let dirtySettings = false;
+
 function esc(s){return String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]))}
+function fmtClock(ts){
+  if(!ts)return '';
+  const d=new Date(ts);
+  return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+':'+String(d.getSeconds()).padStart(2,'0');
+}
+function toast(msg){
+  const el=document.getElementById('global-toast');
+  el.textContent=msg||'';
+  if(msg)setTimeout(()=>{if(el.textContent===msg)el.textContent='';},4000);
+}
 function switchTab(t){
-  document.getElementById('view-board').classList.toggle('hidden',t!=='board');
-  document.getElementById('view-settings').classList.toggle('hidden',t!=='settings');
-  document.getElementById('nav-board').classList.toggle('active',t==='board');
-  document.getElementById('nav-settings').classList.toggle('active',t==='settings');
+  activeTab=t;
+  for(const k of ['board','prompts','settings']){
+    document.getElementById('view-'+k).classList.toggle('hidden',k!==t);
+    document.getElementById('tab-'+k).classList.toggle('active',k===t);
+  }
+  if(state){
+    if(t==='prompts'&&!dirtyPrompts)renderPrompts();
+    if(t==='settings'&&!dirtySettings)renderSettings();
+  }
 }
-async function loadState(){
-  const res = await fetch('/ui/api/state');
-  current = await res.json();
-  document.getElementById('st-status').textContent = current.status === 'WORKING' ? '执行中' : '空闲待命';
-  document.getElementById('st-jobs').textContent = String((current.activeJobs||[]).length);
-  document.getElementById('st-hops').textContent = String(current.maxHops);
-  document.getElementById('st-runners').textContent = (current.runners||[]).join(', ') || '未挂载';
-  document.getElementById('btn-stop').disabled = (current.activeJobs||[]).length === 0;
-  document.getElementById('board-roles').innerHTML = (current.roles||[]).map(r => {
-    const rn = r.runner ? r.effectiveRunner : (r.effectiveRunner + '（跟随默认）');
-    const md = r.effectiveModel ? (' / ' + r.effectiveModel) : ' / 默认模型';
-    return '<div class="row"><div><b>@'+esc(r.roleId)+'</b> · '+esc(r.displayName)+'</div><div style="color:var(--muted)">'+esc(rn+md)+' · '+(r.isolation==='worktree'?'Worktree':'共享目录')+'</div></div>';
+function toggleLive(){
+  autoRefresh=!autoRefresh;
+  document.getElementById('live-pill').classList.toggle('paused',!autoRefresh);
+  document.getElementById('live-label').textContent=autoRefresh?'自动刷新 3s':'已暂停刷新';
+}
+function toggleComposer(force){
+  const box=document.getElementById('composer-box');
+  const show=typeof force==='boolean'?force:box.classList.contains('hidden');
+  box.classList.toggle('hidden',!show);
+}
+
+async function doAction(surfaceId,actionId,dataModel){
+  const res=await fetch('/ui/action',{
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({surfaceId,actionId,dataModel})
+  });
+  const out=await res.json();
+  toast(out.notice||'已更新');
+  dirtyPrompts=false;
+  dirtySettings=false;
+  await loadState(true);
+}
+
+async function loadState(forceRerender=false){
+  const res=await fetch('/ui/api/state');
+  state=await res.json();
+  renderBoard();
+  if(forceRerender||(!dirtyPrompts&&activeTab==='prompts'))renderPrompts();
+  if(forceRerender||(!dirtySettings&&activeTab==='settings'))renderSettings();
+}
+
+function renderBoard(){
+  if(!state)return;
+  const jobs=state.activeJobs||[];
+  document.getElementById('btn-stop-all').classList.toggle('hidden',jobs.length===0);
+
+  // Composer selects
+  const convs=state.conversations||[];
+  const ntConv=document.getElementById('nt-conv');
+  const prevConv=ntConv.value;
+  ntConv.innerHTML=(convs.length?convs:[{conversationId:'group:team-board',projectPath:null}]).map(c=>
+    '<option value="'+esc(c.conversationId)+'">'+esc(c.conversationId+(c.projectPath?'（'+c.projectPath+'）':'（Scratch）'))+'</option>'
+  ).join('');
+  if(prevConv&&Array.from(ntConv.options).some(o=>o.value===prevConv))ntConv.value=prevConv;
+
+  const roles=state.roles||[];
+  const ntRole=document.getElementById('nt-role');
+  const prevRole=ntRole.value;
+  ntRole.innerHTML=roles.map(r=>'<option value="'+esc(r.roleId)+'">@'+esc(r.roleId)+' · '+esc(r.displayName)+'</option>').join('');
+  if(prevRole&&Array.from(ntRole.options).some(o=>o.value===prevRole))ntRole.value=prevRole;
+
+  // 3-Role Stations
+  document.getElementById('stations-grid').innerHTML=roles.map(r=>{
+    const active=r.activeJob;
+    const isRev=active&&r.roleId==='reviewer';
+    const cls=active?(isRev?'station reviewing':'station working'):'station';
+    const sec=active?Math.max(1,Math.round((Date.now()-active.startedAt)/1000)):0;
+    const badge=active?(isRev?'<span class="pill warn">● 审查中 '+sec+'s</span>':'<span class="pill pri">● 工作中 '+sec+'s</span>'):'<span class="pill muted">● 空闲</span>';
+    const src=r.isOverridden?'<span class="pill pri">已覆盖</span>':'<span class="pill muted">跟随默认</span>';
+    return '<div class="'+cls+'"><div class="st-head"><span class="st-name">@'+esc(r.roleId)+' · '+esc(r.displayName)+'</span>'+badge+'</div>'+
+      '<div class="st-meta">'+esc(r.displayLabel||'-')+'</div><div>'+src+'</div></div>';
   }).join('');
-  document.getElementById('inp-hops').value = String(current.maxHops);
-  const runners = (current.runners && current.runners.length) ? current.runners : ['t3code'];
-  const targetsByRunner = current.targetsByRunner || {};
-  const defRunner = (current.defaultAgent && current.defaultAgent.runner) || runners[0] || '自动';
-  const defModel = (current.defaultAgent && current.defaultAgent.model) || '引擎默认';
-  document.getElementById('settings-roles').innerHTML = (current.roles||[]).map(r => {
-    const roleRunners = Array.from(new Set([...runners, r.runner].filter(Boolean)));
-    const runnerOpts = '<option value=""'+(!r.runner?' selected':'')+'>跟随插件默认（'+esc(defRunner)+'）</option>' +
-      roleRunners.map(id => '<option value="'+esc(id)+'"'+(r.runner===id?' selected':'')+'>'+esc(id)+'</option>').join('');
-    const effRunner = r.effectiveRunner || runners[0] || '';
-    const liveTargets = Array.isArray(targetsByRunner[effRunner]) ? targetsByRunner[effRunner] : [];
-    const curKey = r.model ? (r.provider ? (r.provider + '::' + r.model) : r.model) : '';
-    const seenKeys = new Set(['']);
-    let modelOpts = '<option value=""'+(!curKey?' selected':'')+'>跟随默认模型（'+esc(defModel)+'）</option>';
-    for (const t of liveTargets) {
-      const k = t.provider ? (t.provider + '::' + t.model) : t.model;
-      if (!k || seenKeys.has(k)) continue;
-      seenKeys.add(k);
-      modelOpts += '<option value="'+esc(k)+'"'+(curKey===k?' selected':'')+'>'+esc(t.label)+'</option>';
-    }
-    if (curKey && !seenKeys.has(curKey)) {
-      modelOpts += '<option value="'+esc(curKey)+'" selected>当前已配置：'+esc(r.provider ? (r.provider+' · '+r.model) : r.model)+'</option>';
-    }
-    return '<div class="card"><h2>@'+esc(r.roleId)+' · '+esc(r.displayName)+'</h2><div class="form-grid">'+
-      '<div><label>执行引擎（Runner MCP）</label><select data-k="role_'+esc(r.roleId)+'_runner">'+runnerOpts+'</select></div>'+
-      '<div><label>工作区隔离</label><select data-k="role_'+esc(r.roleId)+'_isolation"><option value="none"'+(r.isolation!=='worktree'?' selected':'')+'>共享工作区</option><option value="worktree"'+(r.isolation==='worktree'?' selected':'')+'>Git Worktree</option></select></div>'+
-      '<div><label>智能体与模型（实时同步自 '+esc(effRunner)+'）</label><select data-k="role_'+esc(r.roleId)+'_model">'+modelOpts+'</select></div>'+
-      '<div><label>自定义模型 ID（可选）</label><input data-k="role_'+esc(r.roleId)+'_model_custom" value="" placeholder="留空使用上方下拉选择"/></div>'+
-    '</div></div>';
+
+  // 4-Stage Kanban
+  const tasks=state.tasks||[];
+  const lanes=[
+    {id:'backlog',title:'待规划 / 排队',empty:'暂无待规划任务，点右上角「+ 新建任务」或在群里 @chief'},
+    {id:'developing',title:'开发中',empty:'当前无进行中的开发任务'},
+    {id:'review',title:'审查 / 待确认',empty:'当前无待审查或待确认任务'},
+    {id:'done',title:'已完成 / 异常',empty:'尚无已完成记录'}
+  ];
+  document.getElementById('kanban-grid').innerHTML=lanes.map(l=>{
+    const items=tasks.filter(t=>t.lane===l.id);
+    const body=items.length?items.map(t=>renderTaskCard(t,l.id)).join(''):'<div class="empty-lane">'+esc(l.empty)+'</div>';
+    return '<div class="lane"><div class="lane-head"><span>'+esc(l.title)+'</span><span class="lane-count">'+items.length+'</span></div>'+body+'</div>';
+  }).join('');
+
+  const bound=convs.filter(c=>c.projectPath);
+  document.getElementById('ws-list').innerHTML=bound.length
+    ? bound.map(c=>'<div><code>'+esc(c.conversationId)+'</code> → '+esc(c.projectPath)+'（'+esc(c.mode)+'）</div>').join('')
+    : '尚无绑定目录的会话。在群聊或私聊发送 <code>/use &lt;项目路径&gt;</code> 即可绑定代码仓库。';
+  document.getElementById('btn-clear-done').classList.toggle('hidden',!tasks.some(t=>t.lane==='done'));
+}
+
+function renderTaskCard(t,lane){
+  const v=t.verdict||'';
+  const pillCls=(v==='PASS'||v==='APPROVED'||v==='DONE')?'ok':(v==='HALTED_MAX_HOPS'||v==='FAILED'||v==='CANCELLED')?'err':(lane==='review'?'warn':lane==='developing'?'pri':'muted');
+  const pillTxt=v||('@'+t.roleId);
+  const pct=Math.min(95,Math.max(20,Math.round(((t.hops||1)/Math.max(1,t.maxHops||4))*100)));
+  const prog=(lane==='developing'||lane==='review')?'<div class="prog-track"><div class="prog-fill" style="width:'+pct+'%"></div></div>':'';
+  const tl=(t.timeline||[]);
+  const tlHtml=tl.length?'<details class="tl"><summary><span>交接时间线（'+tl.length+' 步）</span><span>展开 ▾</span></summary><div class="tl-list">'+
+    tl.map(s=>'<div>'+esc(fmtClock(s.at))+' · <b>'+esc(s.actor)+'</b> · '+esc(s.summary)+'</div>').join('')+'</div></details>':'';
+  const ext=t.externalRef&&/^https?:\\/\\//.test(t.externalRef)?'<a class="tlink" target="_blank" href="'+esc(t.externalRef)+'">T3 线程 ↗</a>':'';
+  let btns='';
+  if(lane==='backlog')btns='<button class="btn sm pri" onclick="doAction(\\'team-bot-board\\',\\'dispatch_task:'+esc(t.runId)+'\\',{})">派单执行 ›</button>';
+  else if(lane==='developing')btns='<button class="btn sm danger" onclick="doAction(\\'team-bot-board\\',\\'stop_task:'+esc(t.runId)+'\\',{})">中止</button>';
+  else if(lane==='review')btns='<button class="btn sm pri" onclick="doAction(\\'team-bot-board\\',\\'approve_task:'+esc(t.runId)+'\\',{})">确认通过</button><button class="btn sm" onclick="doAction(\\'team-bot-board\\',\\'retry_task:'+esc(t.runId)+'\\',{})">退回</button>';
+  else if(v!=='PASS'&&v!=='APPROVED'&&v!=='DONE')btns='<button class="btn sm pri" onclick="doAction(\\'team-bot-board\\',\\'retry_task:'+esc(t.runId)+'\\',{})">重试返工</button>';
+  return '<div class="tcard">'+
+    '<div class="tcard-title">'+esc(t.title)+'</div>'+
+    '<div class="tcard-row"><span class="pill '+pillCls+'">'+esc(pillTxt)+'</span><span>'+esc((t.hops||0)+'/'+(t.maxHops||4)+' 棒')+'</span>'+(t.modelLabel?'<span>'+esc(t.modelLabel)+'</span>':'')+'</div>'+
+    prog+
+    (t.summary?'<div class="tcard-sum">'+esc(t.summary)+'</div>':'')+
+    tlHtml+
+    '<div class="tcard-foot"><span style="font-size:11px;color:var(--sub)">'+esc(t.branch||t.conversationId)+'</span><div style="display:flex;gap:6px;align-items:center">'+ext+btns+'</div></div>'+
+  '</div>';
+}
+
+async function submitNewTask(autoStart){
+  const title=document.getElementById('nt-title').value.trim();
+  const prompt=document.getElementById('nt-prompt').value.trim();
+  if(!title&&!prompt){toast('请先填写任务标题或说明');return;}
+  await doAction('team-bot-board',autoStart?'create_and_dispatch_task':'create_task',{
+    new_task_title:title,
+    new_task_prompt:prompt,
+    new_task_conversation:document.getElementById('nt-conv').value,
+    new_task_role:document.getElementById('nt-role').value,
+    autoStart
+  });
+  document.getElementById('nt-title').value='';
+  document.getElementById('nt-prompt').value='';
+  toggleComposer(false);
+}
+
+function renderPrompts(){
+  if(!state)return;
+  document.getElementById('chk-agents-md').checked=Boolean(state.autoReadRepoAgentsMd);
+  document.getElementById('chk-agents-md').onchange=()=>{dirtyPrompts=true;};
+  const skills=state.skills||[];
+  const roles=state.roles||[];
+  document.getElementById('sk-role').innerHTML='<option value="">仅加入 Skill 库</option>'+
+    roles.map(r=>'<option value="'+esc(r.roleId)+'">@'+esc(r.roleId)+' · '+esc(r.displayName)+'</option>').join('');
+  document.getElementById('prompts-roles').innerHTML=roles.map(r=>{
+    const enabled=new Set(r.enabledSkills||[]);
+    const chips=skills.map(s=>{
+      const on=enabled.has(s.id);
+      const del=!s.builtin?' <span title="删除" style="color:var(--err);margin-left:4px" onclick="event.preventDefault();event.stopPropagation();doAction(\\'team-bot-prompts\\',\\'delete_custom_skill:'+esc(s.id)+'\\',{})">×</span>':'';
+      return '<label class="skill-chip'+(on?' on':'')+'"><input type="checkbox" data-skill-role="'+esc(r.roleId)+'" data-skill-id="'+esc(s.id)+'"'+(on?' checked':'')+' onchange="dirtyPrompts=true;this.parentElement.classList.toggle(\\'on\\',this.checked)"/>'+esc(s.name)+del+'</label>';
+    }).join('');
+    return '<div class="card"><div class="card-head"><h2>@'+esc(r.roleId)+' · '+esc(r.displayName)+'</h2>'+
+      '<div style="display:flex;gap:8px;align-items:center"><span class="pill '+(r.promptCustomized?'pri':'muted')+'">'+(r.promptCustomized?'已自定义':'内置默认')+'</span>'+
+      '<button class="btn sm" onclick="doAction(\\'team-bot-prompts\\',\\'reset_prompt_'+esc(r.roleId)+'\\',{})">恢复默认</button></div></div>'+
+      '<label>系统提示词（System Prompt）</label>'+
+      '<textarea rows="6" data-prompt-role="'+esc(r.roleId)+'" oninput="dirtyPrompts=true">'+esc(r.prompt||'')+'</textarea>'+
+      '<label>挂载 Skills（勾选即注入上下文）</label><div class="skill-grid">'+chips+'</div></div>';
   }).join('');
 }
+
+async function savePrompts(){
+  const dm={autoReadRepoAgentsMd:document.getElementById('chk-agents-md').checked};
+  document.querySelectorAll('[data-prompt-role]').forEach(el=>{
+    dm['prompt_'+el.getAttribute('data-prompt-role')]=el.value;
+  });
+  for(const r of (state.roles||[])){
+    const ids=[];
+    document.querySelectorAll('[data-skill-role="'+r.roleId+'"]').forEach(chk=>{
+      if(chk.checked)ids.push(chk.getAttribute('data-skill-id'));
+    });
+    dm['skills_'+r.roleId]=ids;
+  }
+  await doAction('team-bot-prompts','save_prompts',dm);
+}
+
+async function createCustomSkill(){
+  const name=document.getElementById('sk-name').value.trim();
+  const content=document.getElementById('sk-content').value.trim();
+  const role=document.getElementById('sk-role').value;
+  if(!name||!content){toast('请填写 Skill 名称与规则说明');return;}
+  await doAction('team-bot-prompts','add_custom_skill',{new_skill_name:name,new_skill_content:content,new_skill_role:role});
+  document.getElementById('sk-name').value='';
+  document.getElementById('sk-content').value='';
+}
+
+function buildModelOptionsHtml(agentKey,curModelKey){
+  const catalog=(state&&state.agentCatalog)||[];
+  const defModel=(state&&state.defaultAgent&&state.defaultAgent.model)||'引擎默认';
+  let html='<option value=""'+(!curModelKey?' selected':'')+'>跟随默认模型（'+esc(defModel)+'）</option>';
+  const agents=agentKey?catalog.filter(a=>a.key===agentKey):catalog;
+  const seen=new Set(['']);
+  for(const a of agents){
+    for(const m of (a.models||[])){
+      if(!m.value||seen.has(m.value))continue;
+      seen.add(m.value);
+      const lbl=agentKey?m.label:(a.label+' · '+m.label);
+      html+='<option value="'+esc(m.value)+'"'+(curModelKey===m.value?' selected':'')+'>'+esc(lbl)+'</option>';
+    }
+  }
+  if(curModelKey&&!seen.has(curModelKey)){
+    html+='<option value="'+esc(curModelKey)+'" selected>当前已配置：'+esc(curModelKey)+'</option>';
+  }
+  return html;
+}
+
+function onAgentChange(roleId){
+  dirtySettings=true;
+  const agSel=document.querySelector('[data-k="role_'+roleId+'_agent"]');
+  const mdSel=document.querySelector('[data-k="role_'+roleId+'_model"]');
+  mdSel.innerHTML=buildModelOptionsHtml(agSel.value,'');
+}
+
+function renderSettings(){
+  if(!state)return;
+  const def=state.defaultAgent||{};
+  document.getElementById('def-hint').textContent='未单独覆盖时，角色自动继承全局/插件默认（'+(def.provider||def.runner||'自动')+' · '+(def.model||'引擎默认')+'）';
+  document.getElementById('inp-hops').value=String(state.maxHops||4);
+  const catalog=state.agentCatalog||[];
+  const roles=state.roles||[];
+  document.getElementById('settings-roles').innerHTML=roles.map(r=>{
+    const curAgent=r.agentKey||'';
+    const curModel=r.model?(r.provider?(r.provider+'::'+r.model):r.model):'';
+    let agOpts='<option value=""'+(!curAgent?' selected':'')+'>跟随全局/插件默认</option>'+
+      catalog.map(a=>'<option value="'+esc(a.key)+'"'+(curAgent===a.key?' selected':'')+'>'+esc(a.label)+'</option>').join('');
+    if(curAgent&&!catalog.some(a=>a.key===curAgent)){
+      agOpts+='<option value="'+esc(curAgent)+'" selected>当前已配置：'+esc(curAgent)+'</option>';
+    }
+    return '<div class="card"><div class="card-head"><h2>@'+esc(r.roleId)+' · '+esc(r.displayName)+'</h2>'+
+      '<span class="pill '+(r.isOverridden?'pri':'muted')+'">'+(r.isOverridden?'角色单独覆盖':'继承全局默认')+'</span></div>'+
+      '<div class="grid2">'+
+        '<div><label>智能体（Agent）</label><select data-k="role_'+esc(r.roleId)+'_agent" onchange="onAgentChange(\\''+esc(r.roleId)+'\\')">'+agOpts+'</select></div>'+
+        '<div><label>模型（按智能体过滤，★ 常用置顶）</label><select data-k="role_'+esc(r.roleId)+'_model" onchange="dirtySettings=true">'+buildModelOptionsHtml(curAgent,curModel)+'</select></div>'+
+      '</div>'+
+      '<details class="adv"><summary>高级选项（工作区隔离 / 自定义模型 ID）</summary><div class="adv-body grid2">'+
+        '<div><label>工作区隔离模式</label><select data-k="role_'+esc(r.roleId)+'_isolation" onchange="dirtySettings=true"><option value="none"'+(r.isolation!=='worktree'?' selected':'')+'>共享工作区（None）</option><option value="worktree"'+(r.isolation==='worktree'?' selected':'')+'>独立 Git Worktree</option></select></div>'+
+        '<div><label>自定义模型 ID（可选）</label><input data-k="role_'+esc(r.roleId)+'_model_custom" value="" placeholder="留空使用上方下拉选择" oninput="dirtySettings=true"/></div>'+
+      '</div></details></div>';
+  }).join('');
+}
+
 async function saveSettings(){
-  const dm = { maxHops: document.getElementById('inp-hops').value };
-  document.querySelectorAll('[data-k]').forEach(el => { dm[el.getAttribute('data-k')] = el.value; });
-  await fetch('/ui/action', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ surfaceId:'team-bot-settings', actionId:'save_settings', dataModel: dm }) });
-  document.getElementById('settings-toast').textContent = '配置已保存';
-  await loadState();
+  const dm={maxHops:document.getElementById('inp-hops').value};
+  document.querySelectorAll('[data-k]').forEach(el=>{dm[el.getAttribute('data-k')]=el.value;});
+  await doAction('team-bot-settings','save_settings',dm);
 }
-async function stopAll(){
-  await fetch('/ui/action', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ surfaceId:'team-bot-board', actionId:'stop_all_jobs', dataModel:{} }) });
-  document.getElementById('board-toast').textContent = '已发送停止指令';
-  await loadState();
-}
-loadState();
+
+loadState(true);
+setInterval(()=>{if(autoRefresh&&activeTab==='board')loadState(false).catch(()=>{});},3000);
 </script>
 </body>
 </html>`;

@@ -25,6 +25,7 @@ import com.kapp.tenon.generated.resources.Res
 import com.kapp.tenon.generated.resources.a2ui_page_loading
 import com.kapp.tenon.generated.resources.a2ui_page_retry
 import com.kapp.tenon.ui.theme.LocalAppSpacing
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
@@ -48,6 +49,7 @@ public fun PluginA2uiPageHost(
     client: PluginA2uiPageClient,
     modifier: Modifier = Modifier,
     scrollable: Boolean = true,
+    autoRefreshIntervalMs: Long = 0L,
 ) {
     val spacing = LocalAppSpacing.current
     val scope = rememberCoroutineScope()
@@ -66,6 +68,22 @@ public fun PluginA2uiPageHost(
         }.onFailure { err ->
             errorMessage = err.message ?: err::class.simpleName ?: "load_failed"
             loading = false
+        }
+    }
+
+    LaunchedEffect(pluginId, pageId, autoRefreshIntervalMs) {
+        if (autoRefreshIntervalMs <= 0L) return@LaunchedEffect
+        while (true) {
+            delay(autoRefreshIntervalMs)
+            if (!loading) {
+                val refreshed = client.fetchPageRaw(pluginId, pageId)
+                refreshed.onSuccess { body ->
+                    if (body != rawPayload) {
+                        rawPayload = body
+                    }
+                    errorMessage = null
+                }
+            }
         }
     }
 

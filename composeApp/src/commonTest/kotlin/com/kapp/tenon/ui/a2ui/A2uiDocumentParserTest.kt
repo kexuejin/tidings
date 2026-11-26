@@ -312,4 +312,42 @@ class A2uiDocumentParserTest {
             selMod.filteredOptions("codex").map { it.value },
         )
     }
+
+    @Test
+    fun parsesGridCardToneAndMultilineTextInputAndValidatesGridChildren() {
+        val raw = """
+            [
+              {"createSurface":{"surfaceId":"kanban-1","catalogId":"$A2UI_V09_CATALOG_ID","rootId":"root"}},
+              {
+                "updateComponents": {
+                  "surfaceId": "kanban-1",
+                  "components": [
+                    {"id":"root","component":"Grid","columns":3,"children":["lane_a","lane_b","prompt_inp"]},
+                    {"id":"lane_a","component":"Card","title":"In Progress","tone":"primary","children":["t1"]},
+                    {"id":"lane_b","component":"Card","title":"Backlog","tone":"muted","children":[]},
+                    {"id":"t1","component":"Text","text":"Implement Grid"},
+                    {"id":"prompt_inp","component":"TextInput","label":"System Prompt","bindingPath":"prompt","multiline":true,"minLines":5}
+                  ]
+                }
+              }
+            ]
+        """.trimIndent()
+        val valid = assertIs<A2uiParseResult.Valid>(A2uiDocumentParser.parseRaw(raw))
+        val grid = assertIs<A2uiNode.Grid>(valid.document.components["root"])
+        assertEquals(3, grid.columns)
+        assertEquals(listOf("lane_a", "lane_b", "prompt_inp"), grid.children)
+
+        val laneA = assertIs<A2uiNode.Card>(valid.document.components["lane_a"])
+        assertEquals(A2uiTone.PRIMARY, laneA.tone)
+        val laneB = assertIs<A2uiNode.Card>(valid.document.components["lane_b"])
+        assertEquals(A2uiTone.MUTED, laneB.tone)
+
+        val promptInp = assertIs<A2uiNode.TextInput>(valid.document.components["prompt_inp"])
+        assertTrue(promptInp.multiline)
+        assertEquals(5, promptInp.minLines)
+
+        // Dangling child inside Grid must fail closed
+        val badGrid = """[{"createSurface":{"surfaceId":"s","catalogId":"$A2UI_V09_CATALOG_ID"}},{"updateComponents":{"surfaceId":"s","components":[{"id":"root","component":"Grid","columns":2,"children":["missing"]}]}}]"""
+        assertEquals("dangling_child_ref", assertIs<A2uiParseResult.Invalid>(A2uiDocumentParser.parseRaw(badGrid)).reasonCode)
+    }
 }

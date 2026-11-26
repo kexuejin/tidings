@@ -34,7 +34,8 @@
     "webPath": "/ui",
     "pages": [
       { "id": "board", "title": "团队看板", "placement": "nav" },
-      { "id": "settings", "title": "角色与模型配置", "placement": "plugin" }
+      { "id": "prompts", "title": "角色与 Prompt", "placement": "plugin" },
+      { "id": "settings", "title": "智能体与模型", "placement": "plugin" }
     ]
   },
   "mcp": {
