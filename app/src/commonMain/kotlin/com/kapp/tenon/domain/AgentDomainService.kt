@@ -98,6 +98,21 @@ internal interface AgentDomainHost {
     /** 横切：按新 id 整条替换（乐观插入的临时 id → 真实 envelope id）。 */
     fun handleReplaceMessage(peerId: String, message: MessageUi)
 
+    /** 纯 IM Bot 入站观察口（含跨端 1:1 Bot 私聊经宿主路由）。 */
+    val onBotInboundMessage: ((
+        conversationId: String,
+        senderNodeId: String,
+        messageId: String,
+        text: String,
+        replyToMessageId: String?,
+        replyToSenderId: String?,
+        groupBotIds: Set<String>,
+    ) -> Unit)?
+        get() = null
+
+    /** 记录通过跨端 1:1 私聊与本机某个 Bot 对话的远端设备，用于将 Bot 回复回推给该设备。 */
+    fun rememberRemoteBotDmPeer(botConversationId: String, peerNodeId: String) {}
+
     /** 纯 IM Bot A2UI 卡片交互回调入口（含本机与远端手机点击转发）。 */
     val onBotCardAction: ((
         botId: String,
@@ -214,6 +229,20 @@ internal class AgentDomainService(
 
     override fun handleReplaceMessage(peerId: String, message: MessageUi) =
         host.handleReplaceMessage(peerId, message)
+
+    override val onBotInboundMessage: ((
+        conversationId: String,
+        senderNodeId: String,
+        messageId: String,
+        text: String,
+        replyToMessageId: String?,
+        replyToSenderId: String?,
+        groupBotIds: Set<String>,
+    ) -> Unit)?
+        get() = host.onBotInboundMessage
+
+    override fun rememberRemoteBotDmPeer(botConversationId: String, peerNodeId: String) =
+        host.rememberRemoteBotDmPeer(botConversationId, peerNodeId)
 
     override val onBotCardAction: ((
         botId: String,

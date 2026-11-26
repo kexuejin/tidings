@@ -104,6 +104,9 @@ internal fun AddGroupMembersDialog(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
+                                if (peer.isAgent) {
+                                    KindBadge(isAgent = true)
+                                }
                             }
                         }
                     }

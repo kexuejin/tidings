@@ -740,6 +740,15 @@ class RelayController(
         groupBotIds: Set<String>,
     ) -> Unit)? = null
 
+    private val remoteBotDmPeers = HashMap<String, MutableSet<String>>()
+
+    internal fun rememberRemoteBotDmPeer(botConversationId: String, peerNodeId: String) {
+        if (peerNodeId.isBlank() || peerNodeId == _state.value.selfNodeId) return
+        stateLock.withLock {
+            remoteBotDmPeers.getOrPut(botConversationId) { LinkedHashSet() }.add(peerNodeId)
+        }
+    }
+
     /** 纯 IM Bot A2UI 卡片交互回调入口（本地点击或远端手机点击经宿主路由）。 */
     var onBotCardAction: ((
         botId: String,
@@ -1899,10 +1908,31 @@ class RelayController(
                     }
                 }
             }
+        } else if (com.kapp.tenon.core.protocol.BotSenderId.parse(conversationId) != null) {
+            val dmPeers = stateLock.withLock { remoteBotDmPeers[conversationId]?.toList().orEmpty() }
+            if (dmPeers.isNotEmpty()) {
+                scope.launch {
+                    for (remotePeer in dmPeers) {
+                        runCatching {
+                            rt.sendDirectText(
+                                peerId = remotePeer,
+                                text = text,
+                                card = card,
+                                envelopeId = messageId,
+                                senderId = senderId,
+                            )
+                        }.onFailure { t ->
+                            diagnosticLogSink?.invoke(
+                                "BOT-HOST",
+                                "remote bot dm send failed peer=$remotePeer conv=$conversationId id=$messageId: ${t.message ?: t::class.simpleName}",
+                            )
+                        }
+                    }
+                }
+            }
         } else if (
             conversationId != currentState.selfNodeId &&
-            !ConvId.isExternalAgent(conversationId) &&
-            com.kapp.tenon.core.protocol.BotSenderId.parse(conversationId) == null
+            !ConvId.isExternalAgent(conversationId)
         ) {
             scope.launch {
                 runCatching {

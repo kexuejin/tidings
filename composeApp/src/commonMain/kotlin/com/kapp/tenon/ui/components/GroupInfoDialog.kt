@@ -854,12 +854,17 @@ private fun GroupInfoBody(
         )
     }
 
-    // 邀请新成员对话框
+    // 邀请新成员对话框（同时包含已配对设备与已注册 Bot，过滤掉已在群成员或已入驻席位）
     val addMembers = onAddMembers
     if (showAddDialog && addMembers != null) {
+        val existingIds = remember(group) {
+            group.members + group.virtualAgents.orEmpty().map {
+                com.kapp.tenon.core.protocol.BotSenderId.of(it.hostNodeId, it.agentId)
+            }
+        }
         AddGroupMembersDialog(
             peers = peers,
-            existingMembers = group.members,
+            existingMembers = existingIds,
             onDismiss = { showAddDialog = false },
             onConfirm = { toAdd ->
                 showAddDialog = false

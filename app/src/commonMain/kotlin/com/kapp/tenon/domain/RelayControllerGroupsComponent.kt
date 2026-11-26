@@ -356,11 +356,30 @@ fun handleAddGroupMembers(groupId: String, newMemberIds: List<String>) {
         host.warn(BannerMessage.GroupLeft)
         return
     }
-    val toAdd = newMemberIds.map { it.trim() }.filter { it.isNotEmpty() && !meta.hasMember(it) }.distinct()
-    if (toAdd.isEmpty()) return
+    val normalized = newMemberIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    val humansToAdd = normalized.filter { BotSenderId.parse(it) == null && !meta.hasMember(it) }
+    val existingSeats = meta.virtualAgents.orEmpty()
+    val existingSeatKeys = existingSeats.map { "${it.hostNodeId}:${it.agentId.lowercase()}" }.toHashSet()
+    val botSeatsToAdd = normalized.mapNotNull { raw ->
+        val (hostNode, botId) = BotSenderId.parse(raw) ?: return@mapNotNull null
+        val resolvedHost = hostNode ?: self
+        val key = "$resolvedHost:${botId.lowercase()}"
+        if (!existingSeatKeys.add(key)) return@mapNotNull null
+        val display = host.state.value.registeredBots
+            .firstOrNull { it.botId.equals(botId, ignoreCase = true) && (hostNode == null || it.hostNodeId == hostNode) }
+            ?.displayName
+            ?: botId
+        seatDeclarationFor(
+            agentId = botId,
+            hostNodeId = resolvedHost,
+            name = display,
+        )
+    }
+    if (humansToAdd.isEmpty() && botSeatsToAdd.isEmpty()) return
 
     val updatedMeta = meta.copy(
-        members = meta.members + toAdd,
+        members = meta.members + humansToAdd,
+        virtualAgents = (existingSeats + botSeatsToAdd).ifEmpty { null },
         rev = meta.rev + 1,
         updatedBy = self,
         updatedTs = nowMillis(),
@@ -369,13 +388,14 @@ fun handleAddGroupMembers(groupId: String, newMemberIds: List<String>) {
         settings.copy(groups = settings.groups.map { if (it.groupId == groupId) updatedMeta else it })
     }
     host.core.groupNeeds.noteKnown(updatedMeta.groupId, updatedMeta.rev)
+    val addedIds = humansToAdd + botSeatsToAdd.map { BotSenderId.of(it.hostNodeId, it.agentId) }
     handleNotice(
         ConvId.group(groupId),
         NoticeKind.GroupMembersChanged,
         // 「谁把谁加进来了」—— 只说「群成员有变化」时用户得自己去成员表比对。
-        NoticeDetail(actor = self, added = toAdd),
+        NoticeDetail(actor = self, added = addedIds),
     )
-    host.info(BannerMessage.GroupMembersAdded(toAdd.size))
+    host.info(BannerMessage.GroupMembersAdded(addedIds.size))
     host.publish()
 
     val rt = host.runtime ?: return

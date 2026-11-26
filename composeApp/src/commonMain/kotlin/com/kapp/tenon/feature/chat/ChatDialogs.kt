@@ -22,6 +22,7 @@ import com.kapp.tenon.domain.SenderIdentity
 import com.kapp.tenon.domain.conversations
 import com.kapp.tenon.domain.memberOnlineCount
 import com.kapp.tenon.domain.peer
+import com.kapp.tenon.domain.selectableChatTargets
 import com.kapp.tenon.ui.components.PkPickerDialog
 import com.kapp.tenon.ui.components.VoiceRecordDialog
 import com.kapp.tenon.ui.components.ForwardTargetDialog
@@ -135,12 +136,15 @@ internal fun ChatDialogsHost(
             group.groupId, agentSlice, settingsSlice,
         )?.wsTitle
         val localWs = agentSlice.agentWorkspaces.values.filter { it.peerId == settingsSlice.settings.nodeId }
+        val groupCandidates = remember(nodeSlice, agentSlice, settingsSlice) {
+            selectableChatTargets(nodeSlice, agentSlice, settingsSlice)
+        }
         if (groupInfoAsPage) {
             GroupInfoPage(
                 group = group,
                 selfNodeId = settingsSlice.settings.nodeId,
                 selfNick = settingsSlice.settings.nick,
-                peers = nodeSlice.peers,
+                peers = groupCandidates,
                 memberOnlineCount = memberOnlineCount,
                 onDismiss = { showGroupInfo = false },
                 onAddMembers = addMembers,
@@ -164,7 +168,7 @@ internal fun ChatDialogsHost(
                 group = group,
                 selfNodeId = settingsSlice.settings.nodeId,
                 selfNick = settingsSlice.settings.nick,
-                peers = nodeSlice.peers,
+                peers = groupCandidates,
                 memberOnlineCount = memberOnlineCount,
                 onDismiss = { showGroupInfo = false },
                 onAddMembers = addMembers,

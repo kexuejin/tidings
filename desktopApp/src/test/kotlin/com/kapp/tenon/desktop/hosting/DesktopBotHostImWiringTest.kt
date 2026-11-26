@@ -311,6 +311,94 @@ class DesktopBotHostImWiringTest {
         assertEquals("phone-owner", remoteCbUpdates[0].event.senderId)
     }
 
+    @Test
+    fun addGroupMembersWithBotsAndHumansSeatsBotsAtomically() {
+        val chief = bridge.registry.registerBot("chief", "Chief")
+        val coder = bridge.registry.registerBot("coder", "Coder")
+        bridge.syncRegisteredBotsTo(controller)
+
+        val gid = assertNotNull(controller.createGroup("Mixed Team", listOf("phone-owner")))
+        controller.addGroupMembers(gid, listOf("teammate-2", chief.senderId, coder.senderId))
+
+        val updated = controller.state.value.settings.groups.first { it.groupId == gid }
+        assertTrue("teammate-2" in updated.members)
+        assertFalse(chief.senderId in updated.members)
+        assertEquals(setOf("chief", "coder"), updated.virtualAgents.orEmpty().map { it.agentId }.toSet())
+    }
+
+    @Test
+    fun remoteMobileBotDmRoutesViaInvokeAndInboundDirectBotTextFilesUnderBotConv() {
+        val selfId = controller.state.value.selfNodeId
+        bridge.registry.registerBot("chief", "Chief")
+        bridge.syncRegisteredBotsTo(controller)
+
+        // 1. Mobile sends 1:1 Bot DM via op=task (groupId=null) -> Desktop routes into BotDeliveryBus under bot:<self>:chief.
+        val dmInvoke = Envelope(
+            v = Protocol.VERSION,
+            type = MsgTypes.AGENT_INVOKE,
+            id = "dm-inv-env-1",
+            from = "phone-owner",
+            ts = syntheticTime++,
+            payload = buildJsonObject {
+                put("invokeId", "dm-inv-1")
+                put("op", CodecInvoke.InvokeOps.TASK)
+                put("agentId", "chief")
+                put("requestedBy", "phone-owner")
+                put("deadlineMs", 30_000L)
+                put("prompt", "/bots")
+            },
+        )
+        deliverInboundEnvelope(dmInvoke)
+        val dmUpdates = bridge.bus.pollUpdates(setOf("chief"), afterOffset = 0, limit = 10, timeoutMs = 0)
+        assertEquals(1, dmUpdates.size)
+        assertEquals("command", dmUpdates[0].event.type)
+        assertEquals("bots", dmUpdates[0].event.command)
+        assertEquals("phone-owner", dmUpdates[0].event.senderId)
+        assertEquals("bot:$selfId:chief", dmUpdates[0].event.conversationId)
+
+        // 2. Receiving a direct text signed by remote host's bot files into bot:<host>:<botId>, not plain host DM.
+        val remoteHost = "desktop-host-x"
+        val remoteBotConv = "bot:$remoteHost:chief"
+        deliverInboundEnvelope(
+            Envelope(
+                v = Protocol.VERSION,
+                type = MsgTypes.MSG,
+                id = "bot-reply-1",
+                from = remoteHost,
+                ts = syntheticTime++,
+                payload = buildJsonObject {
+                    put("kind", MsgKinds.TEXT)
+                    put("text", "t3code [online]")
+                    put("senderId", remoteBotConv)
+                },
+            ),
+        )
+        val receivedBotMsgs = controller.state.value.messages[remoteBotConv].orEmpty()
+        assertEquals(1, receivedBotMsgs.size)
+        assertEquals("t3code [online]", receivedBotMsgs[0].text)
+        assertEquals(remoteBotConv, receivedBotMsgs[0].senderId)
+        assertTrue(controller.state.value.messages[remoteHost].isNullOrEmpty())
+
+        // 3. Anti-spoofing: a peer cannot file a direct message into another host's bot conversation.
+        val spoofedBotConv = "bot:other-host:chief"
+        deliverInboundEnvelope(
+            Envelope(
+                v = Protocol.VERSION,
+                type = MsgTypes.MSG,
+                id = "bot-spoof-1",
+                from = remoteHost,
+                ts = syntheticTime++,
+                payload = buildJsonObject {
+                    put("kind", MsgKinds.TEXT)
+                    put("text", "spoof")
+                    put("senderId", spoofedBotConv)
+                },
+            ),
+        )
+        assertTrue(controller.state.value.messages[spoofedBotConv].isNullOrEmpty())
+        assertEquals(1, controller.state.value.messages[remoteHost].orEmpty().size)
+    }
+
     private fun deliverInboundGroupText(
         from: String,
         groupId: String,

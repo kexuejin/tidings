@@ -289,11 +289,42 @@ internal class RelayControllerAgentInvokeComponent(private val host: AgentDomain
             }
         }
 
+        val meta = groupId?.let { g -> host.state.value.settings.groups.firstOrNull { it.groupId == g } }
+        val botInbound = host.onBotInboundMessage
+        if (meta == null && groupId == null && botInbound != null && envelope.from.isNotEmpty() &&
+            host.state.value.registeredBots.any { it.botId.equals(agentId, ignoreCase = true) }
+        ) {
+            val botConvId = BotSenderId.of(self, agentId)
+            host.rememberRemoteBotDmPeer(botConvId, envelope.from)
+            host.handleAppendMessage(
+                MessageUi(
+                    id = invokeId,
+                    peerId = botConvId,
+                    mine = false,
+                    text = prompt,
+                    at = envelope.ts,
+                    delivery = null,
+                    senderId = envelope.from,
+                ),
+                incoming = true,
+            )
+            botInbound.invoke(
+                botConvId,
+                envelope.from,
+                invokeId,
+                prompt,
+                null,
+                null,
+                emptySet(),
+            )
+            reply(true, com.kapp.tenon.core.protocol.CodecInvoke.InvokeResultStates.DONE)
+            return
+        }
+
         if (rt == null) {
             reply(false, com.kapp.tenon.core.protocol.CodecInvoke.InvokeResultStates.NO_EXECUTOR)
             return
         }
-        val meta = groupId?.let { g -> host.state.value.settings.groups.firstOrNull { it.groupId == g } }
         if (meta == null) {
             // **1:1 直派**（dispatchDirectInvoke 发来，无群容器）：授权走节点级信任——
             // 发起方必须对本宿主持有执行授权（grantAllows 与群路径同一个桥，判据收窄为

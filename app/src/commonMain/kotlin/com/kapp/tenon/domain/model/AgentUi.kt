@@ -752,7 +752,15 @@ data class ScanProgressUi(
 )
 
 /**
- * 本地或远端已注册 Bot 的公开目录投影（供「新建会话」「建群」选择器消费）。
+ * Bot 声明的斜杠命令条目（用于输入框 `/` 命令补全）。
+ */
+data class BotCommandUi(
+    val name: String,
+    val description: String = "",
+)
+
+/**
+ * 本地或远端已注册 Bot 的公开目录投影（供「新建会话」「建群」「添加成员」「命令补全」消费）。
  */
 data class RegisteredBotUi(
     val botId: String,
@@ -761,4 +769,5 @@ data class RegisteredBotUi(
     val displayName: String,
     val pluginId: String? = null,
     val online: Boolean = true,
+    val commands: List<BotCommandUi> = emptyList(),
 )

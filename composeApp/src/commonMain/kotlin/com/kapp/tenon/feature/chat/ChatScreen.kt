@@ -1082,6 +1082,30 @@ fun ChatScreen(
             }
         }
 
+        val slashQuery = slashQueryAtStart(draft)
+        val slashMatches = remember(peerId, group, agentSlice.registeredBots, slashQuery) {
+            if (slashQuery == null) {
+                emptyList()
+            } else {
+                filterSlashCommands(
+                    slashCommandsForConversation(peerId, group, agentSlice.registeredBots),
+                    slashQuery,
+                )
+            }
+        }
+        if (slashMatches.isNotEmpty() && !leftGroup) {
+            SlashCommandPalette(
+                commands = slashMatches,
+                onSelect = { item ->
+                    updateDraftAndCapsule("/${item.command} ")
+                    requestComposerFocus()
+                },
+                modifier = Modifier
+                    .padding(horizontal = sp.lg, vertical = sp.xs)
+                    .fillMaxWidth(),
+            )
+        }
+
         if (composerSlot != null) {
             // 草稿仍由 ChatScreen 持有（remember(peerId)），所以切换会话时桌面输入卡片也不会串内容。
             // 回复条 / 新任务 token / 命中跳转同机同源：桌面输入卡片拿到的是与手机

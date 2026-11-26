@@ -133,16 +133,21 @@ public class DesktopBotHostBridge private constructor(
         stateFile = dataDirectory.resolve("bot-host-plugins.json"),
     )
 
+    @Volatile
+    private var attachedController: RelayController? = null
+
     public fun start(restoreEnabled: Boolean = true): DesktopBotHostBridge {
         gateway.start()
         if (restoreEnabled) {
             runCatching { catalog.restoreEnabledPlugins() }
         }
+        attachedController?.let { syncRegisteredBotsTo(it) }
         return this
     }
 
     /** Wires [RelayController] inbound chat messages & A2UI card actions into this bridge. */
     public fun attachToController(controller: RelayController) {
+        attachedController = controller
         controller.onBotInboundMessage = { convId, senderNodeId, messageId, text, replyToId, replyToSenderId, groupBotIds ->
             routeChatMessage(
                 conversationId = convId,
@@ -168,7 +173,7 @@ public class DesktopBotHostBridge private constructor(
         syncRegisteredBotsTo(controller)
     }
 
-    /** 将本机已注册 Bot 公开目录推给 [RelayController]，供「新建会话」「建群」选择器实时展示。 */
+    /** 将本机已注册 Bot 公开目录（含斜杠命令）推给 [RelayController]，供选择器与命令补全实时展示。 */
     public fun syncRegisteredBotsTo(controller: RelayController) {
         val list = registry.listPublicCatalog().map { desc ->
             com.kapp.tenon.domain.model.RegisteredBotUi(
@@ -178,12 +183,21 @@ public class DesktopBotHostBridge private constructor(
                 displayName = desc.displayName,
                 pluginId = desc.pluginId,
                 online = desc.online,
+                commands = desc.commands.map { cmd ->
+                    com.kapp.tenon.domain.model.BotCommandUi(
+                        name = cmd.name,
+                        description = cmd.description,
+                    )
+                },
             )
         }
         controller.updateRegisteredBots(list)
     }
 
     public fun detachFromController(controller: RelayController) {
+        if (attachedController === controller) {
+            attachedController = null
+        }
         controller.onBotInboundMessage = null
         controller.onBotCardAction = null
     }

@@ -143,8 +143,33 @@ fun handleSend(peerId: String, text: String) {
 
     val selfNodeId = host.state.value.selfNodeId
     val parsedBotDm = com.kapp.tenon.core.protocol.BotSenderId.parse(peerId)
-    if (parsedBotDm != null && (parsedBotDm.first == null || parsedBotDm.first == selfNodeId)) {
+    if (parsedBotDm != null) {
+        val (botHostNodeId, botId) = parsedBotDm
         val msgId = host.localMessageId()
+        if (botHostNodeId == null || botHostNodeId == selfNodeId) {
+            host.handleAppendMessage(
+                MessageUi(
+                    id = msgId,
+                    peerId = peerId,
+                    mine = true,
+                    text = body,
+                    at = nowMillis(),
+                    delivery = DeliveryState.Sent,
+                    senderId = selfNodeId,
+                ),
+            )
+            host.onBotInboundMessage?.invoke(
+                peerId,
+                selfNodeId,
+                msgId,
+                body,
+                null,
+                null,
+                emptySet(),
+            )
+            return
+        }
+        val rt = host.runtime
         host.handleAppendMessage(
             MessageUi(
                 id = msgId,
@@ -152,19 +177,28 @@ fun handleSend(peerId: String, text: String) {
                 mine = true,
                 text = body,
                 at = nowMillis(),
-                delivery = DeliveryState.Sent,
+                delivery = if (rt != null) DeliveryState.Sent else DeliveryState.Failed,
                 senderId = selfNodeId,
             ),
         )
-        host.onBotInboundMessage?.invoke(
-            peerId,
-            selfNodeId,
-            msgId,
-            body,
-            null,
-            null,
-            emptySet(),
-        )
+        if (rt == null) {
+            host.warn(BannerMessage.NodeNotStarted)
+            return
+        }
+        host.scope.launch {
+            runCatching {
+                rt.sendAgentInvoke(
+                    peerId = botHostNodeId,
+                    invokeId = msgId,
+                    op = com.kapp.tenon.core.protocol.CodecInvoke.InvokeOps.TASK,
+                    agentId = botId,
+                    requestedBy = selfNodeId,
+                    deadlineMs = 30_000L,
+                    prompt = body,
+                    groupId = null,
+                )
+            }
+        }
         return
     }
 
@@ -669,7 +703,24 @@ fun handleOnInbound(envelope: Envelope) {
     // 供界面折叠显示 —— 线上不再有独立键。
     val reasoningElapsedMs = payload?.let { longField(it, "reasoningElapsedMs") }
     val groupId = if (isGroupText(envelope)) groupIdOf(envelope) else null
-    val convId = groupId?.let(ConvId::group) ?: envelope.from
+    // 跨端 1:1 Bot 私聊回推：宿主通过 sendDirectText 携带 senderId = bot:<host>:<botId> 发回，
+    // 校验宿主归属（防伪造）且排除传统 1:1 directInvoke 租约回写（归属对端设备单聊）后，
+    // 归档进独立的 bot:<host>:<botId> 1:1 私聊会话。
+    val directBotSenderId = if (groupId == null) {
+        payload?.let { stringField(it, "senderId") }
+            ?.takeIf { raw ->
+                val parsed = com.kapp.tenon.core.protocol.BotSenderId.parse(raw)
+                val ownerMatch = parsed != null && (parsed.first == null || parsed.first == envelope.from)
+                ownerMatch && host.state.value.agentInvokes.values.none { lease ->
+                    lease.targetNode == envelope.from &&
+                        lease.groupId == null &&
+                        lease.agentId.equals(parsed.second, ignoreCase = true)
+                }
+            }
+    } else {
+        null
+    }
+    val convId = groupId?.let(ConvId::group) ?: directBotSenderId ?: envelope.from
     val peer = host.state.value.peers.firstOrNull { it.nodeId == envelope.from }
     val peerName = peer?.nick ?: envelope.from
     // 入站消息的可观测点（三端共用这一处）。一行日志就能把

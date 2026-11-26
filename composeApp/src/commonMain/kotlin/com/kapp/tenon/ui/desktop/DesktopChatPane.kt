@@ -389,11 +389,14 @@ public fun ChatPane(
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         chat(Modifier.weight(1f).fillMaxWidth())
         if (showGroupInfo && group != null) {
+            val groupCandidates = remember(nodeSlice, agentSlice, settingsSlice) {
+                com.kapp.tenon.domain.selectableChatTargets(nodeSlice, agentSlice, settingsSlice)
+            }
             GroupInfoDialog(
                 group = group,
                 selfNodeId = settingsSlice.settings.nodeId,
                 selfNick = settingsSlice.settings.nick,
-                peers = nodeSlice.peers,
+                peers = groupCandidates,
                 memberOnlineCount = memberOnlineCount(group, nodeSlice, settingsSlice),
                 onDismiss = { showGroupInfo = false },
                 onAddMembers = { members -> controller.addGroupMembers(group.groupId, members) },
