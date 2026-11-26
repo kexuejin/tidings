@@ -207,6 +207,35 @@ internal fun RelayController.handleRemoveGroupAgent(groupId: String, agentId: St
 }
 
 /**
+ * Pure IM bot seat admission: adds a locally registered bot (`botId`) to `GroupMeta.virtualAgents`
+ * via the single [applyDeclaration] write path without requiring legacy `agentWorkspaces` rows.
+ */
+internal fun RelayController.handleAddGroupBot(
+    groupId: String,
+    botId: String,
+    seatName: String? = null,
+): Boolean {
+    val canonical = botId.trim().lowercase()
+    if (canonical.isEmpty()) return false
+    val self = _state.value.selfNodeId
+    val normalizedName = seatName?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: canonical
+    val result = applyDeclaration(
+        GroupDeclarationCommand.JoinSeat(
+            groupId = groupId,
+            agentId = canonical,
+            agentKind = canonical,
+            seatName = normalizedName,
+            actor = DeclarationActor.Human(self),
+            origin = DeclarationOrigin.GROUP_INFO,
+        ),
+    )
+    return result is DeclarationResult.Applied
+}
+
+internal fun RelayController.handleRemoveGroupBot(groupId: String, botId: String): Boolean =
+    handleRemoveGroupAgent(groupId, botId.trim().lowercase())
+
+/**
  * 宿主兑现「别处建的群」对它提的**目录请求**（UX 规范 §2.6 手机侧）。
  *
  * ## 请求已经发出去了，缺的是兑现的人

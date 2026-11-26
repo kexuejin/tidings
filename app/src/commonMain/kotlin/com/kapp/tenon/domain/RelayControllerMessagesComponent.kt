@@ -141,6 +141,33 @@ fun handleSend(peerId: String, text: String) {
         return
     }
 
+    val selfNodeId = host.state.value.selfNodeId
+    val parsedBotDm = com.kapp.tenon.core.protocol.BotSenderId.parse(peerId)
+    if (parsedBotDm != null && (parsedBotDm.first == null || parsedBotDm.first == selfNodeId)) {
+        val msgId = host.localMessageId()
+        host.handleAppendMessage(
+            MessageUi(
+                id = msgId,
+                peerId = peerId,
+                mine = true,
+                text = body,
+                at = nowMillis(),
+                delivery = DeliveryState.Sent,
+                senderId = selfNodeId,
+            ),
+        )
+        host.onBotInboundMessage?.invoke(
+            peerId,
+            selfNodeId,
+            msgId,
+            body,
+            null,
+            null,
+            emptySet(),
+        )
+        return
+    }
+
     val remoteConfig = host.state.value.settings.remoteRelay
     val isRemotePeer = remoteConfig != null && remoteConfig.enabled &&
         (remoteConfig.nodeId == peerId || (host.runtime?.peerList()?.none { it.profile.nodeId == peerId } == true))
@@ -770,6 +797,34 @@ fun handleOnInbound(envelope: Envelope) {
         incoming = true,
     )
     if (groupId != null) host.runtime?.let { host.groups.handleSyncGroupMetaIfNeeded(it, envelope) }
+    val inboundSenderId = if (groupId != null) (groupSenderIdOf(envelope) ?: envelope.from) else (payload?.let { stringField(it, "senderId") } ?: envelope.from)
+    if (com.kapp.tenon.core.protocol.BotSenderId.parse(inboundSenderId) == null && host.onBotInboundMessage != null) {
+        val inboundReplyToId = if (groupId != null) replyToOf(envelope) else null
+        val inboundReplyToSender = inboundReplyToId?.let { rid ->
+            host.state.value.messages[convId].orEmpty().firstOrNull { it.id == rid }?.senderId
+                ?: host.messageStore.findMessageById(rid)?.senderId
+        }
+        val selfId = host.state.value.selfNodeId
+        val localGroupBots = if (groupId != null) {
+            host.state.value.settings.groups
+                .firstOrNull { it.groupId == groupId }
+                ?.virtualAgents.orEmpty()
+                .filter { it.hostNodeId == selfId }
+                .map { it.agentId }
+                .toSet()
+        } else {
+            emptySet()
+        }
+        host.onBotInboundMessage?.invoke(
+            convId,
+            envelope.from,
+            envelope.id,
+            cleanedText,
+            inboundReplyToId,
+            inboundReplyToSender,
+            localGroupBots,
+        )
+    }
     // **打断判定必须在路由之前**（测试方案 §6.1 真机 FAIL 的根因）。
     //
     // 「停」/「取消」不 @ 任何人、也不是在回复 agent，`agentPromptRoute` 按定义

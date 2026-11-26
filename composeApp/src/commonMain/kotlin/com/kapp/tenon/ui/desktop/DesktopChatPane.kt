@@ -201,6 +201,16 @@ public fun ChatPane(
                     // 域层两种会话都查，这里把会话 id 原样传下去即可（群会话仍是纯 groupId）。
                     controller.handleCardAction(ConvId.groupIdOf(convId) ?: convId, card.cardId, card.rev, actionId)
                 },
+                onA2uiCardAction = { msg, event ->
+                    controller.handleA2uiCardAction(
+                        conversationId = msg.peerId,
+                        messageId = msg.id,
+                        senderId = msg.senderId,
+                        surfaceId = event.surfaceId,
+                        actionId = event.actionId,
+                        dataModel = event.dataModel,
+                    )
+                },
                 // 与手机端同一条路：从「@ 了但没执行」那一行直接申请授权。
                 onRequestAgentGrant = { agentName ->
                     val conv = selectedPeerId

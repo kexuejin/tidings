@@ -2217,4 +2217,19 @@ Collaboration channel connected; project directory events and progress will sync
     <string name="bot_host_plugin_mcp_bindings">Authorized MCP Servers</string>
     <string name="bot_host_plugin_no_mcp_servers">Enable an MCP server plugin first (e.g. t3code-mcp or llm-api-mcp)</string>
     <string name="bot_host_plugin_pages_title">Plugin Pages</string>
+    <string name="bot_host_botfather_title">Local BotFather (Bots &amp; Group Seats)</string>
+    <string name="bot_host_botfather_gateway_label">Local Bot Gateway: %1$s</string>
+    <string name="bot_host_botfather_id_label">Bot ID (lowercase letters, digits, hyphen)</string>
+    <string name="bot_host_botfather_name_label">Display Name</string>
+    <string name="bot_host_botfather_privacy_all">Receive all group messages (off = mention/command/reply only)</string>
+    <string name="bot_host_botfather_create">Create Bot</string>
+    <string name="bot_host_botfather_token_title">One-Time Bot Token (save securely)</string>
+    <string name="bot_host_botfather_copy_token">Copy Token</string>
+    <string name="bot_host_botfather_dismiss_token">Dismiss</string>
+    <string name="bot_host_botfather_rotate">Rotate Token</string>
+    <string name="bot_host_botfather_revoke">Revoke</string>
+    <string name="bot_host_botfather_manual_badge">Manual</string>
+    <string name="bot_host_botfather_groups_label">Group Seats (synced to mobile)</string>
+    <string name="bot_host_botfather_add_all_to_group">Add all plugin bots to group</string>
+    <string name="bot_host_botfather_no_groups">No groups available yet</string>
 </resources>

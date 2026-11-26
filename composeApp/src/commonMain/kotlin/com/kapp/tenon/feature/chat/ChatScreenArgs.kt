@@ -263,6 +263,8 @@ data class ChatScreenActions(
      * `clearAllMessages`）。null = 头部不画这个入口（预览 / 没有这条能力的壳）。
      */
     val onClearMessages: (() -> Unit)? = null,
+    /** Pure IM A2UI card action callback (local bot host dispatch or remote host invoke). */
+    val onA2uiCardAction: ((message: MessageUi, event: com.kapp.tenon.ui.a2ui.A2uiActionEvent) -> Unit)? = null,
     /**
      * 声明式卡片的**动作派发**（方案 §5.3 / §7.3）：`(会话键, 卡片, actionId)`。
      *

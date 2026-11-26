@@ -203,6 +203,18 @@ internal interface ConversationDomainHost {
     /** 壳层桥：诊断日志（§7.2；null = 不记 —— 手机端。宿主接 RelayLog，`:cli` 接 stdout）。 */
     val diagnosticLogSink: ((tag: String, message: String) -> Unit)?
 
+    /** 纯 IM Bot 入站观察口（人类发出的群聊或私聊消息，含群内本机 Bot 名单）。 */
+    val onBotInboundMessage: ((
+        conversationId: String,
+        senderNodeId: String,
+        messageId: String,
+        text: String,
+        replyToMessageId: String?,
+        replyToSenderId: String?,
+        groupBotIds: Set<String>,
+    ) -> Unit)?
+        get() = null
+
     /**
      * 恢复批次读失败时把对端重新挂回待拉集合（落盘由宿主收口）。
      * 组件只拿到这一条窄缝，碰不到 [RelayController] 的其它字段。
@@ -399,4 +411,15 @@ internal class ConversationDomainService(
 
     override val diagnosticLogSink: ((tag: String, message: String) -> Unit)?
         get() = host.diagnosticLogSink
+
+    override val onBotInboundMessage: ((
+        conversationId: String,
+        senderNodeId: String,
+        messageId: String,
+        text: String,
+        replyToMessageId: String?,
+        replyToSenderId: String?,
+        groupBotIds: Set<String>,
+    ) -> Unit)?
+        get() = host.onBotInboundMessage
 }

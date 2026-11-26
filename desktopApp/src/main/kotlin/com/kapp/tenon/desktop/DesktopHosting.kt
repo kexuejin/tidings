@@ -1335,6 +1335,8 @@ internal fun DesktopSettingsPane(
                                             )
                                             DesktopPluginPagesSection(
                                                 bridge = host.hosting.botHostBridge,
+                                                controller = controller,
+                                                groups = settingsSlice.settings.groups,
                                             )
                                         }
                                     }

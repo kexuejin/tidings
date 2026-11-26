@@ -443,6 +443,16 @@ public interface DesktopPaneActions {
      */
     fun handleCardAction(groupId: String, cardId: String, cardRev: Int, actionId: String): Unit = Unit
 
+    /** Pure IM A2UI card action callback (local dispatch on host or remote invoke to host). */
+    fun handleA2uiCardAction(
+        conversationId: String,
+        messageId: String,
+        senderId: String?,
+        surfaceId: String,
+        actionId: String,
+        dataModel: kotlinx.serialization.json.JsonObject,
+    ): Unit = Unit
+
     // ------------------------------------------------------------------ 会话与节点
     fun selectConversation(convId: String): Unit = Unit
     fun refreshPeers(): Unit = Unit

@@ -7,12 +7,15 @@ import com.kapp.tenon.bothost.BotDeliveryBus
 import com.kapp.tenon.bothost.BotGatewayServer
 import com.kapp.tenon.bothost.BotGrantPolicy
 import com.kapp.tenon.bothost.BotInboundEvent
+import com.kapp.tenon.bothost.BotMessageRouter
 import com.kapp.tenon.bothost.BotMessageSink
 import com.kapp.tenon.bothost.BotRegistry
 import com.kapp.tenon.bothost.InboundDispatchResult
+import com.kapp.tenon.bothost.IncomingChatMessage
 import com.kapp.tenon.bothost.ManagedPluginSupervisor
 import com.kapp.tenon.bothost.McpHostManager
 import com.kapp.tenon.bothost.PluginCatalogManager
+import com.kapp.tenon.bothost.RoutedBotDispatch
 import com.kapp.tenon.domain.RelayController
 import com.kapp.tenon.domain.model.MessageUi
 import kotlinx.serialization.json.JsonObject
@@ -26,20 +29,38 @@ import java.util.UUID
  * [RelayController] without pulling in any legacy CLI driver or orchestration code.
  *
  * - Outbound: translates [BotDeliveredMessage] (plain text or A2UI v0.9 + surfaceUpdate)
- *   into [MessageUi] with canonical `bot:<hostNodeId>:<botId>` attribution and appends it
- *   into the conversation store.
- * - Inbound: routes human conversation messages/commands into [BotDeliveryBus] under host
- *   sovereignty grants and echo-guard protection.
+ *   into [RelayController.publishBotMessage] for local in-place rev persistence AND real
+ *   IM group/direct wire broadcast to mobile & peers.
+ * - Inbound: routes human conversation messages/commands and A2UI card callbacks through
+ *   [BotMessageRouter] and [BotDeliveryBus] under host sovereignty grants and echo guard.
  */
-public class DesktopBotHostBridge(
+public class DesktopBotHostBridge private constructor(
     public val hostNodeId: String,
     dataDirectory: Path,
-    private val appendToConversation: (MessageUi) -> Unit,
+    private val outboundSink: BotMessageSink,
     initialOwnerNodeIds: Set<String> = setOf(hostNodeId),
     pluginSearchDirs: List<Path> = listOf(dataDirectory.resolve("plugins")),
     bindPort: Int = 0,
     private val clock: () -> Long = System::currentTimeMillis,
 ) : AutoCloseable {
+
+    public constructor(
+        hostNodeId: String,
+        dataDirectory: Path,
+        appendToConversation: (MessageUi) -> Unit,
+        initialOwnerNodeIds: Set<String> = setOf(hostNodeId),
+        pluginSearchDirs: List<Path> = listOf(dataDirectory.resolve("plugins")),
+        bindPort: Int = 0,
+        clock: () -> Long = System::currentTimeMillis,
+    ) : this(
+        hostNodeId = hostNodeId,
+        dataDirectory = dataDirectory,
+        outboundSink = BotMessageSink { delivered -> appendToConversation(toMessageUi(delivered)) },
+        initialOwnerNodeIds = initialOwnerNodeIds,
+        pluginSearchDirs = pluginSearchDirs,
+        bindPort = bindPort,
+        clock = clock,
+    )
 
     public constructor(
         controller: RelayController,
@@ -51,7 +72,21 @@ public class DesktopBotHostBridge(
     ) : this(
         hostNodeId = hostNodeId,
         dataDirectory = dataDirectory,
-        appendToConversation = { msg -> controller.appendMessage(msg, incoming = true) },
+        outboundSink = BotMessageSink { delivered ->
+            val cardObj = toCardJsonObject(delivered)
+            val surface = delivered.surfaceUpdate
+            controller.publishBotMessage(
+                conversationId = delivered.conversationId,
+                messageId = delivered.messageId,
+                senderId = delivered.senderId,
+                text = delivered.text,
+                ts = delivered.ts,
+                replyTo = delivered.replyToMessageId,
+                card = cardObj,
+                cardId = surface?.surfaceId,
+                cardRev = surface?.rev?.toInt(),
+            )
+        },
         initialOwnerNodeIds = initialOwnerNodeIds,
         pluginSearchDirs = pluginSearchDirs,
         bindPort = bindPort,
@@ -65,15 +100,16 @@ public class DesktopBotHostBridge(
     public val grants: BotGrantPolicy = BotGrantPolicy(initialOwnerNodeIds = initialOwnerNodeIds)
     public val mcpHost: McpHostManager = McpHostManager()
 
-    private val sink = BotMessageSink { delivered ->
-        appendToConversation(toMessageUi(delivered))
-    }
-
     public val bus: BotDeliveryBus = BotDeliveryBus(
         registry = registry,
         grantPolicy = grants,
-        sink = sink,
+        sink = outboundSink,
         clock = clock,
+    )
+
+    public val router: BotMessageRouter = BotMessageRouter(
+        registry = registry,
+        bus = bus,
     )
 
     public val gateway: BotGatewayServer = BotGatewayServer(
@@ -104,6 +140,82 @@ public class DesktopBotHostBridge(
         }
         return this
     }
+
+    /** Wires [RelayController] inbound chat messages & A2UI card actions into this bridge. */
+    public fun attachToController(controller: RelayController) {
+        controller.onBotInboundMessage = { convId, senderNodeId, messageId, text, replyToId, replyToSenderId, groupBotIds ->
+            routeChatMessage(
+                conversationId = convId,
+                messageId = messageId,
+                senderNodeId = senderNodeId,
+                text = text,
+                replyToMessageId = replyToId,
+                replyToSenderId = replyToSenderId,
+                groupBotIds = groupBotIds,
+            )
+        }
+        controller.onBotCardAction = { botId, convId, actorNodeId, messageId, surfaceId, actionId, dataModel ->
+            dispatchCallback(
+                botId = botId,
+                conversationId = convId,
+                senderNodeId = actorNodeId,
+                messageId = messageId,
+                surfaceId = surfaceId,
+                actionId = actionId,
+                dataModel = dataModel,
+            )
+        }
+    }
+
+    public fun detachFromController(controller: RelayController) {
+        controller.onBotInboundMessage = null
+        controller.onBotCardAction = null
+    }
+
+    public fun routeChatMessage(
+        conversationId: String,
+        messageId: String,
+        senderNodeId: String,
+        text: String,
+        replyToMessageId: String? = null,
+        replyToSenderId: String? = null,
+        groupBotIds: Set<String> = emptySet(),
+    ): List<RoutedBotDispatch> = router.route(
+        IncomingChatMessage(
+            conversationId = conversationId,
+            messageId = messageId,
+            senderNodeId = senderNodeId,
+            text = text,
+            replyToMessageId = replyToMessageId,
+            replyToSenderId = replyToSenderId,
+            groupBotIds = groupBotIds,
+            ts = clock(),
+        ),
+    )
+
+    public fun dispatchCallback(
+        botId: String,
+        conversationId: String,
+        senderNodeId: String,
+        messageId: String,
+        surfaceId: String,
+        actionId: String,
+        dataModel: JsonObject = JsonObject(emptyMap()),
+    ): InboundDispatchResult = bus.dispatchInbound(
+        event = BotInboundEvent(
+            eventId = "evt-${UUID.randomUUID()}",
+            type = "callback",
+            botId = botId,
+            conversationId = conversationId,
+            messageId = messageId,
+            senderId = senderNodeId,
+            surfaceId = surfaceId,
+            actionId = actionId,
+            dataModel = dataModel,
+            ts = clock(),
+        ),
+        isDirectTrigger = true,
+    )
 
     public fun dispatchUserMessage(
         botId: String,
@@ -156,14 +268,8 @@ public class DesktopBotHostBridge(
     }
 
     public companion object {
-        /**
-         * Pure projection from validated [BotDeliveredMessage] into [MessageUi].
-         * When `a2ui` is present, packages `{ cardId, rev, a2ui }` into `MessageUi.card`
-         * so composeApp's `latestRevCardMessageIds` + `A2uiSurfaceRenderer` handle both
-         * native rendering and in-place rev folding automatically.
-         */
-        public fun toMessageUi(delivered: BotDeliveredMessage): MessageUi {
-            val cardObj: JsonObject? = delivered.a2ui?.let { a2uiArray ->
+        public fun toCardJsonObject(delivered: BotDeliveredMessage): JsonObject? =
+            delivered.a2ui?.let { a2uiArray ->
                 buildJsonObject {
                     val surface = delivered.surfaceUpdate
                     if (surface != null) {
@@ -173,16 +279,22 @@ public class DesktopBotHostBridge(
                     put("a2ui", a2uiArray)
                 }
             }
-            return MessageUi(
-                id = delivered.messageId,
-                peerId = delivered.conversationId,
-                mine = false,
-                text = delivered.text,
-                at = delivered.ts,
-                senderId = delivered.senderId,
-                replyTo = delivered.replyToMessageId,
-                card = cardObj,
-            )
-        }
+
+        /**
+         * Pure projection from validated [BotDeliveredMessage] into [MessageUi].
+         * When `a2ui` is present, packages `{ cardId, rev, a2ui }` into `MessageUi.card`
+         * so composeApp's `latestRevCardMessageIds` + `A2uiSurfaceRenderer` handle both
+         * native rendering and in-place rev folding automatically.
+         */
+        public fun toMessageUi(delivered: BotDeliveredMessage): MessageUi = MessageUi(
+            id = delivered.messageId,
+            peerId = delivered.conversationId,
+            mine = false,
+            text = delivered.text,
+            at = delivered.ts,
+            senderId = delivered.senderId,
+            replyTo = delivered.replyToMessageId,
+            card = toCardJsonObject(delivered),
+        )
     }
 }

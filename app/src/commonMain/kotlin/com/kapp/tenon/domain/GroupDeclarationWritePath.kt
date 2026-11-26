@@ -101,6 +101,7 @@ sealed interface GroupDeclarationCommand {
         val agentId: String,
         val agentKind: String? = null,
         val duty: String? = null,
+        val seatName: String? = null,
         override val baseRev: Int? = null,
         override val actor: DeclarationActor,
         override val origin: DeclarationOrigin = DeclarationOrigin.GROUP_INFO,
@@ -311,7 +312,7 @@ internal fun RelayController.applyDeclaration(command: GroupDeclarationCommand):
 
     // 3~5. 按命令算新席位表。
     val outcome = when (command) {
-        is GroupDeclarationCommand.JoinSeat -> planJoinSeat(meta, self, command)
+        is GroupDeclarationCommand.JoinSeat -> planJoinSeat(meta, self, command, nameOverride = command.seatName)
         is GroupDeclarationCommand.LeaveSeat -> planLeaveSeat(meta, self, command)
         is GroupDeclarationCommand.UpdateSeat -> planUpdateSeat(meta, self, command)
         is GroupDeclarationCommand.AttachEmployee -> planAttachEmployee(meta, self, command)

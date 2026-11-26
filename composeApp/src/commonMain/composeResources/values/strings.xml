@@ -2412,4 +2412,19 @@
     <string name="bot_host_plugin_mcp_bindings">授权挂载的 MCP 服务</string>
     <string name="bot_host_plugin_no_mcp_servers">请先启用至少一个 MCP 服务插件（如 t3code-mcp 或 llm-api-mcp）</string>
     <string name="bot_host_plugin_pages_title">插件独立页面</string>
+    <string name="bot_host_botfather_title">本地 BotFather（Bot 账号与入群）</string>
+    <string name="bot_host_botfather_gateway_label">本地 Bot 网关：%1$s</string>
+    <string name="bot_host_botfather_id_label">Bot ID（小写字母/数字/连字符）</string>
+    <string name="bot_host_botfather_name_label">显示名称</string>
+    <string name="bot_host_botfather_privacy_all">接收群内全部消息（关闭则仅 @点名 / 命令 / 回复）</string>
+    <string name="bot_host_botfather_create">创建 Bot</string>
+    <string name="bot_host_botfather_token_title">一次性专属 Bot Token（请妥善保存）</string>
+    <string name="bot_host_botfather_copy_token">复制 Token</string>
+    <string name="bot_host_botfather_dismiss_token">关闭提示</string>
+    <string name="bot_host_botfather_rotate">轮换 Token</string>
+    <string name="bot_host_botfather_revoke">吊销</string>
+    <string name="bot_host_botfather_manual_badge">手工建号</string>
+    <string name="bot_host_botfather_groups_label">拉入群聊（同步至手机）</string>
+    <string name="bot_host_botfather_add_all_to_group">一键拉全组进群</string>
+    <string name="bot_host_botfather_no_groups">暂无可加入的群聊</string>
 </resources>

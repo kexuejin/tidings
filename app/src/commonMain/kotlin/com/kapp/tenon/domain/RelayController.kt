@@ -729,6 +729,28 @@ class RelayController(
      */
     var onQuickAction: ((convId: String, text: String) -> Boolean)? = null
 
+    /** 纯 IM Bot 入站观察口（人类发出的群聊或私聊消息，交本地 BotMessageRouter 路由）。 */
+    var onBotInboundMessage: ((
+        conversationId: String,
+        senderNodeId: String,
+        messageId: String,
+        text: String,
+        replyToMessageId: String?,
+        replyToSenderId: String?,
+        groupBotIds: Set<String>,
+    ) -> Unit)? = null
+
+    /** 纯 IM Bot A2UI 卡片交互回调入口（本地点击或远端手机点击经宿主路由）。 */
+    var onBotCardAction: ((
+        botId: String,
+        conversationId: String,
+        actorNodeId: String,
+        messageId: String,
+        surfaceId: String,
+        actionId: String,
+        dataModel: JsonObject,
+    ) -> Unit)? = null
+
     /**
      * 诊断日志桥（编排规范 §7.2）：`:app` 不依赖编排层的
      * `RelayLog`，而未唤醒的消息根本到不了编排层 —— `NO_WAKE` 只能在路由点**就地**发出，
@@ -1428,6 +1450,13 @@ class RelayController(
     override fun removeGroupAgent(groupId: String, agentId: String): Boolean =
         handleRemoveGroupAgent(groupId, agentId)
 
+    /** Pure IM bot seat join/leave (adds/removes local bot in `GroupMeta.virtualAgents` and broadcasts `group.info`). */
+    fun addGroupBot(groupId: String, botId: String, seatName: String? = null): Boolean =
+        handleAddGroupBot(groupId, botId, seatName)
+
+    fun removeGroupBot(groupId: String, botId: String): Boolean =
+        handleRemoveGroupBot(groupId, botId)
+
     /**
      * MINT 建档（方案 §3.3「新建员工」表单落点）：拒绝枚举**回表单字段**（token 被占 /
      * 底座不在位），不横幅 —— 横幅说不出「哪个字段」。真身在 [EmployeeProfileWritePath]
@@ -1762,6 +1791,182 @@ class RelayController(
      */
     override fun handleCardAction(groupId: String, cardId: String, cardRev: Int, actionId: String) =
         invokeCtl.handleCardAction(groupId, cardId, cardRev, actionId)
+
+    /**
+     * Pure IM outbound publish for local `:bot-host` bots:
+     * 1. Persists locally with strictly monotonic `(cardId, rev)` in-place card folding and `BoardCardRev` ledger.
+     * 2. Broadcasts over [NodeRuntime] (`sendGroupText` for groups, `sendDirectText` for 1:1 peers)
+     *    so mobile and other group members receive both plain text and A2UI cards.
+     *
+     * @return `false` if a stale `cardRev` was dropped; `true` when persisted (and queued/sent if runtime active).
+     */
+    fun publishBotMessage(
+        conversationId: String,
+        messageId: String,
+        senderId: String,
+        text: String,
+        ts: Long,
+        replyTo: String? = null,
+        card: JsonObject? = null,
+        cardId: String? = null,
+        cardRev: Int? = null,
+    ): Boolean {
+        val currentState = _state.value
+        val existingSlot = if (card != null && cardId != null && cardRev != null) {
+            currentState.messages[conversationId]?.firstOrNull { msg ->
+                (msg.renderCard?.get("cardId") as? kotlinx.serialization.json.JsonPrimitive)?.content == cardId
+            }
+        } else {
+            null
+        }
+        val storedRev = if (card != null && cardId != null && cardRev != null) {
+            runCatching { messageStore.loadBoardCardRev(cardId) }.getOrNull() ?: 0
+        } else {
+            0
+        }
+        if (card != null && cardId != null && cardRev != null) {
+            val memoryRev = (existingSlot?.renderCard?.get("rev") as? kotlinx.serialization.json.JsonPrimitive)
+                ?.content?.toIntOrNull() ?: 0
+            val highestRev = maxOf(memoryRev, storedRev)
+            if (highestRev > 0 && cardRev <= highestRev) {
+                return false
+            }
+            if (existingSlot != null) {
+                handleReplaceMessage(
+                    conversationId,
+                    existingSlot.copy(
+                        text = text,
+                        at = maxOf(existingSlot.at, ts),
+                        cardPayload = card,
+                    ),
+                )
+            } else {
+                val lastAt = currentState.messages[conversationId].orEmpty().lastOrNull()?.at ?: 0L
+                handleAppendMessage(
+                    MessageUi(
+                        id = messageId,
+                        peerId = conversationId,
+                        mine = false,
+                        text = text,
+                        at = maxOf(ts, lastAt + 1L),
+                        senderId = senderId,
+                        replyTo = replyTo,
+                        card = card,
+                    ),
+                    incoming = true,
+                )
+            }
+            runCatching { messageStore.saveBoardCardRev(cardId, cardRev) }
+        } else {
+            val lastAt = currentState.messages[conversationId].orEmpty().lastOrNull()?.at ?: 0L
+            handleAppendMessage(
+                MessageUi(
+                    id = messageId,
+                    peerId = conversationId,
+                    mine = false,
+                    text = text,
+                    at = maxOf(ts, lastAt + 1L),
+                    senderId = senderId,
+                    replyTo = replyTo,
+                    card = card,
+                ),
+                incoming = true,
+            )
+        }
+
+        val rt = runtime ?: return true
+        val groupId = ConvId.groupIdOf(conversationId)
+        if (groupId != null) {
+            val meta = _state.value.settings.groups.firstOrNull { it.groupId == groupId }
+            if (meta != null) {
+                scope.launch {
+                    runCatching {
+                        rt.sendGroupText(
+                            text = text,
+                            groupId = meta.groupId,
+                            groupRev = meta.rev,
+                            members = meta.members,
+                            replyTo = replyTo,
+                            senderId = senderId,
+                            card = card,
+                            envelopeId = messageId,
+                        )
+                    }.onFailure { t ->
+                        diagnosticLogSink?.invoke(
+                            "BOT-HOST",
+                            "group broadcast failed conv=$conversationId id=$messageId: ${t.message ?: t::class.simpleName}",
+                        )
+                    }
+                }
+            }
+        } else if (
+            conversationId != currentState.selfNodeId &&
+            !ConvId.isExternalAgent(conversationId) &&
+            com.kapp.tenon.core.protocol.BotSenderId.parse(conversationId) == null
+        ) {
+            scope.launch {
+                runCatching {
+                    rt.sendDirectText(
+                        peerId = conversationId,
+                        text = text,
+                        card = card,
+                        envelopeId = messageId,
+                        senderId = senderId,
+                    )
+                }.onFailure { t ->
+                    diagnosticLogSink?.invoke(
+                        "BOT-HOST",
+                        "direct send failed peer=$conversationId id=$messageId: ${t.message ?: t::class.simpleName}",
+                    )
+                }
+            }
+        }
+        return true
+    }
+
+    /**
+     * Pure IM A2UI card interaction callback:
+     * - When the card belongs to a bot on this host, dispatches directly into [onBotCardAction].
+     * - When the card belongs to a remote host (e.g. mobile tapping a button on a desktop bot card),
+     *   forwards an authenticated `op=action` invoke frame to the bot's host node.
+     */
+    override fun handleA2uiCardAction(
+        conversationId: String,
+        messageId: String,
+        senderId: String?,
+        surfaceId: String,
+        actionId: String,
+        dataModel: JsonObject,
+    ) {
+        val parsed = com.kapp.tenon.core.protocol.BotSenderId.parse(senderId) ?: return
+        val hostNode = parsed.first
+        val botId = parsed.second
+        val self = _state.value.selfNodeId
+        if (hostNode == null || hostNode == self) {
+            onBotCardAction?.invoke(botId, conversationId, self, messageId, surfaceId, actionId, dataModel)
+        } else {
+            val rt = runtime ?: return
+            if (actionId.length > com.kapp.tenon.core.protocol.Limits.AGENT_RUN_ID) return
+            val groupTarget = ConvId.groupIdOf(conversationId) ?: self
+            scope.launch {
+                runCatching {
+                    rt.sendAgentInvoke(
+                        peerId = hostNode,
+                        invokeId = com.kapp.tenon.core.protocol.newId(),
+                        op = com.kapp.tenon.core.protocol.CodecInvoke.InvokeOps.ACTION,
+                        agentId = botId,
+                        requestedBy = self,
+                        deadlineMs = 30_000L,
+                        actionId = actionId,
+                        cardId = surfaceId,
+                        cardRev = 1,
+                        decidedBy = self,
+                        groupId = groupTarget,
+                    )
+                }
+            }
+        }
+    }
 
     /**
      * 接收并处理支线任务轻量通知帧（编排层 → 助理会话的**唯一落库口**）。

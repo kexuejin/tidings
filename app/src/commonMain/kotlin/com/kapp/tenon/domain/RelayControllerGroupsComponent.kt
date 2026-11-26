@@ -668,8 +668,23 @@ fun handleSendToGroup(
                 agentIntent = effectiveIntent,
             )
         } ?: return@launch
-        val repliedToIsAgent = replyTo != null && RelayController.isAgentAuthored(
-            host.state.value.messages[ConvId.group(groupId)].orEmpty().firstOrNull { it.id == replyTo },
+        val repliedToMsg = replyTo?.let { rid ->
+            host.state.value.messages[ConvId.group(groupId)].orEmpty().firstOrNull { it.id == rid }
+        }
+        val repliedToIsAgent = replyTo != null && RelayController.isAgentAuthored(repliedToMsg)
+        val selfIdForBot = host.state.value.selfNodeId
+        val localGroupBots = meta.virtualAgents.orEmpty()
+            .filter { it.hostNodeId == selfIdForBot }
+            .map { it.agentId }
+            .toSet()
+        host.onBotInboundMessage?.invoke(
+            ConvId.group(groupId),
+            selfIdForBot,
+            envelopeId,
+            body,
+            replyTo,
+            repliedToMsg?.senderId,
+            localGroupBots,
         )
         // 触发 ≠ 本机执行：远端 agent 在场时这条消息已经按群协议送达那台设备，
         // 本机不跑、也不代替它回话（见 [RelayController.agentPromptRoute]）。

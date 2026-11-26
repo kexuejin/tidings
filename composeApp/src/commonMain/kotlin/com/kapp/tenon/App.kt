@@ -501,6 +501,16 @@ fun RelayApp(
                                 // 域层两种会话都查，这里把会话 id 原样传下去即可（群会话仍是纯 groupId）。
                                 controller.handleCardAction(ConvId.groupIdOf(convId) ?: convId, card.cardId, card.rev, actionId)
                             },
+                            onA2uiCardAction = { msg, event ->
+                                controller.handleA2uiCardAction(
+                                    conversationId = msg.peerId,
+                                    messageId = msg.id,
+                                    senderId = msg.senderId,
+                                    surfaceId = event.surfaceId,
+                                    actionId = event.actionId,
+                                    dataModel = event.dataModel,
+                                )
+                            },
                             // 审批三参（含「本会话免审」）：这里只转发意图，
                             // 判据同源（:core AgentApprovalAuthority）。
                             onRespondChoice = controller::respondApproval,

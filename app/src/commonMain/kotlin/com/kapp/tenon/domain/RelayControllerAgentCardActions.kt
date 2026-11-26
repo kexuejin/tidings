@@ -468,6 +468,25 @@ internal class RelayControllerAgentCardActions(
         // 真机 A22 现场：点「合并此补丁」，宿主 dedup 里有这条帧，什么都没发生。
         // 真群照旧；不是本机已知的群 ⇒ 归一成「与发起方的 1:1 会话」。
         val groupId = groupIdOf(rawGroupId, envelope)
+        val a2uiCardRow = cardRowOf(cardId, groupId)
+        val botCardCallback = host.onBotCardAction
+        if (botCardCallback != null && a2uiCardRow?.renderCard?.containsKey("a2ui") == true) {
+            val convId = if (host.state.value.settings.groups.any { it.groupId == groupId }) {
+                ConvId.group(groupId)
+            } else {
+                groupId
+            }
+            botCardCallback.invoke(
+                agentId,
+                convId,
+                decidedBy,
+                a2uiCardRow.id,
+                cardId,
+                actionId,
+                JsonObject(emptyMap()),
+            )
+            return
+        }
         handleHostCardAction(groupId, agentId, cardId, actionId, decidedBy, invokeId = invokeId, from = envelope.from)
         // 动作帧不需要逐帧回执：全群广播的那张 rev+1 卡就是结果（§7.3-2）。
         run { invokeId }

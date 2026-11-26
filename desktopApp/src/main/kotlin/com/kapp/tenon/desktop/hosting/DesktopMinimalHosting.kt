@@ -261,13 +261,21 @@ class DesktopMinimalHosting(
                     val cwdPlugins = File(System.getProperty("user.dir"), "plugins")
                     if (cwdPlugins.isDirectory) add(cwdPlugins.toPath())
                 }.distinct()
+                val trustedOwners = buildSet {
+                    add(runtime.nodeId)
+                    grants.snapshot().grants.forEach { rec ->
+                        if (rec.isMyDevice) add(rec.nodeId)
+                    }
+                }
                 val newBotHost = DesktopBotHostBridge(
                     controller = controller,
                     hostNodeId = runtime.nodeId,
                     dataDirectory = botHostDataDir,
+                    initialOwnerNodeIds = trustedOwners,
                     pluginSearchDirs = searchDirs,
                     bindPort = 0,
                 ).start()
+                newBotHost.attachToController(controller)
                 botHostBridge = newBotHost
             }.onFailure { t ->
                 println("[minimal-hosting] bot-host gateway failed (ignored): " + (t.message ?: t::class.simpleName))
@@ -281,6 +289,7 @@ class DesktopMinimalHosting(
 
     private fun detach() {
         bridge = null
+        runCatching { botHostBridge?.detachFromController(controller) }
         runCatching { botHostBridge?.close() }
         botHostBridge = null
         // 先停插件（注销要走控制面 HTTP）再停控制面；最后撤入站订阅（collector 会发帧）。

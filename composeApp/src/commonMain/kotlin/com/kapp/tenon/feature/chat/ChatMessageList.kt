@@ -291,6 +291,9 @@ internal fun ChatMessageList(
                                 A2uiSurfaceRenderer(
                                     envelopes = render.a2ui,
                                     fallbackText = message.text,
+                                    onAction = { event ->
+                                        actions.onA2uiCardAction?.invoke(message, event)
+                                    },
                                 )
                             }
                         } else if (render?.kind == ChatRowKind.AgentCard) {
