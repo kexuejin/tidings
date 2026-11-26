@@ -43,7 +43,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -1325,20 +1324,21 @@ internal fun DesktopSettingsPane(
                                         )
                                     }
                                     DesktopSettingsNav.Plugins -> {
-                                        // 与手机共用同一屏；数据源是控制器里注入的桌面实现
-                                        // （直连本机控制面），控制面没起时屏上给原因与重试。
-                                        // 若受管插件声明了 A2UI 独立页面（settings/board），自动在下方挂出原生渲染入口。
-                                        Column(modifier = Modifier.fillMaxSize()) {
+                                        // 桌面端优先展示纯净 `:bot-host` 插件/MCP/BotFather/A2UI 一体化工作台；
+                                        // 仅在 botHostBridge 尚未就绪时退回传统 SettingsPluginsSubpage。
+                                        val activeBotHost = host.hosting.botHostBridge
+                                        if (activeBotHost != null) {
+                                            DesktopPluginPagesSection(
+                                                bridge = activeBotHost,
+                                                controller = controller,
+                                                groups = settingsSlice.settings.groups,
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                        } else {
                                             SettingsPluginsSubpage(
                                                 catalog = controller.pluginCatalog,
                                                 onBack = null,
-                                                modifier = Modifier.heightIn(max = 200.dp),
-                                            )
-                                            DesktopPluginPagesSection(
-                                                bridge = host.hosting.botHostBridge,
-                                                controller = controller,
-                                                groups = settingsSlice.settings.groups,
-                                                modifier = Modifier.weight(1f),
+                                                modifier = Modifier.fillMaxSize(),
                                             )
                                         }
                                     }

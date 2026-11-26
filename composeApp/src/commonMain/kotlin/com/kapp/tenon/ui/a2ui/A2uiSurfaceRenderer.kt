@@ -10,11 +10,11 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
@@ -35,17 +35,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import com.kapp.tenon.generated.resources.Res
 import com.kapp.tenon.generated.resources.a2ui_cancel_label
 import com.kapp.tenon.generated.resources.a2ui_confirm_label
 import com.kapp.tenon.generated.resources.a2ui_fallback_badge
 import com.kapp.tenon.generated.resources.a2ui_unknown_component
 import com.kapp.tenon.ui.theme.LocalAppSpacing
-import com.kapp.tenon.ui.theme.ShapeRoles
+import com.kapp.tenon.ui.theme.LocalCardShape
+import com.kapp.tenon.ui.theme.relayCardShadow
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -119,11 +122,14 @@ private fun A2uiFallbackCard(
     modifier: Modifier = Modifier,
 ) {
     val spacing = LocalAppSpacing.current
+    val cardShape = LocalCardShape.current
     Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = ShapeRoles.ListCard,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(spacing.xxs, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier
+            .fillMaxWidth()
+            .relayCardShadow(shape = cardShape),
+        shape = cardShape,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(
             modifier = Modifier.padding(spacing.md),
@@ -134,7 +140,7 @@ private fun A2uiFallbackCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Surface(
-                    shape = MaterialTheme.shapes.extraSmall,
+                    shape = CircleShape,
                     color = MaterialTheme.colorScheme.secondaryContainer,
                 ) {
                     Text(
@@ -233,21 +239,25 @@ private fun RenderNode(
         }
 
         is A2uiNode.Card -> {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = ShapeRoles.ListCard,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                border = BorderStroke(spacing.xxs, MaterialTheme.colorScheme.outlineVariant),
+            val cardShape = LocalCardShape.current
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .relayCardShadow(shape = cardShape),
+                shape = cardShape,
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             ) {
                 Column(
-                    modifier = Modifier.padding(spacing.md),
+                    modifier = Modifier.padding(horizontal = spacing.lg14, vertical = spacing.md),
                     verticalArrangement = Arrangement.spacedBy(spacing.sm),
                 ) {
                     if (!node.title.isNullOrBlank()) {
                         Text(
                             text = node.title,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
                         )
                     }
                     for (childId in node.children) {
@@ -312,12 +322,13 @@ private fun RenderNode(
             val label = A2uiDocumentParser.resolveString(node.label, liveData)
             val (container, content) = toneBadgeColors(node.tone)
             Surface(
-                shape = MaterialTheme.shapes.extraSmall,
+                shape = CircleShape,
                 color = container,
             ) {
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Medium,
                     color = content,
                     modifier = Modifier.padding(horizontal = spacing.sm, vertical = spacing.xxs),
                 )
@@ -338,13 +349,21 @@ private fun RenderNode(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                val barModifier = Modifier
+                    .fillMaxWidth()
+                    .height(spacing.sm6)
+                    .clip(CircleShape)
                 if (fraction != null) {
                     LinearProgressIndicator(
                         progress = { fraction },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = barModifier,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                     )
                 } else {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    LinearProgressIndicator(
+                        modifier = barModifier,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    )
                 }
             }
         }

@@ -5418,30 +5418,29 @@ function screenSetCaps(){
 
 /* 二级·插件管理。 */
 function screenSetPlugins(){
-  return `${topbar('插件管理','已安装 6 个 · 5 个运行中',[{icon:'plus', label:'安装'}],'m-settings','set')}
+  return `${topbar('插件与 Bot','已发现 4 个插件 · 3 个运行中',[{icon:'refresh', label:'刷新'}],'m-settings','set')}
   <div class="scroll"><div class="pad set">
-    <div class="grphead" style="padding-top:0">内置 bot 席位 (CLI 驱动)</div>
+    <div class="grphead" style="padding-top:0">受管能力与 Bot 插件（桌面宿主托管）</div>
     <div class="card">
-      <h3>${ic('bot')} 官方席位<span class="r">底座托管</span></h3>
-      ${plgRow(plgIco('#D97706','terminal','var(--online)'),'Claude Code <span class="tag ok">v1.0.0</span>','端到端架构重构与编码 · <span class="mono">claude</span> · 状态: <span class="tag ok">在线</span>', sw(true))}
-      ${plgRow(plgIco('#1E40AF','bot','var(--online)'),'DeepSeek Harness (dsh) <span class="tag ok">v1.0.0</span>','单测对账与逻辑排雷 · <span class="mono">dsh</span> · 状态: <span class="tag ok">在线</span>', sw(true))}
-      ${plgRow(plgIco('#059669','terminal','var(--online)'),'Codex CLI <span class="tag ok">v1.0.0</span>','代码编写与流水线作业 · <span class="mono">codex</span> · 状态: <span class="tag ok">在线</span>', sw(true))}
-      ${plgRow(plgIco('#4F46E5','shield','var(--online)'),'Antigravity CLI <span class="tag ok">v1.0.0</span>','多 bot 自愈巡检 · <span class="mono">agy</span> · 状态: <span class="tag ok">在线</span>', sw(true))}
-      ${plgRow(plgIco('#EA580C','terminal','var(--online)'),'OpenCode CLI <span class="tag ok">v1.0.0</span>','开源模型终端助手 · <span class="mono">opencode</span> · 状态: <span class="tag ok">在线</span>', sw(true))}
-      ${plgRow(plgIco('#64748B','bot','var(--on-2)'),'Echo Mock Agent <span class="tag">v1.0.0</span>','离线回路测试桩 · <span class="mono">echo</span> · 状态: <span class="tag">已停用</span>', sw(false))}
+      <h3>${ic('grid')} MCP 能力服务<span class="r">标准 MCP · 多实例共存</span></h3>
+      ${plgRow(plgIco('#2D6A4F','terminal','var(--online)'),'T3 Code MCP <span class="tag ok">v0.1.0</span>','中立 Runner 工具 · <span class="mono">MCP:t3code-mcp</span> · 独立 A2UI 配置页', sw(true))}
+      ${plgRow(plgIco('#457B9D','bot','var(--online)'),'LLM API MCP <span class="tag ok">v0.1.0</span>','OpenAI 兼容 / Ollama · <span class="mono">MCP:llm-api-mcp</span> · 0600 密钥存储', sw(true))}
     </div>
 
-    <div class="grphead">第三方扩展与 MCP 服务</div>
-    <div class="card">
-      <h3>${ic('grid')} 扩展插件<span class="r">独立沙箱</span></h3>
-      ${plgRow(plgIco('#0284C7',null,'var(--online)','邮'),'智能邮件助手 <span class="tag ok">v2.0.0</span>','定时晨报与紧急邮件 Inbound · 进程外 stdio · <span class="tag ok">运行中</span>', sw(true))}
-      <div class="padc" style="padding-top:0;display:flex;gap:8px;justify-content:flex-end">
-        <button class="btn sm">${ic('gear')} 偏好设置</button>
-        <button class="btn sm danger">${ic('trash')} 卸载</button>
-      </div>
+    <div class="card" style="margin-top:12px">
+      <h3>${ic('bot')} 业务与编排 Bot 插件<span class="r">独立进程 · 按需绑 MCP</span></h3>
+      ${plgRow(plgIco('#6B4EE6','bot','var(--online)'),'Team Bot <span class="tag ok">运行中</span>','多角色 <span class="mono">@chief · @coder · @reviewer</span> · 已挂载 <span class="tag">t3code-mcp</span> <span class="tag">llm-api-mcp</span>', sw(true))}
+      ${plgRow(plgIco('#D4A373',null,'var(--online)','R'),'RSS 订阅助手 <span class="tag ok">运行中</span>','零 LLM / 零 MCP 纯 IM 试金石 · <span class="mono">@rss</span> · A2UI 摘要卡', sw(true))}
     </div>
 
-    <div class="hint" style="padding:0 4px">内置 CLI 席位由宿主统一派单拉起，第三方插件在独立沙箱中运行并实施硬超时熔断。</div>
+    <div class="grphead">已同步公开 Bot 目录（可拉入群 / 1:1 私聊）</div>
+    <div class="card">
+      <h3>${ic('bot')} 本机与配对宿主 Bot<span class="r">不含任何 Token</span></h3>
+      ${plgRow(plgIco('#6B4EE6',null,'var(--online)','C'),'Chief <span class="mono">@chief</span>','桌面宿主 · 已加入 <span class="tag ok">e2e-dispatch</span> · 仅响应 @点名/命令', '<button class="btn sm">发消息</button>')}
+      ${plgRow(plgIco('#D4A373',null,'var(--online)','R'),'RSS Digest <span class="mono">@rss</span>','桌面宿主 · 已加入 <span class="tag ok">e2e-dispatch</span> · 支持 A2UI 摘要卡', '<button class="btn sm">发消息</button>')}
+    </div>
+
+    <div class="hint" style="padding:0 4px">插件进程只运行在桌面或 --headless 宿主机；手机端仅同步公开 Bot 目录并原生渲染 A2UI 卡片与页面。</div>
   </div></div>`;
 }
 
@@ -6967,28 +6966,41 @@ function screenDSettings(){
 function screenDSettingsPlugins(){
   return setTitlebar() + dsetPage('plugins', `
     <div class="grphead" style="padding-top:0;display:flex;justify-content:space-between;align-items:center">
-      <span>插件管理</span>
-      <button class="btn sm pri">${ic('plus')} 安装插件包</button>
+      <span>插件与 Bot 工作台</span>
+      <span class="mono" style="font-size:11px;color:var(--on-2)">http://127.0.0.1:49666</span>
     </div>
-    <div class="hint" style="margin:0 0 10px">集中管理已安装的 bot 驱动与扩展生态。外部插件以独立沙箱运行，崩溃不影响主应用。</div>
+    <div class="hint" style="margin:0 0 10px">底座只负责受管插件生命周期、标准 MCP 能力挂载与本机 BotFather 登记；大模型调用、Runner 执行与多角色编排全部外置在独立进程插件中。</div>
     <div class="card">
-      <h3>${ic('bot')} 内置 bot 席位 (6)</h3>
-      ${plgRow(plgIco('#D97706','terminal','var(--online)'),'Claude Code <span class="tag ok">v1.0.0</span>','架构设计与端到端重构 · <span class="mono">claude</span> · 状态: <span class="tag ok">在线 (8788)</span>', sw(true))}
-      ${plgRow(plgIco('#1E40AF','bot','var(--online)'),'DeepSeek Harness <span class="tag ok">v1.0.0</span>','逻辑对账与单测审查 · <span class="mono">dsh</span> · 状态: <span class="tag ok">在线</span>', sw(true))}
-      ${plgRow(plgIco('#059669','terminal','var(--online)'),'Codex CLI <span class="tag ok">v1.0.0</span>','代码生成与流水线实现 · <span class="mono">codex</span> · 状态: <span class="tag ok">在线</span>', sw(true))}
-      ${plgRow(plgIco('#4F46E5','shield','var(--online)'),'Antigravity CLI <span class="tag ok">v1.0.0</span>','工程巡检与跨机编排 · <span class="mono">agy</span> · 状态: <span class="tag ok">在线</span>', sw(true))}
-      ${plgRow(plgIco('#EA580C','terminal','var(--online)'),'OpenCode CLI <span class="tag ok">v1.0.0</span>','开源模型执行体 · <span class="mono">opencode</span> · 状态: <span class="tag ok">在线</span>', sw(true))}
-      ${plgRow(plgIco('#64748B','bot','var(--on-2)'),'Echo Mock Agent <span class="tag">v1.0.0</span>','离线测试回显驱动 · <span class="mono">echo</span> · 状态: <span class="tag">已停用</span>', sw(false))}
+      <h3>${ic('grid')} 受管插件（MCP 能力 &amp; Bot）<span class="r">4 个已发现 · 3 个运行中</span></h3>
+      ${plgRow(plgIco('#2D6A4F','terminal','var(--online)'),'T3 Code MCP <span class="tag ok">运行中</span>','中立 Runner 工具服务 · <span class="mono">t3code-mcp</span> · v0.1.0', '<button class="btn sm">配置页</button>')}
+      ${plgRow(plgIco('#457B9D','bot','var(--online)'),'LLM API MCP <span class="tag ok">运行中</span>','OpenAI 兼容 / Ollama · <span class="mono">llm-api-mcp</span> · 0600 密钥存储', '<button class="btn sm">配置页</button>')}
+      ${plgRow(plgIco('#6B4EE6','bot','var(--online)'),'Team Bot <span class="tag ok">运行中</span>','多角色编排 Bot · <span class="mono">team-bot</span> · 已绑定 <span class="tag">t3code-mcp</span> <span class="tag">llm-api-mcp</span>', '<button class="btn sm">配置页</button>')}
+      ${plgRow(plgIco('#D4A373',null,'var(--online)','R'),'RSS 订阅助手 <span class="tag ok">运行中</span>','零 LLM / 零 MCP 纯 IM 插件 · <span class="mono">rss-digest-bot</span> · A2UI 摘要卡', '<button class="btn sm">配置页</button>')}
     </div>
     <div class="card" style="margin-top:12px">
-      <h3>${ic('grid')} 第三方扩展插件 (1)</h3>
-      ${plgRow(plgIco('#0284C7',null,'var(--online)','邮'),'智能邮件协同套件 <span class="tag ok">v2.0.0</span>','定时晨报 + 紧急邮件 Webhook · 进程外 stdio · <span class="tag ok">运行中</span>', sw(true))}
-      <div class="padc" style="display:flex;gap:8px;justify-content:flex-end">
-        <button class="btn sm">${ic('gear')} 偏好设置</button>
-        <button class="btn sm danger">${ic('trash')} 卸载插件</button>
+      <h3>${ic('gear')} 插件 A2UI 配置页<span class="r">Schema 声明 · 原生渲染</span></h3>
+      <div class="padc">
+        <div class="kv" style="padding:5px 0"><span class="k">当前页面</span>
+          <span class="v"><b>LLM API MCP</b> · <span class="mono">llm-api-mcp/settings</span> <span class="tag ok">已连接</span></span></div>
+        <div class="kv" style="padding:5px 0"><span class="k">Endpoint</span>
+          <span class="v"><span class="mono">http://127.0.0.1:11434/v1</span> · API Key <span class="tag ok">已保存 (0600)</span></span></div>
+        <div class="kv" style="padding:5px 0"><span class="k">默认模型</span>
+          <span class="v"><span class="mono">qwen2.5-coder:14b</span> · 连通性 <span class="tag ok">200 OK</span></span></div>
+      </div>
+      <div class="cardfoot wide">
+        <button class="btn sm">刷新页面</button>
+        <button class="btn sm pri">保存并测试连通</button>
       </div>
     </div>
-    <div class="annot" style="margin:12px 0 0">数据源直连控制面 <span class="mono">GET /v1/plugin/states</span>，启停直调 <span class="mono">POST /v1/plugin/toggle</span>。</div>`);
+    <div class="card" style="margin-top:12px">
+      <h3>${ic('bot')} 本机 BotFather（登记与群绑定）<span class="r">明文 Token 仅展示一次</span></h3>
+      ${plgRow(plgIco('#6B4EE6',null,'var(--online)','C'),'Chief <span class="mono">@chief</span> <span class="tag ok">bot</span>','已加入群 <span class="tag ok">e2e-dispatch</span> · 权限: 仅响应 @点名/命令', '<button class="btn sm">轮换 Token</button>')}
+      ${plgRow(plgIco('#D4A373',null,'var(--online)','R'),'RSS Digest <span class="mono">@rss</span> <span class="tag ok">bot</span>','已加入群 <span class="tag ok">e2e-dispatch</span> · 支持 A2UI 卡片交互', '<button class="btn sm">管理入群</button>')}
+      <div class="cardfoot wide">
+        <button class="btn sm pri">${ic('plus')} 新建 Bot</button>
+      </div>
+    </div>
+    <div class="annot" style="margin:12px 0 0">插件网关固定绑定回环地址 <span class="mono">127.0.0.1</span>（<span class="mono">/v1/bot/*</span> 与 <span class="mono">/v1/plugin/pages/*</span>）；手机端零插件运行，通过共享 <span class="mono">A2uiSurfaceRenderer</span> 渲染卡片并经签名 <span class="mono">op=action</span> 回传桌面宿主。</div>`);
 }
 function screenDSettingsAutomation(){
   return setTitlebar() + dsetPage('automation', `

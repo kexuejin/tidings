@@ -3,18 +3,22 @@
 package com.kapp.tenon.desktop
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -33,8 +37,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import com.kapp.tenon.bothost.BotPrivacyMode
 import com.kapp.tenon.bothost.DiscoveredPluginEntry
 import com.kapp.tenon.bothost.ManagedPluginState
@@ -68,8 +77,11 @@ import com.kapp.tenon.generated.resources.bot_host_plugin_state_stopped
 import com.kapp.tenon.generated.resources.bot_host_plugins_refresh
 import com.kapp.tenon.generated.resources.bot_host_plugins_section_title
 import com.kapp.tenon.ui.a2ui.PluginA2uiPageHost
+import com.kapp.tenon.ui.theme.ComponentSizes
 import com.kapp.tenon.ui.theme.LocalAppSpacing
+import com.kapp.tenon.ui.theme.LocalCardShape
 import com.kapp.tenon.ui.theme.ShapeRoles
+import com.kapp.tenon.ui.theme.relayCardShadow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -87,12 +99,12 @@ private data class IssuedTokenBanner(
 )
 
 /**
- * Desktop Settings -> Plugins workbench backed by the pure `:bot-host` module:
- * 1. Auto-discovers local v2 plugin directories (`manifest.json`) with one-click enable/disable.
- * 2. Lets users visually authorize which running MCP servers each consumer plugin can mount.
- * 3. Provides Local BotFather controls (create/rotate/revoke bots + add/remove bots in groups).
- * 4. Renders every enabled plugin's declared A2UI standalone pages (`settings`, `board`, etc.)
- *    natively via the shared [PluginA2uiPageHost].
+ * Desktop Settings -> Plugins workbench backed by the pure `:bot-host` module, styled to match
+ * Tenon's prototype card language (`surface` elevated cards + hairline dividers + rounded icon
+ * tiles with status dots + forest-green `.card > h3` section headers + pill tags):
+ * 1. Managed Bot & MCP plugin directory with one-click enable/disable and visual MCP binding.
+ * 2. Local BotFather account management (create/rotate/revoke + group seat toggles).
+ * 3. Native A2UI standalone pages rendered via [PluginA2uiPageHost].
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -148,120 +160,178 @@ internal fun DesktopPluginPagesSection(
         modifier = modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = spacing.lg, vertical = spacing.sm),
-        verticalArrangement = Arrangement.spacedBy(spacing.sm),
+            .padding(horizontal = spacing.lg, vertical = spacing.md),
+        verticalArrangement = Arrangement.spacedBy(spacing.md),
     ) {
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
+        // Top workbench header bar
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = stringResource(Res.string.bot_host_plugins_section_title),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            OutlinedButton(onClick = { refreshNonce += 1 }) {
-                Text(text = stringResource(Res.string.bot_host_plugins_refresh))
+            Column(verticalArrangement = Arrangement.spacedBy(spacing.xxs)) {
+                Text(
+                    text = stringResource(Res.string.bot_host_plugins_section_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = stringResource(Res.string.bot_host_botfather_gateway_label, bridge.gateway.baseUrl),
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            OutlinedButton(
+                onClick = { refreshNonce += 1 },
+                contentPadding = PaddingValues(horizontal = spacing.lg14, vertical = spacing.sm6),
+            ) {
+                Text(
+                    text = stringResource(Res.string.bot_host_plugins_refresh),
+                    style = MaterialTheme.typography.labelMedium,
+                )
             }
         }
 
         val err = actionError
         if (err != null) {
-            Text(
-                text = err,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-            )
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = LocalCardShape.current,
+                color = MaterialTheme.colorScheme.errorContainer,
+            ) {
+                Text(
+                    text = err,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.padding(horizontal = spacing.md, vertical = spacing.sm),
+                )
+            }
         }
 
-        for (entry in catalogEntries) {
-            ManagedPluginRowCard(
-                entry = entry,
-                availableMcpServerIds = availableMcpServerIds,
-                groups = if (controller != null) groups else emptyList(),
-                hostNodeId = bridge.hostNodeId,
-                busy = busyPluginId == entry.pluginId,
-                onToggleEnabled = { enable ->
-                    scope.launch {
-                        busyPluginId = entry.pluginId
-                        actionError = null
-                        val outcome = withContext(Dispatchers.IO) {
-                            runCatching {
-                                if (enable) {
-                                    val defaultBindings = if (
-                                        entry.boundMcpServerIds.isEmpty() &&
-                                        entry.manifest.mcp?.consumes?.isNotEmpty() == true
-                                    ) {
-                                        bridge.mcpHost.listServers().map { it.serverId }
-                                    } else {
-                                        null
+        // 1. Grouped elevated card for Managed Bot & MCP Plugins
+        if (catalogEntries.isNotEmpty()) {
+            val runningCount = catalogEntries.count { it.state == ManagedPluginState.RUNNING }
+            PrototypeGroupedCard(
+                title = stringResource(Res.string.bot_host_plugins_section_title),
+                trailingNote = "$runningCount / ${catalogEntries.size}",
+            ) {
+                catalogEntries.forEachIndexed { idx, entry ->
+                    if (idx > 0) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    }
+                    ManagedPluginRow(
+                        entry = entry,
+                        availableMcpServerIds = availableMcpServerIds,
+                        groups = if (controller != null) groups else emptyList(),
+                        hostNodeId = bridge.hostNodeId,
+                        busy = busyPluginId == entry.pluginId,
+                        onToggleEnabled = { enable ->
+                            scope.launch {
+                                busyPluginId = entry.pluginId
+                                actionError = null
+                                val outcome = withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        if (enable) {
+                                            val defaultBindings = if (
+                                                entry.boundMcpServerIds.isEmpty() &&
+                                                entry.manifest.mcp?.consumes?.isNotEmpty() == true
+                                            ) {
+                                                bridge.mcpHost.listServers().map { it.serverId }
+                                            } else {
+                                                null
+                                            }
+                                            bridge.catalog.enablePlugin(entry.pluginId, boundMcpServerIds = defaultBindings)
+                                        } else {
+                                            bridge.catalog.disablePlugin(entry.pluginId)
+                                        }
                                     }
-                                    bridge.catalog.enablePlugin(entry.pluginId, boundMcpServerIds = defaultBindings)
+                                }
+                                outcome.onFailure { t ->
+                                    actionError = "${entry.pluginId}: ${t.message ?: t::class.simpleName}"
+                                }
+                                busyPluginId = null
+                                refreshNonce += 1
+                            }
+                        },
+                        onToggleMcpBinding = { serverId ->
+                            scope.launch {
+                                busyPluginId = entry.pluginId
+                                actionError = null
+                                val next = if (serverId in entry.boundMcpServerIds) {
+                                    entry.boundMcpServerIds.filterNot { it == serverId }
                                 } else {
-                                    bridge.catalog.disablePlugin(entry.pluginId)
+                                    entry.boundMcpServerIds + serverId
+                                }
+                                val outcome = withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        bridge.catalog.setConsumerMcpBindings(entry.pluginId, next, restartIfRunning = true)
+                                    }
+                                }
+                                outcome.onFailure { t ->
+                                    actionError = "${entry.pluginId}: ${t.message ?: t::class.simpleName}"
+                                }
+                                busyPluginId = null
+                                refreshNonce += 1
+                            }
+                        },
+                        onAddAllBotsToGroup = { groupId ->
+                            if (controller != null) {
+                                for (bot in entry.manifest.bots) {
+                                    controller.addGroupBot(groupId, bot.botId, bot.botId)
                                 }
                             }
-                        }
-                        outcome.onFailure { t ->
-                            actionError = "${entry.pluginId}: ${t.message ?: t::class.simpleName}"
-                        }
-                        busyPluginId = null
-                        refreshNonce += 1
-                    }
-                },
-                onToggleMcpBinding = { serverId ->
-                    scope.launch {
-                        busyPluginId = entry.pluginId
-                        actionError = null
-                        val next = if (serverId in entry.boundMcpServerIds) {
-                            entry.boundMcpServerIds.filterNot { it == serverId }
-                        } else {
-                            entry.boundMcpServerIds + serverId
-                        }
-                        val outcome = withContext(Dispatchers.IO) {
-                            runCatching {
-                                bridge.catalog.setConsumerMcpBindings(entry.pluginId, next, restartIfRunning = true)
-                            }
-                        }
-                        outcome.onFailure { t ->
-                            actionError = "${entry.pluginId}: ${t.message ?: t::class.simpleName}"
-                        }
-                        busyPluginId = null
-                        refreshNonce += 1
-                    }
-                },
-                onAddAllBotsToGroup = { groupId ->
-                    if (controller != null) {
-                        for (bot in entry.manifest.bots) {
-                            controller.addGroupBot(groupId, bot.botId, bot.botId)
-                        }
-                    }
-                },
-            )
+                        },
+                    )
+                }
+            }
         }
 
-        // Local BotFather section: manual bot creation, token rotation/revocation, and group seat management.
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Text(
-            text = stringResource(Res.string.bot_host_botfather_title),
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Text(
-            text = stringResource(Res.string.bot_host_botfather_gateway_label, bridge.gateway.baseUrl),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        // 2. Native A2UI Standalone Plugin Pages (placed right below plugins for quick configuration)
+        if (pageEntries.isNotEmpty()) {
+            PrototypeGroupedCard(
+                title = stringResource(Res.string.bot_host_plugin_pages_title),
+                trailingNote = "${pageEntries.size}",
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = spacing.lg14, vertical = spacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(spacing.sm),
+                ) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+                        verticalArrangement = Arrangement.spacedBy(spacing.xs),
+                    ) {
+                        for (item in pageEntries) {
+                            FilterChip(
+                                selected = selectedPage?.pluginId == item.pluginId && selectedPage?.pageId == item.pageId,
+                                onClick = { selectedPage = item },
+                                label = { Text(item.label) },
+                            )
+                        }
+                    }
+                    val active = selectedPage
+                    if (active != null) {
+                        PluginA2uiPageHost(
+                            pluginId = active.pluginId,
+                            pageId = active.pageId,
+                            client = client,
+                            scrollable = false,
+                        )
+                    }
+                }
+            }
+        }
 
+        // 3. Local BotFather card (one-time token banner + creation form + registered bots & group seats)
         val tokenBanner = issuedToken
         if (tokenBanner != null) {
-            Card(
+            Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = ShapeRoles.ListCard,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                shape = LocalCardShape.current,
+                color = MaterialTheme.colorScheme.primaryContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             ) {
                 Column(
                     modifier = Modifier.padding(spacing.md),
@@ -270,18 +340,32 @@ internal fun DesktopPluginPagesSection(
                     Text(
                         text = "${stringResource(Res.string.bot_host_botfather_token_title)} (@${tokenBanner.botId})",
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
-                    Text(
-                        text = tokenBanner.token,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    )
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.small,
+                        color = MaterialTheme.colorScheme.surface,
+                    ) {
+                        Text(
+                            text = tokenBanner.token,
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = spacing.sm, vertical = spacing.xs),
+                        )
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(spacing.xs)) {
-                        Button(onClick = { clipboard.setText(AnnotatedString(tokenBanner.token)) }) {
+                        Button(
+                            onClick = { clipboard.setText(AnnotatedString(tokenBanner.token)) },
+                            contentPadding = PaddingValues(horizontal = spacing.lg14, vertical = spacing.sm6),
+                        ) {
                             Text(text = stringResource(Res.string.bot_host_botfather_copy_token))
                         }
-                        OutlinedButton(onClick = { issuedToken = null }) {
+                        OutlinedButton(
+                            onClick = { issuedToken = null },
+                            contentPadding = PaddingValues(horizontal = spacing.lg14, vertical = spacing.sm6),
+                        ) {
                             Text(text = stringResource(Res.string.bot_host_botfather_dismiss_token))
                         }
                     }
@@ -289,14 +373,14 @@ internal fun DesktopPluginPagesSection(
             }
         }
 
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = ShapeRoles.ListCard,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-            border = BorderStroke(spacing.xxs, MaterialTheme.colorScheme.outlineVariant),
+        PrototypeGroupedCard(
+            title = stringResource(Res.string.bot_host_botfather_title),
+            trailingNote = "${registeredBots.size} bots",
         ) {
             Column(
-                modifier = Modifier.padding(spacing.md),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = spacing.lg14, vertical = spacing.sm),
                 verticalArrangement = Arrangement.spacedBy(spacing.xs),
             ) {
                 Row(
@@ -323,131 +407,209 @@ internal fun DesktopPluginPagesSection(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = stringResource(Res.string.bot_host_botfather_privacy_all),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Row(
                         modifier = Modifier.weight(1f),
-                    )
-                    Switch(
-                        checked = newBotAllMessages,
-                        onCheckedChange = { newBotAllMessages = it },
-                    )
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                    ) {
+                        Switch(
+                            checked = newBotAllMessages,
+                            onCheckedChange = { newBotAllMessages = it },
+                        )
+                        Text(
+                            text = stringResource(Res.string.bot_host_botfather_privacy_all),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Button(
+                        enabled = newBotId.isNotBlank(),
+                        contentPadding = PaddingValues(horizontal = spacing.lg, vertical = spacing.sm),
+                        onClick = {
+                            scope.launch {
+                                actionError = null
+                                val id = newBotId.trim().lowercase()
+                                val display = newBotName.trim().ifEmpty { id }
+                                val privacy = if (newBotAllMessages) {
+                                    BotPrivacyMode.ALL_MESSAGES
+                                } else {
+                                    BotPrivacyMode.MENTION_ONLY
+                                }
+                                val created = withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        bridge.registry.registerBot(
+                                            rawBotId = id,
+                                            displayName = display,
+                                            pluginId = null,
+                                            privacyMode = privacy,
+                                        )
+                                    }
+                                }
+                                created.onSuccess { reg ->
+                                    issuedToken = IssuedTokenBanner(reg.bot.botId, reg.botToken)
+                                    newBotId = ""
+                                    newBotName = ""
+                                    newBotAllMessages = false
+                                }.onFailure { t ->
+                                    actionError = t.message ?: t::class.simpleName
+                                }
+                                refreshNonce += 1
+                            }
+                        },
+                    ) {
+                        Text(text = stringResource(Res.string.bot_host_botfather_create))
+                    }
                 }
-                Button(
-                    enabled = newBotId.isNotBlank(),
-                    onClick = {
+            }
+
+            for (bot in registeredBots) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                RegisteredBotRow(
+                    bot = bot,
+                    hostNodeId = bridge.hostNodeId,
+                    groups = if (controller != null) groups else emptyList(),
+                    onRotateToken = {
                         scope.launch {
                             actionError = null
-                            val id = newBotId.trim().lowercase()
-                            val display = newBotName.trim().ifEmpty { id }
-                            val privacy = if (newBotAllMessages) {
-                                BotPrivacyMode.ALL_MESSAGES
-                            } else {
-                                BotPrivacyMode.MENTION_ONLY
+                            val rotated = withContext(Dispatchers.IO) {
+                                runCatching { bridge.registry.rotateBotToken(bot.botId) }
                             }
-                            val created = withContext(Dispatchers.IO) {
-                                runCatching {
-                                    bridge.registry.registerBot(
-                                        rawBotId = id,
-                                        displayName = display,
-                                        pluginId = null,
-                                        privacyMode = privacy,
-                                    )
-                                }
-                            }
-                            created.onSuccess { reg ->
-                                issuedToken = IssuedTokenBanner(reg.bot.botId, reg.botToken)
-                                newBotId = ""
-                                newBotName = ""
-                                newBotAllMessages = false
+                            rotated.onSuccess { freshToken ->
+                                issuedToken = IssuedTokenBanner(bot.botId, freshToken)
                             }.onFailure { t ->
                                 actionError = t.message ?: t::class.simpleName
                             }
                             refreshNonce += 1
                         }
                     },
-                ) {
-                    Text(text = stringResource(Res.string.bot_host_botfather_create))
-                }
-            }
-        }
-
-        for (bot in registeredBots) {
-            RegisteredBotCard(
-                bot = bot,
-                hostNodeId = bridge.hostNodeId,
-                groups = if (controller != null) groups else emptyList(),
-                onRotateToken = {
-                    scope.launch {
-                        actionError = null
-                        val rotated = withContext(Dispatchers.IO) {
-                            runCatching { bridge.registry.rotateBotToken(bot.botId) }
+                    onRevokeBot = {
+                        scope.launch {
+                            actionError = null
+                            withContext(Dispatchers.IO) {
+                                runCatching { bridge.registry.revokeBot(bot.botId) }
+                            }
+                            if (issuedToken?.botId == bot.botId) issuedToken = null
+                            refreshNonce += 1
                         }
-                        rotated.onSuccess { freshToken ->
-                            issuedToken = IssuedTokenBanner(bot.botId, freshToken)
-                        }.onFailure { t ->
-                            actionError = t.message ?: t::class.simpleName
+                    },
+                    onToggleGroupSeat = { groupId, currentlyInGroup ->
+                        if (controller != null) {
+                            if (currentlyInGroup) {
+                                controller.removeGroupBot(groupId, bot.botId)
+                            } else {
+                                controller.addGroupBot(groupId, bot.botId, bot.botId)
+                            }
                         }
-                        refreshNonce += 1
-                    }
-                },
-                onRevokeBot = {
-                    scope.launch {
-                        actionError = null
-                        withContext(Dispatchers.IO) {
-                            runCatching { bridge.registry.revokeBot(bot.botId) }
-                        }
-                        if (issuedToken?.botId == bot.botId) issuedToken = null
-                        refreshNonce += 1
-                    }
-                },
-                onToggleGroupSeat = { groupId, currentlyInGroup ->
-                    if (controller != null) {
-                        if (currentlyInGroup) {
-                            controller.removeGroupBot(groupId, bot.botId)
-                        } else {
-                            controller.addGroupBot(groupId, bot.botId, bot.botId)
-                        }
-                    }
-                },
-            )
-        }
-
-        if (pageEntries.isNotEmpty()) {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Text(
-                text = stringResource(Res.string.bot_host_plugin_pages_title),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(spacing.xs),
-                verticalArrangement = Arrangement.spacedBy(spacing.xs),
-            ) {
-                for (item in pageEntries) {
-                    FilterChip(
-                        selected = selectedPage?.pluginId == item.pluginId && selectedPage?.pageId == item.pageId,
-                        onClick = { selectedPage = item },
-                        label = { Text(item.label) },
-                    )
-                }
-            }
-            val active = selectedPage
-            if (active != null) {
-                PluginA2uiPageHost(
-                    pluginId = active.pluginId,
-                    pageId = active.pageId,
-                    client = client,
+                    },
                 )
             }
         }
     }
 }
 
+/** Elevated white card matching prototype `.card` + `.card > h3` green section header. */
+@Composable
+private fun PrototypeGroupedCard(
+    title: String,
+    trailingNote: String,
+    content: @Composable () -> Unit,
+) {
+    val spacing = LocalAppSpacing.current
+    val cardShape = LocalCardShape.current
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .relayCardShadow(shape = cardShape),
+        shape = cardShape,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = spacing.lg14, vertical = spacing.sm),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text = trailingNote,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            content()
+        }
+    }
+}
+
+/** Rounded icon badge with live status dot matching prototype `plgIco`. */
+@Composable
+private fun PluginIconTile(
+    letter: String,
+    containerColor: Color,
+    contentColor: Color,
+    statusDotColor: Color,
+) {
+    val spacing = LocalAppSpacing.current
+    Box(modifier = Modifier.size(ComponentSizes.MessageAvatarPhone)) {
+        Box(
+            modifier = Modifier
+                .size(ComponentSizes.MessageAvatarPhone)
+                .clip(ShapeRoles.Avatar)
+                .background(containerColor),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = letter,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = contentColor,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .size(spacing.md10)
+                .align(Alignment.BottomEnd)
+                .clip(CircleShape)
+                .background(statusDotColor)
+                .border(spacing.xxs, MaterialTheme.colorScheme.surface, CircleShape),
+        )
+    }
+}
+
+@Composable
+private fun PillBadge(
+    text: String,
+    containerColor: Color,
+    contentColor: Color,
+) {
+    val spacing = LocalAppSpacing.current
+    Surface(
+        shape = CircleShape,
+        color = containerColor,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Medium,
+            color = contentColor,
+            modifier = Modifier.padding(horizontal = spacing.sm, vertical = spacing.xxs),
+        )
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RegisteredBotCard(
+private fun RegisteredBotRow(
     bot: PublicBotDescriptor,
     hostNodeId: String,
     groups: List<GroupMeta>,
@@ -458,69 +620,93 @@ private fun RegisteredBotCard(
     val spacing = LocalAppSpacing.current
     val ownerBadge = bot.pluginId ?: stringResource(Res.string.bot_host_botfather_manual_badge)
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = ShapeRoles.ListCard,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        border = BorderStroke(spacing.xxs, MaterialTheme.colorScheme.outlineVariant),
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = spacing.lg14, vertical = spacing.sm),
+        verticalArrangement = Arrangement.spacedBy(spacing.xs),
     ) {
-        Column(
-            modifier = Modifier.padding(spacing.md),
-            verticalArrangement = Arrangement.spacedBy(spacing.xs),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+            PluginIconTile(
+                letter = bot.displayName.firstOrNull()?.uppercase() ?: "@",
+                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                statusDotColor = MaterialTheme.colorScheme.primary,
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(spacing.xxs),
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(spacing.xxs)) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(spacing.xs),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "${bot.displayName} (@${bot.botId})",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Surface(
-                            shape = MaterialTheme.shapes.extraSmall,
-                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        ) {
-                            Text(
-                                text = ownerBadge,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = spacing.sm, vertical = spacing.xxs),
-                            )
-                        }
-                    }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(
-                        text = "${bot.senderId} · ${bot.privacyMode.name.lowercase()}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = bot.displayName,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "@${bot.botId}",
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    PillBadge(
+                        text = ownerBadge,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(spacing.xs)) {
-                    OutlinedButton(onClick = onRotateToken) {
-                        Text(text = stringResource(Res.string.bot_host_botfather_rotate))
-                    }
-                    OutlinedButton(onClick = onRevokeBot) {
-                        Text(text = stringResource(Res.string.bot_host_botfather_revoke))
-                    }
-                }
-            }
-
-            if (groups.isEmpty()) {
                 Text(
-                    text = stringResource(Res.string.bot_host_botfather_no_groups),
-                    style = MaterialTheme.typography.bodySmall,
+                    text = "${bot.senderId} · ${bot.privacyMode.name.lowercase()}",
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            } else {
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(spacing.xs)) {
+                OutlinedButton(
+                    onClick = onRotateToken,
+                    contentPadding = PaddingValues(horizontal = spacing.md10, vertical = spacing.xs),
+                ) {
+                    Text(
+                        text = stringResource(Res.string.bot_host_botfather_rotate),
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                }
+                OutlinedButton(
+                    onClick = onRevokeBot,
+                    contentPadding = PaddingValues(horizontal = spacing.md10, vertical = spacing.xs),
+                ) {
+                    Text(
+                        text = stringResource(Res.string.bot_host_botfather_revoke),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        }
+
+        val indent = ComponentSizes.MessageAvatarPhone + spacing.sm
+        if (groups.isEmpty()) {
+            Text(
+                text = stringResource(Res.string.bot_host_botfather_no_groups),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = indent),
+            )
+        } else {
+            Column(
+                modifier = Modifier.padding(start = indent),
+                verticalArrangement = Arrangement.spacedBy(spacing.xs),
+            ) {
                 Text(
                     text = stringResource(Res.string.bot_host_botfather_groups_label),
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 FlowRow(
@@ -545,7 +731,7 @@ private fun RegisteredBotCard(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ManagedPluginRowCard(
+private fun ManagedPluginRow(
     entry: DiscoveredPluginEntry,
     availableMcpServerIds: List<String>,
     groups: List<GroupMeta>,
@@ -561,81 +747,110 @@ private fun ManagedPluginRowCard(
         ManagedPluginState.FAILED -> stringResource(Res.string.bot_host_plugin_state_failed)
         else -> stringResource(Res.string.bot_host_plugin_state_stopped)
     }
-    val (badgeContainer, badgeContent) = when (entry.state) {
-        ManagedPluginState.RUNNING ->
-            MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
-        ManagedPluginState.FAILED ->
-            MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
-        else ->
-            MaterialTheme.colorScheme.surfaceContainerHighest to MaterialTheme.colorScheme.onSurfaceVariant
+    val (badgeContainer, badgeContent, dotColor) = when (entry.state) {
+        ManagedPluginState.RUNNING -> Triple(
+            MaterialTheme.colorScheme.primaryContainer,
+            MaterialTheme.colorScheme.onPrimaryContainer,
+            MaterialTheme.colorScheme.primary,
+        )
+        ManagedPluginState.FAILED -> Triple(
+            MaterialTheme.colorScheme.errorContainer,
+            MaterialTheme.colorScheme.onErrorContainer,
+            MaterialTheme.colorScheme.error,
+        )
+        else -> Triple(
+            MaterialTheme.colorScheme.surfaceContainerHighest,
+            MaterialTheme.colorScheme.onSurfaceVariant,
+            MaterialTheme.colorScheme.outline,
+        )
+    }
+    val isMcpServer = entry.manifest.mcp?.server != null
+    val (tileBg, tileFg) = if (isMcpServer) {
+        MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
     }
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = ShapeRoles.ListCard,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        border = BorderStroke(spacing.xxs, MaterialTheme.colorScheme.outlineVariant),
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = spacing.lg14, vertical = spacing.sm),
+        verticalArrangement = Arrangement.spacedBy(spacing.xs),
     ) {
-        Column(
-            modifier = Modifier.padding(spacing.md),
-            verticalArrangement = Arrangement.spacedBy(spacing.xs),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+            PluginIconTile(
+                letter = entry.name.firstOrNull()?.uppercase() ?: "P",
+                containerColor = tileBg,
+                contentColor = tileFg,
+                statusDotColor = dotColor,
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(spacing.xxs),
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(spacing.xxs)) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(spacing.xs),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "${entry.name} (${entry.pluginId})",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Surface(shape = MaterialTheme.shapes.extraSmall, color = badgeContainer) {
-                            Text(
-                                text = stateLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = badgeContent,
-                                modifier = Modifier.padding(horizontal = spacing.sm, vertical = spacing.xxs),
-                            )
-                        }
-                    }
-                    val tags = buildList {
-                        add("v${entry.version}")
-                        if (entry.manifest.mcp?.server != null) add("MCP:${entry.mcpServerId ?: entry.pluginId}")
-                        if (entry.manifest.bots.isNotEmpty()) add("Bots:${entry.manifest.bots.joinToString(",") { it.botId }}")
-                        if (entry.manifest.ui?.pages?.isNotEmpty() == true) add("A2UI:${entry.manifest.ui!!.pages.size}")
-                    }.joinToString(" · ")
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(
-                        text = tags,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = entry.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    PillBadge(
+                        text = stateLabel,
+                        containerColor = badgeContainer,
+                        contentColor = badgeContent,
+                    )
+                    PillBadge(
+                        text = "v${entry.version}",
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Switch(
-                    checked = entry.state == ManagedPluginState.RUNNING,
-                    enabled = !busy,
-                    onCheckedChange = onToggleEnabled,
-                )
-            }
-
-            val err = entry.lastError
-            if (!err.isNullOrBlank()) {
+                val tags = buildList {
+                    add(entry.pluginId)
+                    if (isMcpServer) add("MCP:${entry.mcpServerId ?: entry.pluginId}")
+                    if (entry.manifest.bots.isNotEmpty()) add("Bots:${entry.manifest.bots.joinToString(",") { it.botId }}")
+                    if (entry.manifest.ui?.pages?.isNotEmpty() == true) add("A2UI:${entry.manifest.ui!!.pages.size}")
+                }.joinToString(" · ")
                 Text(
-                    text = err,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
+                    text = tags,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            Switch(
+                checked = entry.state == ManagedPluginState.RUNNING,
+                enabled = !busy,
+                onCheckedChange = onToggleEnabled,
+            )
+        }
 
-            if (entry.manifest.mcp?.consumes?.isNotEmpty() == true) {
+        val indent = ComponentSizes.MessageAvatarPhone + spacing.sm
+        val err = entry.lastError
+        if (!err.isNullOrBlank()) {
+            Text(
+                text = err,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(start = indent),
+            )
+        }
+
+        if (entry.manifest.mcp?.consumes?.isNotEmpty() == true) {
+            Column(
+                modifier = Modifier.padding(start = indent),
+                verticalArrangement = Arrangement.spacedBy(spacing.xs),
+            ) {
                 Text(
                     text = stringResource(Res.string.bot_host_plugin_mcp_bindings),
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (availableMcpServerIds.isEmpty()) {
@@ -660,11 +875,16 @@ private fun ManagedPluginRowCard(
                     }
                 }
             }
+        }
 
-            if (entry.manifest.bots.size > 1 && groups.isNotEmpty()) {
+        if (entry.manifest.bots.size > 1 && groups.isNotEmpty()) {
+            Column(
+                modifier = Modifier.padding(start = indent),
+                verticalArrangement = Arrangement.spacedBy(spacing.xs),
+            ) {
                 Text(
                     text = stringResource(Res.string.bot_host_botfather_add_all_to_group),
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 FlowRow(

@@ -47,6 +47,7 @@ public fun PluginA2uiPageHost(
     pageId: String,
     client: PluginA2uiPageClient,
     modifier: Modifier = Modifier,
+    scrollable: Boolean = true,
 ) {
     val spacing = LocalAppSpacing.current
     val scope = rememberCoroutineScope()
@@ -68,11 +69,17 @@ public fun PluginA2uiPageHost(
         }
     }
 
-    Column(
-        modifier = modifier
+    val containerModifier = if (scrollable) {
+        modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(spacing.md),
+            .padding(spacing.md)
+    } else {
+        modifier.fillMaxWidth()
+    }
+
+    Column(
+        modifier = containerModifier,
         verticalArrangement = Arrangement.spacedBy(spacing.sm),
     ) {
         if (loading) {
