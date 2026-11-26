@@ -71,6 +71,7 @@ class DesktopMinimalHosting(
     /** 纯净 IM Bot 底座桥接实例；与运行时同生命周期，挂起后提供本地 Bot 与 UI 回环网关。 */
     var botHostBridge: DesktopBotHostBridge? = null
         private set
+    private var grantSyncUnsubscribe: (() -> Unit)? = null
 
     /** 控制面实际监听端口；未挂载时为 0（菜单栏/状态栏据此画「未连接」）。 */
     val controlPlanePort: Int
@@ -258,8 +259,15 @@ class DesktopMinimalHosting(
                 val searchDirs = buildList {
                     add(pluginsDir.toPath())
                     add(botHostDataDir.resolve("plugins"))
-                    val cwdPlugins = File(System.getProperty("user.dir"), "plugins")
-                    if (cwdPlugins.isDirectory) add(cwdPlugins.toPath())
+                    System.getenv("TENON_PLUGINS_DIR")?.trim()?.takeIf { it.isNotEmpty() }?.let { envDir ->
+                        val f = File(envDir)
+                        if (f.isDirectory) add(f.canonicalFile.toPath())
+                    }
+                    val cwd = File(System.getProperty("user.dir"))
+                    val cwdPlugins = File(cwd, "plugins")
+                    if (cwdPlugins.isDirectory) add(cwdPlugins.canonicalFile.toPath())
+                    val parentPlugins = File(cwd, "../plugins").canonicalFile
+                    if (parentPlugins.isDirectory) add(parentPlugins.toPath())
                 }.distinct()
                 val trustedOwners = buildSet {
                     add(runtime.nodeId)
@@ -276,7 +284,16 @@ class DesktopMinimalHosting(
                     bindPort = 0,
                 ).start()
                 newBotHost.attachToController(controller)
+                grantSyncUnsubscribe = grants.addChangeListener {
+                    grants.snapshot().grants.forEach { rec ->
+                        if (rec.isMyDevice) newBotHost.grants.addTrustedOwnerNode(rec.nodeId)
+                    }
+                }
                 botHostBridge = newBotHost
+                println(
+                    "[bot-host] listening url=" + newBotHost.gateway.baseUrl +
+                        " plugins=" + newBotHost.catalog.scanCatalog().map { it.pluginId },
+                )
             }.onFailure { t ->
                 println("[minimal-hosting] bot-host gateway failed (ignored): " + (t.message ?: t::class.simpleName))
             }
@@ -289,6 +306,8 @@ class DesktopMinimalHosting(
 
     private fun detach() {
         bridge = null
+        runCatching { grantSyncUnsubscribe?.invoke() }
+        grantSyncUnsubscribe = null
         runCatching { botHostBridge?.detachFromController(controller) }
         runCatching { botHostBridge?.close() }
         botHostBridge = null

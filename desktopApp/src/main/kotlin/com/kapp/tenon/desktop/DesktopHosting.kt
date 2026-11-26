@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -1331,12 +1332,13 @@ internal fun DesktopSettingsPane(
                                             SettingsPluginsSubpage(
                                                 catalog = controller.pluginCatalog,
                                                 onBack = null,
-                                                modifier = Modifier.weight(1f, fill = false),
+                                                modifier = Modifier.heightIn(max = 200.dp),
                                             )
                                             DesktopPluginPagesSection(
                                                 bridge = host.hosting.botHostBridge,
                                                 controller = controller,
                                                 groups = settingsSlice.settings.groups,
+                                                modifier = Modifier.weight(1f),
                                             )
                                         }
                                     }
