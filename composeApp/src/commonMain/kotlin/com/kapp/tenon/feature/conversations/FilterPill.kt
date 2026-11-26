@@ -2,6 +2,7 @@
 
 package com.kapp.tenon.feature.conversations
 
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
@@ -38,6 +39,7 @@ internal fun FilterPill(selected: Boolean, label: String, onClick: () -> Unit) {
     FilterChip(
         selected = selected,
         onClick = onClick,
+        shape = CircleShape,
         // 裸 FilterChip 只有 32dp 高，低于 48dp 的最小可点尺寸 —— 五颗 chip 挤在一条
         // 横向滚动条上，误触邻近 chip 的概率不低。`minimumInteractiveComponentSize`
         // 只放大**命中区**到 48dp、视觉的药丸本体不动（M3 的标准做法，尺寸由

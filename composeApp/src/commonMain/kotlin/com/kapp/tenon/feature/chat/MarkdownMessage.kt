@@ -82,6 +82,7 @@ internal fun MarkdownMessage(
     val colors = markdownColor(
         text = LocalContentColor.current,
         dividerColor = MaterialTheme.colorScheme.outlineVariant,
+        inlineCodeBackground = MaterialTheme.colorScheme.surfaceContainerHigh,
     )
     val typography = markdownTypography(
         text = body,
@@ -90,6 +91,8 @@ internal fun MarkdownMessage(
         bullet = body,
         list = body,
         quote = body,
+        code = type.bodySmall.copy(fontFamily = FontFamily.Monospace),
+        inlineCode = type.bodySmall.copy(fontFamily = FontFamily.Monospace),
         // 标题在聊天气泡里要有层级，但不能用库默认的 display 档（一行 36sp 会吃掉整屏）。
         // 每级都加粗：只靠字号差 1sp 的 titleSmall 在气泡里根本看不出来。
         h1 = type.titleLarge.copy(fontWeight = TextWeights.Emphasis),

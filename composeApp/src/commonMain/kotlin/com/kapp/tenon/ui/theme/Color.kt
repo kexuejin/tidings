@@ -156,11 +156,11 @@ val RelayDarkColors = darkColorScheme(
     // 阶梯必须随 surface 单调递增（lowest 除外）：此前 surfaceContainer(#222423)
     // 比 containerLow(=surface #232625) 还暗一档，用它的面（状态栏等）比卡面更黑，
     // 深色下「卡与页糊成一片」它也有一份。
-    surfaceContainerLowest = Color(0xFF161817),
-    surfaceContainerLow = Color(0xFF252726),
-    surfaceContainer = Color(0xFF262827),
-    surfaceContainerHigh = Color(0xFF282A29),
-    surfaceContainerHighest = RelayDarkSurfaceVariant,
+    surfaceContainerLowest = Color(0xFF121413),
+    surfaceContainerLow = Color(0xFF1A1D1C),
+    surfaceContainer = Color(0xFF1E2120),
+    surfaceContainerHigh = Color(0xFF292C2B),
+    surfaceContainerHighest = Color(0xFF313534),
     surfaceDim = RelayDarkBackground,
     surfaceBright = Color(0xFF353837),
     inverseSurface = RelayDarkOnSurface,

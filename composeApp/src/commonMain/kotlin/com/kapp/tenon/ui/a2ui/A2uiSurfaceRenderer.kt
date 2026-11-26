@@ -68,9 +68,9 @@ import com.kapp.tenon.ui.components.PressableSurface
 import com.kapp.tenon.ui.theme.IconSizes
 import com.kapp.tenon.ui.theme.LocalAppSpacing
 import com.kapp.tenon.ui.theme.LocalCardShape
+import com.kapp.tenon.ui.theme.RelayElevations
 import com.kapp.tenon.ui.theme.ShapeRoles
 import com.kapp.tenon.ui.theme.accents
-import com.kapp.tenon.ui.theme.relayCardShadow
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -153,11 +153,10 @@ private fun A2uiFallbackCard(
     val spacing = LocalAppSpacing.current
     val cardShape = LocalCardShape.current
     Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .relayCardShadow(shape = cardShape),
+        modifier = modifier.fillMaxWidth(),
         shape = cardShape,
         color = MaterialTheme.colorScheme.surface,
+        shadowElevation = RelayElevations.Card,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(
@@ -264,9 +263,17 @@ private fun RenderNode(
         }
 
         is A2uiNode.Row -> {
+            val isActionBar = node.children.isNotEmpty() && node.children.all { childId ->
+                val child = document.components[childId]
+                child is A2uiNode.Button || child is A2uiNode.ConfirmAction
+            }
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                horizontalArrangement = if (isActionBar) {
+                    Arrangement.spacedBy(spacing.sm, Alignment.End)
+                } else {
+                    Arrangement.spacedBy(spacing.sm)
+                },
                 verticalArrangement = Arrangement.spacedBy(spacing.xs),
             ) {
                 for (childId in node.children) {
@@ -278,11 +285,10 @@ private fun RenderNode(
         is A2uiNode.Card -> {
             val cardShape = LocalCardShape.current
             Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .relayCardShadow(shape = cardShape),
+                modifier = Modifier.fillMaxWidth(),
                 shape = cardShape,
                 color = MaterialTheme.colorScheme.surface,
+                shadowElevation = RelayElevations.Card,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             ) {
                 Column(
@@ -645,20 +651,26 @@ private fun RenderNode(
             val label = A2uiDocumentParser.resolveString(node.label, liveData)
             val enabled = !A2uiDocumentParser.resolveBooleanElement(node.disabled, liveData) &&
                 node.actionId !in pendingActions
-            if (node.tone == A2uiTone.MUTED || node.tone == A2uiTone.DEFAULT) {
-                AppOutlinedButton(
+            when (node.tone) {
+                A2uiTone.MUTED, A2uiTone.DEFAULT -> AppOutlinedButton(
                     text = label,
                     onClick = { onEmitAction(node.actionId) },
                     enabled = enabled,
                     size = AppButtonSize.Small,
                 )
-            } else {
-                AppButton(
+                A2uiTone.DANGER -> AppOutlinedButton(
                     text = label,
                     onClick = { onEmitAction(node.actionId) },
                     enabled = enabled,
                     size = AppButtonSize.Small,
-                    tone = if (node.tone == A2uiTone.DANGER) AppButtonTone.Danger else AppButtonTone.Primary,
+                    tone = AppButtonTone.Danger,
+                )
+                else -> AppButton(
+                    text = label,
+                    onClick = { onEmitAction(node.actionId) },
+                    enabled = enabled,
+                    size = AppButtonSize.Small,
+                    tone = AppButtonTone.Primary,
                 )
             }
         }
@@ -785,13 +797,23 @@ private fun RenderNode(
                 node.actionId !in pendingActions
             var armed by remember(node.id) { mutableStateOf(false) }
             if (!armed) {
-                AppButton(
-                    text = label,
-                    onClick = { armed = true },
-                    enabled = enabled,
-                    size = AppButtonSize.Small,
-                    tone = if (node.tone == A2uiTone.DANGER) AppButtonTone.Danger else AppButtonTone.Primary,
-                )
+                if (node.tone == A2uiTone.DANGER) {
+                    AppOutlinedButton(
+                        text = label,
+                        onClick = { armed = true },
+                        enabled = enabled,
+                        size = AppButtonSize.Small,
+                        tone = AppButtonTone.Danger,
+                    )
+                } else {
+                    AppButton(
+                        text = label,
+                        onClick = { armed = true },
+                        enabled = enabled,
+                        size = AppButtonSize.Small,
+                        tone = AppButtonTone.Primary,
+                    )
+                }
             } else {
                 Column(
                     modifier = Modifier

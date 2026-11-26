@@ -410,48 +410,34 @@ internal fun ConversationRow(
     // 原型给的正是三个变量：`--surface` / `--surface-2` / `--surface-3`（:1083）。
     // 之前全用 `surfaceVariant` + alpha，是因为没注意到主题里 `surfaceContainerHigh` 早就定义好了
     // （Color.kt 亮 #F3F2EC / 暗 #262827），只是**没有任何界面用它**。
+    // 移动端（!dense）：对齐原型 m01-convs，每条会话是纯白浮起纸卡（surface）+ 1px 发丝边；
+    // 桌面侧栏（dense）：对齐原型 .li，选中态用纯白/抬升面（surface）+ 1px 细环，hover 用 Raised，未选中透明。
     val background = when {
-        selected -> MaterialTheme.colorScheme.surfaceVariant
+        selected -> MaterialTheme.colorScheme.surface
         hovered -> SurfaceTiers.Raised
+        !dense -> MaterialTheme.colorScheme.surface
         else -> Color.Transparent
     }
-    // 键盘焦点：桌面用户按 Tab 必须能**走进列表**、并看见焦点在哪。
-    //
-    // 此前行上只有 hover 与 combinedClickable：鼠标一切正常，键盘用户按 Tab 直接跳过整个
-    // 列表（全仓唯一的 .focusable() 是桌面壳根 Column，用来收字母快捷键），于是"打开一个会话"
-    // 在桌面上只能靠鼠标。这里补两件：可聚焦 + 一圈明确的焦点环（primary 2dp，
-    // 与"选中"的 1dp outline 环刻意不同 —— 两个状态可能同时成立，颜色/粗细都要分得开）。
+    val rowShape = if (dense) MaterialTheme.shapes.medium else LocalCardShape.current
     val density = LocalDensity.current
     var touchOffset by remember { mutableStateOf(DpOffset.Zero) }
     var focused by remember { mutableStateOf(false) }
     val modifier = Modifier
         .fillMaxWidth()
-        .clip(MaterialTheme.shapes.medium)
+        .clip(rowShape)
         .background(background)
         .onFocusChanged { focused = it.isFocused }
         .focusable()
         .hoverable(interaction)
         .then(
-            // 选中态的 1px 内描边（原型那圈 `0 0 0 1px var(--hair)`）。
-            // 用 drawBehind 而不是 border：border 会被外层的 clip 裁掉一半。
-            //
-            // 颜色必须在**这里**取出：drawBehind 的 lambda 不在组合上下文里，
-            // 在里面读 MaterialTheme 会编译失败（@Composable invocations ...）。
-            //
-            // 环用 `outline` 而不是原型的 `--hair`（= outlineVariant）：
-            // outlineVariant 对 surface 只有 1.17:1（亮）/ 1.4:1（暗），低于非文本对比下限。
-            //
-            // `cornerRadius` **必须显式传**：`DrawScope.drawRoundRect` 的默认是
-            // `CornerRadius.Zero`，不传就画成方角，再被外层的 `clip(shapes.medium)` 裁掉四角 ——
-            // 结果是"看起来没有描边"（这一条是独立验证者发现的代码级缺陷，不是取舍）。
-            if (selected || focused) {
-                val ring = if (focused) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.outline
+            if (selected || focused || !dense) {
+                val ring = when {
+                    focused -> MaterialTheme.colorScheme.primary
+                    selected -> MaterialTheme.colorScheme.outline
+                    else -> MaterialTheme.colorScheme.outlineVariant
                 }
                 val width = if (focused) 2.dp else 1.dp
-                val radius = with(LocalDensity.current) { 12.dp.toPx() }
+                val radius = with(LocalDensity.current) { if (dense) 12.dp.toPx() else 16.dp.toPx() }
                 Modifier.drawBehind {
                     drawRoundRect(
                         color = ring,

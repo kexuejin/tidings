@@ -61,14 +61,6 @@ import com.kapp.tenon.feature.chat.SenderFilterChips
 import com.kapp.tenon.feature.chat.filterBySender
 import com.kapp.tenon.generated.resources.Res
 import com.kapp.tenon.core.protocol.ConvId
-import com.kapp.tenon.generated.resources.chat_qa_diff
-import com.kapp.tenon.generated.resources.chat_qa_status
-import com.kapp.tenon.generated.resources.chat_qa_stop
-import com.kapp.tenon.generated.resources.chat_qa_test
-import com.kapp.tenon.generated.resources.ic_close
-import com.kapp.tenon.generated.resources.ic_info
-import com.kapp.tenon.generated.resources.ic_list
-import com.kapp.tenon.generated.resources.ic_terminal
 import com.kapp.tenon.ui.components.ComposerCapability
 import com.kapp.tenon.ui.components.MentionTarget
 import com.kapp.tenon.ui.components.MessageComposer
@@ -838,13 +830,23 @@ fun ChatScreen(
         }
 
         if (group != null) {
-            GroupTopicBar(
-                topics = allMessages.mapNotNull { topicOf(it) }.distinct().sorted(),
-                selected = activeTopic,
-                onSelect = { activeTopic = it },
-            )
-            SenderFilterChips(selected = senderFilter, onSelect = { senderFilter = it })
-            HorizontalDivider()
+            val groupTopics = remember(allMessages) {
+                allMessages.mapNotNull { topicOf(it) }.distinct().sorted()
+            }
+            val showSenderFilter = !group.virtualAgents.isNullOrEmpty() || senderFilter != SenderFilter.ALL
+            if (groupTopics.isNotEmpty()) {
+                GroupTopicBar(
+                    topics = groupTopics,
+                    selected = activeTopic,
+                    onSelect = { activeTopic = it },
+                )
+            }
+            if (showSenderFilter) {
+                SenderFilterChips(selected = senderFilter, onSelect = { senderFilter = it })
+            }
+            if (groupTopics.isNotEmpty() || showSenderFilter) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
         }
 
         if (activeQuestId != null) {
@@ -1148,26 +1150,8 @@ fun ChatScreen(
                 onDraftChange = ::updateDraftAndCapsule,
                 stagedFiles = stagedFiles,
                 onRemoveStagedFile = ::removeStagedFile,
-                // §9.3 快捷指令芯片：手机群会话常驻一行；桌面不传 = 显式关。
-                // 点一下 = 命令字面量进草稿（过目再发）；到了宿主由前置拦截链消费（§9.2）。
-                quickActions = if (showQuickActions && ConvId.isGroup(peerId)) {
-                    listOf(
-                        ComposerCapability("qa-status", Res.string.chat_qa_status, Res.drawable.ic_info) {
-                            updateDraftAndCapsule("/status")
-                        },
-                        ComposerCapability("qa-diff", Res.string.chat_qa_diff, Res.drawable.ic_list) {
-                            updateDraftAndCapsule("/diff")
-                        },
-                        ComposerCapability("qa-test", Res.string.chat_qa_test, Res.drawable.ic_terminal) {
-                            updateDraftAndCapsule("/test")
-                        },
-                        ComposerCapability("qa-stop", Res.string.chat_qa_stop, Res.drawable.ic_close) {
-                            updateDraftAndCapsule("/stop")
-                        },
-                    )
-                } else {
-                    emptyList()
-                },
+                // 旧版硬编码快捷按钮已由动态 Bot `/` 命令补全面板取代，保持手机底栏整洁不被裁断。
+                quickActions = emptyList(),
                 // 发文件夹时计数行右端换掉：见上面 `sendingFolder` 的注释。
                 hintTrailing = if (sendingFolder) {
                     stringResource(Res.string.chat_folder_limit_hint)

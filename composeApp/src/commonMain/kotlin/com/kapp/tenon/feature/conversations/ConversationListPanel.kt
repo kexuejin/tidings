@@ -107,9 +107,8 @@ internal fun ConversationListPanel(
             state = state,
             modifier = Modifier.fillMaxSize(),
             contentPadding = contentPadding,
-            // 原型 `.sidelist{gap:1px}` —— 行间 2dp（档位里最接近的）。用 8dp 会让
-            // 圆角行看起来像一张张独立的卡，反而与"扁平行 + 分割线"这套分组打架。
-            verticalArrangement = Arrangement.spacedBy(sp.xxs),
+            // 移动端（!dense）为独立白卡，卡片间留 8dp 呼吸感；桌面侧栏（dense）保持紧凑 2dp。
+            verticalArrangement = Arrangement.spacedBy(if (dense) sp.xxs else sp.sm),
         ) {
             itemsIndexed(feed, key = { _, item -> item.key }) { index, item ->
                 when (item) {
@@ -134,8 +133,8 @@ internal fun ConversationListPanel(
                         onOpenWorkspaceUnit = { onOpenWorkspaceUnit?.invoke(it) },
                     )
                 }
-                // 最后一行下面不画线：列表尾部再挂一条会看起来像"下面还有东西"。
-                if (index != feed.lastIndex) ConversationListDivider(dense = dense)
+                // 移动端卡片自身已分离，不额外画分割线；桌面紧凑列表仍保留内缩基线。
+                if (dense && index != feed.lastIndex) ConversationListDivider(dense = dense)
             }
             trailingContent?.invoke(this)
         }

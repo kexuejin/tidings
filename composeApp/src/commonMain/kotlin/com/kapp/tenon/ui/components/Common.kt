@@ -224,13 +224,13 @@ fun PeerAvatar(
     val animal = if (isAgent || isGroup || avatar == null) null else AvatarPalette.resolveAnimal(avatar)
     val background = when {
         isAgent -> MaterialTheme.accents.agentAccentContainer
-        isGroup -> MaterialTheme.colorScheme.secondaryContainer
+        isGroup -> MaterialTheme.colorScheme.primary
         avatar != null -> AvatarPalette.resolveBg(avatar, name)
         else -> MaterialTheme.colorScheme.primaryContainer
     }
     val foreground = when {
         isAgent -> MaterialTheme.accents.agentAccent
-        isGroup -> MaterialTheme.colorScheme.onSecondaryContainer
+        isGroup -> MaterialTheme.colorScheme.onPrimary
         // 首字前景按底色亮度二选一：原先固定白色，10 个底色里 5 个不到 4.5:1
         // （杏黄只有 2.95:1），而首字模式是默认形态。见 AvatarPalette.foregroundOn。
         avatar != null -> AvatarPalette.foregroundOn(AvatarPalette.resolveBg(avatar, name))
