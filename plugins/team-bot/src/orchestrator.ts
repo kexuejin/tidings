@@ -530,59 +530,70 @@ export class TeamOrchestrator {
     return updated;
   }
 
+  private inFlightCatalogRefresh: Promise<void> | null = null;
+
   async refreshRunnerCatalog(force = false): Promise<void> {
     const now = Date.now();
     if (!force && this.lastCatalogRefreshAt > 0 && now - this.lastCatalogRefreshAt < 15_000) return;
-    const serverIds = this.runners.listServerIds();
-    await Promise.all(
-      serverIds.map(async (serverId) => {
-        try {
-          const res = await this.runners.callTool(serverId, "runner_list_targets", {}, 4000);
-          const rawTargets = Array.isArray(res.targets) ? res.targets : [];
-          const parsed: DiscoveredRunnerTarget[] = [];
-          for (const item of rawTargets) {
-            if (!item || typeof item !== "object") continue;
-            const t = item as Record<string, unknown>;
-            const model = typeof t.model === "string" ? t.model.trim() : "";
-            const provider = typeof t.provider === "string" ? t.provider.trim() : "";
-            const id = typeof t.id === "string" ? t.id.trim() : model;
-            const label = typeof t.label === "string" && t.label.trim() ? t.label.trim() : model || id;
-            if (!model) continue;
-            parsed.push({ id: id || model, label, provider, model });
-          }
-          this.runnerTargetsCache.set(serverId, parsed);
-          if (res.defaultSelection && typeof res.defaultSelection === "object") {
-            const ds = res.defaultSelection as Record<string, unknown>;
-            const dp = typeof ds.provider === "string" ? ds.provider.trim() : "";
-            const dm = typeof ds.model === "string" ? ds.model.trim() : "";
-            if (dp || dm) {
-              this.runnerDefaultSelectionCache.set(serverId, { provider: dp || undefined, model: dm || undefined });
-            }
-          }
-          if (Array.isArray(res.projects)) {
-            const discovered = res.projects
-              .filter((p): p is Record<string, unknown> => Boolean(p && typeof p === "object"))
-              .map((p) => ({
-                id: typeof p.id === "string" ? p.id : "",
-                title: typeof p.title === "string" ? p.title : "",
-                path: typeof p.path === "string" ? p.path : "",
-              }))
-              .filter((p) => Boolean(p.path));
-            if (discovered.length > 0) this.projectStore.syncDiscoveredProjects(discovered);
-          }
-        } catch {
-          // Preserve cache
-        }
-      }),
-    );
-    if (this.sender.listGroups) {
-      try {
-        this.hostGroupsCache = await this.sender.listGroups();
-      } catch {
-        // Preserve group cache
-      }
+    if (this.inFlightCatalogRefresh) {
+      return force ? this.inFlightCatalogRefresh : undefined;
     }
-    this.lastCatalogRefreshAt = Date.now();
+    const run = (async () => {
+      const serverIds = this.runners.listServerIds();
+      await Promise.all(
+        serverIds.map(async (serverId) => {
+          try {
+            const res = await this.runners.callTool(serverId, "runner_list_targets", {}, 4000);
+            const rawTargets = Array.isArray(res.targets) ? res.targets : [];
+            const parsed: DiscoveredRunnerTarget[] = [];
+            for (const item of rawTargets) {
+              if (!item || typeof item !== "object") continue;
+              const t = item as Record<string, unknown>;
+              const model = typeof t.model === "string" ? t.model.trim() : "";
+              const provider = typeof t.provider === "string" ? t.provider.trim() : "";
+              const id = typeof t.id === "string" ? t.id.trim() : model;
+              const label = typeof t.label === "string" && t.label.trim() ? t.label.trim() : model || id;
+              if (!model) continue;
+              parsed.push({ id: id || model, label, provider, model });
+            }
+            this.runnerTargetsCache.set(serverId, parsed);
+            if (res.defaultSelection && typeof res.defaultSelection === "object") {
+              const ds = res.defaultSelection as Record<string, unknown>;
+              const dp = typeof ds.provider === "string" ? ds.provider.trim() : "";
+              const dm = typeof ds.model === "string" ? ds.model.trim() : "";
+              if (dp || dm) {
+                this.runnerDefaultSelectionCache.set(serverId, { provider: dp || undefined, model: dm || undefined });
+              }
+            }
+            if (Array.isArray(res.projects)) {
+              const discovered = res.projects
+                .filter((p): p is Record<string, unknown> => Boolean(p && typeof p === "object"))
+                .map((p) => ({
+                  id: typeof p.id === "string" ? p.id : "",
+                  title: typeof p.title === "string" ? p.title : "",
+                  path: typeof p.path === "string" ? p.path : "",
+                }))
+                .filter((p) => Boolean(p.path));
+              if (discovered.length > 0) this.projectStore.syncDiscoveredProjects(discovered);
+            }
+          } catch {
+            // Preserve cache
+          }
+        }),
+      );
+      if (this.sender.listGroups) {
+        try {
+          this.hostGroupsCache = await this.sender.listGroups();
+        } catch {
+          // Preserve group cache
+        }
+      }
+      this.lastCatalogRefreshAt = Date.now();
+    })().finally(() => {
+      this.inFlightCatalogRefresh = null;
+    });
+    this.inFlightCatalogRefresh = run;
+    await run;
   }
 
   getUnifiedAgentCatalog(): AgentOptionEntry[] {
@@ -759,7 +770,18 @@ export class TeamOrchestrator {
   }
 
   async getConsoleSnapshotAsync(): Promise<Record<string, unknown>> {
-    await this.refreshRunnerCatalog(false);
+    // Stale-While-Revalidate: return immediately once warmed so opening the Team tab never blocks on slow runners.
+    if (this.lastCatalogRefreshAt > 0) {
+      if (Date.now() - this.lastCatalogRefreshAt >= 30_000) {
+        void this.refreshRunnerCatalog(false);
+      }
+      return this.getConsoleSnapshot();
+    }
+    // Cold start: cap initial wait at 600ms so the page still renders immediately even if a runner is slow.
+    await Promise.race([
+      this.refreshRunnerCatalog(false),
+      new Promise<void>((r) => setTimeout(r, 600)),
+    ]);
     return this.getConsoleSnapshot();
   }
 

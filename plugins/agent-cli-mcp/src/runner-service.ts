@@ -29,7 +29,8 @@ export class AgentCliRunnerService {
   readonly configStore: AgentCliConfigStore;
   private cachedCatalog: DriverAvailability[] = [];
   private lastProbeAt = 0;
-  private lastUiNotice = "已自动探测本机 Agent CLI，可直接启用并配置默认驱动与模型";
+  private inFlightDiscover: Promise<DriverAvailability[]> | null = null;
+  private lastUiNotice = "已自动探测本机 CLI，可直接配置登录状态、协议与默认模型";
 
   constructor(options: AgentCliRunnerServiceOptions = {}) {
     this.configStore = new AgentCliConfigStore(options.configPath);
@@ -60,14 +61,36 @@ export class AgentCliRunnerService {
     this.client.close();
   }
 
+  private runSingleFlightDiscover(): Promise<DriverAvailability[]> {
+    if (this.inFlightDiscover) return this.inFlightDiscover;
+    this.inFlightDiscover = this.client
+      .discoverDrivers()
+      .then((list) => {
+        this.cachedCatalog = list;
+        this.lastProbeAt = Date.now();
+        return list;
+      })
+      .finally(() => {
+        this.inFlightDiscover = null;
+      });
+    return this.inFlightDiscover;
+  }
+
+  /**
+   * Stale-While-Revalidate catalog access:
+   * - When cache is populated and `force` is false, returns cached drivers immediately (<1ms)
+   *   and refreshes asynchronously in the background if older than 5 minutes.
+   * - Prevents `runner_list_targets` and Web UI state loads from blocking on slow CLI probes.
+   */
   async refreshCatalog(force = false): Promise<DriverAvailability[]> {
     const now = Date.now();
-    if (!force && this.cachedCatalog.length > 0 && now - this.lastProbeAt < 30_000) {
+    if (!force && this.cachedCatalog.length > 0) {
+      if (now - this.lastProbeAt >= 5 * 60_000) {
+        void this.runSingleFlightDiscover();
+      }
       return this.cachedCatalog;
     }
-    this.cachedCatalog = await this.client.discoverDrivers();
-    this.lastProbeAt = Date.now();
-    return this.cachedCatalog;
+    return this.runSingleFlightDiscover();
   }
 
   async listTargets(): Promise<Record<string, unknown>> {
@@ -459,7 +482,7 @@ export class AgentCliRunnerService {
           surfaceId: "agent-cli-mcp-settings",
           components: [
             { id: "root", component: "Column", children: ["title", "sub", "btn-scan"] },
-            { id: "title", component: "Text", text: "独立 Agent CLI 引擎 (@tenon/agent-cli-sdk)", variant: "h3" },
+            { id: "title", component: "Text", text: "本地 CLI 引擎", variant: "h3" },
             {
               id: "sub",
               component: "Text",

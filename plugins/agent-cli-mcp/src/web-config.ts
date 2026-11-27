@@ -11,7 +11,7 @@ export function renderAgentCliConfigHtml(): string {
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
-<title>独立 Agent CLI 引擎配置</title>
+<title>本地 CLI 引擎</title>
 <script>
 (function(){
   var q = new URLSearchParams(location.search);
@@ -223,7 +223,6 @@ const NOTES = {
 let S = null;
 let selectedId = 'dsh';
 let busy = false;
-let showSdk = false;
 let showEnv = false;
 let probeText = '';
 let logoutConfirmFor = null;
@@ -322,11 +321,10 @@ function render(){
       '<div class="between">' +
         '<div>' +
           '<div class="row">' +
-            '<span class="title-sm">独立 Agent CLI 引擎</span>' +
-            '<span class="pill pri">@tenon/agent-cli-sdk</span>' +
+            '<span class="title-sm">本地 CLI 引擎</span>' +
             '<span class="pill ok"><span class="dot"></span>已探测 ' + installedCount + '/' + drivers.length + ' 家 CLI · ' + enabledCount + ' 家已启用</span>' +
           '</div>' +
-          '<div class="sub" style="margin-top:3px">直连本机编码智能体 CLI，支持连续多轮对话、跨 Agent 上下文桥接与自管 Git Worktree；与 T3 Code、LLM API 引擎平级共存。</div>' +
+          '<div class="sub" style="margin-top:3px">管理本机编码智能体 CLI 的登录状态、通信协议（ACP / CLI）、默认模型与隔离环境变量。</div>' +
         '</div>' +
         '<div class="row">' +
           '<button class="btn" '+(busy?'disabled':'')+' onclick="callAction(\\'rescan_drivers\\')">↻ 重新探测</button>' +
@@ -447,16 +445,7 @@ function render(){
         '</div>' +
         (probeText ? '<div class="probe-out">'+esc(probeText)+'</div>' : '') +
       '</div>'
-    ) : '') +
-    '<div class="sdk-bar">' +
-      '<div class="between">' +
-        '<div class="row"><span class="title-sm" style="font-size:12.5px">独立 SDK 复用（零 Tenon 依赖）</span><span class="pill mono">@tenon/agent-cli-sdk</span></div>' +
-        '<button class="btn xs" onclick="showSdk=!showSdk;render()">'+(showSdk?'收起示例':'查看外部项目接入代码')+'</button>' +
-      '</div>' +
-      (showSdk
-        ? '<div class="sdk-code">import { createAgentCliClient } from "@tenon/agent-cli-sdk";\\n\\nconst client = createAgentCliClient({ dbPath: ".data/agent-cli.sqlite" });\\nconst session = client.openSession({\\n  driverId: "dsh", // 支持 dsh / claude / codex / opencode / agy / gemini\\n  projectPath: "/path/to/repo",\\n  isolation: { mode: "worktree", baseRef: "main" },\\n});\\nawait client.sendMessage(session.sessionId, "先排查项目边界缺陷").promise;\\n// 中途无缝切到 Claude 或 Codex，自动桥接历史并保留同一 worktree：\\nawait client.sendMessage(session.sessionId, "实施修复并跑单测", { driverId: "claude" }).promise;</div>'
-        : '<div class="sub">底层 6 家驱动、连续对话队列、跨 Agent 切换桥接与 Git Worktree 隔离已沉淀为独立包 <span class="mono">packages/agent-cli-sdk</span>，其他项目可直接 import 接入。</div>') +
-    '</div>';
+    ) : '');
 }
 
 function saveGlobal(){

@@ -1,8 +1,8 @@
 {
   "pluginId": "agent-cli-mcp",
-  "name": "独立 Agent CLI 引擎",
+  "name": "本地 CLI 引擎",
   "version": "0.1.0",
-  "description": "基于 @tenon/agent-cli-sdk 直连本机 DSH / Claude / Codex / OpenCode / Antigravity / Gemini，零外部客户端依赖，支持连续对话、跨 Agent 上下文桥接、Git Worktree 隔离与进程组真取消",
+  "description": "接入本机 DSH / Claude / Codex / OpenCode / Antigravity / Gemini 编码智能体 CLI，支持 ACP v1 与 Headless 双模式、会话续聊与 Git Worktree 隔离",
   "entrypoint": "node src/main.ts",
   "bots": [],
   "ui": {
@@ -11,8 +11,8 @@
     "pages": [
       {
         "id": "console",
-        "title": "Agent CLI 引擎",
-        "navLabel": "CLI引擎",
+        "title": "本地 CLI 引擎",
+        "navLabel": "本地CLI",
         "icon": "terminal",
         "placement": "nav",
         "mode": "web",

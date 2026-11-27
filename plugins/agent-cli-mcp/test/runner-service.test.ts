@@ -58,7 +58,8 @@ test("agent-cli-mcp exposes valid web config page, Runner MCP 5 tools, and confi
       assert.equal(health.profile, "runner");
 
       const uiHtml = await fetch(`${base}/ui?embed=1`).then((r) => r.text());
-      assert.ok(uiHtml.includes("@tenon/agent-cli-sdk"));
+      assert.ok(uiHtml.includes("本地 CLI 引擎"));
+      assert.equal(uiHtml.includes("平级共存"), false);
 
       // Save global config via /ui/action
       const saveRes = await fetch(`${base}/ui/action`, {
