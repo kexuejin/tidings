@@ -33,6 +33,7 @@ import {
   decodeAvatar,
   getTemplatePreview,
   GUIDE_BOT_ID,
+  MAX_AVATAR_BYTES,
   normalizeAvatar,
   ROLE_TEMPLATES,
   sanitizeRoleId,
@@ -989,7 +990,7 @@ export class TeamOrchestrator {
     }
 
     if (actionId === "quick_create_instant") {
-      const kind = data.createKind === "team" ? "team" : this.createKind;
+      const kind = data.createKind === "team" ? "team" : data.createKind === "role" ? "role" : this.createKind;
       const customName = String(data.quickName ?? "").trim();
       const brief = String(data.quickBrief ?? "").trim();
       if (!customName && !brief) {
@@ -998,6 +999,30 @@ export class TeamOrchestrator {
       }
       const chosenAvatar = normalizeAvatar(data.quickAvatar, kind === "team" ? 6 : 24);
       const customImgPath = typeof data.quickAvatarImage === "string" ? data.quickAvatarImage.trim() : "";
+      const customImgDataUrl = typeof data.quickAvatarDataUrl === "string" ? data.quickAvatarDataUrl.trim() : "";
+      const applyUploadedAvatar = async (roleId: string) => {
+        if (customImgDataUrl.startsWith("data:image/")) {
+          const comma = customImgDataUrl.indexOf(",");
+          if (comma > 0) {
+            try {
+              const bytes = Buffer.from(customImgDataUrl.slice(comma + 1), "base64");
+              if (bytes.length > 0 && bytes.length <= MAX_AVATAR_BYTES) {
+                await this.uploadRoleAvatarBytes(roleId, bytes);
+                return;
+              }
+            } catch {
+              // Keep cartoon avatar on invalid upload
+            }
+          }
+        }
+        if (customImgPath) {
+          try {
+            this.rosterStore.saveRoleAvatarFromPath(roleId, customImgPath);
+          } catch {
+            // Keep cartoon avatar on invalid image path
+          }
+        }
+      };
       const chosenModel = this.decodeUnifiedModelKey(String(data.quickModelKey ?? ""));
       const extraPrompt = String(data.quickPrompt ?? "").trim();
       const existingIds = new Set(this.rosterStore.listAllRoles(true).map((r) => r.roleId));
@@ -1021,13 +1046,7 @@ export class TeamOrchestrator {
             });
           }
         }
-        if (customImgPath) {
-          try {
-            this.rosterStore.saveRoleAvatarFromPath(applied.team.leaderRoleId, customImgPath);
-          } catch {
-            // Keep cartoon avatar on invalid image path
-          }
-        }
+        await applyUploadedAvatar(applied.team.leaderRoleId);
         this.studioSelectedTeamId = applied.team.teamId;
         this.studioSelectedRoleId = applied.team.leaderRoleId;
         this.studioView = "home";
@@ -1065,21 +1084,21 @@ export class TeamOrchestrator {
         title: draft.title,
         description: brief || draft.description,
         avatar: chosenAvatar,
-        isolation: data.quickWorktree === true ? "worktree" : draft.isolation,
-        reviewGate: data.quickReviewGate === true ? true : Boolean(draft.reviewGate),
+        isolation:
+          data.quickIsolation === "worktree" || data.quickWorktree === true
+            ? "worktree"
+            : data.quickIsolation === "shared"
+              ? "shared"
+              : draft.isolation,
+        reviewGate:
+          typeof data.quickReviewGate === "boolean" ? data.quickReviewGate : Boolean(draft.reviewGate),
         runner: chosenModel.runner,
         provider: chosenModel.provider,
         model: chosenModel.model,
         basePrompt: extraPrompt || draft.basePrompt,
         enabledSkills: draft.enabledSkills,
       });
-      if (customImgPath) {
-        try {
-          this.rosterStore.saveRoleAvatarFromPath(saved.roleId, customImgPath);
-        } catch {
-          // Non-fatal
-        }
-      }
+      await applyUploadedAvatar(saved.roleId);
       if (targetTeamId) {
         const targetTeam = this.rosterStore.getTeam(targetTeamId);
         if (targetTeam && targetTeam.leaderRoleId !== saved.roleId && !targetTeam.memberRoleIds.includes(saved.roleId)) {

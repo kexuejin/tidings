@@ -23,9 +23,9 @@
     "a2uiCatalog": "https://tenon.app/catalogs/relay-v0.9.json",
     "webPath": "/ui",
     "pages": [
-      { "id": "studio", "title": "智能体与团队", "navLabel": "团队", "icon": "groups", "placement": "nav" },
-      { "id": "board", "title": "任务看板", "placement": "plugin" },
-      { "id": "projects", "title": "项目", "placement": "plugin" }
+      { "id": "studio", "title": "智能体与团队", "navLabel": "团队", "icon": "groups", "placement": "nav", "mode": "web", "webPath": "/ui?tab=studio&embed=1" },
+      { "id": "board", "title": "任务看板", "placement": "plugin", "mode": "web", "webPath": "/ui?tab=board&embed=1" },
+      { "id": "projects", "title": "项目", "placement": "plugin", "mode": "web", "webPath": "/ui?tab=projects&embed=1" }
     ]
   },
   "mcp": {

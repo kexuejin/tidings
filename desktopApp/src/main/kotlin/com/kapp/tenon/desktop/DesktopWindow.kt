@@ -827,6 +827,7 @@ private fun DesktopMainWindow(
                                         onOpenPluginSettings = { targetPluginId ->
                                             host.openPluginSettings(targetPluginId)
                                         },
+                                        overlayActive = host.pendingDropFiles != null,
                                         modifier = Modifier.fillMaxSize(),
                                     )
                                 }

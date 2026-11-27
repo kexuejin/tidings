@@ -39,7 +39,33 @@ public data class RegisteredUiPluginPages(
     val pluginId: String,
     val pages: List<ManifestUiPageSpec>,
     val webUrl: String? = null,
-)
+    val baseUrl: String? = null,
+) {
+    /**
+     * Resolves the loopback Web URL for a specific page (`page.webPath` relative to plugin HTTP root,
+     * falling back to the plugin's top-level [webUrl]). Only accepts safe relative paths starting with `/`.
+     */
+    public fun resolveWebUrlForPage(pageId: String): String? {
+        val page = pages.firstOrNull { it.id == pageId }
+        val customPath = page?.webPath?.trim()?.takeIf { path ->
+            path.startsWith("/") && !path.contains("..") && path.none { it.isWhitespace() }
+        }
+        val origin = baseUrl?.trim()?.trimEnd('/')
+            ?: webUrl?.trim()?.let { raw ->
+                val schemeIdx = raw.indexOf("://")
+                if (schemeIdx > 0) {
+                    val slashIdx = raw.indexOf('/', schemeIdx + 3)
+                    if (slashIdx > 0) raw.substring(0, slashIdx) else raw
+                } else {
+                    null
+                }
+            }
+        return when {
+            customPath != null && origin != null -> "$origin$customPath"
+            else -> webUrl?.trim()?.takeIf { it.isNotEmpty() }
+        }
+    }
+}
 
 /**
  * Manages registered MCP servers, plugin UI surface endpoints, explicit per-consumer
@@ -169,13 +195,15 @@ public class McpHostManager {
 
     public fun listUiPages(): List<RegisteredUiPluginPages> = lock.read {
         uiPagesByPlugin.map { (pluginId, pages) ->
+            val base = uiSurfaceBaseUrlByPlugin[pluginId]
             val resolvedWebUrl = uiWebPathByPlugin[pluginId]?.let { path ->
-                uiSurfaceBaseUrlByPlugin[pluginId]?.let { base -> "$base$path" }
+                base?.let { "$it$path" }
             }
             RegisteredUiPluginPages(
                 pluginId = pluginId,
                 pages = pages,
                 webUrl = resolvedWebUrl,
+                baseUrl = base,
             )
         }
     }

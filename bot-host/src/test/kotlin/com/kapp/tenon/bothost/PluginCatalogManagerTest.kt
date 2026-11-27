@@ -104,6 +104,8 @@ class PluginCatalogManagerTest {
             assertEquals("nav", teamPrimaryPage.placement)
             assertEquals("团队", teamPrimaryPage.navLabel)
             assertEquals("groups", teamPrimaryPage.icon)
+            assertEquals("web", teamPrimaryPage.mode)
+            assertTrue(teamPrimaryPage.isWebContainer())
             assertEquals(listOf("fast-llm"), liveCatalog["team-bot"]!!.boundMcpServerIds)
             assertEquals("deepseek-chat", liveCatalog["team-bot"]!!.agentBinding.model)
 

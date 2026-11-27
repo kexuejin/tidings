@@ -43,6 +43,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
@@ -258,11 +259,13 @@ internal fun DesktopPluginWorkspacePane(
     defaultPageId: String,
     bridge: DesktopBotHostBridge?,
     onOpenPluginSettings: (pluginId: String) -> Unit,
+    overlayActive: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     if (bridge == null) return
     val spacing = LocalAppSpacing.current
     val uriHandler = LocalUriHandler.current
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val client = remember(bridge) { DesktopPluginA2uiClient { bridge.gateway.baseUrl } }
 
     var refreshNonce by remember(bridge, pluginId) { mutableIntStateOf(0) }
@@ -286,6 +289,8 @@ internal fun DesktopPluginWorkspacePane(
             ?: declaredPages.firstOrNull()?.id
             ?: defaultPageId
     }
+    val selectedPageSpec = declaredPages.firstOrNull { it.id == effectivePageId }
+    val resolvedWebUrl = uiInfo?.resolveWebUrlForPage(effectivePageId) ?: uiInfo?.webUrl
     val isRunning = currentEntry?.state == ManagedPluginState.RUNNING
     val dotColor = when (currentEntry?.state) {
         ManagedPluginState.RUNNING -> MaterialTheme.colorScheme.primary
@@ -379,48 +384,71 @@ internal fun DesktopPluginWorkspacePane(
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-        // Centered calm canvas (max ~1008dp) so cards and modals never stretch absurdly across ultrawide screens
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = spacing.xl, vertical = spacing.lg),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            Column(
+        // Rich plugin pages (mode == "web") render full-bleed inside the native WebView container;
+        // lightweight A2UI pages stay centered inside the native Compose canvas.
+        if (currentEntry != null && !isRunning) {
+            Box(
                 modifier = Modifier
-                    .widthIn(max = ComponentSizes.EmptyGlyphCircle * 18)
-                    .fillMaxWidth(),
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = spacing.xl, vertical = spacing.lg),
+                contentAlignment = Alignment.TopCenter,
             ) {
-                if (currentEntry != null && !isRunning) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = LocalCardShape.current,
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(Dp.Hairline, MaterialTheme.colorScheme.outlineVariant),
+                Surface(
+                    modifier = Modifier
+                        .widthIn(max = ComponentSizes.EmptyGlyphCircle * 18)
+                        .fillMaxWidth(),
+                    shape = LocalCardShape.current,
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(Dp.Hairline, MaterialTheme.colorScheme.outlineVariant),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(spacing.lg),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(spacing.lg),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = stringResource(Res.string.bot_host_workspace_plugin_stopped),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.weight(1f),
-                            )
-                            AppButton(
-                                text = stringResource(Res.string.bot_host_workspace_manage_settings),
-                                onClick = { onOpenPluginSettings(pluginId) },
-                                size = AppButtonSize.Compact,
-                            )
-                        }
+                        Text(
+                            text = stringResource(Res.string.bot_host_workspace_plugin_stopped),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        AppButton(
+                            text = stringResource(Res.string.bot_host_workspace_manage_settings),
+                            onClick = { onOpenPluginSettings(pluginId) },
+                            size = AppButtonSize.Compact,
+                        )
                     }
-                } else {
+                }
+            }
+        } else if (selectedPageSpec?.isWebContainer() == true && !resolvedWebUrl.isNullOrBlank()) {
+            DesktopEmbeddedWebView(
+                url = resolvedWebUrl,
+                activePageId = effectivePageId,
+                isDark = isDark,
+                visible = !overlayActive,
+                reloadNonce = refreshNonce,
+                onOpenExternal = { target -> runCatching { uriHandler.openUri(target) } },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = spacing.xl, vertical = spacing.lg),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .widthIn(max = ComponentSizes.EmptyGlyphCircle * 18)
+                        .fillMaxWidth(),
+                ) {
                     key(pluginId, effectivePageId, refreshNonce) {
                         PluginA2uiPageHost(
                             pluginId = pluginId,
@@ -561,13 +589,15 @@ internal fun DesktopPluginPagesSection(
         } else {
             val uiInfo = registeredUiPlugins[entry.pluginId]
             val declaredPages = uiInfo?.pages ?: entry.manifest.ui?.pages.orEmpty()
+            // Settings detail hosts only lightweight A2UI config pages; rich mode="web" workspaces live in their container pane.
+            val settingsA2uiPages = declaredPages.filter { !it.isWebContainer() }
             val livePluginBotIds = registeredBots
                 .filter { it.pluginId == entry.pluginId }
                 .map { it.botId }
                 .ifEmpty { entry.manifest.bots.map { it.botId } }
                 .distinct()
             val hasAgentOrPerms = entry.manifest.mcp?.consumes?.isNotEmpty() == true || livePluginBotIds.isNotEmpty()
-            val validTabIds = declaredPages.map { it.id } + if (hasAgentOrPerms) listOf(DETAIL_TAB_AGENT_PERMS) else emptyList()
+            val validTabIds = settingsA2uiPages.map { it.id } + if (hasAgentOrPerms) listOf(DETAIL_TAB_AGENT_PERMS) else emptyList()
             val currentTabId = if (detailState.selectedTabId in validTabIds) {
                 detailState.selectedTabId
             } else {
@@ -577,7 +607,7 @@ internal fun DesktopPluginPagesSection(
             PluginDetailView(
                 entry = entry,
                 uiInfo = uiInfo,
-                declaredPages = declaredPages,
+                declaredPages = settingsA2uiPages,
                 livePluginBotIds = livePluginBotIds,
                 hasAgentOrPerms = hasAgentOrPerms,
                 selectedTabId = currentTabId,

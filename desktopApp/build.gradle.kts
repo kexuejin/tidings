@@ -644,13 +644,48 @@ val verifyPackagedLuciolaNative by tasks.registering(Exec::class) {
     }
 }
 
+val compileMacosWebViewNative by tasks.registering(Exec::class) {
+    group = "build"
+    description = "编译 macOS 原生 WKWebView JNI 桥接库（libtenon_webview.dylib）"
+    val isMac = System.getProperty("os.name").lowercase().contains("mac")
+    val srcFile = project.layout.projectDirectory.file("native/macos/TenonWebViewBridge.m").asFile
+    val outFile = project.layout.projectDirectory.file("resources/common/native/libtenon_webview.dylib").asFile
+    inputs.file(srcFile)
+    outputs.file(outFile)
+    onlyIf { isMac && srcFile.isFile }
+    mustRunAfter(copyLuciolaNative)
+    doFirst {
+        outFile.parentFile.mkdirs()
+        val jdkHome = javaToolchains.launcherFor {
+            languageVersion.set(JavaLanguageVersion.of(21))
+        }.get().metadata.installationPath.asFile
+        val incDir = File(jdkHome, "include")
+        val incDarwinDir = File(incDir, "darwin")
+        commandLine(
+            "clang",
+            "-shared",
+            "-fobjc-arc",
+            "-O2",
+            "-I${incDir.absolutePath}",
+            "-I${incDarwinDir.absolutePath}",
+            "-framework", "Cocoa",
+            "-framework", "WebKit",
+            "-o", outFile.absolutePath,
+            srcFile.absolutePath,
+        )
+    }
+}
+
+// verifyLuciolaNative 扫整个 resources/common/native 目录，Gradle 9 要求声明与同目录产出任务的先后关系。
+verifyLuciolaNative.configure { mustRunAfter(compileMacosWebViewNative) }
+
 // 顺序必须显式:prepareAppResources 会扫描 appResourcesRootDir,若与 copy 并发,
 // 会读到"文件正在变"的目录而失败(实测 Failed 一次、单独跑又成功)。
 // verify 排在 copy 之后,并由同一批打包任务依赖 —— 校验不过不许产出安装包。
 tasks.matching {
     it.name.startsWith("createDistributable") || it.name.startsWith("package") ||
-        it.name == "prepareAppResources"
-}.configureEach { dependsOn(copyLuciolaNative, verifyLuciolaNative) }
+        it.name == "prepareAppResources" || it.name == "run"
+}.configureEach { dependsOn(copyLuciolaNative, compileMacosWebViewNative, verifyLuciolaNative) }
 // 打包完成后再验真正要交付的那份二进制（finalizedBy 对 UP-TO-DATE 也会跑）。
 // Compose Desktop 的 createDistributable 是**延迟注册**的，这里必须用惰性的
 // matching+configureEach；直接 tasks.named("createDistributable") 会在配置期报

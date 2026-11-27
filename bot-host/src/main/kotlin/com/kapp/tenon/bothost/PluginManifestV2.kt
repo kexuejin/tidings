@@ -47,7 +47,13 @@ public data class ManifestUiPageSpec(
     val placement: String = "plugin",
     val navLabel: String? = null,
     val icon: String? = null,
-)
+    /** Rendering container mode: `"a2ui"` (default, for lightweight settings/forms) or `"web"` (embedded WebView workspace). */
+    val mode: String = "a2ui",
+    /** Optional loopback path/query relative to the plugin's HTTP root when `mode == "web"` (defaults to `ui.webPath`). */
+    val webPath: String? = null,
+) {
+    public fun isWebContainer(): Boolean = mode.equals("web", ignoreCase = true)
+}
 
 @Serializable
 public data class ManifestMcpSpec(
