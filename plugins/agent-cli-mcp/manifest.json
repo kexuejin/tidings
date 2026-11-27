@@ -1,0 +1,28 @@
+{
+  "pluginId": "agent-cli-mcp",
+  "name": "独立 Agent CLI 引擎",
+  "version": "0.1.0",
+  "description": "基于 @tenon/agent-cli-sdk 直连本机 DSH / Claude / Codex / OpenCode / Antigravity / Gemini，零外部客户端依赖，支持连续对话、跨 Agent 上下文桥接、Git Worktree 隔离与进程组真取消",
+  "entrypoint": "node src/main.ts",
+  "bots": [],
+  "ui": {
+    "a2uiCatalog": "https://tenon.app/catalogs/relay-v0.9.json",
+    "pages": [
+      {
+        "id": "settings",
+        "title": "Agent CLI 配置",
+        "placement": "plugin",
+        "mode": "web",
+        "webPath": "/ui?embed=1"
+      }
+    ]
+  },
+  "mcp": {
+    "server": {
+      "transport": "streamable-http",
+      "path": "/mcp",
+      "profile": "runner"
+    },
+    "consumes": []
+  }
+}

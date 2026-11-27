@@ -1,0 +1,616 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Agent CLI 引擎配置原型</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", system-ui, sans-serif);
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--foreground);
+  }
+  .wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    width: 100%;
+  }
+  .box {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius, 12px);
+    padding: 16px;
+  }
+  .between {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .title-sm {
+    font-size: 14px;
+    font-weight: 650;
+    color: var(--foreground);
+  }
+  .sub {
+    font-size: 12px;
+    color: var(--muted-foreground);
+  }
+  .mono {
+    font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+    font-size: 11.5px;
+  }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 8px;
+    border-radius: 99px;
+    font-size: 11px;
+    font-weight: 500;
+    background: var(--secondary);
+    color: var(--secondary-foreground, var(--muted-foreground));
+  }
+  .pill.ok {
+    background: color-mix(in srgb, var(--success) 15%, transparent);
+    color: var(--success);
+    font-weight: 600;
+  }
+  .pill.info {
+    background: color-mix(in srgb, var(--info) 15%, transparent);
+    color: var(--info);
+    font-weight: 600;
+  }
+  .pill.warn {
+    background: var(--warning-surface, color-mix(in srgb, var(--warning) 15%, transparent));
+    color: var(--warning);
+    font-weight: 600;
+  }
+  .pill.pri {
+    background: color-mix(in srgb, var(--primary) 15%, transparent);
+    color: var(--primary);
+    font-weight: 600;
+  }
+  .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+    display: inline-block;
+  }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 5px 11px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--secondary);
+    color: var(--foreground);
+    cursor: pointer;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    transition: opacity .12s, border-color .12s;
+  }
+  .btn:hover { border-color: var(--ring); }
+  .btn.pri {
+    background: var(--primary);
+    color: var(--primary-foreground);
+    border-color: transparent;
+    font-weight: 600;
+  }
+  .btn.ghost {
+    background: transparent;
+    border-color: transparent;
+    color: var(--muted-foreground);
+  }
+  .btn.ghost:hover { color: var(--foreground); background: var(--secondary); }
+  .btn.xs { padding: 3px 8px; font-size: 11.5px; border-radius: 7px; }
+
+  .form-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 12px;
+  }
+  .form-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  @media (max-width: 620px) {
+    .form-grid, .form-grid-2, .drivers-grid { grid-template-columns: 1fr !important; }
+  }
+  .field label {
+    display: block;
+    font-size: 11.5px;
+    color: var(--muted-foreground);
+    margin-bottom: 4px;
+    font-weight: 500;
+  }
+  .input, .select {
+    width: 100%;
+    padding: 7px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--background);
+    color: var(--foreground);
+    font: inherit;
+    font-size: 12px;
+    outline: none;
+  }
+  .input:focus, .select:focus { border-color: var(--ring); }
+
+  .sec-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .sec-label {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--muted-foreground);
+    letter-spacing: .02em;
+  }
+
+  .drivers-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .dcard {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius, 12px);
+    padding: 13px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    cursor: pointer;
+    transition: border-color .14s, box-shadow .14s;
+  }
+  .dcard:hover { border-color: var(--ring); }
+  .dcard.selected {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 1px var(--primary);
+  }
+  .badge-ico {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 12px;
+    flex-shrink: 0;
+    background: var(--secondary);
+    color: var(--foreground);
+    border: 1px solid var(--border);
+  }
+  .dcard.selected .badge-ico {
+    background: color-mix(in srgb, var(--primary) 16%, transparent);
+    color: var(--primary);
+    border-color: color-mix(in srgb, var(--primary) 40%, transparent);
+  }
+  .dname {
+    font-size: 13.5px;
+    font-weight: 650;
+    color: var(--foreground);
+  }
+  .dpath {
+    font-family: var(--font-mono, monospace);
+    font-size: 11px;
+    color: var(--muted-foreground);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Switch toggle */
+  .sw {
+    position: relative;
+    width: 32px;
+    height: 18px;
+    border-radius: 99px;
+    background: var(--secondary);
+    border: 1px solid var(--border);
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background .15s;
+  }
+  .sw::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--muted-foreground);
+    transition: transform .15s, background .15s;
+  }
+  .sw.on {
+    background: var(--primary);
+    border-color: transparent;
+  }
+  .sw.on::after {
+    transform: translateX(14px);
+    background: var(--primary-foreground);
+  }
+
+  .detail-card {
+    background: var(--card);
+    border: 1px solid var(--primary);
+    border-radius: var(--radius, 12px);
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .kv-strip {
+    display: flex;
+    gap: 14px;
+    flex-wrap: wrap;
+    padding: 9px 11px;
+    border-radius: 8px;
+    background: var(--code-background, var(--secondary));
+    border: 1px solid var(--border);
+    font-size: 11.5px;
+  }
+  .kv-strip span strong { color: var(--foreground); font-weight: 600; }
+  .probe-out {
+    padding: 9px 11px;
+    border-radius: 8px;
+    background: var(--code-background, var(--background));
+    border: 1px solid var(--border);
+    font-family: var(--font-mono, monospace);
+    font-size: 11.5px;
+    color: var(--success);
+    white-space: pre-wrap;
+  }
+  .sdk-bar {
+    background: var(--card);
+    border: 1px dashed var(--border);
+    border-radius: var(--radius, 12px);
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .sdk-code {
+    padding: 9px 11px;
+    border-radius: 8px;
+    background: var(--code-background, var(--background));
+    border: 1px solid var(--border);
+    font-family: var(--font-mono, monospace);
+    font-size: 11.5px;
+    color: var(--foreground);
+    overflow-x: auto;
+    white-space: pre;
+  }
+  .check-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--foreground);
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+<div class="wrap" id="root"></div>
+<script>
+const DRIVERS = [
+  {
+    id: 'dsh',
+    badge: 'DS',
+    name: 'DeepSeek Harness',
+    vendor: 'DeepSeek',
+    enabled: true,
+    status: 'hint',
+    statusLabel: '凭证在位',
+    path: '/Users/someone/.local/bin/dsh',
+    authDetail: '已自动读取 ~/.dsh/.credentials.yaml（DEEPSEEK_API_KEY），headless 模式隔离注入子进程环境',
+    caps: ['--session-id 续聊', '--patch 按次选模型', '自动 --add-dir .git', 'JSON 校验兜底'],
+    models: ['opencode-go/deepseek-v4.1-flash', 'deepseek-chat', 'deepseek-reasoner'],
+    defaultModel: 'opencode-go/deepseek-v4.1-flash',
+    extraNote: '默认以 --profile headless --json 启动；过滤 thinking 独白，仅输出正文并透出 turn_end 错误原因。',
+    probeSample: '✓ dsh --profile headless --json 连通成功 (412ms)\n  sessionId: session-9f3a2c · provider: dsh-opencode-go'
+  },
+  {
+    id: 'claude',
+    badge: 'CL',
+    name: 'Claude Code',
+    vendor: 'Anthropic',
+    enabled: true,
+    status: 'ok',
+    statusLabel: '已登录',
+    path: '/opt/homebrew/bin/claude',
+    authDetail: 'claude auth status 返回 loggedIn: true (oauth)',
+    caps: ['--resume 续聊', '原生 --json-schema', 'stream-json 实时流'],
+    models: ['sonnet', 'opus', 'haiku'],
+    defaultModel: 'sonnet',
+    extraNote: '工作区模式使用 --permission-mode bypassPermissions，只读审查模式自动切换为 plan。',
+    probeSample: '✓ claude auth status: loggedIn=true (oauth · 185ms)'
+  },
+  {
+    id: 'codex',
+    badge: 'CX',
+    name: 'Codex CLI',
+    vendor: 'OpenAI',
+    enabled: true,
+    status: 'ok',
+    statusLabel: '已登录',
+    path: '/opt/homebrew/bin/codex',
+    authDetail: 'codex login status 返回 Logged in',
+    caps: ['exec resume 续聊', '原生 --output-schema', '内置 sandbox'],
+    models: ['gpt-5.3-codex', 'o3', 'gpt-5-mini'],
+    defaultModel: 'gpt-5.3-codex',
+    extraNote: '通过 codex exec --json --sandbox workspace-write 执行，自动清理临时 schema 文件。',
+    probeSample: '✓ codex login status: Logged in · debug models 发现 8 个模型 (260ms)'
+  },
+  {
+    id: 'opencode',
+    badge: 'OC',
+    name: 'OpenCode',
+    vendor: 'OpenCode',
+    enabled: true,
+    status: 'hint',
+    statusLabel: '凭证在位',
+    path: '/Users/someone/.opencode/bin/opencode',
+    authDetail: 'opencode auth list 检测到 OpenCode Go stored 凭证',
+    caps: ['--session 续聊', '多模型目录', 'format json 流'],
+    models: ['opencode-go/deepseek-v4.1-flash', 'opencode-go/hy4-flash-free'],
+    defaultModel: 'opencode-go/deepseek-v4.1-flash',
+    extraNote: '使用 run --standalone --auto --format json，支持跨提供商统一模型路由。',
+    probeSample: '✓ opencode models 发现 14 个可用模型 (310ms)'
+  },
+  {
+    id: 'agy',
+    badge: 'AG',
+    name: 'Antigravity',
+    vendor: 'Google',
+    enabled: true,
+    status: 'ok',
+    statusLabel: '已登录',
+    path: '/Users/someone/.local/bin/agy',
+    authDetail: 'agy models 退出码 0，已探测到可用模型列表',
+    caps: ['--conversation 续聊', '原生 --json-schema', 'stream-json 实时流'],
+    models: ['gemini-4-neon', 'gemini-3.8-flash-high'],
+    defaultModel: 'gemini-4-neon',
+    extraNote: '使用 -p --output-format stream-json --mode auto，支持原生 JSON Schema 约束输出。',
+    probeSample: '✓ agy models 探测成功，发现 6 个模型 (290ms)'
+  },
+  {
+    id: 'gemini',
+    badge: 'GM',
+    name: 'Gemini CLI',
+    vendor: 'Google',
+    enabled: false,
+    status: 'warn',
+    statusLabel: '待确认登录',
+    path: '/opt/homebrew/bin/gemini',
+    authDetail: '已检测到二进制文件，点击「测试连通」验证账号登录状态',
+    caps: ['--resume 续聊', '--approval-mode 分级', 'stream-json 流'],
+    models: ['gemini-2.5-pro', 'gemini-2.5-flash'],
+    defaultModel: 'gemini-2.5-pro',
+    extraNote: '支持 --approval-mode yolo / auto_edit / plan，后续可扩展 --experimental-acp。',
+    probeSample: '✓ gemini --version 可用，建议先在终端完成 OAuth 登录'
+  }
+];
+
+let selectedId = 'dsh';
+let defaultDriver = 'dsh';
+let defaultPermission = 'workspace-write';
+let defaultTimeoutSec = 600;
+let autoWorktree = true;
+let showSdk = false;
+let probeMsg = '';
+let notice = '';
+
+function statusPill(d) {
+  const cls = d.status === 'ok' ? 'ok' : d.status === 'hint' ? 'info' : 'warn';
+  return `<span class="pill ${cls}"><span class="dot"></span>${d.statusLabel}</span>`;
+}
+
+function render() {
+  const cur = DRIVERS.find(d => d.id === selectedId) || DRIVERS[0];
+  const readyCount = DRIVERS.filter(d => d.enabled).length;
+
+  document.getElementById('root').innerHTML = `
+    <!-- 1. 顶部全局策略卡片 -->
+    <div class="box">
+      <div class="between">
+        <div>
+          <div class="row">
+            <span class="title-sm">独立 Agent CLI 引擎</span>
+            <span class="pill pri">@tenon/agent-cli-sdk</span>
+            <span class="pill ok"><span class="dot"></span>已探测 ${DRIVERS.length} 家 CLI · ${readyCount} 家已启用</span>
+          </div>
+          <div class="sub" style="margin-top:3px">直连本机已安装的编码智能体 CLI，零外部客户端依赖；与 T3 Code、LLM API 引擎平级共存。</div>
+        </div>
+        <div class="row">
+          <button class="btn" onclick="rescan()">↻ 重新探测</button>
+          <button class="btn pri" onclick="saveGlobal()">保存全局配置</button>
+        </div>
+      </div>
+
+      <div class="form-grid">
+        <div class="field">
+          <label>默认驱动引擎</label>
+          <select class="select" onchange="defaultDriver=this.value;selectedId=this.value;render()">
+            ${DRIVERS.map(d => `<option value="${d.id}" ${d.id===defaultDriver?'selected':''}>${d.name} (${d.id})</option>`).join('')}
+          </select>
+        </div>
+        <div class="field">
+          <label>默认执行权限姿态</label>
+          <select class="select" onchange="defaultPermission=this.value">
+            <option value="workspace-write" ${defaultPermission==='workspace-write'?'selected':''}>工作区可写（推荐）</option>
+            <option value="read-only" ${defaultPermission==='read-only'?'selected':''}>只读排查（审查专用）</option>
+            <option value="full-auto" ${defaultPermission==='full-auto'?'selected':''}>全自动放行（仅建议 Worktree）</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>单回合超时（秒）</label>
+          <input class="input mono" type="number" value="${defaultTimeoutSec}" onchange="defaultTimeoutSec=Number(this.value)||600"/>
+        </div>
+      </div>
+
+      <div class="between" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border)">
+        <label class="check-inline">
+          <input type="checkbox" ${autoWorktree?'checked':''} onchange="autoWorktree=this.checked"/>
+          默认启用插件自管 Git Worktree 隔离（固定分支命名 + 进程组真取消）
+        </label>
+        ${notice ? `<span class="pill ok">${notice}</span>` : `<span class="sub">Worktree 目录：<span class="mono">~/.agent-cli-sdk/worktrees/</span></span>`}
+      </div>
+    </div>
+
+    <!-- 2. 本机 6 家 CLI 驱动卡片矩阵 -->
+    <div>
+      <div class="sec-head">
+        <span class="sec-label">已适配的 CLI 驱动（点击任意卡片配置详情）</span>
+        <button class="btn ghost xs" onclick="notice='支持通过 AgentDriverRegistry.register() 接入自定义 CLI';render()">+ 注册自定义 CLI</button>
+      </div>
+      <div class="drivers-grid">
+        ${DRIVERS.map(d => `
+          <div class="dcard ${d.id===selectedId?'selected':''}" onclick="selectDriver('${d.id}')">
+            <div class="between">
+              <div class="row" style="min-width:0;flex:1">
+                <span class="badge-ico">${d.badge}</span>
+                <div style="min-width:0;flex:1">
+                  <div class="row" style="gap:6px">
+                    <span class="dname">${d.name}</span>
+                    <span class="mono sub">${d.id}</span>
+                  </div>
+                  <div class="dpath" title="${d.path}">${d.path}</div>
+                </div>
+              </div>
+              <div class="sw ${d.enabled?'on':''}" title="启用/停用" onclick="event.stopPropagation();toggleDriver('${d.id}')"></div>
+            </div>
+            <div class="between">
+              <div class="row" style="gap:5px">
+                ${statusPill(d)}
+                <span class="pill">${d.models.length} 模型</span>
+              </div>
+              <button class="btn xs" onclick="event.stopPropagation();testDriver('${d.id}')">测试连通</button>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+
+    <!-- 3. 当前选中驱动的精细配置卡 -->
+    <div class="detail-card">
+      <div class="between">
+        <div class="row">
+          <span class="badge-ico">${cur.badge}</span>
+          <div>
+            <div class="row" style="gap:6px">
+              <span class="title-sm">${cur.name} 详细配置</span>
+              ${statusPill(cur)}
+            </div>
+            <div class="sub">${cur.authDetail}</div>
+          </div>
+        </div>
+        <div class="row">
+          <button class="btn" onclick="testDriver('${cur.id}')">⚡ 发送探针测试</button>
+          <button class="btn pri" onclick="notice='已保存 '+ '${cur.name}' +' 配置并刷新模型目录';render()">保存驱动配置</button>
+        </div>
+      </div>
+
+      <div class="row">
+        ${cur.caps.map(c => `<span class="pill pri">${c}</span>`).join('')}
+      </div>
+
+      <div class="form-grid-2">
+        <div class="field">
+          <label>可执行路径覆盖（留空自动发现）</label>
+          <input class="input mono" value="${cur.path}"/>
+        </div>
+        <div class="field">
+          <label>该驱动默认模型</label>
+          <select class="select">
+            ${cur.models.map(m => `<option ${m===cur.defaultModel?'selected':''}>${m}</option>`).join('')}
+          </select>
+        </div>
+      </div>
+
+      <div class="kv-strip">
+        <span><strong>适配机制：</strong>${cur.extraNote}</span>
+      </div>
+
+      ${probeMsg ? `<div class="probe-out">${probeMsg}</div>` : ''}
+    </div>
+
+    <!-- 4. 独立 SDK 复用入口 -->
+    <div class="sdk-bar">
+      <div class="between">
+        <div class="row">
+          <span class="title-sm" style="font-size:12.5px">独立 SDK 复用（零 Tenon 依赖）</span>
+          <span class="pill mono">@tenon/agent-cli-sdk</span>
+        </div>
+        <button class="btn xs" onclick="showSdk=!showSdk;render()">${showSdk?'收起示例':'查看外部项目接入代码'}</button>
+      </div>
+      ${showSdk ? `<div class="sdk-code">import { createAgentCliClient } from "@tenon/agent-cli-sdk";
+
+const client = createAgentCliClient();
+const session = client.openSession({
+  driverId: "dsh", // 或 claude / codex / opencode / agy / gemini
+  projectPath: "/path/to/repo",
+  isolation: { mode: "worktree", baseRef: "main" },
+});
+const res = await client.runTurn({
+  sessionId: session.sessionId,
+  prompt: "排查并修复边界问题",
+  onEvent: (ev) => console.log(ev.type, ev),
+});</div>` : `<div class="sub">上述 6 家驱动、Worktree 隔离、会话续聊与结构化输出已沉淀为独立包 <span class="mono">packages/agent-cli-sdk</span>，其他项目可直接 import 接入。</div>`}
+    </div>
+  `;
+}
+
+function selectDriver(id) {
+  selectedId = id;
+  probeMsg = '';
+  render();
+}
+function toggleDriver(id) {
+  const d = DRIVERS.find(x => x.id === id);
+  if (d) d.enabled = !d.enabled;
+  notice = d ? `${d.name} 已${d.enabled ? '启用' : '停用'}` : '';
+  render();
+}
+function testDriver(id) {
+  selectedId = id;
+  const d = DRIVERS.find(x => x.id === id);
+  probeMsg = d ? d.probeSample : '';
+  render();
+}
+function rescan() {
+  notice = '已完成本机 6 家 CLI 探测（PATH + ~/.local/bin + ~/.opencode/bin）';
+  render();
+}
+function saveGlobal() {
+  notice = '全局配置已保存（0600 原子落盘）';
+  render();
+}
+
+render();
+</script>
+</body>
+</html>

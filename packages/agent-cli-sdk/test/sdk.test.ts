@@ -1,0 +1,276 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import {
+  AgentDriverRegistry,
+  AgyDriver,
+  ClaudeDriver,
+  CodexDriver,
+  createAgentCliClient,
+  DshDriver,
+  extractJsonFromText,
+  GeminiDriver,
+  OpenCodeDriver,
+  resolveDshApiKey,
+  validateAgainstSchema,
+} from "../src/index.ts";
+
+function writeFakeScript(dir: string, name: string, body: string): string {
+  const file = join(dir, name);
+  writeFileSync(file, `#!/usr/bin/env node\n${body}\n`, "utf8");
+  chmodSync(file, 0o755);
+  return file;
+}
+
+test("all 6 built-in drivers parse NDJSON lines, filter thinking, and surface errors", () => {
+  const dsh = new DshDriver();
+  assert.deepEqual(dsh.parseLine('{"type":"session","sessionId":"sess-dsh-1"}'), [
+    { type: "session", sessionId: "sess-dsh-1" },
+  ]);
+  assert.deepEqual(dsh.parseLine('{"type":"thinking","text":"internal thoughts"}'), [
+    { type: "thinking", text: "internal thoughts" },
+  ]);
+  assert.deepEqual(dsh.parseLine('{"type":"final","text":"done"}'), [{ type: "text", text: "done", final: true }]);
+  assert.deepEqual(
+    dsh.parseLine('{"type":"status","phase":"turn_end","reason":{"kind":"error","error":{"message":"no API key"}}}'),
+    [{ type: "error", message: "no API key" }],
+  );
+
+  const claude = new ClaudeDriver();
+  assert.deepEqual(
+    claude.parseLine('{"type":"result","session_id":"cl-1","structured_output":{"verdict":"PASS"}}'),
+    [
+      { type: "session", sessionId: "cl-1" },
+      { type: "text", text: '{"verdict":"PASS"}', final: true },
+    ],
+  );
+
+  const codex = new CodexDriver();
+  assert.deepEqual(codex.parseLine('{"type":"thread.started","thread_id":"cx-9"}'), [
+    { type: "session", sessionId: "cx-9" },
+  ]);
+  assert.deepEqual(
+    codex.parseLine('{"type":"item.completed","item":{"type":"agent_message","text":"fixed"}}'),
+    [{ type: "text", text: "fixed", final: true }],
+  );
+
+  const opencode = new OpenCodeDriver();
+  assert.deepEqual(opencode.parseLine('{"type":"text","sessionID":"oc-7","part":{"text":"hello"}}'), [
+    { type: "session", sessionId: "oc-7" },
+    { type: "text", text: "hello" },
+  ]);
+
+  const agy = new AgyDriver();
+  assert.deepEqual(agy.parseLine('{"type":"result","conversation_id":"ag-3","result":"ok"}'), [
+    { type: "session", sessionId: "ag-3" },
+    { type: "text", text: "ok", final: true },
+  ]);
+
+  const gemini = new GeminiDriver();
+  assert.deepEqual(gemini.parseLine('{"type":"message","session_id":"gm-2","role":"assistant","content":"hi"}'), [
+    { type: "session", sessionId: "gm-2" },
+    { type: "text", text: "hi" },
+  ]);
+});
+
+test("dsh resolves credentials from ~/.dsh/.credentials.yaml and places --patch before --profile headless", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sdk-dsh-"));
+  try {
+    mkdirSync(join(dir, ".dsh"), { recursive: true });
+    writeFileSync(join(dir, ".dsh", ".credentials.yaml"), "version: 1\nrefs:\n  DEEPSEEK_API_KEY: secret-from-file\n");
+    assert.equal(resolveDshApiKey({ HOME: dir }), "secret-from-file");
+    assert.equal(resolveDshApiKey({ HOME: dir, DEEPSEEK_API_KEY: "env-wins" }), "env-wins");
+
+    const dsh = new DshDriver();
+    const built = dsh.buildCommand({
+      cliPath: "/usr/local/bin/dsh",
+      prompt: "audit code",
+      cwd: dir,
+      model: "deepseek-reasoner",
+      cliSessionId: "sess-123",
+      permissionProfile: "workspace-write",
+      gitCommonDir: "/repo/.git",
+      env: { HOME: dir },
+    });
+    assert.equal(built.args[0], "--patch");
+    assert.ok(existsSync(built.args[1]));
+    assert.ok(readFileSync(built.args[1], "utf8").includes("model: deepseek-reasoner"));
+    assert.equal(built.args[2], "--profile");
+    assert.equal(built.args[3], "headless");
+    assert.ok(built.args.includes("--add-dir"));
+    assert.ok(built.args.includes("--session-id"));
+    assert.equal(built.envOverrides?.DEEPSEEK_API_KEY, "secret-from-file");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("continuous multi-turn resume, cross-agent switchDriver handoff bridge, forkSession, and git worktree isolation", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "sdk-e2e-"));
+  try {
+    // 1. Create a real temporary git repo
+    const repoDir = join(dir, "demo-repo");
+    mkdirSync(repoDir, { recursive: true });
+    execFileSync("git", ["-C", repoDir, "init", "-b", "main"], { stdio: "ignore" });
+    execFileSync("git", ["-C", repoDir, "config", "user.email", "test@tenon.dev"], { stdio: "ignore" });
+    execFileSync("git", ["-C", repoDir, "config", "user.name", "Tenon Test"], { stdio: "ignore" });
+    writeFileSync(join(repoDir, "README.md"), "# Demo\n");
+    execFileSync("git", ["-C", repoDir, "add", "."], { stdio: "ignore" });
+    execFileSync("git", ["-C", repoDir, "commit", "-m", "init"], { stdio: "ignore" });
+
+    // 2. Fake dsh and fake claude binaries that log their argv and emit valid NDJSON
+    const logFile = join(dir, "invocations.log");
+    const fakeDsh = writeFakeScript(
+      dir,
+      "dsh",
+      `
+      const fs = require("node:fs");
+      const argv = process.argv.slice(2);
+      fs.appendFileSync(${JSON.stringify(logFile)}, JSON.stringify({ bin: "dsh", cwd: process.cwd(), argv }) + "\\n");
+      const prompt = argv[argv.length - 1];
+      console.log(JSON.stringify({ type: "session", sessionId: "dsh-native-001" }));
+      console.log(JSON.stringify({ type: "thinking", text: "should not leak into final text" }));
+      console.log(JSON.stringify({ type: "tool_call", callId: "t1", tool: "read" }));
+      console.log(JSON.stringify({ type: "final", text: "DSH handled: " + prompt.slice(0, 40) }));
+      `,
+    );
+    const fakeClaude = writeFakeScript(
+      dir,
+      "claude",
+      `
+      const fs = require("node:fs");
+      const argv = process.argv.slice(2);
+      fs.appendFileSync(${JSON.stringify(logFile)}, JSON.stringify({ bin: "claude", cwd: process.cwd(), argv }) + "\\n");
+      const pIdx = argv.indexOf("-p");
+      const prompt = pIdx >= 0 ? argv[pIdx + 1] : "";
+      const hasHandoff = prompt.includes("<conversation_handoff>");
+      console.log(JSON.stringify({ type: "result", session_id: "claude-native-009", structured_output: { verdict: "PASS", summary: hasHandoff ? "received handoff" : "no handoff" } }));
+      `,
+    );
+
+    const client = createAgentCliClient({
+      dbPath: join(dir, "sdk.sqlite"),
+      worktreeRoot: join(dir, "worktrees"),
+      cliPathOverrides: { dsh: fakeDsh, claude: fakeClaude },
+    });
+
+    // Open session with git worktree isolation
+    const session = client.openSession({
+      driverId: "dsh",
+      projectPath: repoDir,
+      isolation: { mode: "worktree", baseRef: "main", branch: "agent/test-iso" },
+    });
+    assert.ok(session.worktreePath && existsSync(session.worktreePath));
+    assert.equal(session.branch, "agent/test-iso");
+
+    // Turn 1 on dsh
+    const r1 = await client.sendMessage(session.sessionId, "Find bugs in README").promise;
+    assert.equal(r1.status, "done");
+    assert.equal(r1.cliSessionId, "dsh-native-001");
+    assert.equal(r1.text?.includes("internal"), false);
+    assert.equal(r1.lastTool, "read");
+
+    // Turn 2 on SAME driver (dsh) -> must pass --session-id dsh-native-001 without handoff bloat
+    const r2 = await client.sendMessage(session.sessionId, "Follow up on turn 1").promise;
+    assert.equal(r2.status, "done");
+
+    // Turn 3: Switch driver mid-thread to claude with outputSchema -> keeps SAME worktree + injects handoff!
+    const r3 = await client.sendMessage(session.sessionId, "Review the changes", {
+      driverId: "claude",
+      model: "sonnet",
+      outputSchema: {
+        type: "object",
+        required: ["verdict", "summary"],
+        properties: { verdict: { type: "string", enum: ["PASS", "REJECT"] }, summary: { type: "string" } },
+      },
+    }).promise;
+    assert.equal(r3.status, "done");
+    assert.equal(r3.worktreePath, session.worktreePath);
+    assert.deepEqual(r3.structuredOutput, { verdict: "PASS", summary: "received handoff" });
+
+    // Turn 4: Switch BACK to dsh -> resumes dsh-native-001 AND incrementally bridges claude's turn 3!
+    const r4 = await client.sendMessage(session.sessionId, "Continue after Claude review", { driverId: "dsh" }).promise;
+    assert.equal(r4.status, "done");
+
+    const calls = readFileSync(logFile, "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l) as { bin: string; cwd: string; argv: string[] });
+    assert.equal(calls.length, 4);
+    assert.equal(calls[0].cwd, session.worktreePath);
+    assert.ok(calls[1].argv.includes("--session-id") && calls[1].argv.includes("dsh-native-001"));
+    assert.equal(calls[1].argv.at(-1)!.includes("<conversation_handoff>"), false);
+    assert.equal(calls[2].bin, "claude");
+    assert.equal(calls[2].cwd, session.worktreePath);
+    assert.ok(calls[2].argv.includes("--json-schema"));
+    assert.equal(calls[3].bin, "dsh");
+    assert.ok(calls[3].argv.includes("--session-id"));
+    assert.ok(calls[3].argv.at(-1)!.includes("<conversation_handoff>"));
+    assert.ok(calls[3].argv.at(-1)!.includes("claude/sonnet"));
+
+    // Verify forkSession copies canonical transcript
+    const forked = client.forkSession(session.sessionId, { driverId: "claude" });
+    assert.equal(client.getTranscript(forked.sessionId).length, 8);
+
+    client.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("FIFO queue and true process-group cancellation work reliably", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "sdk-queue-"));
+  try {
+    const slowScript = writeFakeScript(
+      dir,
+      "dsh",
+      `
+      const prompt = process.argv[process.argv.length - 1];
+      const delayMs = prompt.includes("SLOW") ? 3000 : 40;
+      setTimeout(() => {
+        console.log(JSON.stringify({ type: "session", sessionId: "s-q" }));
+        console.log(JSON.stringify({ type: "final", text: "DONE:" + prompt }));
+      }, delayMs);
+      `,
+    );
+
+    const client = createAgentCliClient({ cliPathOverrides: { dsh: slowScript } });
+    const session = client.openSession({ driverId: "dsh" });
+
+    // Queue test: turn B waits for turn A
+    const h1 = client.sendMessage(session.sessionId, "FIRST", { mode: "queue" });
+    const h2 = client.sendMessage(session.sessionId, "SECOND", { mode: "queue" });
+    assert.equal(client.getQueue(session.sessionId).length, 1);
+    const [res1, res2] = await Promise.all([h1.promise, h2.promise]);
+    assert.equal(res1.text, "DONE:FIRST");
+    assert.equal(res2.text, "DONE:SECOND");
+
+    // Cancel test: slow turn cancelled mid-flight immediately
+    const slow = client.sendMessage(session.sessionId, "SLOW_JOB");
+    await new Promise((r) => setTimeout(r, 80));
+    assert.equal(slow.cancel(), true);
+    const cancelledSnap = await slow.promise;
+    assert.equal(cancelledSnap.status, "cancelled");
+    client.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("schema extraction and validation handle fenced JSON cleanly", () => {
+  const extracted = extractJsonFromText("Here is the result:\n```json\n{\"verdict\":\"PASS\",\"summary\":\"ok\"}\n```");
+  assert.deepEqual(extracted, { verdict: "PASS", summary: "ok" });
+  const errs = validateAgainstSchema(extracted, {
+    type: "object",
+    required: ["verdict", "summary"],
+    properties: { verdict: { type: "string", enum: ["PASS", "REJECT"] } },
+  });
+  assert.equal(errs.length, 0);
+  const registry = new AgentDriverRegistry();
+  assert.equal(registry.list().length, 6);
+});

@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+import assert from "node:assert/strict";
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { createAgentCliClient } from "../../../packages/agent-cli-sdk/src/index.ts";
+import { createAgentCliMcpServer } from "../src/mcp-http.ts";
+import { AgentCliRunnerService } from "../src/runner-service.ts";
+import { renderAgentCliConfigHtml } from "../src/web-config.ts";
+
+test("agent-cli-mcp exposes valid web config page, Runner MCP 5 tools, and config persistence", async () => {
+  // 1. Validate web config HTML inline JS syntax
+  const html = renderAgentCliConfigHtml();
+  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  assert.equal(scripts.length, 2);
+  for (const src of scripts) {
+    assert.doesNotThrow(() => new Function(src));
+  }
+
+  const dir = mkdtempSync(join(tmpdir(), "agent-cli-mcp-test-"));
+  try {
+    const fakeDsh = join(dir, "dsh");
+    writeFileSync(
+      fakeDsh,
+      `#!/usr/bin/env node
+      if (process.argv.includes("--dump-config")) {
+        console.log("- id: agent-default-model\\n  config:\\n    model: deepseek-v4.1-flash");
+        process.exit(0);
+      }
+      console.log(JSON.stringify({ type: "session", sessionId: "dsh-mcp-1" }));
+      console.log(JSON.stringify({ type: "final", text: "Hello from fake dsh" }));
+      `,
+      "utf8",
+    );
+    chmodSync(fakeDsh, 0o755);
+
+    const client = createAgentCliClient({
+      dbPath: join(dir, "sdk.sqlite"),
+      cliPathOverrides: { dsh: fakeDsh },
+    });
+    const service = new AgentCliRunnerService({
+      configPath: join(dir, "config.json"),
+      client,
+    });
+    const server = createAgentCliMcpServer(service, { token: "tok-123" });
+    await new Promise<void>((resolveListen) => server.listen(0, "127.0.0.1", () => resolveListen()));
+    const addr = server.address() as { port: number };
+    const base = `http://127.0.0.1:${addr.port}`;
+
+    try {
+      // Health & Web UI
+      const health = await fetch(`${base}/healthz`).then((r) => r.json() as Promise<{ ok: boolean; profile: string }>);
+      assert.equal(health.ok, true);
+      assert.equal(health.profile, "runner");
+
+      const uiHtml = await fetch(`${base}/ui?embed=1`).then((r) => r.text());
+      assert.ok(uiHtml.includes("@tenon/agent-cli-sdk"));
+
+      // Save global config via /ui/action
+      const saveRes = await fetch(`${base}/ui/action`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          actionId: "save_global",
+          dataModel: { defaultDriverId: "dsh", defaultPermissionProfile: "workspace-write", defaultTimeoutSeconds: 450 },
+        }),
+      }).then((r) => r.json() as Promise<{ ok: boolean }>);
+      assert.equal(saveRes.ok, true);
+
+      // Call Runner MCP tools over /mcp
+      const rpc = async (name: string, args: Record<string, unknown>) => {
+        const res = await fetch(`${base}/mcp`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: "Bearer tok-123",
+          },
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: 1,
+            method: "tools/call",
+            params: { name, arguments: args },
+          }),
+        }).then((r) => r.json() as Promise<{ result: { structuredContent: Record<string, unknown> } }>);
+        return res.result.structuredContent;
+      };
+
+      const targets = await rpc("runner_list_targets", {});
+      assert.equal(targets.healthy, true);
+      assert.ok(Array.isArray(targets.targets) && targets.targets.length >= 1);
+
+      const opened = await rpc("runner_open_session", { provider: "dsh" });
+      const sessionId = String(opened.sessionId);
+      assert.ok(sessionId.startsWith("clisess_"));
+
+      const started = await rpc("runner_start_turn", { sessionId, prompt: "Ping" });
+      const jobId = String(started.jobId);
+
+      let finalSnap: Record<string, unknown> = {};
+      for (let i = 0; i < 40; i += 1) {
+        finalSnap = await rpc("runner_poll_job", { jobId });
+        if (finalSnap.status !== "running") break;
+        await new Promise((r) => setTimeout(r, 25));
+      }
+      assert.equal(finalSnap.status, "done");
+      assert.equal(finalSnap.text, "Hello from fake dsh");
+    } finally {
+      await new Promise<void>((r) => server.close(() => r()));
+      service.close();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
