@@ -270,16 +270,31 @@ function registerProjectInT3BestEffort(projectPath: string, title?: string): voi
   }
 }
 
-export function computeGitDiffSummary(repoPath: string, baseBranch: string, branch: string): string | null {
+export function computeGitDiffSummary(
+  repoPath: string,
+  baseBranch: string,
+  branch: string,
+  worktreePath?: string | null,
+): string | null {
   try {
-    const stat = execFileSync("git", ["-C", repoPath, "diff", "--stat", `${baseBranch}...${branch}`], {
+    let stat = execFileSync("git", ["-C", repoPath, "diff", "--stat", `${baseBranch}...${branch}`], {
       encoding: "utf8",
       timeout: 5000,
     }).trim();
-    const patch = execFileSync("git", ["-C", repoPath, "diff", `${baseBranch}...${branch}`], {
+    let patch = execFileSync("git", ["-C", repoPath, "diff", `${baseBranch}...${branch}`], {
       encoding: "utf8",
       timeout: 5000,
     }).trim();
+    if (!stat && !patch && worktreePath && existsSync(worktreePath)) {
+      stat = execFileSync("git", ["-C", worktreePath, "diff", "--stat"], {
+        encoding: "utf8",
+        timeout: 5000,
+      }).trim();
+      patch = execFileSync("git", ["-C", worktreePath, "diff"], {
+        encoding: "utf8",
+        timeout: 5000,
+      }).trim();
+    }
     if (!stat && !patch) return null;
     const combined = stat ? `${stat}\n\n${patch}` : patch;
     return combined.length > MAX_DIFF_PREVIEW_CHARS
@@ -2272,11 +2287,11 @@ export class TeamOrchestrator {
       "2. L2 ASSUME & PROCEED (inform via `assumption`, NEVER block): if minor details are unspecified, pick the safest reasonable default and continue immediately.",
       "3. L3 HARD HUMAN GATES ONLY: call `ask_user` ONLY when missing external secrets/credentials or facing a mutually exclusive business decision that cannot be inferred from repo/context. Do NOT ask permission to merge Git branches — the runtime automatically presents the Diff & Merge approval card once you call `finish`.",
       "4. CLOSED-LOOP ACTIONS:",
-      "   - `delegate`: assign ONE crisp, context-isolated `task_prompt` to `target_role`. Their structured output will return to YOU in the next step so you can inspect, dispatch the next specialist (e.g. reviewer), request rework, or synthesize.",
+      "   - `delegate`: assign ONE crisp, context-isolated `task_prompt` to `target_role`. Their structured output will return to YOU in the next step so you can inspect, dispatch the next specialist (e.g. reviewer), request rework, or synthesize. ALWAYS prefer `delegate` step-by-step when the request requires audit-first branching (e.g. inspect via reviewer first -> if real issue confirmed, delegate fix to coder -> delegate review back to reviewer -> loop coder/reviewer until PASS -> finish).",
       "   - `parallel_delegate`: run 2~4 independent subtasks simultaneously via `parallel_tasks: [{ role, task_prompt }]`; all outputs return to YOU for synthesis or next step.",
       "   - `finish`: once the Step Ledger satisfies the user's goal, synthesize all deliverables clearly in `reply`.",
       "   - `direct_reply`: answer directly on step 1 when no team member is needed.",
-      "   - `pipeline`: optional shortcut for a fixed multi-stage sequence (`pipeline_roles`).",
+      "   - `pipeline`: optional shortcut for a fixed multi-stage sequence (`pipeline_roles`). Do NOT use `pipeline` when initial conditional diagnosis/audit must happen before coding.",
       "   - `propose_role` / `propose_team`: only when the user asks to add a new role or create a new team.",
       `Available team members: ${members.map((m) => `@${m.roleId}`).join(", ") || "(none)"}`,
     ].join("\n");
@@ -2326,8 +2341,9 @@ export class TeamOrchestrator {
     ledger: SupervisorLedgerEntry[];
     lastWorktreePath: string | null;
     lastBranch: string | null;
+    sessionScope?: string;
   }): Promise<SupervisorLedgerEntry> {
-    const { event, worker, step, keySuffix, taskBrief, originalGoal, target, runId, ledger, lastWorktreePath, lastBranch } = params;
+    const { event, worker, step, keySuffix, taskBrief, originalGoal, target, runId, ledger, lastWorktreePath, lastBranch, sessionScope } = params;
     const prompt = this.buildIsolatedWorkerPrompt({
       worker,
       taskBrief,
@@ -2339,6 +2355,7 @@ export class TeamOrchestrator {
     });
     const outcome = await this.executeRoleTurn({
       conversationId: event.conversationId,
+      sessionScope,
       role: worker,
       project: target,
       runId,
@@ -2430,7 +2447,7 @@ export class TeamOrchestrator {
     let readyToMerge = false;
     let diffSummary: string | null = null;
     if (target.path && lastBranch && existsSync(target.path) && lastReview?.verdict !== "REJECT") {
-      diffSummary = computeGitDiffSummary(target.path, target.baseBranch, lastBranch);
+      diffSummary = computeGitDiffSummary(target.path, target.baseBranch, lastBranch, lastWorktreePath);
       if (diffSummary !== null || lastReview?.verdict === "PASS") {
         readyToMerge = true;
       }
@@ -2513,8 +2530,9 @@ export class TeamOrchestrator {
     const leaderEff = this.resolveRoleExecution(leader);
     const runId = existingRunId ?? `run-${event.eventId}`;
     const initialTarget = this.toProjectTarget(explicitProject ?? null, explicitProject ? null : legacyPath);
-    const maxSteps = team?.maxSteps ?? Math.max(6, this.config.maxHops + 2);
     const maxRework = team?.maxRework ?? 2;
+    const maxSteps = Math.max(team?.maxSteps ?? 8, maxRework * 2 + 4);
+    const sessionScope = event.eventId.startsWith("auto-") ? `${event.conversationId}::${runId}` : event.conversationId;
 
     if (!existingRunId) {
       this.store.createTaskRun({
@@ -2618,6 +2636,7 @@ export class TeamOrchestrator {
 
       const planOutcome = await this.executeRoleTurn({
         conversationId: event.conversationId,
+        sessionScope,
         role: leader,
         project: target.path ? target : this.toProjectTarget(null),
         runId,
@@ -2899,13 +2918,15 @@ export class TeamOrchestrator {
               ledger,
               lastWorktreePath: prevWorktree,
               lastBranch: prevBranch,
+              sessionScope,
             }),
           ),
         );
         if (this.cancelledConversations.has(event.conversationId)) return;
+        const hadProducerBeforePar = ledger.some((e) => e.verdict == null && e.status === "done");
         ledger.push(...outcomes);
         for (const entry of outcomes) {
-          if (entry.verdict === "REJECT") reworkCount += 1;
+          if (entry.verdict === "REJECT" && hadProducerBeforePar) reworkCount += 1;
           this.store.updateTaskRun(
             runId,
             {
@@ -3006,11 +3027,13 @@ export class TeamOrchestrator {
         ledger,
         lastWorktreePath: prevWorktree,
         lastBranch: prevBranch,
+        sessionScope,
       });
       if (this.cancelledConversations.has(event.conversationId)) return;
 
+      const hadProducerBefore = ledger.some((e) => e.verdict == null && e.status === "done");
       ledger.push(entry);
-      if (entry.verdict === "REJECT") reworkCount += 1;
+      if (entry.verdict === "REJECT" && hadProducerBefore) reworkCount += 1;
       this.store.updateTaskRun(
         runId,
         {
@@ -3391,6 +3414,7 @@ export class TeamOrchestrator {
 
   private async executeRoleTurn(params: {
     conversationId: string;
+    sessionScope?: string;
     role: RoleProfile;
     project: ResolvedProjectTarget;
     runId?: string;
@@ -3399,7 +3423,8 @@ export class TeamOrchestrator {
   }): Promise<TurnOutcome> {
     const resolved = this.resolveRoleExecution(params.role);
     const projectPath = params.project.path;
-    let binding = this.store.getRoleSession(params.conversationId, params.role.roleId, projectPath);
+    const scopeKey = params.sessionScope ?? params.conversationId;
+    let binding = this.store.getRoleSession(scopeKey, params.role.roleId, projectPath);
     if (binding && binding.runnerServerId !== resolved.runner) binding = null;
 
     try {
@@ -3418,8 +3443,8 @@ export class TeamOrchestrator {
         });
         const sessionId = String(opened.sessionId ?? "");
         if (!sessionId) throw new Error(`runner "${resolved.runner}" returned empty sessionId`);
-        this.store.saveRoleSession(params.conversationId, params.role.roleId, resolved.runner, sessionId, projectPath);
-        binding = this.store.getRoleSession(params.conversationId, params.role.roleId, projectPath)!;
+        this.store.saveRoleSession(scopeKey, params.role.roleId, resolved.runner, sessionId, projectPath);
+        binding = this.store.getRoleSession(scopeKey, params.role.roleId, projectPath)!;
       }
 
       const started = await this.runners.callTool(resolved.runner, "runner_start_turn", {

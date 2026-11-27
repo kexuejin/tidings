@@ -128,6 +128,7 @@ public class DesktopBotHostBridge private constructor(
         bus = bus,
         mcpHost = mcpHost,
         requestedPort = bindPort,
+        scheduler = scheduler,
         groupBridgeProvider = {
             attachedController?.let { controller ->
                 object : BotGroupBridge {

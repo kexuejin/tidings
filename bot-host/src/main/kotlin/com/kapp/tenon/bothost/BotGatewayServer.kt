@@ -161,6 +161,57 @@ private data class PluginGroupCreateResponse(
     val group: PluginGroupSummary,
 )
 
+@Serializable
+private data class AutomationListResponse(
+    val ok: Boolean = true,
+    val rules: List<BotAutomationRule>,
+)
+
+@Serializable
+private data class AutomationUpsertRequest(
+    val id: String? = null,
+    val name: String,
+    val enabled: Boolean = true,
+    val scheduleType: String = "interval",
+    val intervalMinutes: Int = 60,
+    val timeOfDay: String = "09:30",
+    val cron: String = "0 9 * * 1-5",
+    val targetBotId: String,
+    val conversationId: String = "",
+    val prompt: String,
+)
+
+@Serializable
+private data class AutomationRuleResponse(
+    val ok: Boolean = true,
+    val rule: BotAutomationRule,
+)
+
+@Serializable
+private data class AutomationIdRequest(
+    val id: String,
+)
+
+@Serializable
+private data class AutomationToggleRequest(
+    val id: String,
+    val enabled: Boolean,
+)
+
+@Serializable
+private data class AutomationRunResponse(
+    val ok: Boolean,
+    val ruleId: String,
+    val detail: String,
+)
+
+@Serializable
+private data class AutomationDeleteResponse(
+    val ok: Boolean = true,
+    val id: String,
+    val deleted: Boolean,
+)
+
 /**
  * Local loopback HTTP Bot Gateway (pure IM Bot base + A2UI surface proxy).
  *
@@ -174,6 +225,11 @@ private data class PluginGroupCreateResponse(
  * - POST /v1/plugin/groups/seat
  * - POST /v1/plugin/groups/create
  * - GET  /v1/ui/surface?pluginId=<id>&page=<pageId>
+ * - GET  /v1/automations
+ * - POST /v1/automations
+ * - POST /v1/automations/run
+ * - POST /v1/automations/toggle
+ * - POST /v1/automations/delete
  */
 public class BotGatewayServer(
     private val registry: BotRegistry,
@@ -185,6 +241,7 @@ public class BotGatewayServer(
     /** Optional admin bearer token enabling local BotFather routes (/v1/admin/bots*). Disabled when blank. */
     private val adminToken: String? = null,
     private val groupBridgeProvider: () -> BotGroupBridge? = { null },
+    private val scheduler: BotAutomationScheduler? = null,
 ) : AutoCloseable {
 
     private val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
@@ -226,6 +283,10 @@ public class BotGatewayServer(
         http.createContext("/v1/admin/bots") { ex -> handleSafely(ex, ::handleAdminCreateBot) }
         http.createContext("/v1/admin/bots/rotate") { ex -> handleSafely(ex, ::handleAdminRotateBot) }
         http.createContext("/v1/admin/bots/revoke") { ex -> handleSafely(ex, ::handleAdminRevokeBot) }
+        http.createContext("/v1/automations") { ex -> handleSafely(ex, ::handleAutomations) }
+        http.createContext("/v1/automations/run") { ex -> handleSafely(ex, ::handleAutomationRun) }
+        http.createContext("/v1/automations/toggle") { ex -> handleSafely(ex, ::handleAutomationToggle) }
+        http.createContext("/v1/automations/delete") { ex -> handleSafely(ex, ::handleAutomationDelete) }
         http.start()
         this.executor = pool
         this.server = http
@@ -694,6 +755,114 @@ public class BotGatewayServer(
             exchange,
             200,
             json.encodeToString(PluginGroupCreateResponse.serializer(), PluginGroupCreateResponse(group = created)),
+        )
+    }
+
+    private fun handleAutomations(exchange: HttpExchange) {
+        val sched = scheduler
+        if (sched == null) {
+            writeError(exchange, 503, "scheduler_unavailable", "Automation scheduler is not attached")
+            return
+        }
+        when (exchange.requestMethod) {
+            "GET" -> {
+                writeJson(
+                    exchange,
+                    200,
+                    json.encodeToString(AutomationListResponse.serializer(), AutomationListResponse(rules = sched.listRules())),
+                )
+            }
+            "POST" -> {
+                val raw = readBoundedBody(exchange, BotHostConstants.MAX_HTTP_BODY_BYTES)
+                    ?: return writeError(exchange, 413, "payload_too_large")
+                val req = runCatching { json.decodeFromString(AutomationUpsertRequest.serializer(), raw) }.getOrNull()
+                    ?: return writeError(exchange, 400, "invalid_json")
+                val saved = runCatching {
+                    sched.upsertRule(
+                        BotAutomationDraft(
+                            id = req.id,
+                            name = req.name,
+                            enabled = req.enabled,
+                            scheduleType = req.scheduleType,
+                            intervalMinutes = req.intervalMinutes,
+                            timeOfDay = req.timeOfDay,
+                            cron = req.cron,
+                            targetBotId = req.targetBotId,
+                            conversationId = req.conversationId,
+                            prompt = req.prompt,
+                        ),
+                    )
+                }.getOrElse { err ->
+                    writeError(exchange, 400, "invalid_automation_rule", err.message)
+                    return
+                }
+                writeJson(
+                    exchange,
+                    200,
+                    json.encodeToString(AutomationRuleResponse.serializer(), AutomationRuleResponse(rule = saved)),
+                )
+            }
+            else -> writeError(exchange, 405, "method_not_allowed")
+        }
+    }
+
+    private fun handleAutomationRun(exchange: HttpExchange) {
+        if (exchange.requestMethod != "POST") {
+            writeError(exchange, 405, "method_not_allowed")
+            return
+        }
+        val sched = scheduler ?: return writeError(exchange, 503, "scheduler_unavailable")
+        val raw = readBoundedBody(exchange, BotHostConstants.MAX_HTTP_BODY_BYTES)
+            ?: return writeError(exchange, 413, "payload_too_large")
+        val req = runCatching { json.decodeFromString(AutomationIdRequest.serializer(), raw) }.getOrNull()
+            ?: return writeError(exchange, 400, "invalid_json")
+        val outcome = sched.runNow(req.id.trim(), trigger = "api")
+        val status = if (outcome.ok) 200 else if (outcome.detail == "rule_not_found") 404 else 409
+        writeJson(
+            exchange,
+            status,
+            json.encodeToString(
+                AutomationRunResponse.serializer(),
+                AutomationRunResponse(ok = outcome.ok, ruleId = outcome.ruleId, detail = outcome.detail),
+            ),
+        )
+    }
+
+    private fun handleAutomationToggle(exchange: HttpExchange) {
+        if (exchange.requestMethod != "POST") {
+            writeError(exchange, 405, "method_not_allowed")
+            return
+        }
+        val sched = scheduler ?: return writeError(exchange, 503, "scheduler_unavailable")
+        val raw = readBoundedBody(exchange, BotHostConstants.MAX_HTTP_BODY_BYTES)
+            ?: return writeError(exchange, 413, "payload_too_large")
+        val req = runCatching { json.decodeFromString(AutomationToggleRequest.serializer(), raw) }.getOrNull()
+            ?: return writeError(exchange, 400, "invalid_json")
+        val updated = sched.setEnabled(req.id.trim(), req.enabled)
+            ?: return writeError(exchange, 404, "rule_not_found")
+        writeJson(
+            exchange,
+            200,
+            json.encodeToString(AutomationRuleResponse.serializer(), AutomationRuleResponse(rule = updated)),
+        )
+    }
+
+    private fun handleAutomationDelete(exchange: HttpExchange) {
+        if (exchange.requestMethod != "POST") {
+            writeError(exchange, 405, "method_not_allowed")
+            return
+        }
+        val sched = scheduler ?: return writeError(exchange, 503, "scheduler_unavailable")
+        val raw = readBoundedBody(exchange, BotHostConstants.MAX_HTTP_BODY_BYTES)
+            ?: return writeError(exchange, 413, "payload_too_large")
+        val req = runCatching { json.decodeFromString(AutomationIdRequest.serializer(), raw) }.getOrNull()
+            ?: return writeError(exchange, 400, "invalid_json")
+        val id = req.id.trim()
+        val deleted = sched.deleteRule(id)
+        writeJson(
+            exchange,
+            if (deleted) 200 else 404,
+            json.encodeToString(AutomationDeleteResponse.serializer(), AutomationDeleteResponse(ok = deleted, id = id, deleted = deleted)),
         )
     }
 

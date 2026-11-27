@@ -1116,3 +1116,151 @@ test("autonomous closed-loop Supervisor: parallel_delegate, reviewGate rework wi
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("automation audit-first loop: initial reviewer REJECT does not burn rework budget and isolates sessions per auto run", async () => {
+  const runners = new FakeMultiRunnerClient(["fast-llm", "t3code"]);
+  let leaderStep = 0;
+  let reviewerStep = 0;
+  let coderSessions: string[] = [];
+
+  let runNumber = 1;
+  runners.turnHandler = (serverId, sessionId, args) => {
+    const prompt = String(args.prompt ?? "");
+    if (serverId === "fast-llm" && args.outputSchema) {
+      leaderStep += 1;
+      if (runNumber === 2) {
+        if (leaderStep === 1) {
+          return {
+            status: "done",
+            text: "second run coder",
+            structuredOutput: { action: "delegate", target_role: "coder", task_prompt: "第二轮修复", reply: "第二轮派 @coder" },
+          };
+        }
+        return {
+          status: "done",
+          text: "second run finish",
+          structuredOutput: { action: "finish", reply: "第二轮完成" },
+        };
+      }
+      if (leaderStep === 1) {
+        return {
+          status: "done",
+          text: "audit first",
+          structuredOutput: { action: "delegate", target_role: "reviewer", task_prompt: "先只读排查项目缺陷", reply: "先派 @reviewer 排查" },
+        };
+      }
+      if (leaderStep === 2) {
+        return {
+          status: "done",
+          text: "fix issue",
+          structuredOutput: { action: "delegate", target_role: "coder", task_prompt: "在 worktree 修复已确认问题", reply: "派 @coder 修复" },
+        };
+      }
+      if (leaderStep === 3) {
+        return {
+          status: "done",
+          text: "review fix",
+          structuredOutput: { action: "delegate", target_role: "reviewer", task_prompt: "审查 @coder 的修复", reply: "派 @reviewer 复核" },
+        };
+      }
+      if (leaderStep === 4) {
+        return {
+          status: "done",
+          text: "rework fix",
+          structuredOutput: { action: "delegate", target_role: "coder", task_prompt: "按审查意见返工修复", reply: "退回 @coder 返工" },
+        };
+      }
+      if (leaderStep === 5) {
+        return {
+          status: "done",
+          text: "re-review",
+          structuredOutput: { action: "delegate", target_role: "reviewer", task_prompt: "二次复核修复结果", reply: "派 @reviewer 再次审查" },
+        };
+      }
+      return {
+        status: "done",
+        text: "all passed",
+        structuredOutput: { action: "finish", reply: "排查->修复->返工->复核全部 PASS，已汇总发群。" },
+      };
+    }
+    if (prompt.includes("Review gate mode")) {
+      reviewerStep += 1;
+      if (reviewerStep === 1) {
+        return {
+          status: "done",
+          text: "found real bug",
+          structuredOutput: { verdict: "REJECT", summary: "确认存在空指针缺陷", issues: ["foo.kt:42 缺少空校验"] },
+        };
+      }
+      if (reviewerStep === 2) {
+        return {
+          status: "done",
+          text: "missing test",
+          structuredOutput: { verdict: "REJECT", summary: "缺少边界单测", issues: ["补齐 null 输入单测"] },
+        };
+      }
+      return {
+        status: "done",
+        text: "all good",
+        structuredOutput: { verdict: "PASS", summary: "修复与单测均已通过审查", issues: [] },
+      };
+    }
+    coderSessions.push(sessionId);
+    return { status: "done", text: "coder fix done", branch: "t3/auto-fix", worktreePath: "/tmp/wt-auto" };
+  };
+
+  const sender = new RecordingSender();
+  const store = new TeamStateStore(":memory:");
+  const cfg = makeConfig({ maxHops: 4 });
+  const orch = new TeamOrchestrator({
+    config: cfg,
+    baseDir,
+    runners,
+    store,
+    sender,
+    chiefSchema,
+    reviewSchema,
+  });
+  // Tight maxRework = 1: would prematurely abort if initial audit REJECT counted as rework!
+  orch.getRosterStore().upsertTeam({
+    teamId: "dev-delivery",
+    name: "研发交付团队",
+    leaderRoleId: "chief",
+    memberRoleIds: ["coder", "reviewer"],
+    maxSteps: 6,
+    maxRework: 1,
+  });
+
+  await orch.handleEvent(
+    msgEvent({
+      eventId: "auto-rule1-1000",
+      botId: "chief",
+      conversationId: "group:e2e-dispatch",
+      text: "定时排查并闭环修复",
+    }),
+  );
+
+  assert.equal(leaderStep, 6);
+  assert.equal(reviewerStep, 3);
+  assert.equal(coderSessions.length, 2);
+  // Within the same automation run, coder reuses its worktree session for rework!
+  assert.equal(coderSessions[0], coderSessions[1]);
+  const task = store.listTaskRuns(5)[0];
+  assert.equal(task.verdict, "PASS");
+  assert.ok(sender.messages.some((m) => m.text.includes("全部 PASS")));
+
+  // A second scheduled run in the same group gets a fresh coder session (does not reuse stale run 1 session).
+  runNumber = 2;
+  leaderStep = 0;
+  await orch.handleEvent(
+    msgEvent({
+      eventId: "auto-rule1-2000",
+      botId: "chief",
+      conversationId: "group:e2e-dispatch",
+      text: "第二轮定时排查",
+    }),
+  );
+  assert.ok(coderSessions.length >= 3);
+  assert.notEqual(coderSessions[2], coderSessions[0]);
+  store.close();
+});
