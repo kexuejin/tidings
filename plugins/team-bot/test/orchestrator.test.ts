@@ -16,6 +16,7 @@ import {
   type TeamConfig,
 } from "../src/orchestrator.ts";
 import { TeamStateStore } from "../src/state-store.ts";
+import { renderTeamWebConsoleHtml } from "../src/web-console.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const baseDir = resolve(here, "..");
@@ -1267,4 +1268,98 @@ test("automation audit-first loop: initial reviewer REJECT does not burn rework 
   assert.ok(coderSessions.length >= 3);
   assert.notEqual(coderSessions[2], coderSessions[0]);
   store.close();
+});
+
+test("web console polish: valid JS, zero window.confirm, D10 palette, and edit role/team actions persist cleanly", async () => {
+  const html = renderTeamWebConsoleHtml();
+  // 1. No native browser confirm() (silently returns false in macOS WKWebView)
+  assert.equal(/\bconfirm\s*\(/.test(html), false, "web-console must use custom in-page confirm dialog, never window.confirm()");
+  // 2. Uses real r.activeJob instead of undefined r.busy, and aligns dark surface to Tenon D10 #232625
+  assert.ok(html.includes("r.activeJob"));
+  assert.equal(html.includes("r.busy"), false);
+  assert.ok(html.includes("--card:#232625"));
+  // 3. Verify embedded inline <script> parses cleanly as valid JavaScript
+  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  assert.equal(scripts.length, 2);
+  for (const src of scripts) {
+    assert.doesNotThrow(() => new Function(src));
+  }
+
+  // 4. Verify backend save_role_profile (isolation bool/string + clearAvatarImage + skills) & save_team (memberIds + maxRework + avatar)
+  const dir = mkdtempSync(join(tmpdir(), "teambot-polish-"));
+  try {
+    const runners = new FakeMultiRunnerClient(["fast-llm", "t3code"]);
+    const sender = new RecordingSender();
+    const store = new TeamStateStore(":memory:");
+    const orch = new TeamOrchestrator({
+      config: makeConfig(),
+      baseDir,
+      rosterFilePath: join(dir, "roster.json"),
+      avatarsDir: join(dir, "avatars"),
+      runners,
+      store,
+      sender,
+      chiefSchema,
+      reviewSchema,
+    });
+
+    // Upload a tiny PNG avatar then verify clearAvatarImage restores cartoon avatar
+    const tinyPng = Buffer.from(
+      "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c63000100000500010d0a2db40000000049454e44ae426082",
+      "hex",
+    );
+    await orch.uploadRoleAvatarBytes("coder", tinyPng);
+    assert.ok(orch.getRosterStore().getRole("coder")?.avatarFilePath);
+
+    const roleSave = await orch.handleUiAction({
+      surfaceId: "team-bot-studio",
+      actionId: "save_role_profile:coder",
+      dataModel: {
+        roleDisplayName: "核心研发",
+        roleIsolation: "none",
+        roleReviewGate: false,
+        roleAvatar: 45,
+        clearAvatarImage: true,
+        enabledSkills: ["minimal-diff", "run-tests"],
+      },
+    });
+    assert.equal(roleSave.ok, true, roleSave.notice);
+    const updatedCoder = orch.getRosterStore().getRole("coder")!;
+    assert.equal(updatedCoder.displayName, "核心研发");
+    assert.equal(updatedCoder.isolation, "none");
+    assert.equal(updatedCoder.avatarFilePath, null);
+    assert.deepEqual(updatedCoder.enabledSkills, ["minimal-diff", "run-tests"]);
+
+    orch.getRosterStore().upsertTeam({
+      teamId: "dev-delivery",
+      name: "研发交付团队",
+      leaderRoleId: "chief",
+      memberRoleIds: ["coder"],
+      maxSteps: 6,
+      maxRework: 1,
+    });
+    const teamSave = await orch.handleUiAction({
+      surfaceId: "team-bot-studio",
+      actionId: "save_team:dev-delivery",
+      dataModel: {
+        editTeamName: "核心研发战队",
+        editTeamDesc: "端到端闭环交付",
+        editTeamAvatar: 26,
+        editTeamLeaderId: "chief",
+        editTeamMemberIds: ["coder", "reviewer"],
+        editTeamMaxSteps: 10,
+        editTeamMaxRework: 3,
+      },
+    });
+    assert.equal(teamSave.ok, true, teamSave.notice);
+    const updatedTeam = orch.getRosterStore().getTeam("dev-delivery")!;
+    assert.equal(updatedTeam.name, "核心研发战队");
+    assert.equal(updatedTeam.avatar, 26);
+    assert.deepEqual(updatedTeam.memberRoleIds, ["coder", "reviewer"]);
+    assert.equal(updatedTeam.maxSteps, 10);
+    assert.equal(updatedTeam.maxRework, 3);
+    store.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

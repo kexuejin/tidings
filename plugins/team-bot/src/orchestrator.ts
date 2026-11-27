@@ -2,7 +2,7 @@
 
 import { execFile, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import {
@@ -835,7 +835,16 @@ export class TeamOrchestrator {
           avatarEmoji: av.emoji,
           avatarColor: av.colorHex,
           avatarFilePath: r.avatarFilePath,
-          avatarUrl: r.avatarFilePath ? `/avatars/${encodeURIComponent(r.roleId)}?v=${r.createdAt}` : null,
+          avatarUrl: (() => {
+            if (!r.avatarFilePath) return null;
+            let ver = r.createdAt;
+            try {
+              ver = Math.trunc(statSync(r.avatarFilePath).mtimeMs) || ver;
+            } catch {
+              // ignore
+            }
+            return `/avatars/${encodeURIComponent(r.roleId)}?v=${ver}`;
+          })(),
           isLeader: r.isLeader,
           reviewGate: Boolean(r.reviewGate),
           isBuiltinGuide: Boolean(r.isBuiltinGuide),
@@ -1369,13 +1378,24 @@ export class TeamOrchestrator {
       }
 
       try {
+        const nextIsolation: "none" | "worktree" =
+          typeof data.roleIsolation === "boolean"
+            ? data.roleIsolation
+              ? "worktree"
+              : "none"
+            : typeof data.roleIsolation === "string"
+              ? data.roleIsolation.trim().toLowerCase() === "worktree"
+                ? "worktree"
+                : "none"
+              : existing.isolation;
         this.rosterStore.upsertRole({
           roleId: existing.roleId,
           displayName: typeof data.roleDisplayName === "string" && data.roleDisplayName.trim() ? data.roleDisplayName.trim() : existing.displayName,
           title: typeof data.roleTitle === "string" ? data.roleTitle.trim() : existing.title,
           description: typeof data.roleDesc === "string" ? data.roleDesc.trim() : existing.description,
           avatar: normalizeAvatar(data.roleAvatar, existing.avatar),
-          isolation: typeof data.roleIsolation === "boolean" ? (data.roleIsolation ? "worktree" : "none") : existing.isolation,
+          ...(data.clearAvatarImage === true ? { avatarFilePath: null } : {}),
+          isolation: nextIsolation,
           reviewGate: typeof data.roleReviewGate === "boolean" ? data.roleReviewGate : existing.reviewGate,
           runner: nextRunner,
           provider: nextProvider,
@@ -1383,7 +1403,7 @@ export class TeamOrchestrator {
           basePrompt: typeof data.rolePrompt === "string" ? data.rolePrompt.trim() : existing.basePrompt,
           enabledSkills,
         });
-        if (typeof data.roleAvatarImage === "string") {
+        if (data.clearAvatarImage !== true && typeof data.roleAvatarImage === "string") {
           const imgPath = data.roleAvatarImage.trim();
           if (imgPath !== (existing.avatarFilePath ?? "")) {
             this.rosterStore.saveRoleAvatarFromPath(existing.roleId, imgPath);
@@ -1391,7 +1411,8 @@ export class TeamOrchestrator {
         }
         await this.syncBotsToHost();
         this.studioView = "home";
-        this.lastUiNotice = `已保存 @${existing.roleId} 档案并同步头像与 Bot 目录`;
+        const savedDisplay = this.rosterStore.getRole(existing.roleId)?.displayName || existing.displayName;
+        this.lastUiNotice = `已保存「${savedDisplay}」档案并同步头像与 Bot 目录`;
         return { ok: true, notice: this.lastUiNotice, a2ui: this.getUiSurface("studio") };
       } catch (err) {
         this.lastUiNotice = err instanceof Error ? err.message : String(err);
@@ -1447,24 +1468,30 @@ export class TeamOrchestrator {
         this.lastUiNotice = "未找到该团队";
         return { ok: false, notice: this.lastUiNotice, a2ui: this.getUiSurface("studio") };
       }
-      const members = String(data.editTeamMembersCsv ?? existing.memberRoleIds.join(","))
-        .split(/[,，\s]+/)
-        .map((s) => sanitizeRoleId(s))
-        .filter(Boolean);
+      const members = Array.isArray(data.editTeamMemberIds)
+        ? (data.editTeamMemberIds as unknown[])
+            .map((s) => (typeof s === "string" ? sanitizeRoleId(s) : ""))
+            .filter(Boolean)
+        : String(data.editTeamMembersCsv ?? existing.memberRoleIds.join(","))
+            .split(/[,，\s]+/)
+            .map((s) => sanitizeRoleId(s))
+            .filter(Boolean);
       const parsedSteps = Number(data.editTeamMaxSteps);
+      const parsedRework = Number(data.editTeamMaxRework);
       try {
         const updated = this.rosterStore.upsertTeam({
           teamId,
           name: String(data.editTeamName ?? existing.name).trim() || existing.name,
           description: String(data.editTeamDesc ?? existing.description).trim(),
-          avatar: existing.avatar,
+          avatar: normalizeAvatar(data.editTeamAvatar, existing.avatar),
           leaderRoleId: sanitizeRoleId(String(data.editTeamLeaderId ?? existing.leaderRoleId)) || existing.leaderRoleId,
           memberRoleIds: members,
           workflowMode: data.editTeamWorkflow === "pipeline" ? "pipeline" : existing.workflowMode,
           maxSteps: Number.isFinite(parsedSteps) && parsedSteps >= 2 ? parsedSteps : existing.maxSteps,
+          maxRework: Number.isFinite(parsedRework) && parsedRework >= 0 ? parsedRework : existing.maxRework,
         });
         await this.syncBotsToHost();
-        this.lastUiNotice = `已更新团队「${updated.name}」（自治上限 ${updated.maxSteps} 步）`;
+        this.lastUiNotice = `已更新团队「${updated.name}」（自治上限 ${updated.maxSteps} 步 · 返工上限 ${updated.maxRework} 轮）`;
         return { ok: true, notice: this.lastUiNotice, a2ui: this.getUiSurface("studio") };
       } catch (err) {
         this.lastUiNotice = err instanceof Error ? err.message : String(err);
