@@ -22,6 +22,7 @@ export class ClaudeDriver implements AgentCliDriver {
   readonly vendor = "anthropic";
   readonly supportsResume = true;
   readonly supportsNativeSchema = true;
+  readonly supportsAcp = false;
 
   async detect(env: Record<string, string | undefined> = process.env): Promise<DriverAvailability> {
     const cliPath = resolveCliBinary({
@@ -40,6 +41,7 @@ export class ClaudeDriver implements AgentCliDriver {
         authDetail: "claude CLI not found in PATH",
         supportsResume: this.supportsResume,
         supportsNativeSchema: this.supportsNativeSchema,
+        supportsAcp: this.supportsAcp,
         models: [],
       };
     }
@@ -69,6 +71,7 @@ export class ClaudeDriver implements AgentCliDriver {
       authDetail,
       supportsResume: this.supportsResume,
       supportsNativeSchema: this.supportsNativeSchema,
+      supportsAcp: this.supportsAcp,
       models: await this.listModels(cliPath, env),
     };
   }

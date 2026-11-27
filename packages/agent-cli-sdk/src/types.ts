@@ -5,12 +5,14 @@ export type DriverId = BuiltinDriverId | (string & {});
 
 export type AuthStatus = "authenticated" | "not_authenticated" | "hint" | "unknown";
 export type PermissionProfile = "default" | "workspace-write" | "read-only" | "full-auto";
+export type TransportMode = "auto" | "acp" | "cli";
 export type JobStatus = "running" | "done" | "waiting_human" | "failed" | "cancelled";
 
 export interface ModelDescriptor {
   id: string;
   label: string;
   provider?: string;
+  group?: string;
   favorite?: boolean;
 }
 
@@ -24,6 +26,7 @@ export interface DriverAvailability {
   authDetail: string;
   supportsResume: boolean;
   supportsNativeSchema: boolean;
+  supportsAcp: boolean;
   models: ModelDescriptor[];
 }
 
@@ -60,15 +63,26 @@ export interface BuiltCommand {
   nativeSchemaHandled?: boolean;
 }
 
+export interface AcpCommandBuildInput {
+  cliPath: string;
+  cwd: string;
+  permissionProfile: PermissionProfile;
+  gitCommonDir?: string | null;
+  extraArgs?: string[];
+  env: Record<string, string | undefined>;
+}
+
 export interface AgentCliDriver {
   readonly id: DriverId;
   readonly displayName: string;
   readonly vendor: string;
   readonly supportsResume: boolean;
   readonly supportsNativeSchema: boolean;
+  readonly supportsAcp: boolean;
   detect(env?: Record<string, string | undefined>): Promise<DriverAvailability>;
   listModels(cliPath: string, env?: Record<string, string | undefined>): Promise<ModelDescriptor[]>;
   buildCommand(input: CommandBuildInput): BuiltCommand;
+  buildAcpCommand?(input: AcpCommandBuildInput): BuiltCommand;
   parseLine(line: string): DriverEvent[];
 }
 
@@ -84,6 +98,7 @@ export interface OpenSessionOptions {
   model?: string | null;
   title?: string | null;
   permissionProfile?: PermissionProfile;
+  transport?: TransportMode;
   isolation?: IsolationSpec;
   extraArgs?: string[];
 }
@@ -95,6 +110,7 @@ export interface AgentSessionRecord {
   model: string | null;
   title: string | null;
   permissionProfile: PermissionProfile;
+  transport: TransportMode;
   isolationMode: "none" | "worktree";
   baseRef: string | null;
   branch: string | null;

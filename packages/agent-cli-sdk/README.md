@@ -2,16 +2,16 @@
 
 Zero-dependency standalone Node.js / TypeScript SDK for orchestrating local coding agent CLIs under one clean, extensible API.
 
-## Built-in Drivers (6)
+## Built-in Drivers (6) — ACP v1 + Headless CLI Dual Transport
 
-| Driver ID | CLI | Resume | Native Schema | Notes |
-|---|---|---|---|---|
-| `dsh` | DeepSeek Harness (`dsh`) | `--session-id` | JSON fallback + 1-shot repair | Auto-resolves `~/.dsh/.credentials.yaml`, `--patch` model override, `--add-dir` for git worktree |
-| `claude` | Claude Code (`claude`) | `--resume` | `--json-schema` | `stream-json` streaming, `bypassPermissions` / `plan` |
-| `codex` | OpenAI Codex (`codex`) | `exec resume` | `--output-schema` | `exec --json`, sandbox modes |
-| `opencode` | OpenCode (`opencode`) | `--session` | JSON fallback + 1-shot repair | `run --standalone --auto --format json` |
-| `agy` | Antigravity (`agy`) | `--conversation` | `--json-schema` | `stream-json` streaming, `auto` / `plan` |
-| `gemini` | Gemini CLI (`gemini`) | `-r` | JSON fallback + 1-shot repair | `stream-json`, `--approval-mode` |
+| Driver ID | CLI | ACP v1 Transport | Headless CLI Fallback | Native Schema | Notes |
+|---|---|---|---|---|---|
+| `dsh` | DeepSeek Harness (`dsh`) | `dsh --profile acp` | `--profile headless --json` | JSON fallback + 1-shot repair | ACP discovers all configured multi-provider models (30+), supports `session/resume` & `session/set_config_option`; CLI mode parses provider+model tuple into `--patch` |
+| `claude` | Claude Code (`claude`) | — | `-p --output-format stream-json` | `--json-schema` | `--resume` continuation, `bypassPermissions` / `plan` |
+| `codex` | OpenAI Codex (`codex`) | — | `exec --json` | `--output-schema` | `exec resume`, sandbox modes |
+| `opencode` | OpenCode (`opencode`) | `opencode acp` | `run --standalone --auto --format json` | JSON fallback + 1-shot repair | ACP discovers live multi-provider catalog, supports `session/resume` |
+| `agy` | Antigravity (`agy`) | `agy acp` | `-p --output-format stream-json` | `--json-schema` (CLI) | Auto-uses CLI `--json-schema` when `outputSchema` is set, ACP otherwise |
+| `gemini` | Gemini CLI (`gemini`) | `gemini --experimental-acp` | `-p -o stream-json` | JSON fallback + 1-shot repair | ACP v1 + `-r` CLI fallback |
 
 ## Quickstart
 
@@ -52,12 +52,21 @@ const review = await client.sendMessage(session.sessionId, "Review the diff", {
 client.close();
 ```
 
-## Custom Drivers
+## Custom Drivers & Third-Party ACP Agents
 
 ```ts
-import { AgentDriverRegistry, createAgentCliClient } from "@tenon/agent-cli-sdk";
+import { AgentDriverRegistry, createAcpDriver, createAgentCliClient } from "@tenon/agent-cli-sdk";
 
 const registry = new AgentDriverRegistry();
-registry.register(myCustomCliDriver);
-const client = createAgentCliClient({ registry });
+// Register any third-party ACP v1 stdio agent in 5 lines:
+registry.register(
+  createAcpDriver({
+    id: "my-acp-agent",
+    displayName: "My ACP Agent",
+    vendor: "custom",
+    binName: "my-agent",
+    acpArgs: ["--acp"],
+  }),
+);
+const client = createAgentCliClient({ registry, defaultTransport: "auto" });
 ```

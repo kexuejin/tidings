@@ -20,6 +20,7 @@ export class CodexDriver implements AgentCliDriver {
   readonly vendor = "openai";
   readonly supportsResume = true;
   readonly supportsNativeSchema = true;
+  readonly supportsAcp = false;
 
   async detect(env: Record<string, string | undefined> = process.env): Promise<DriverAvailability> {
     const cliPath = resolveCliBinary({
@@ -38,6 +39,7 @@ export class CodexDriver implements AgentCliDriver {
         authDetail: "codex CLI not found in PATH",
         supportsResume: this.supportsResume,
         supportsNativeSchema: this.supportsNativeSchema,
+        supportsAcp: this.supportsAcp,
         models: [],
       };
     }
@@ -62,6 +64,7 @@ export class CodexDriver implements AgentCliDriver {
       authDetail: combined.trim().slice(0, 180) || `exit=${probe.exitCode}`,
       supportsResume: this.supportsResume,
       supportsNativeSchema: this.supportsNativeSchema,
+      supportsAcp: this.supportsAcp,
       models,
     };
   }

@@ -5,6 +5,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { resolveCliBinary, runProbeCommand } from "../discovery.ts";
 import type {
+  AcpCommandBuildInput,
   AgentCliDriver,
   BuiltCommand,
   CommandBuildInput,
@@ -24,6 +25,7 @@ export class GeminiDriver implements AgentCliDriver {
   readonly vendor = "google";
   readonly supportsResume = true;
   readonly supportsNativeSchema = false;
+  readonly supportsAcp = true;
 
   async detect(env: Record<string, string | undefined> = process.env): Promise<DriverAvailability> {
     const cliPath = resolveCliBinary({
@@ -42,6 +44,7 @@ export class GeminiDriver implements AgentCliDriver {
         authDetail: "gemini CLI not found in PATH",
         supportsResume: this.supportsResume,
         supportsNativeSchema: this.supportsNativeSchema,
+        supportsAcp: this.supportsAcp,
         models: [],
       };
     }
@@ -60,16 +63,25 @@ export class GeminiDriver implements AgentCliDriver {
       cliPath,
       authStatus: hasCredHint ? "hint" : "unknown",
       authDetail: hasCredHint
-        ? `Gemini CLI ${ver.stdout.trim() || "ready"} (credentials hint present)`
+        ? `Gemini CLI ${ver.stdout.trim() || "ready"} (credentials hint present · ACP supported)`
         : `Gemini CLI ${ver.stdout.trim() || "installed"} — sign in via terminal if needed`,
       supportsResume: this.supportsResume,
       supportsNativeSchema: this.supportsNativeSchema,
+      supportsAcp: this.supportsAcp,
       models: await this.listModels(),
     };
   }
 
   async listModels(): Promise<ModelDescriptor[]> {
     return [...DEFAULT_GEMINI_MODELS];
+  }
+
+  buildAcpCommand(input: AcpCommandBuildInput): BuiltCommand {
+    return {
+      command: input.cliPath,
+      args: ["--experimental-acp", ...(input.extraArgs ?? [])],
+      nativeSchemaHandled: false,
+    };
   }
 
   buildCommand(input: CommandBuildInput): BuiltCommand {

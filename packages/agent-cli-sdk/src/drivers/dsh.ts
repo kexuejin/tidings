@@ -4,8 +4,10 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { probeAcpCapabilities } from "../acp.ts";
 import { resolveCliBinary, runProbeCommand } from "../discovery.ts";
 import type {
+  AcpCommandBuildInput,
   AgentCliDriver,
   BuiltCommand,
   CommandBuildInput,
@@ -33,17 +35,39 @@ export function resolveDshApiKey(env: Record<string, string | undefined> = proce
   }
 }
 
+export function parseDshModelSpec(
+  model: string,
+  defaultProvider = "dsh-opencode-go",
+): { provider: string; model: string } {
+  const clean = model.trim();
+  if (clean.startsWith("[")) {
+    try {
+      const parsed = JSON.parse(clean);
+      if (Array.isArray(parsed) && parsed.length >= 2 && typeof parsed[0] === "string" && typeof parsed[1] === "string") {
+        return {
+          provider: parsed[0].trim() || defaultProvider,
+          model: parsed[1].trim(),
+        };
+      }
+    } catch {
+      // fall through
+    }
+  }
+  return { provider: defaultProvider, model: clean };
+}
+
 export function writeDshModelPatchFile(model: string, provider = "dsh-opencode-go"): string {
+  const spec = parseDshModelSpec(model, provider);
   const dir = join(tmpdir(), "agent-cli-sdk-dsh-patches");
   mkdirSync(dir, { recursive: true });
-  const key = `${provider}::${model}`;
+  const key = `${spec.provider}::${spec.model}`;
   const digest = createHash("sha256").update(key).digest("hex").slice(0, 16);
   const filePath = join(dir, `model-${digest}.yml`);
   const content = [
     "- id: agent-default-model",
     "  config:",
-    `    provider: ${provider}`,
-    `    model: ${model}`,
+    `    provider: ${spec.provider}`,
+    `    model: ${spec.model}`,
     "    reasoningEffort: high",
     "",
   ].join("\n");
@@ -59,6 +83,16 @@ export class DshDriver implements AgentCliDriver {
   readonly vendor = "deepseek";
   readonly supportsResume = true;
   readonly supportsNativeSchema = false;
+  readonly supportsAcp = true;
+
+  private buildEnvOverrides(env: Record<string, string | undefined>): Record<string, string> {
+    const envOverrides: Record<string, string> = {};
+    const apiKey = resolveDshApiKey(env);
+    if (apiKey && !env.DEEPSEEK_API_KEY) {
+      envOverrides.DEEPSEEK_API_KEY = apiKey;
+    }
+    return envOverrides;
+  }
 
   async detect(env: Record<string, string | undefined> = process.env): Promise<DriverAvailability> {
     const cliPath = resolveCliBinary({
@@ -77,6 +111,7 @@ export class DshDriver implements AgentCliDriver {
         authDetail: "dsh CLI not found in PATH or ~/.local/bin",
         supportsResume: this.supportsResume,
         supportsNativeSchema: this.supportsNativeSchema,
+        supportsAcp: this.supportsAcp,
         models: [],
       };
     }
@@ -85,7 +120,17 @@ export class DshDriver implements AgentCliDriver {
     const home = env.HOME?.trim() || homedir();
     const credFileExists = existsSync(join(home, ".dsh", ".credentials.yaml"));
     const hasAnyCredHint = Boolean(key || env.OPENCODE_API_KEY?.trim() || credFileExists);
-    const models = await this.listModels(cliPath, env);
+    const acpProbe = await probeAcpCapabilities({
+      command: cliPath,
+      args: ["--profile", "acp"],
+      provider: this.id,
+      env,
+      envOverrides: this.buildEnvOverrides(env),
+      timeoutMs: 8_000,
+    });
+    const models = acpProbe.ok && acpProbe.models.length > 0 ? acpProbe.models : await this.listModels(cliPath, env);
+    const acpNote = acpProbe.ok ? ` · ACP v${acpProbe.protocolVersion ?? 1} (${models.length} models)` : "";
+
     return {
       driverId: this.id,
       displayName: this.displayName,
@@ -94,17 +139,32 @@ export class DshDriver implements AgentCliDriver {
       cliPath,
       authStatus: hasAnyCredHint ? "hint" : "not_authenticated",
       authDetail: key
-        ? "DEEPSEEK_API_KEY resolved from env or ~/.dsh/.credentials.yaml"
+        ? `DEEPSEEK_API_KEY resolved${acpNote}`
         : credFileExists
-          ? "~/.dsh/.credentials.yaml present (DSH multi-provider credentials)"
-          : "No credentials found in env or ~/.dsh/.credentials.yaml",
+          ? `~/.dsh/.credentials.yaml present (DSH multi-provider)${acpNote}`
+          : `No credentials found in env or ~/.dsh/.credentials.yaml${acpNote}`,
       supportsResume: this.supportsResume,
       supportsNativeSchema: this.supportsNativeSchema,
+      supportsAcp: this.supportsAcp,
       models,
     };
   }
 
   async listModels(cliPath: string, env: Record<string, string | undefined> = process.env): Promise<ModelDescriptor[]> {
+    // Primary authoritative source: ACP `session/new` returns all configured providers & models (e.g. 30+ models)
+    const acpProbe = await probeAcpCapabilities({
+      command: cliPath,
+      args: ["--profile", "acp"],
+      provider: this.id,
+      env,
+      envOverrides: this.buildEnvOverrides(env),
+      timeoutMs: 8_000,
+    });
+    if (acpProbe.ok && acpProbe.models.length > 0) {
+      return acpProbe.models;
+    }
+
+    // Fallback: parse default model from headless config dump
     const out: ModelDescriptor[] = [];
     const seen = new Set<string>();
     const push = (id: string, label?: string, favorite = false) => {
@@ -128,6 +188,15 @@ export class DshDriver implements AgentCliDriver {
     push("deepseek-chat", "DeepSeek Chat");
     push("deepseek-reasoner", "DeepSeek Reasoner");
     return out;
+  }
+
+  buildAcpCommand(input: AcpCommandBuildInput): BuiltCommand {
+    return {
+      command: input.cliPath,
+      args: ["--profile", "acp", ...(input.extraArgs ?? [])],
+      envOverrides: this.buildEnvOverrides(input.env),
+      nativeSchemaHandled: false,
+    };
   }
 
   buildCommand(input: CommandBuildInput): BuiltCommand {

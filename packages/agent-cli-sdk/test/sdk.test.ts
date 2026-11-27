@@ -11,11 +11,15 @@ import {
   AgyDriver,
   ClaudeDriver,
   CodexDriver,
+  createAcpDriver,
   createAgentCliClient,
   DshDriver,
   extractJsonFromText,
   GeminiDriver,
   OpenCodeDriver,
+  parseDshModelSpec,
+  probeAcpCapabilities,
+  resolveAcpModelValue,
   resolveDshApiKey,
   validateAgainstSchema,
 } from "../src/index.ts";
@@ -105,6 +109,22 @@ test("dsh resolves credentials from ~/.dsh/.credentials.yaml and places --patch 
     assert.ok(built.args.includes("--add-dir"));
     assert.ok(built.args.includes("--session-id"));
     assert.equal(built.envOverrides?.DEEPSEEK_API_KEY, "secret-from-file");
+    // Verify JSON tuple provider+model parsing for DSH headless fallback
+    assert.deepEqual(parseDshModelSpec('["deepseek-official","deepseek-v4-pro"]'), {
+      provider: "deepseek-official",
+      model: "deepseek-v4-pro",
+    });
+    const tupleBuilt = dsh.buildCommand({
+      cliPath: "/usr/local/bin/dsh",
+      prompt: "hi",
+      cwd: dir,
+      model: '["deepseek-official","deepseek-v4-pro"]',
+      permissionProfile: "read-only",
+      env: { HOME: dir },
+    });
+    const tuplePatch = readFileSync(tupleBuilt.args[1], "utf8");
+    assert.ok(tuplePatch.includes("provider: deepseek-official"));
+    assert.ok(tuplePatch.includes("model: deepseek-v4-pro"));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -156,6 +176,7 @@ test("continuous multi-turn resume, cross-agent switchDriver handoff bridge, for
     const client = createAgentCliClient({
       dbPath: join(dir, "sdk.sqlite"),
       worktreeRoot: join(dir, "worktrees"),
+      defaultTransport: "cli",
       cliPathOverrides: { dsh: fakeDsh, claude: fakeClaude },
     });
 
@@ -239,7 +260,7 @@ test("FIFO queue and true process-group cancellation work reliably", async () =>
       `,
     );
 
-    const client = createAgentCliClient({ cliPathOverrides: { dsh: slowScript } });
+    const client = createAgentCliClient({ defaultTransport: "cli", cliPathOverrides: { dsh: slowScript } });
     const session = client.openSession({ driverId: "dsh" });
 
     // Queue test: turn B waits for turn A
@@ -273,4 +294,227 @@ test("schema extraction and validation handle fenced JSON cleanly", () => {
   assert.equal(errs.length, 0);
   const registry = new AgentDriverRegistry();
   assert.equal(registry.list().length, 6);
+});
+
+test("ACP v1 transport supports grouped model discovery, set_config_option, permissions, resume, cancel, and cross-agent handoff", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "sdk-acp-"));
+  try {
+    const logFile = join(dir, "acp.log");
+    const fakeAcpDsh = writeFakeScript(
+      dir,
+      "dsh",
+      `
+      const fs = require("node:fs");
+      const rl = require("node:readline").createInterface({ input: process.stdin });
+      let currentModel = '["dsh-opencode-go","deepseek-v4.1-flash"]';
+      let currentSid = "acp-sess-100";
+      let pendingPromptId = null;
+      let pendingTimer = null;
+      const send = (obj) => process.stdout.write(JSON.stringify(obj) + "\\n");
+      const log = (entry) => fs.appendFileSync(${JSON.stringify(logFile)}, JSON.stringify(entry) + "\\n");
+
+      const configOptions = [
+        {
+          id: "model",
+          category: "model",
+          currentValue: currentModel,
+          options: [
+            {
+              group: "deepseek-official",
+              name: "DeepSeek",
+              options: [
+                { value: '["deepseek-official","deepseek-v4-pro"]', name: "DeepSeek-V4-Pro" },
+                { value: '["deepseek-official","deepseek-v4-flash"]', name: "DeepSeek-V4-Flash" },
+              ],
+            },
+            {
+              group: "dsh-opencode-go",
+              name: "DSH OpenCode Go",
+              options: [
+                { value: '["dsh-opencode-go","deepseek-v4.1-flash"]', name: "DeepSeek V4.1 Flash" },
+                { value: '["dsh-opencode-go","glm-5.3"]', name: "GLM-5.3" },
+              ],
+            },
+          ],
+        },
+      ];
+
+      rl.on("line", (line) => {
+        if (!line.trim()) return;
+        const msg = JSON.parse(line);
+        if (msg.method === "initialize") {
+          send({
+            jsonrpc: "2.0",
+            id: msg.id,
+            result: {
+              protocolVersion: 1,
+              agentInfo: { name: "fake-dsh-acp", version: "1.0.0" },
+              agentCapabilities: { sessionCapabilities: { resume: {}, list: {}, close: {} } },
+            },
+          });
+        } else if (msg.method === "session/new") {
+          log({ method: "session/new" });
+          send({ jsonrpc: "2.0", id: msg.id, result: { sessionId: currentSid, configOptions } });
+        } else if (msg.method === "session/resume") {
+          currentSid = msg.params.sessionId;
+          log({ method: "session/resume", sessionId: currentSid });
+          send({ jsonrpc: "2.0", id: msg.id, result: { sessionId: currentSid, configOptions } });
+        } else if (msg.method === "session/set_config_option") {
+          currentModel = msg.params.value;
+          log({ method: "set_model", value: currentModel });
+          send({ jsonrpc: "2.0", id: msg.id, result: { configOptions } });
+        } else if (msg.method === "session/prompt") {
+          const text = msg.params.prompt[0].text;
+          log({ method: "session/prompt", model: currentModel, text });
+          if (text.includes("SLOW_ACP")) {
+            pendingPromptId = msg.id;
+            pendingTimer = setTimeout(() => {
+              send({ jsonrpc: "2.0", id: msg.id, result: { stopReason: "end_turn" } });
+            }, 5000);
+            return;
+          }
+          // Ask permission first to verify client auto-responds!
+          pendingPromptId = msg.id;
+          send({
+            jsonrpc: "2.0",
+            id: 9001,
+            method: "session/request_permission",
+            params: {
+              sessionId: currentSid,
+              toolCall: { toolCallId: "tc-1", title: "edit", kind: "edit" },
+              options: [
+                { optionId: "allow_once", name: "Allow once", kind: "allow_once" },
+                { optionId: "allow_always", name: "Allow always", kind: "allow_always" },
+                { optionId: "reject_once", name: "Reject", kind: "reject_once" },
+              ],
+            },
+          });
+        } else if (msg.id === 9001 && msg.result) {
+          const chosen = msg.result.outcome.optionId;
+          log({ method: "permission_reply", optionId: chosen });
+          send({
+            jsonrpc: "2.0",
+            method: "session/update",
+            params: {
+              sessionId: currentSid,
+              update: { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "secret thought" } },
+            },
+          });
+          send({
+            jsonrpc: "2.0",
+            method: "session/update",
+            params: {
+              sessionId: currentSid,
+              update: { sessionUpdate: "tool_call", toolCallId: "tc-1", title: "edit", kind: "edit" },
+            },
+          });
+          send({
+            jsonrpc: "2.0",
+            method: "session/update",
+            params: {
+              sessionId: currentSid,
+              update: {
+                sessionUpdate: "agent_message_chunk",
+                content: { type: "text", text: "ACP_OK(" + currentModel + "," + chosen + ")" },
+              },
+            },
+          });
+          send({ jsonrpc: "2.0", id: pendingPromptId, result: { stopReason: "end_turn" } });
+        } else if (msg.method === "session/cancel") {
+          log({ method: "session/cancel" });
+          if (pendingTimer) clearTimeout(pendingTimer);
+        }
+      });
+      `,
+    );
+
+    const fakeClaude = writeFakeScript(
+      dir,
+      "claude",
+      `
+      const argv = process.argv.slice(2);
+      const pIdx = argv.indexOf("-p");
+      const prompt = pIdx >= 0 ? argv[pIdx + 1] : "";
+      const hasBridge = prompt.includes("<conversation_handoff>") && prompt.includes("ACP_OK");
+      console.log(JSON.stringify({ type: "result", session_id: "cl-acp-bridge", result: hasBridge ? "BRIDGED_FROM_ACP" : "NO_BRIDGE" }));
+      `,
+    );
+
+    // 1. Probe grouped models over ACP
+    const probe = await probeAcpCapabilities({
+      command: fakeAcpDsh,
+      args: ["--profile", "acp"],
+      provider: "dsh",
+    });
+    assert.equal(probe.ok, true);
+    assert.equal(probe.supportsResume, true);
+    assert.equal(probe.models.length, 4);
+    assert.equal(probe.models[0].group, "DeepSeek");
+    assert.equal(probe.models[0].label, "DeepSeek · DeepSeek-V4-Pro");
+    assert.equal(resolveAcpModelValue("deepseek-v4-pro", probe.models), '["deepseek-official","deepseek-v4-pro"]');
+
+    // 2. Run multi-turn over ACP: turn 1 (auto-resolve bare model + approve permission), turn 2 (session/resume), turn 3 (switch to CLI claude!)
+    const client = createAgentCliClient({
+      dbPath: join(dir, "acp-sdk.sqlite"),
+      defaultTransport: "auto",
+      cliPathOverrides: { dsh: fakeAcpDsh, claude: fakeClaude },
+    });
+
+    const session = client.openSession({
+      driverId: "dsh",
+      model: "deepseek-v4-pro",
+      permissionProfile: "workspace-write",
+    });
+    const t1 = await client.sendMessage(session.sessionId, "First ACP turn").promise;
+    assert.equal(t1.status, "done");
+    assert.equal(t1.cliSessionId, "acp-sess-100");
+    assert.equal(t1.lastTool, "edit");
+    assert.equal(t1.text, 'ACP_OK(["deepseek-official","deepseek-v4-pro"],allow_always)');
+
+    // Turn 2 resumes the exact ACP session
+    const t2 = await client.sendMessage(session.sessionId, "Second ACP turn").promise;
+    assert.equal(t2.status, "done");
+
+    // Turn 3 switches seamlessly from ACP dsh -> Headless CLI claude
+    const t3 = await client.sendMessage(session.sessionId, "Take over in Claude", { driverId: "claude" }).promise;
+    assert.equal(t3.status, "done");
+    assert.equal(t3.text, "BRIDGED_FROM_ACP");
+
+    // Turn 4: read-only session rejects write permission
+    const roSession = client.openSession({ driverId: "dsh", permissionProfile: "read-only" });
+    const roTurn = await client.sendMessage(roSession.sessionId, "Read only check").promise;
+    assert.equal(roTurn.status, "done");
+    assert.ok(roTurn.text?.includes("reject_once"));
+
+    // Turn 5: cancel mid-flight ACP turn
+    const slow = client.sendMessage(roSession.sessionId, "SLOW_ACP");
+    await new Promise((r) => setTimeout(r, 120));
+    assert.equal(slow.cancel(), true);
+    const cancelled = await slow.promise;
+    assert.equal(cancelled.status, "cancelled");
+
+    // Verify 5-line custom third-party ACP agent registration
+    const customDriver = createAcpDriver({
+      id: "custom-acp",
+      displayName: "Custom ACP",
+      vendor: "custom",
+      binName: "dsh",
+      acpArgs: ["--profile", "acp"],
+    });
+    client.registry.register(customDriver);
+    client.setCliPathOverride("custom-acp", fakeAcpDsh);
+    const customModels = await customDriver.listModels(fakeAcpDsh);
+    assert.equal(customModels.length, 4);
+
+    const logEvents = readFileSync(logFile, "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l) as Record<string, unknown>);
+    assert.ok(logEvents.some((e) => e.method === "set_model" && e.value === '["deepseek-official","deepseek-v4-pro"]'));
+    assert.ok(logEvents.some((e) => e.method === "session/resume" && e.sessionId === "acp-sess-100"));
+
+    client.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

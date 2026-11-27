@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+import { probeAcpCapabilities } from "../acp.ts";
 import { resolveCliBinary, runProbeCommand } from "../discovery.ts";
 import type {
+  AcpCommandBuildInput,
   AgentCliDriver,
   BuiltCommand,
   CommandBuildInput,
@@ -16,6 +18,7 @@ export class OpenCodeDriver implements AgentCliDriver {
   readonly vendor = "opencode";
   readonly supportsResume = true;
   readonly supportsNativeSchema = false;
+  readonly supportsAcp = true;
 
   async detect(env: Record<string, string | undefined> = process.env): Promise<DriverAvailability> {
     const cliPath = resolveCliBinary({
@@ -35,6 +38,7 @@ export class OpenCodeDriver implements AgentCliDriver {
         authDetail: "opencode CLI not found in PATH or ~/.opencode/bin",
         supportsResume: this.supportsResume,
         supportsNativeSchema: this.supportsNativeSchema,
+        supportsAcp: this.supportsAcp,
         models: [],
       };
     }
@@ -55,14 +59,26 @@ export class OpenCodeDriver implements AgentCliDriver {
       installed: true,
       cliPath,
       authStatus,
-      authDetail: combined.slice(0, 180) || (authStatus === "not_authenticated" ? "No stored credentials" : "Ready"),
+      authDetail: combined.slice(0, 180) || (authStatus === "not_authenticated" ? "No stored credentials" : "Ready (ACP v1)"),
       supportsResume: this.supportsResume,
       supportsNativeSchema: this.supportsNativeSchema,
+      supportsAcp: this.supportsAcp,
       models,
     };
   }
 
   async listModels(cliPath: string, env: Record<string, string | undefined> = process.env): Promise<ModelDescriptor[]> {
+    const acpProbe = await probeAcpCapabilities({
+      command: cliPath,
+      args: ["acp"],
+      provider: this.id,
+      env,
+      timeoutMs: 8_000,
+    });
+    if (acpProbe.ok && acpProbe.models.length > 0) {
+      return acpProbe.models;
+    }
+
     const out: ModelDescriptor[] = [];
     const seen = new Set<string>();
     const res = await runProbeCommand(cliPath, ["models"], { timeoutMs: 10_000, env });
@@ -79,6 +95,14 @@ export class OpenCodeDriver implements AgentCliDriver {
       }
     }
     return out;
+  }
+
+  buildAcpCommand(input: AcpCommandBuildInput): BuiltCommand {
+    return {
+      command: input.cliPath,
+      args: ["acp", ...(input.extraArgs ?? [])],
+      nativeSchemaHandled: false,
+    };
   }
 
   buildCommand(input: CommandBuildInput): BuiltCommand {

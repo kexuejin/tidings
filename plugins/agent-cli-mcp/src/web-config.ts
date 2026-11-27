@@ -105,9 +105,9 @@ body{
 .btn.pri{background:var(--pri);color:var(--on-pri);border-color:transparent;font-weight:600}
 .btn.pri:hover{background:var(--pri-hover)}
 .btn.xs{padding:3px 8px;font-size:11.5px;border-radius:7px}
-.form-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
+.form-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:12px}
 .form-grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-@media(max-width:660px){.form-grid,.form-grid-2,.drivers-grid{grid-template-columns:1fr!important}}
+@media(max-width:720px){.form-grid,.form-grid-2,.drivers-grid{grid-template-columns:1fr!important}}
 .field label{display:block;font-size:11.5px;color:var(--sub);margin-bottom:4px;font-weight:500}
 .input,.select{
   width:100%;padding:7px 10px;border-radius:8px;border:1px solid var(--border);
@@ -178,12 +178,12 @@ body{
 <script>
 const BADGES = { dsh:'DS', claude:'CL', codex:'CX', opencode:'OC', agy:'AG', gemini:'GM' };
 const NOTES = {
-  dsh: '默认以 --profile headless --json 启动；自动读取 ~/.dsh/.credentials.yaml、通过 --patch 覆盖模型、Worktree 下自动附加 --add-dir .git。',
-  claude: '使用 -p --output-format stream-json --verbose；支持 --resume 续聊与原生 --json-schema，只读模式自动切 plan。',
-  codex: '使用 codex exec --json --sandbox；支持 exec resume 续聊与原生 --output-schema，结束后自动清理临时 schema。',
-  opencode: '使用 opencode run --standalone --auto --format json；支持 --session 续聊与跨提供商多模型发现。',
-  agy: '使用 agy -p --output-format stream-json；支持 --conversation 续聊与原生 --json-schema。',
-  gemini: '使用 gemini -p -o stream-json --approval-mode；支持 -r 续聊与权限分级。',
+  dsh: '支持 ACP v1（dsh --profile acp）与 Headless CLI 双模式：自动通过 ACP session/new 拉取全部多提供商模型（30+），原生支持 session/resume 与动态切换模型；CLI 兜底模式下自动把提供商+模型拆入 --patch。',
+  claude: 'Headless CLI 模式（-p --output-format stream-json --verbose）；支持 --resume 续聊与原生 --json-schema，只读模式自动切 plan。',
+  codex: 'Headless CLI 模式（codex exec --json --sandbox）；支持 exec resume 续聊与原生 --output-schema，结束后自动清理临时 schema。',
+  opencode: '支持 ACP v1（opencode acp）与 Headless CLI 双模式：通过 ACP 实时拉取多提供商模型并流式执行，CLI 兜底使用 run --standalone --format json。',
+  agy: '支持 ACP v1（agy acp）与 Headless CLI 双模式：常规回合走 ACP 流式通信，带 outputSchema 时自动切 CLI 原生 --json-schema。',
+  gemini: '支持 ACP v1（gemini --experimental-acp）与 Headless CLI（-p -o stream-json）双模式，支持权限分级与会话续聊。',
 };
 let S = null;
 let selectedId = 'dsh';
@@ -240,6 +240,27 @@ async function loadInitial(){
   render();
 }
 
+function renderModelOptions(models, currentId){
+  const list = models || [];
+  let html = '<option value="">跟随 CLI 默认</option>';
+  const hasGroups = list.some(m => m.group);
+  if(!hasGroups){
+    return html + list.map(m => '<option value="'+esc(m.id)+'" '+(m.id===currentId?'selected':'')+'>'+esc(m.label)+'</option>').join('');
+  }
+  const grouped = new Map();
+  for(const m of list){
+    const g = m.group || '其他';
+    if(!grouped.has(g)) grouped.set(g, []);
+    grouped.get(g).push(m);
+  }
+  for(const [g, items] of grouped.entries()){
+    html += '<optgroup label="'+esc(g)+' ('+items.length+')">' +
+      items.map(m => '<option value="'+esc(m.id)+'" '+(m.id===currentId?'selected':'')+'>'+esc(m.label)+'</option>').join('') +
+      '</optgroup>';
+  }
+  return html;
+}
+
 function render(){
   const root = document.getElementById('root');
   if(!S) return;
@@ -269,6 +290,11 @@ function render(){
         '<div class="field"><label>默认驱动引擎</label><select id="g-drv" class="select">' +
           drivers.map(d => '<option value="'+esc(d.driverId)+'" '+(d.driverId===cfg.defaultDriverId?'selected':'')+'>'+esc(d.displayName)+' ('+esc(d.driverId)+')</option>').join('') +
         '</select></div>' +
+        '<div class="field"><label>通信协议策略</label><select id="g-tr" class="select">' +
+          '<option value="auto" '+((cfg.preferredTransport||'auto')==='auto'?'selected':'')+'>ACP v1 优先，CLI 自动兜底（推荐）</option>' +
+          '<option value="acp" '+(cfg.preferredTransport==='acp'?'selected':'')+'>强制 ACP v1（仅限支持 ACP 的驱动）</option>' +
+          '<option value="cli" '+(cfg.preferredTransport==='cli'?'selected':'')+'>仅 Headless CLI 模式</option>' +
+        '</select></div>' +
         '<div class="field"><label>默认执行权限姿态</label><select id="g-perm" class="select">' +
           '<option value="workspace-write" '+(cfg.defaultPermissionProfile==='workspace-write'?'selected':'')+'>工作区可写（推荐）</option>' +
           '<option value="read-only" '+(cfg.defaultPermissionProfile==='read-only'?'selected':'')+'>只读排查（审查专用）</option>' +
@@ -297,7 +323,7 @@ function render(){
               '<div class="sw '+(d.enabled?'on':'')+'" title="启用/停用" onclick="event.stopPropagation();callAction(\\'toggle_driver:'+esc(d.driverId)+'\\',{enabled:'+(!d.enabled)+'})"></div>' +
             '</div>' +
             '<div class="between">' +
-              '<div class="row" style="gap:5px">'+statusPill(d)+'<span class="pill">'+esc((d.models||[]).length)+' 模型</span></div>' +
+              '<div class="row" style="gap:5px">'+statusPill(d)+(d.supportsAcp?'<span class="pill pri">ACP v1</span>':'<span class="pill">CLI</span>')+'<span class="pill">'+esc((d.models||[]).length)+' 模型</span></div>' +
               '<button class="btn xs" '+(busy?'disabled':'')+' onclick="event.stopPropagation();selectedId=\\''+esc(d.driverId)+'\\';callAction(\\'probe_driver:'+esc(d.driverId)+'\\')">测试连通</button>' +
             '</div>' +
           '</div>'
@@ -320,15 +346,16 @@ function render(){
           '</div>' +
         '</div>' +
         '<div class="row">' +
+          (cur.supportsAcp ? '<span class="pill pri">ACP v1 (JSON-RPC stdio)</span>' : '<span class="pill">Headless JSON-lines CLI</span>') +
           (cur.supportsResume ? '<span class="pill pri">原生 Session 续聊</span>' : '') +
           (cur.supportsNativeSchema ? '<span class="pill pri">原生 JSON Schema</span>' : '<span class="pill pri">JSON 校验 + 自动修复兜底</span>') +
           '<span class="pill">跨 Agent 上下文桥接</span>' +
         '</div>' +
         '<div class="form-grid-2">' +
           '<div class="field"><label>可执行路径覆盖（留空自动发现）</label><input id="d-path" class="input mono" value="'+esc(cur.cliPathOverride || '')+'" placeholder="'+esc(cur.cliPath || '/path/to/' + cur.driverId)+'"/></div>' +
-          '<div class="field"><label>该驱动默认模型（可下拉或留空走 CLI 默认）</label>' +
+          '<div class="field"><label>该驱动默认模型（共 ' + esc((cur.models||[]).length) + ' 个可选）</label>' +
             ((cur.models || []).length > 0
-              ? '<select id="d-model" class="select"><option value="">跟随 CLI 默认</option>' + cur.models.map(m => '<option value="'+esc(m.id)+'" '+(m.id===cur.defaultModel?'selected':'')+'>'+esc(m.label)+'</option>').join('') + '</select>'
+              ? '<select id="d-model" class="select">' + renderModelOptions(cur.models, cur.defaultModel) + '</select>'
               : '<input id="d-model" class="input mono" value="'+esc(cur.defaultModel || '')+'" placeholder="留空跟随 CLI 默认"/>') +
           '</div>' +
         '</div>' +
@@ -350,6 +377,7 @@ function render(){
 function saveGlobal(){
   callAction('save_global', {
     defaultDriverId: document.getElementById('g-drv')?.value || 'dsh',
+    preferredTransport: document.getElementById('g-tr')?.value || 'auto',
     defaultPermissionProfile: document.getElementById('g-perm')?.value || 'workspace-write',
     defaultTimeoutSeconds: Number(document.getElementById('g-to')?.value) || 600,
     autoWorktree: Boolean(document.getElementById('g-wt')?.checked),

@@ -6,6 +6,7 @@ import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
+import { spawnAcpTurn } from "./acp.ts";
 import { AgentDriverRegistry } from "./drivers/index.ts";
 import { spawnDriverCommand, type SpawnedDriverRun } from "./process.ts";
 import { appendSchemaPromptInstruction, extractJsonFromText, validateAgainstSchema } from "./schema.ts";
@@ -19,6 +20,7 @@ import type {
   PermissionProfile,
   RunningTurnHandle,
   StartTurnOptions,
+  TransportMode,
   TurnJobSnapshot,
 } from "./types.ts";
 import { createIsolatedWorktree, isGitRepository, resolveGitCommonDir } from "./worktree.ts";
@@ -60,6 +62,7 @@ export interface AgentCliClientConfig {
   scratchDir?: string;
   defaultDriverId?: DriverId;
   defaultPermissionProfile?: PermissionProfile;
+  defaultTransport?: TransportMode;
   defaultTimeoutMs?: number;
   cliPathOverrides?: Record<string, string>;
   registry?: AgentDriverRegistry;
@@ -108,6 +111,7 @@ export class AgentCliClient {
   private readonly worktreeRoot?: string;
   private readonly scratchDir: string;
   private readonly defaultPermissionProfile: PermissionProfile;
+  private defaultTransport: TransportMode;
   private readonly defaultTimeoutMs: number;
   private readonly cliPathOverrides: Map<string, string>;
   private readonly env: Record<string, string | undefined>;
@@ -124,6 +128,7 @@ export class AgentCliClient {
     this.scratchDir = config.scratchDir ?? join(tmpdir(), "agent-cli-sdk-scratch");
     mkdirSync(this.scratchDir, { recursive: true });
     this.defaultPermissionProfile = config.defaultPermissionProfile ?? "workspace-write";
+    this.defaultTransport = config.defaultTransport ?? "auto";
     this.defaultTimeoutMs = config.defaultTimeoutMs ?? 600_000;
     this.env = config.env ?? process.env;
     this.cliPathOverrides = new Map();
@@ -148,6 +153,7 @@ export class AgentCliClient {
         model TEXT,
         title TEXT,
         permission_profile TEXT NOT NULL,
+        transport TEXT NOT NULL DEFAULT 'auto',
         isolation_mode TEXT NOT NULL,
         base_ref TEXT,
         branch TEXT,
@@ -179,6 +185,16 @@ export class AgentCliClient {
       );
       CREATE INDEX IF NOT EXISTS idx_sdk_transcript_sess ON sdk_transcript (session_id, turn_index, id);
     `);
+
+    // Backfill `transport` column for databases created before ACP support
+    const cols = this.db.prepare(`PRAGMA table_info(sdk_sessions)`).all() as Array<{ name?: string }>;
+    if (!cols.some((c) => c.name === "transport")) {
+      this.db.exec(`ALTER TABLE sdk_sessions ADD COLUMN transport TEXT NOT NULL DEFAULT 'auto'`);
+    }
+  }
+
+  setDefaultTransport(mode: TransportMode): void {
+    this.defaultTransport = mode;
   }
 
   setCliPathOverride(driverId: DriverId, cliPath: string | null): void {
@@ -250,13 +266,14 @@ export class AgentCliClient {
     const now = Date.now();
     const sessionId = `clisess_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
     const extraArgs = options.extraArgs ?? [];
+    const transport: TransportMode = options.transport ?? this.defaultTransport;
 
     this.db
       .prepare(
         `INSERT INTO sdk_sessions
-         (session_id, driver_id, project_path, model, title, permission_profile, isolation_mode,
+         (session_id, driver_id, project_path, model, title, permission_profile, transport, isolation_mode,
           base_ref, branch, worktree_path, git_common_dir, extra_args_json, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         sessionId,
@@ -265,6 +282,7 @@ export class AgentCliClient {
         options.model?.trim() || null,
         options.title?.trim() || null,
         permissionProfile,
+        transport,
         isolationMode,
         baseRef,
         branch,
@@ -285,6 +303,9 @@ export class AgentCliClient {
     if (!row) return null;
     const driverId = String(row.driver_id);
     const providerRow = this.getProviderSession(sessionId, driverId);
+    const rawTransport = String(row.transport ?? "auto");
+    const transport: TransportMode =
+      rawTransport === "acp" || rawTransport === "cli" || rawTransport === "auto" ? rawTransport : "auto";
     return {
       sessionId: String(row.session_id),
       driverId,
@@ -292,6 +313,7 @@ export class AgentCliClient {
       model: typeof row.model === "string" && row.model ? row.model : null,
       title: typeof row.title === "string" && row.title ? row.title : null,
       permissionProfile: String(row.permission_profile) as PermissionProfile,
+      transport,
       isolationMode: row.isolation_mode === "worktree" ? "worktree" : "none",
       baseRef: typeof row.base_ref === "string" && row.base_ref ? row.base_ref : null,
       branch: typeof row.branch === "string" && row.branch ? row.branch : null,
@@ -630,54 +652,103 @@ export class AgentCliClient {
       hasNativeSession: Boolean(providerRec?.providerSessionId),
     });
 
-    const builtInitial = driver.buildCommand({
-      cliPath,
-      prompt: effectiveUserPrompt,
-      cwd,
-      model: session.model,
-      cliSessionId: providerRec?.providerSessionId ?? null,
-      permissionProfile: session.permissionProfile,
-      outputSchema: params.outputSchema,
-      gitCommonDir,
-      extraArgs: session.extraArgs,
-      env: this.env,
-    });
+    const transport = session.transport ?? this.defaultTransport;
+    const canUseAcp = Boolean(driver.supportsAcp && driver.buildAcpCommand);
+    if (transport === "acp" && !canUseAcp) {
+      if (this.activeRuns.get(params.sessionId)?.jobId === params.jobId) {
+        this.activeRuns.delete(params.sessionId);
+      }
+      job.status = "failed";
+      job.error = `${driver.displayName} ("${driver.id}") does not support ACP transport`;
+      job.finishedAt = Date.now();
+      this.drainNextQueued(params.sessionId);
+      return { ...job };
+    }
 
-    const built =
-      params.outputSchema && !builtInitial.nativeSchemaHandled
-        ? driver.buildCommand({
-            cliPath,
-            prompt: appendSchemaPromptInstruction(effectiveUserPrompt, params.outputSchema),
-            cwd,
-            model: session.model,
-            cliSessionId: providerRec?.providerSessionId ?? null,
-            permissionProfile: session.permissionProfile,
-            outputSchema: undefined,
-            gitCommonDir,
-            extraArgs: session.extraArgs,
-            env: this.env,
-          })
-        : builtInitial;
+    const useAcp =
+      transport === "acp"
+        ? true
+        : transport === "auto"
+          ? canUseAcp && !(params.outputSchema && driver.supportsNativeSchema)
+          : false;
 
-    const run = spawnDriverCommand({
-      built,
-      cwd,
-      env: this.env,
-      timeoutMs: params.timeoutMs ?? this.defaultTimeoutMs,
-      parseLine: (line) => driver.parseLine(line),
-      onEvent: (ev) => {
-        if (ev.type === "session" && ev.sessionId) {
-          job.cliSessionId = ev.sessionId;
-          this.saveProviderSession(params.sessionId, driver.id, ev.sessionId, providerRec?.syncedThroughTurn ?? 0);
-        } else if (ev.type === "tool_call") {
-          job.lastTool = ev.tool;
-          job.progress = ev.inputSummary ? `${ev.tool}: ${ev.inputSummary}` : `Running ${ev.tool}`;
-        } else if (ev.type === "status") {
-          job.progress = ev.message;
-        }
-        params.onEvent?.(ev);
-      },
-    });
+    const handleDriverEvent = (ev: DriverEvent) => {
+      if (ev.type === "session" && ev.sessionId) {
+        job.cliSessionId = ev.sessionId;
+        this.saveProviderSession(params.sessionId, driver.id, ev.sessionId, providerRec?.syncedThroughTurn ?? 0);
+      } else if (ev.type === "tool_call") {
+        job.lastTool = ev.tool;
+        job.progress = ev.inputSummary ? `${ev.tool}: ${ev.inputSummary}` : `Running ${ev.tool}`;
+      } else if (ev.type === "status") {
+        job.progress = ev.message;
+      }
+      params.onEvent?.(ev);
+    };
+
+    let run: SpawnedDriverRun;
+    if (useAcp && driver.buildAcpCommand) {
+      const acpBuilt = driver.buildAcpCommand({
+        cliPath,
+        cwd,
+        permissionProfile: session.permissionProfile,
+        gitCommonDir,
+        extraArgs: session.extraArgs,
+        env: this.env,
+      });
+      const promptForAcp = params.outputSchema
+        ? appendSchemaPromptInstruction(effectiveUserPrompt, params.outputSchema)
+        : effectiveUserPrompt;
+      run = spawnAcpTurn({
+        built: acpBuilt,
+        provider: driver.id,
+        cwd,
+        prompt: promptForAcp,
+        model: session.model,
+        cliSessionId: providerRec?.providerSessionId ?? null,
+        permissionProfile: session.permissionProfile,
+        env: this.env,
+        timeoutMs: params.timeoutMs ?? this.defaultTimeoutMs,
+        onEvent: handleDriverEvent,
+      });
+    } else {
+      const builtInitial = driver.buildCommand({
+        cliPath,
+        prompt: effectiveUserPrompt,
+        cwd,
+        model: session.model,
+        cliSessionId: providerRec?.providerSessionId ?? null,
+        permissionProfile: session.permissionProfile,
+        outputSchema: params.outputSchema,
+        gitCommonDir,
+        extraArgs: session.extraArgs,
+        env: this.env,
+      });
+
+      const built =
+        params.outputSchema && !builtInitial.nativeSchemaHandled
+          ? driver.buildCommand({
+              cliPath,
+              prompt: appendSchemaPromptInstruction(effectiveUserPrompt, params.outputSchema),
+              cwd,
+              model: session.model,
+              cliSessionId: providerRec?.providerSessionId ?? null,
+              permissionProfile: session.permissionProfile,
+              outputSchema: undefined,
+              gitCommonDir,
+              extraArgs: session.extraArgs,
+              env: this.env,
+            })
+          : builtInitial;
+
+      run = spawnDriverCommand({
+        built,
+        cwd,
+        env: this.env,
+        timeoutMs: params.timeoutMs ?? this.defaultTimeoutMs,
+        parseLine: (line) => driver.parseLine(line),
+        onEvent: handleDriverEvent,
+      });
+    }
 
     this.activeRuns.set(params.sessionId, { jobId: params.jobId, run });
     const res = await run.promise;
@@ -735,24 +806,42 @@ export class AgentCliClient {
           "Return ONLY a single valid JSON object matching this schema with no extra text:",
           JSON.stringify(params.outputSchema),
         ].join("\n");
-        const repairBuilt = driver.buildCommand({
-          cliPath,
-          prompt: repairPrompt,
-          cwd,
-          model: session.model,
-          cliSessionId: effectiveProviderSid,
-          permissionProfile: "read-only",
-          outputSchema: driver.supportsNativeSchema ? params.outputSchema : undefined,
-          gitCommonDir,
-          env: this.env,
-        });
-        const repairRun = spawnDriverCommand({
-          built: repairBuilt,
-          cwd,
-          env: this.env,
-          timeoutMs: Math.min(60_000, params.timeoutMs ?? this.defaultTimeoutMs),
-          parseLine: (line) => driver.parseLine(line),
-        });
+        const repairRun =
+          useAcp && driver.buildAcpCommand
+            ? spawnAcpTurn({
+                built: driver.buildAcpCommand({
+                  cliPath,
+                  cwd,
+                  permissionProfile: "read-only",
+                  gitCommonDir,
+                  env: this.env,
+                }),
+                provider: driver.id,
+                cwd,
+                prompt: repairPrompt,
+                model: session.model,
+                cliSessionId: effectiveProviderSid,
+                permissionProfile: "read-only",
+                env: this.env,
+                timeoutMs: Math.min(60_000, params.timeoutMs ?? this.defaultTimeoutMs),
+              })
+            : spawnDriverCommand({
+                built: driver.buildCommand({
+                  cliPath,
+                  prompt: repairPrompt,
+                  cwd,
+                  model: session.model,
+                  cliSessionId: effectiveProviderSid,
+                  permissionProfile: "read-only",
+                  outputSchema: driver.supportsNativeSchema ? params.outputSchema : undefined,
+                  gitCommonDir,
+                  env: this.env,
+                }),
+                cwd,
+                env: this.env,
+                timeoutMs: Math.min(60_000, params.timeoutMs ?? this.defaultTimeoutMs),
+                parseLine: (line) => driver.parseLine(line),
+              });
         const repairRes = await repairRun.promise;
         if (repairRes.exitCode === 0 && repairRes.finalText) {
           const repaired = extractJsonFromText(repairRes.finalText);

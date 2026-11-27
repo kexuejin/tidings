@@ -11,7 +11,7 @@ import { OpenCodeDriver } from "./opencode.ts";
 export { AgyDriver } from "./agy.ts";
 export { ClaudeDriver } from "./claude.ts";
 export { CodexDriver } from "./codex.ts";
-export { DshDriver, resolveDshApiKey, writeDshModelPatchFile } from "./dsh.ts";
+export { DshDriver, parseDshModelSpec, resolveDshApiKey, writeDshModelPatchFile } from "./dsh.ts";
 export { GeminiDriver } from "./gemini.ts";
 export { OpenCodeDriver } from "./opencode.ts";
 

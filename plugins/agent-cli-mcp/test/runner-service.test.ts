@@ -38,12 +38,14 @@ test("agent-cli-mcp exposes valid web config page, Runner MCP 5 tools, and confi
 
     const client = createAgentCliClient({
       dbPath: join(dir, "sdk.sqlite"),
+      defaultTransport: "cli",
       cliPathOverrides: { dsh: fakeDsh },
     });
     const service = new AgentCliRunnerService({
       configPath: join(dir, "config.json"),
       client,
     });
+    service.configStore.updateGlobal({ preferredTransport: "cli" });
     const server = createAgentCliMcpServer(service, { token: "tok-123" });
     await new Promise<void>((resolveListen) => server.listen(0, "127.0.0.1", () => resolveListen()));
     const addr = server.address() as { port: number };
@@ -64,7 +66,12 @@ test("agent-cli-mcp exposes valid web config page, Runner MCP 5 tools, and confi
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           actionId: "save_global",
-          dataModel: { defaultDriverId: "dsh", defaultPermissionProfile: "workspace-write", defaultTimeoutSeconds: 450 },
+          dataModel: {
+            defaultDriverId: "dsh",
+            preferredTransport: "cli",
+            defaultPermissionProfile: "workspace-write",
+            defaultTimeoutSeconds: 450,
+          },
         }),
       }).then((r) => r.json() as Promise<{ ok: boolean }>);
       assert.equal(saveRes.ok, true);

@@ -1,5 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+export {
+  createAcpDriver,
+  parseAcpModelsFromSessionResult,
+  probeAcpCapabilities,
+  resolveAcpModelValue,
+  spawnAcpTurn,
+} from "./acp.ts";
+export type { AcpProbeResult } from "./acp.ts";
 export { AgentCliClient, createAgentCliClient } from "./client.ts";
 export type {
   AgentCliClientConfig,
@@ -19,6 +27,7 @@ export {
   DshDriver,
   GeminiDriver,
   OpenCodeDriver,
+  parseDshModelSpec,
   resolveDshApiKey,
   writeDshModelPatchFile,
 } from "./drivers/index.ts";
@@ -26,6 +35,7 @@ export { spawnDriverCommand } from "./process.ts";
 export type { ProcessRunResult, SpawnedDriverRun } from "./process.ts";
 export { appendSchemaPromptInstruction, extractJsonFromText, validateAgainstSchema } from "./schema.ts";
 export type {
+  AcpCommandBuildInput,
   AgentCliDriver,
   AgentSessionRecord,
   AuthStatus,
@@ -42,6 +52,7 @@ export type {
   PermissionProfile,
   RunningTurnHandle,
   StartTurnOptions,
+  TransportMode,
   TurnJobSnapshot,
 } from "./types.ts";
 export {

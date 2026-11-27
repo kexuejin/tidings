@@ -2,6 +2,7 @@
 
 import { resolveCliBinary, runProbeCommand } from "../discovery.ts";
 import type {
+  AcpCommandBuildInput,
   AgentCliDriver,
   BuiltCommand,
   CommandBuildInput,
@@ -16,6 +17,7 @@ export class AgyDriver implements AgentCliDriver {
   readonly vendor = "google";
   readonly supportsResume = true;
   readonly supportsNativeSchema = true;
+  readonly supportsAcp = true;
 
   async detect(env: Record<string, string | undefined> = process.env): Promise<DriverAvailability> {
     const cliPath = resolveCliBinary({
@@ -34,6 +36,7 @@ export class AgyDriver implements AgentCliDriver {
         authDetail: "agy CLI not found in PATH or ~/.local/bin",
         supportsResume: this.supportsResume,
         supportsNativeSchema: this.supportsNativeSchema,
+        supportsAcp: this.supportsAcp,
         models: [],
       };
     }
@@ -49,7 +52,7 @@ export class AgyDriver implements AgentCliDriver {
       authDetail = "Not logged into Antigravity";
     } else if (res.exitCode === 0) {
       authStatus = "authenticated";
-      authDetail = "Antigravity authenticated";
+      authDetail = "Antigravity authenticated · ACP v1 supported";
       const seen = new Set<string>();
       for (const rawLine of res.stdout.split(/\r?\n/)) {
         const line = rawLine.trim();
@@ -73,6 +76,7 @@ export class AgyDriver implements AgentCliDriver {
       authDetail,
       supportsResume: this.supportsResume,
       supportsNativeSchema: this.supportsNativeSchema,
+      supportsAcp: this.supportsAcp,
       models,
     };
   }
@@ -80,6 +84,24 @@ export class AgyDriver implements AgentCliDriver {
   async listModels(cliPath: string, env: Record<string, string | undefined> = process.env): Promise<ModelDescriptor[]> {
     const avail = await this.detect({ ...env, TENON_AGY_CLI: cliPath });
     return avail.models;
+  }
+
+  buildAcpCommand(input: AcpCommandBuildInput): BuiltCommand {
+    const args: string[] = ["acp"];
+    if (input.permissionProfile !== "read-only") {
+      args.push("--dangerously-skip-permissions");
+    }
+    if (input.gitCommonDir) {
+      args.push("--add-dir", input.gitCommonDir);
+    }
+    if (input.extraArgs?.length) {
+      args.push(...input.extraArgs);
+    }
+    return {
+      command: input.cliPath,
+      args,
+      nativeSchemaHandled: false,
+    };
   }
 
   buildCommand(input: CommandBuildInput): BuiltCommand {

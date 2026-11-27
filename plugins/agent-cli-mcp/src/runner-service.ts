@@ -6,6 +6,7 @@ import {
   type DriverAvailability,
   type PermissionProfile,
   type SendMode,
+  type TransportMode,
 } from "../../../packages/agent-cli-sdk/src/index.ts";
 import { AgentCliConfigStore } from "./config-store.ts";
 
@@ -44,6 +45,7 @@ export class AgentCliRunnerService {
         worktreeRoot: options.worktreeRoot,
         defaultDriverId: cfg.defaultDriverId,
         defaultPermissionProfile: cfg.defaultPermissionProfile,
+        defaultTransport: cfg.preferredTransport,
         defaultTimeoutMs: cfg.defaultTimeoutSeconds * 1_000,
         cliPathOverrides: overrides,
       });
@@ -108,6 +110,7 @@ export class AgentCliRunnerService {
         instanceId: d.driverId,
         displayName: d.displayName,
         driver: d.driverId,
+        supportsAcp: d.supportsAcp,
         status: d.installed ? d.authStatus : "not_installed",
         modelCount: d.models.length,
       })),
@@ -149,6 +152,7 @@ export class AgentCliRunnerService {
       model: model || null,
       title: typeof args.title === "string" ? args.title.trim() : null,
       permissionProfile: cfg.defaultPermissionProfile,
+      transport: cfg.preferredTransport,
       isolation: {
         mode: isolationMode,
         baseRef: typeof isolationObj?.baseRef === "string" ? isolationObj.baseRef : undefined,
@@ -279,11 +283,15 @@ export class AgentCliRunnerService {
     }
 
     if (actionId === "save_global") {
-      this.configStore.updateGlobal({
+      const updated = this.configStore.updateGlobal({
         defaultDriverId: typeof data.defaultDriverId === "string" ? data.defaultDriverId : undefined,
         defaultPermissionProfile:
           typeof data.defaultPermissionProfile === "string"
             ? (data.defaultPermissionProfile as PermissionProfile)
+            : undefined,
+        preferredTransport:
+          typeof data.preferredTransport === "string"
+            ? (data.preferredTransport as TransportMode)
             : undefined,
         defaultTimeoutSeconds:
           typeof data.defaultTimeoutSeconds === "number"
@@ -293,6 +301,7 @@ export class AgentCliRunnerService {
               : undefined,
         autoWorktree: typeof data.autoWorktree === "boolean" ? data.autoWorktree : undefined,
       });
+      this.client.setDefaultTransport(updated.preferredTransport);
       this.lastUiNotice = "全局配置已保存（0600 原子落盘）";
       return { ok: true, notice: this.lastUiNotice, state: await this.getConsoleState(false) };
     }
@@ -324,7 +333,7 @@ export class AgentCliRunnerService {
       const idx = this.cachedCatalog.findIndex((x) => x.driverId === avail.driverId);
       if (idx >= 0) this.cachedCatalog[idx] = avail;
       const probeText = avail.installed
-        ? `✓ ${avail.displayName} (${avail.cliPath})\n  状态: ${avail.authStatus} · ${avail.authDetail}\n  模型数: ${avail.models.length} · 耗时: ${elapsed}ms`
+        ? `✓ ${avail.displayName} (${avail.cliPath})\n  传输: ${avail.supportsAcp ? "ACP v1 + Headless CLI" : "Headless CLI"} · 状态: ${avail.authStatus}\n  详情: ${avail.authDetail}\n  模型数: ${avail.models.length} · 耗时: ${elapsed}ms`
         : `✗ 未检测到 ${avail.displayName} 可执行文件 (${avail.authDetail})`;
       this.lastUiNotice = avail.installed ? `${avail.displayName} 探测完成 (${elapsed}ms)` : `未找到 ${avail.displayName}`;
       return { ok: avail.installed, notice: this.lastUiNotice, probeText, state: await this.getConsoleState(false) };

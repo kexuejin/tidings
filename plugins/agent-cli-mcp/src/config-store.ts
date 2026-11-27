@@ -2,7 +2,7 @@
 
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import type { PermissionProfile } from "../../../packages/agent-cli-sdk/src/index.ts";
+import type { PermissionProfile, TransportMode } from "../../../packages/agent-cli-sdk/src/index.ts";
 
 export interface DriverUserConfig {
   enabled: boolean;
@@ -14,6 +14,7 @@ export interface AgentCliPluginConfig {
   schemaVersion: 1;
   defaultDriverId: string;
   defaultPermissionProfile: PermissionProfile;
+  preferredTransport: TransportMode;
   defaultTimeoutSeconds: number;
   autoWorktree: boolean;
   drivers: Record<string, DriverUserConfig>;
@@ -23,6 +24,7 @@ const DEFAULT_CONFIG: AgentCliPluginConfig = {
   schemaVersion: 1,
   defaultDriverId: "dsh",
   defaultPermissionProfile: "workspace-write",
+  preferredTransport: "auto",
   defaultTimeoutSeconds: 600,
   autoWorktree: true,
   drivers: {},
@@ -56,6 +58,7 @@ export class AgentCliConfigStore {
   updateGlobal(patch: {
     defaultDriverId?: string;
     defaultPermissionProfile?: PermissionProfile;
+    preferredTransport?: TransportMode;
     defaultTimeoutSeconds?: number;
     autoWorktree?: boolean;
   }): AgentCliPluginConfig {
@@ -67,6 +70,9 @@ export class AgentCliConfigStore {
       ["default", "workspace-write", "read-only", "full-auto"].includes(patch.defaultPermissionProfile)
     ) {
       this.config.defaultPermissionProfile = patch.defaultPermissionProfile;
+    }
+    if (patch.preferredTransport && ["auto", "acp", "cli"].includes(patch.preferredTransport)) {
+      this.config.preferredTransport = patch.preferredTransport;
     }
     if (typeof patch.defaultTimeoutSeconds === "number" && Number.isFinite(patch.defaultTimeoutSeconds)) {
       this.config.defaultTimeoutSeconds = Math.max(30, Math.min(3600, Math.trunc(patch.defaultTimeoutSeconds)));
@@ -109,6 +115,10 @@ export class AgentCliConfigStore {
           ["default", "workspace-write", "read-only", "full-auto"].includes(parsed.defaultPermissionProfile)
             ? parsed.defaultPermissionProfile
             : DEFAULT_CONFIG.defaultPermissionProfile,
+        preferredTransport:
+          parsed.preferredTransport && ["auto", "acp", "cli"].includes(parsed.preferredTransport)
+            ? parsed.preferredTransport
+            : DEFAULT_CONFIG.preferredTransport,
         defaultTimeoutSeconds:
           typeof parsed.defaultTimeoutSeconds === "number" && Number.isFinite(parsed.defaultTimeoutSeconds)
             ? Math.max(30, Math.min(3600, Math.trunc(parsed.defaultTimeoutSeconds)))
