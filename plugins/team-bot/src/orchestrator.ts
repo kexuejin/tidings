@@ -2492,8 +2492,17 @@ export class TeamOrchestrator {
     const { event, leader, team, runId, target, ledger, finalReply, surfaceId, surfaceOpened, exhaustedBudget } = params;
     let { surfaceRev } = params;
     const hops = Math.max(1, ledger.length);
-    const lastBranch = [...ledger].reverse().find((e) => e.branch)?.branch ?? null;
-    const lastWorktreePath = [...ledger].reverse().find((e) => e.worktreePath)?.worktreePath ?? null;
+    const lastWorktreeEntry = [...ledger]
+      .reverse()
+      .find((e) => Boolean(e.worktreePath) && Boolean(e.branch) && e.branch !== target.baseBranch);
+    const lastBranch =
+      lastWorktreeEntry?.branch ??
+      [...ledger].reverse().find((e) => Boolean(e.branch) && e.branch !== target.baseBranch)?.branch ??
+      null;
+    const lastWorktreePath =
+      lastWorktreeEntry?.worktreePath ??
+      [...ledger].reverse().find((e) => Boolean(e.worktreePath))?.worktreePath ??
+      null;
     const lastExternalRef = [...ledger].reverse().find((e) => e.externalRef)?.externalRef ?? null;
     const lastReview = [...ledger].reverse().find((e) => e.verdict != null) ?? null;
 
@@ -3066,8 +3075,11 @@ export class TeamOrchestrator {
         );
       }
 
-      const prevWorktree = [...ledger].reverse().find((e) => e.worktreePath)?.worktreePath ?? null;
-      const prevBranch = [...ledger].reverse().find((e) => e.branch)?.branch ?? null;
+      const prevWorktree = [...ledger].reverse().find((e) => Boolean(e.worktreePath))?.worktreePath ?? null;
+      const prevBranch =
+        [...ledger].reverse().find((e) => Boolean(e.worktreePath) && Boolean(e.branch) && e.branch !== target.baseBranch)?.branch ??
+        [...ledger].reverse().find((e) => Boolean(e.branch) && e.branch !== target.baseBranch)?.branch ??
+        null;
       const entry = await this.executeAndRecordWorker({
         event,
         worker,
@@ -3087,11 +3099,13 @@ export class TeamOrchestrator {
       const hadProducerBefore = ledger.some((e) => e.verdict == null && e.status === "done");
       ledger.push(entry);
       if (entry.verdict === "REJECT" && hadProducerBefore) reworkCount += 1;
+      const resolvedEntryBranch =
+        entry.branch && entry.branch !== target.baseBranch ? entry.branch : prevBranch;
       this.store.updateTaskRun(
         runId,
         {
           worktreePath: entry.worktreePath ?? prevWorktree,
-          branch: entry.branch ?? prevBranch,
+          branch: resolvedEntryBranch,
           externalRef: entry.externalRef ?? undefined,
           summary: `@${worker.roleId}：${entry.summary.slice(0, 180)}`,
         },

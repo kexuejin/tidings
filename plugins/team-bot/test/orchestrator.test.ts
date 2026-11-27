@@ -1202,6 +1202,7 @@ test("automation audit-first loop: initial reviewer REJECT does not burn rework 
       return {
         status: "done",
         text: "all good",
+        branch: "main",
         structuredOutput: { verdict: "PASS", summary: "修复与单测均已通过审查", issues: [] },
       };
     }
@@ -1247,6 +1248,9 @@ test("automation audit-first loop: initial reviewer REJECT does not burn rework 
   assert.equal(coderSessions[0], coderSessions[1]);
   const task = store.listTaskRuns(5)[0];
   assert.equal(task.verdict, "PASS");
+  // Read-only reviewer running on "main" must NOT clobber coder's isolated worktree branch!
+  assert.equal(task.branch, "t3/auto-fix");
+  assert.equal(task.worktreePath, "/tmp/wt-auto");
   assert.ok(sender.messages.some((m) => m.text.includes("全部 PASS")));
 
   // A second scheduled run in the same group gets a fresh coder session (does not reuse stale run 1 session).
