@@ -53,7 +53,11 @@ public sealed class A2uiNode {
     public abstract val id: String
 
     public data class Column(override val id: String, val children: List<String>) : A2uiNode()
-    public data class Row(override val id: String, val children: List<String>) : A2uiNode()
+    public data class Row(
+        override val id: String,
+        val children: List<String>,
+        val align: String? = null,
+    ) : A2uiNode()
     public data class Grid(
         override val id: String,
         val columns: Int = 2,
@@ -68,6 +72,9 @@ public sealed class A2uiNode {
         val badgeTone: A2uiTone = A2uiTone.MUTED,
         val avatar: Int? = null,
         val avatarImage: JsonElement? = null,
+        val actionId: String? = null,
+        val compact: Boolean = false,
+        val maxWidth: String? = null,
     ) : A2uiNode()
     public data class ListContainer(override val id: String, val children: List<String>) : A2uiNode()
     public data class Tabs(override val id: String, val tabs: List<A2uiTabItem>) : A2uiNode()
@@ -200,6 +207,9 @@ public sealed class A2uiNode {
         val imageBindingPath: String? = null,
         val defaultImagePath: String = "",
         val previewName: JsonElement? = null,
+        val nameBindingPath: String? = null,
+        val namePlaceholder: String = "",
+        val nameDefaultValue: String = "",
     ) : A2uiNode()
 
     public data class Unknown(
@@ -469,7 +479,7 @@ public object A2uiDocumentParser {
         val compType = obj.str("component") ?: obj.str("type") ?: return null
         return when (compType) {
             "Column" -> A2uiNode.Column(id, obj.stringList("children"))
-            "Row" -> A2uiNode.Row(id, obj.stringList("children"))
+            "Row" -> A2uiNode.Row(id, obj.stringList("children"), align = obj.str("align"))
             "Grid" -> A2uiNode.Grid(
                 id = id,
                 columns = ((obj["columns"] as? JsonPrimitive)?.content?.toIntOrNull() ?: 2).coerceIn(1, 4),
@@ -484,6 +494,9 @@ public object A2uiDocumentParser {
                 badgeTone = parseTone(obj.str("badgeTone") ?: "muted"),
                 avatar = (obj["avatar"] as? JsonPrimitive)?.content?.toIntOrNull()?.takeIf { it in 0..199 },
                 avatarImage = obj["avatarImage"],
+                actionId = obj.str("actionId"),
+                compact = (obj["compact"] as? JsonPrimitive)?.booleanOrNull ?: false,
+                maxWidth = obj.str("maxWidth"),
             )
             "List" -> A2uiNode.ListContainer(id, obj.stringList("children"))
             "Tabs" -> {
@@ -620,6 +633,9 @@ public object A2uiDocumentParser {
                 imageBindingPath = obj.str("imageBindingPath"),
                 defaultImagePath = obj.rawStr("defaultImagePath").orEmpty(),
                 previewName = obj["previewName"],
+                nameBindingPath = obj.str("nameBindingPath"),
+                namePlaceholder = obj.rawStr("namePlaceholder").orEmpty(),
+                nameDefaultValue = obj.rawStr("nameDefaultValue").orEmpty(),
             )
             else -> A2uiNode.Unknown(id = id, rawType = compType)
         }

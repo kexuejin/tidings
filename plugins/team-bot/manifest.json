@@ -1,8 +1,8 @@
 {
   "pluginId": "team-bot",
-  "name": "Team Bot 智能体团队",
+  "name": "智能体团队",
   "version": "0.2.0",
-  "description": "多团队智能体协同平台：零角色冷启动引导、AI 一键/对话组建角色与团队、专属头像、Leader 自动治理与人工合并闸门",
+  "description": "多智能体自主协作、模板库与任务流转工作台",
   "entrypoint": "node src/main.ts",
   "bots": [
     {
@@ -23,8 +23,8 @@
     "a2uiCatalog": "https://tenon.app/catalogs/relay-v0.9.json",
     "webPath": "/ui",
     "pages": [
-      { "id": "board", "title": "团队看板", "navLabel": "看板", "icon": "kanban", "placement": "nav" },
-      { "id": "studio", "title": "团队与角色", "placement": "plugin" },
+      { "id": "studio", "title": "智能体与团队", "navLabel": "团队", "icon": "groups", "placement": "nav" },
+      { "id": "board", "title": "任务看板", "placement": "plugin" },
       { "id": "projects", "title": "项目", "placement": "plugin" }
     ]
   },

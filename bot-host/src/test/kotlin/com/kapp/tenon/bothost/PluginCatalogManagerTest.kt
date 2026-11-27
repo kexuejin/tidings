@@ -100,10 +100,10 @@ class PluginCatalogManagerTest {
             assertEquals(ManagedPluginState.RUNNING, liveCatalog["llm-api-mcp"]!!.state)
             assertTrue(liveCatalog["team-bot"]!!.enabled)
             assertTrue(liveCatalog["team-bot"]!!.pinnedToNav)
-            val teamBoardPage = liveCatalog["team-bot"]!!.manifest.ui!!.pages.first { it.id == "board" }
-            assertEquals("nav", teamBoardPage.placement)
-            assertEquals("看板", teamBoardPage.navLabel)
-            assertEquals("kanban", teamBoardPage.icon)
+            val teamPrimaryPage = liveCatalog["team-bot"]!!.manifest.ui!!.pages.first { it.id == "studio" }
+            assertEquals("nav", teamPrimaryPage.placement)
+            assertEquals("团队", teamPrimaryPage.navLabel)
+            assertEquals("groups", teamPrimaryPage.icon)
             assertEquals(listOf("fast-llm"), liveCatalog["team-bot"]!!.boundMcpServerIds)
             assertEquals("deepseek-chat", liveCatalog["team-bot"]!!.agentBinding.model)
 

@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
@@ -273,7 +274,7 @@ private fun RenderNode(
         is A2uiNode.Column -> {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(spacing.sm),
+                verticalArrangement = Arrangement.spacedBy(spacing.md),
             ) {
                 for (childId in node.children) {
                     RenderNode(childId, document, liveData, pendingActions, onDataChange, onEmitAction)
@@ -282,21 +283,49 @@ private fun RenderNode(
         }
 
         is A2uiNode.Row -> {
-            val isActionBar = node.children.isNotEmpty() && node.children.all { childId ->
-                val child = document.components[childId]
-                child is A2uiNode.Button || child is A2uiNode.ConfirmAction
-            }
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = if (isActionBar) {
-                    Arrangement.spacedBy(spacing.sm, Alignment.End)
-                } else {
-                    Arrangement.spacedBy(spacing.sm)
-                },
-                verticalArrangement = Arrangement.spacedBy(spacing.xs),
-            ) {
-                for (childId in node.children) {
-                    RenderNode(childId, document, liveData, pendingActions, onDataChange, onEmitAction)
+            val firstChild = node.children.getOrNull(0)?.let { document.components[it] }
+            val secondChild = node.children.getOrNull(1)?.let { document.components[it] }
+            val isInlineFieldAction = node.children.size == 2 &&
+                (firstChild is A2uiNode.TextInput || firstChild is A2uiNode.Select) &&
+                (secondChild is A2uiNode.Button || secondChild is A2uiNode.ConfirmAction)
+
+            if (isInlineFieldAction) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    Box(modifier = Modifier.weight(1f)) {
+                        RenderNode(node.children[0], document, liveData, pendingActions, onDataChange, onEmitAction)
+                    }
+                    RenderNode(node.children[1], document, liveData, pendingActions, onDataChange, onEmitAction)
+                }
+            } else if (node.align?.trim()?.lowercase() in setOf("between", "space-between")) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    for (childId in node.children) {
+                        RenderNode(childId, document, liveData, pendingActions, onDataChange, onEmitAction)
+                    }
+                }
+            } else {
+                val alignKey = node.align?.trim()?.lowercase()
+                val alignment = when (alignKey) {
+                    "end", "right" -> Arrangement.spacedBy(spacing.sm, Alignment.End)
+                    "center" -> Arrangement.spacedBy(spacing.sm, Alignment.CenterHorizontally)
+                    else -> Arrangement.spacedBy(spacing.sm)
+                }
+                val needsFullWidth = alignKey in setOf("end", "right", "center")
+                FlowRow(
+                    modifier = if (needsFullWidth) Modifier.fillMaxWidth() else Modifier,
+                    horizontalArrangement = alignment,
+                    verticalArrangement = Arrangement.spacedBy(spacing.xs),
+                ) {
+                    for (childId in node.children) {
+                        RenderNode(childId, document, liveData, pendingActions, onDataChange, onEmitAction)
+                    }
                 }
             }
         }
@@ -318,7 +347,7 @@ private fun RenderNode(
                 }
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(spacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(spacing.md),
                 ) {
                     if (effectiveCols <= 1) {
                         for (childId in node.children) {
@@ -328,7 +357,7 @@ private fun RenderNode(
                         for (rowItems in node.children.chunked(effectiveCols)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                                horizontalArrangement = Arrangement.spacedBy(spacing.md),
                                 verticalAlignment = Alignment.Top,
                             ) {
                                 for (childId in rowItems) {
@@ -355,36 +384,59 @@ private fun RenderNode(
                     MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 A2uiTone.PRIMARY, A2uiTone.SUCCESS -> Triple(
-                    MaterialTheme.colorScheme.surface,
-                    MaterialTheme.colorScheme.primary,
-                    MaterialTheme.colorScheme.primary,
+                    MaterialTheme.colorScheme.surfaceContainerLowest,
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.52f),
+                    MaterialTheme.colorScheme.onSurface,
                 )
                 A2uiTone.WARNING -> Triple(
                     MaterialTheme.colorScheme.surface,
-                    MaterialTheme.colorScheme.onSecondaryContainer,
-                    MaterialTheme.colorScheme.onSecondaryContainer,
+                    MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.45f),
+                    MaterialTheme.colorScheme.onSurface,
                 )
                 A2uiTone.DANGER -> Triple(
                     MaterialTheme.colorScheme.surface,
-                    MaterialTheme.colorScheme.error,
+                    MaterialTheme.colorScheme.error.copy(alpha = 0.6f),
                     MaterialTheme.colorScheme.error,
                 )
                 A2uiTone.DEFAULT -> Triple(
                     MaterialTheme.colorScheme.surface,
                     MaterialTheme.colorScheme.outlineVariant,
-                    MaterialTheme.colorScheme.primary,
+                    MaterialTheme.colorScheme.onSurface,
                 )
             }
-            Surface(
+            val clickAction = node.actionId?.takeIf { it.isNotBlank() }
+            val isModal = node.maxWidth.equals("modal", ignoreCase = true)
+            Box(
                 modifier = Modifier.fillMaxWidth(),
+                contentAlignment = if (isModal) Alignment.TopCenter else Alignment.TopStart,
+            ) {
+            Surface(
+                modifier = Modifier
+                    .then(
+                        if (isModal) {
+                            Modifier.widthIn(max = ComponentSizes.EmptyGlyphCircle * 10).fillMaxWidth()
+                        } else {
+                            Modifier.fillMaxWidth()
+                        },
+                    )
+                    .then(
+                        if (clickAction != null) {
+                            Modifier.clickable { onEmitAction(clickAction) }
+                        } else {
+                            Modifier
+                        },
+                    ),
                 shape = cardShape,
                 color = cardBg,
-                shadowElevation = if (node.tone == A2uiTone.MUTED) RelayElevations.Card * 0f else RelayElevations.Card,
+                shadowElevation = if (node.tone == A2uiTone.MUTED || node.compact) RelayElevations.Card * 0f else RelayElevations.Card,
                 border = BorderStroke(1.dp, cardBorder),
             ) {
                 Column(
-                    modifier = Modifier.padding(horizontal = spacing.lg14, vertical = spacing.md),
-                    verticalArrangement = Arrangement.spacedBy(spacing.sm),
+                    modifier = Modifier.padding(
+                        horizontal = if (node.compact) spacing.md else spacing.lg,
+                        vertical = if (node.compact) spacing.sm else spacing.md,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(if (node.compact) spacing.xs else spacing.sm),
                 ) {
                     val cardBadgeText = node.badge?.let { A2uiDocumentParser.resolveString(it, liveData) }
                         ?.takeIf { it.isNotBlank() }
@@ -404,7 +456,7 @@ private fun RenderNode(
                                 PeerAvatar(
                                     name = node.title.orEmpty().ifBlank { "Bot" },
                                     isAgent = true,
-                                    size = ComponentSizes.MessageAvatar,
+                                    size = ComponentSizes.MessageAvatarPhone,
                                     avatar = node.avatar,
                                     avatarBytes = avatarBytes,
                                     shape = ShapeRoles.Avatar,
@@ -413,7 +465,7 @@ private fun RenderNode(
                             if (!node.title.isNullOrBlank()) {
                                 Text(
                                     text = node.title,
-                                    style = MaterialTheme.typography.labelLarge,
+                                    style = if (node.compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = cardTitleColor,
                                     maxLines = 1,
@@ -442,6 +494,7 @@ private fun RenderNode(
                         RenderNode(childId, document, liveData, pendingActions, onDataChange, onEmitAction)
                     }
                 }
+            }
             }
         }
 
@@ -584,43 +637,75 @@ private fun RenderNode(
         is A2uiNode.Callout -> {
             val title = node.title?.let { A2uiDocumentParser.resolveString(it, liveData) }
             val body = A2uiDocumentParser.resolveString(node.text, liveData)
-            val (container, contentColor) = toneBadgeColors(node.tone)
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.small,
-                color = container,
-                contentColor = contentColor,
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                    verticalAlignment = Alignment.CenterVertically,
+            if (node.tone == A2uiTone.MUTED) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .width(spacing.oxs3)
-                            .background(contentColor),
-                    )
                     Column(
                         modifier = Modifier
-                            .weight(1f)
+                            .fillMaxWidth()
                             .padding(horizontal = spacing.md, vertical = spacing.sm),
-                        verticalArrangement = Arrangement.spacedBy(spacing.xxs),
+                        verticalArrangement = Arrangement.spacedBy(spacing.xs),
                     ) {
                         if (!title.isNullOrBlank()) {
                             Text(
                                 text = title,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = contentColor,
+                                color = MaterialTheme.colorScheme.onSurface,
                             )
                         }
                         if (body.isNotBlank()) {
                             Text(
                                 text = body,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = contentColor,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                        }
+                    }
+                }
+            } else {
+                val (container, contentColor) = toneBadgeColors(node.tone)
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.small,
+                    color = container,
+                    contentColor = contentColor,
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .width(spacing.oxs3)
+                                .background(contentColor),
+                        )
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(horizontal = spacing.md, vertical = spacing.sm),
+                            verticalArrangement = Arrangement.spacedBy(spacing.xxs),
+                        ) {
+                            if (!title.isNullOrBlank()) {
+                                Text(
+                                    text = title,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = contentColor,
+                                )
+                            }
+                            if (body.isNotBlank()) {
+                                Text(
+                                    text = body,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = contentColor,
+                                )
+                            }
                         }
                     }
                 }
@@ -695,22 +780,41 @@ private fun RenderNode(
         is A2uiNode.KeyValue -> {
             val k = A2uiDocumentParser.resolveString(node.label, liveData)
             val v = A2uiDocumentParser.resolveString(node.value, liveData)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = k,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = v,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
+            if (v.length > 24) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(spacing.xxs),
+                ) {
+                    Text(
+                        text = k,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = v,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = k,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = v,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
             }
         }
 
@@ -1005,7 +1109,7 @@ private fun RenderNode(
                 ?: visibleOptions.firstOrNull()?.label
                 ?: current
             var menuExpanded by remember(node.id) { mutableStateOf(false) }
-            val borderColor = if (menuExpanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+            val borderColor = if (menuExpanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(spacing.xs),
@@ -1023,7 +1127,7 @@ private fun RenderNode(
                         onClick = { if (visibleOptions.isNotEmpty()) menuExpanded = true },
                         enabled = visibleOptions.isNotEmpty(),
                         shape = ShapeRoles.Avatar,
-                        color = MaterialTheme.colorScheme.background,
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
                         modifier = Modifier
                             .fillMaxWidth()
                             .border(BorderStroke(1.dp, borderColor), ShapeRoles.Avatar),
@@ -1090,7 +1194,7 @@ private fun RenderNode(
             val label = A2uiDocumentParser.resolveString(node.label, liveData)
             val current = A2uiDocumentParser.resolveStringPath(node.bindingPath, node.defaultValue, liveData)
             var focused by remember(node.id) { mutableStateOf(false) }
-            val borderColor = if (focused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+            val borderColor = if (focused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(spacing.xs),
@@ -1106,7 +1210,7 @@ private fun RenderNode(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = ShapeRoles.Avatar,
-                    color = MaterialTheme.colorScheme.background,
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
                     border = BorderStroke(1.dp, borderColor),
                 ) {
                     Box(
@@ -1233,50 +1337,103 @@ private fun RenderNode(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(spacing.sm),
             ) {
-                // Default compact row: clickable large cartoon avatar with edit badge + concise hint
+                // Default compact row: 56dp clickable cartoon avatar with corner pencil + inline big Name input (Orca style!)
+                val namePath = node.nameBindingPath
+                val nameValue = namePath?.let {
+                    A2uiDocumentParser.resolveStringPath(it, node.nameDefaultValue, liveData)
+                }.orEmpty()
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(spacing.md),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
-                        modifier = Modifier
-                            .clip(ShapeRoles.Avatar)
-                            .border(
-                                width = if (popoverOpen) spacing.xxs else 1.dp,
-                                color = if (popoverOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                        modifier = Modifier.clickable { popoverOpen = !popoverOpen },
+                        contentAlignment = Alignment.BottomEnd,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(ShapeRoles.Avatar)
+                                .border(
+                                    width = if (popoverOpen) spacing.xxs else 1.dp,
+                                    color = if (popoverOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                    shape = ShapeRoles.Avatar,
+                                ),
+                        ) {
+                            PeerAvatar(
+                                name = previewName,
+                                isAgent = true,
+                                size = ComponentSizes.EmptyGlyphCircle,
+                                avatar = currentAvatar,
+                                avatarBytes = previewBytes,
                                 shape = ShapeRoles.Avatar,
                             )
-                            .clickable { popoverOpen = !popoverOpen },
-                    ) {
-                        PeerAvatar(
-                            name = previewName,
-                            isAgent = true,
-                            size = ComponentSizes.MessageAvatarPhone,
-                            avatar = currentAvatar,
-                            avatarBytes = previewBytes,
-                            shape = ShapeRoles.Avatar,
-                        )
+                        }
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.size(spacing.xl),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = "✎",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
                     }
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(spacing.xxs),
-                    ) {
-                        if (label.isNotBlank()) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurface,
+                    if (namePath != null) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(vertical = spacing.xs),
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            if (nameValue.isEmpty() && node.namePlaceholder.isNotBlank()) {
+                                Text(
+                                    text = node.namePlaceholder,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            BasicTextField(
+                                value = nameValue,
+                                onValueChange = { onDataChange(namePath, JsonPrimitive(it)) },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                ),
+                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                modifier = Modifier.fillMaxWidth(),
                             )
                         }
-                        AppOutlinedButton(
-                            text = stringResource(
-                                if (popoverOpen) Res.string.a2ui_avatar_less else Res.string.a2ui_avatar_more,
-                            ),
-                            onClick = { popoverOpen = !popoverOpen },
-                            size = AppButtonSize.Small,
-                        )
+                    } else {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(spacing.xxs),
+                        ) {
+                            if (label.isNotBlank()) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                            AppOutlinedButton(
+                                text = stringResource(
+                                    if (popoverOpen) Res.string.a2ui_avatar_less else Res.string.a2ui_avatar_more,
+                                ),
+                                onClick = { popoverOpen = !popoverOpen },
+                                size = AppButtonSize.Small,
+                            )
+                        }
                     }
                 }
 
@@ -1336,7 +1493,7 @@ private fun RenderNode(
                                     PeerAvatar(
                                         name = previewName,
                                         isAgent = true,
-                                        size = ComponentSizes.MessageAvatarPhone,
+                                        size = ComponentSizes.EmptyGlyphCircle,
                                         avatar = currentAvatar,
                                         avatarBytes = previewBytes,
                                         shape = ShapeRoles.Avatar,

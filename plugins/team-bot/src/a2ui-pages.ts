@@ -296,45 +296,37 @@ function buildMinimalCreateView(params: {
     rootChildren.push("notice");
   }
 
-  // Clean header bar: Back + Mode switch (单个角色 | 协作团队)
+  // Clean header bar inside the centered 560dp modal card (matching Prototype View ① & Orca Screenshot 3)
+  const cardKids: string[] = ["cr_head", "cr_av", "cr_brief", "cr_bottom_grid", "cr_adv_col", "cr_foot"];
   components.push(
-    { id: "cr_head", component: "Row", children: ["cr_back", "cr_mode_role", "cr_mode_team"] },
+    { id: "cr_head", component: "Row", align: "between", children: ["cr_back", "cr_mode_row"] },
     { id: "cr_back", component: "Button", label: "← 返回", actionId: "open_studio_home", tone: "default" },
+    { id: "cr_mode_row", component: "Row", children: ["cr_mode_role", "cr_mode_team"] },
     { id: "cr_mode_role", component: "Button", label: "单个角色", actionId: "open_create_role", tone: !isTeam ? "primary" : "default" },
     { id: "cr_mode_team", component: "Button", label: "协作团队", actionId: "open_create_team", tone: isTeam ? "primary" : "default" },
-  );
-  rootChildren.push("cr_head");
-
-  // Main minimal 4-element creation card
-  const cardKids: string[] = ["cr_av", "cr_name", "cr_brief", "cr_bottom_grid", "cr_adv_col", "cr_foot"];
-  components.push(
     {
       id: "cr_av",
       component: "AvatarPicker",
-      label: isTeam ? "团队头像（点头像切换卡通形象）" : "角色头像（点头像切换卡通形象）",
+      label: "",
       bindingPath: "quickAvatar",
       defaultAvatar: dataModel.quickAvatar,
       imageBindingPath: "quickAvatarImage",
       defaultImagePath: "",
       previewName: isTeam ? "新团队" : "新角色",
-    },
-    {
-      id: "cr_name",
-      component: "TextInput",
-      label: "名称（可选，留空自动生成）",
-      bindingPath: "quickName",
-      placeholder: isTeam ? "例如：独立全栈战队" : "例如：Compose 界面工程师",
+      nameBindingPath: "quickName",
+      namePlaceholder: isTeam ? "团队名称（留空自动生成）" : "名称（留空自动生成）",
+      nameDefaultValue: "",
     },
     {
       id: "cr_brief",
       component: "TextInput",
-      label: isTeam ? "这支团队负责什么" : "它是谁，负责做什么",
+      label: "",
       bindingPath: "quickBrief",
       placeholder: isTeam
-        ? "一句话即可，例如：独立开发全栈团队，自动写代码、跑单测并独立审查"
-        : "一句话即可，例如：专注 Kotlin/Compose 开发，改完代码自动跑单测",
+        ? "这支团队负责什么（一句话即可，系统自动配 Leader、成员与自治调度）"
+        : "它是谁，负责做什么（一句话即可）",
       multiline: true,
-      minLines: 2,
+      minLines: 3,
     },
     {
       id: "cr_bottom_grid",
@@ -396,12 +388,12 @@ function buildMinimalCreateView(params: {
       multiline: true,
       minLines: 2,
     },
-    { id: "cr_foot", component: "Row", children: ["cr_tpl_btn", "cr_submit"] },
-    { id: "cr_tpl_btn", component: "Button", label: "⊞ 从模板库选择", actionId: "open_templates", tone: "default" },
+    { id: "cr_foot", component: "Row", align: "end", children: ["cr_tpl_btn", "cr_submit"] },
+    { id: "cr_tpl_btn", component: "Button", label: "⊞ 模板", actionId: "open_templates", tone: "default" },
     {
       id: "cr_submit",
       component: "Button",
-      label: isTeam ? "立即创建团队并上线" : "立即创建并上线",
+      label: isTeam ? "创建团队" : "创建",
       actionId: "quick_create_instant",
       tone: "primary",
     },
@@ -409,9 +401,8 @@ function buildMinimalCreateView(params: {
       id: "cr_card",
       component: "Card",
       title: isTeam ? "新建协作团队" : "新建智能体",
+      maxWidth: "modal",
       tone: "default",
-      badge: "一步上线",
-      badgeTone: "success",
       children: cardKids,
     },
   );
@@ -462,9 +453,9 @@ function buildTemplateGalleryView(params: {
     rootChildren.push("notice");
   }
 
-  // Top bar: Back + Blank Create
+  // Top bar: Back on left, Blank Create on right (matching Prototype View ② & Orca Screenshot 1)
   components.push(
-    { id: "tg_top", component: "Row", children: ["tg_back", "tg_blank"] },
+    { id: "tg_top", component: "Row", align: "between", children: ["tg_back", "tg_blank"] },
     { id: "tg_back", component: "Button", label: "← 返回", actionId: "open_studio_home", tone: "default" },
     { id: "tg_blank", component: "Button", label: "+ 空白新建", actionId: "open_create_role", tone: "primary" },
   );
@@ -492,7 +483,7 @@ function buildTemplateGalleryView(params: {
   );
   rootChildren.push("tg_srow", "tg_cats");
 
-  // Left column: compact selectable template list (capped at 10 visible for 24 KiB budget & crisp height)
+  // Left column: sleek clickable compact rows (click row to preview on right; only 1 "使用" button on selected row!)
   const listKids: string[] = [];
   if (filtered.length === 0) {
     components.push({ id: "tg_empty", component: "Text", text: "没有匹配的模板，换个关键词或点右上角「+ 空白新建」。", style: "caption", tone: "muted" });
@@ -503,32 +494,36 @@ function buildTemplateGalleryView(params: {
       const isSel = t.templateId === selectedEntry.tpl.templateId;
       const rid = `tgi_${idx}`;
       const tid = `tgit_${idx}`;
-      const actRow = `tgir_${idx}`;
-      const selBtn = `tgis_${idx}`;
-      const useBtn = `tgiu_${idx}`;
+      const rowKids: string[] = [tid];
       listKids.push(rid);
-      components.push(
-        {
-          id: rid,
-          component: "Card",
-          title: t.name,
-          avatar: t.avatar,
-          tone: isSel ? "primary" : "default",
-          badge: item.kind === "team" ? `${1 + item.tpl.team.members.length} 人团队` : "单角色",
-          badgeTone: isSel ? "primary" : "muted",
-          children: [tid, actRow],
-        },
-        { id: tid, component: "Text", text: t.tagline.slice(0, 64), style: "caption", tone: "muted" },
-        { id: actRow, component: "Row", children: [selBtn, useBtn] },
-        { id: selBtn, component: "Button", label: isSel ? "预览中" : "查看详情", actionId: `select_template:${t.templateId}`, tone: isSel ? "muted" : "default" },
-        {
-          id: useBtn,
-          component: "Button",
-          label: "使用",
-          actionId: item.kind === "team" ? `apply_template:${t.templateId}` : `apply_role_template:${t.templateId}`,
-          tone: "primary",
-        },
-      );
+      components.push({ id: tid, component: "Text", text: t.tagline.slice(0, 64), style: "caption", tone: "muted" });
+      if (isSel) {
+        const useRow = `tgir_${idx}`;
+        const useBtn = `tgiu_${idx}`;
+        rowKids.push(useRow);
+        components.push(
+          { id: useRow, component: "Row", align: "end", children: [useBtn] },
+          {
+            id: useBtn,
+            component: "Button",
+            label: "使用",
+            actionId: item.kind === "team" ? `apply_template:${t.templateId}` : `apply_role_template:${t.templateId}`,
+            tone: "primary",
+          },
+        );
+      }
+      components.push({
+        id: rid,
+        component: "Card",
+        title: t.name,
+        avatar: t.avatar,
+        compact: true,
+        actionId: `select_template:${t.templateId}`,
+        tone: isSel ? "primary" : "default",
+        badge: item.kind === "team" ? `${1 + item.tpl.team.members.length} 人团队` : "单角色",
+        badgeTone: isSel ? "primary" : "muted",
+        children: rowKids,
+      });
     });
   }
   components.push({ id: "tg_left", component: "Column", children: listKids });
@@ -966,9 +961,19 @@ export function buildStudioPageSurface(params: {
     }
 
     components.push(
-      { id: "role_avatar_picker", component: "AvatarPicker", label: `角色头像（@${currentRole.roleId}）`, bindingPath: "roleAvatar", defaultAvatar: currentRole.avatar, imageBindingPath: "roleAvatarImage", defaultImagePath: currentRole.avatarFilePath ?? "", previewName: currentRole.displayName },
-      { id: "er_grid", component: "Grid", columns: 2, children: ["role_name_in", "role_model_sel"] },
-      { id: "role_name_in", component: "TextInput", label: "显示名称", bindingPath: "roleDisplayName", defaultValue: currentRole.displayName },
+      {
+        id: "role_avatar_picker",
+        component: "AvatarPicker",
+        label: "",
+        bindingPath: "roleAvatar",
+        defaultAvatar: currentRole.avatar,
+        imageBindingPath: "roleAvatarImage",
+        defaultImagePath: currentRole.avatarFilePath ?? "",
+        previewName: currentRole.displayName,
+        nameBindingPath: "roleDisplayName",
+        namePlaceholder: "角色名称",
+        nameDefaultValue: currentRole.displayName,
+      },
       { id: "role_model_sel", component: "Select", label: "智能体与模型", bindingPath: "roleUnifiedModel", options: modelOptions, defaultValue: currentModelVal },
       { id: "role_desc_in", component: "TextInput", label: "它是谁，负责做什么", bindingPath: "roleDesc", defaultValue: currentRole.description, multiline: true, minLines: 2 },
       {
@@ -983,18 +988,19 @@ export function buildStudioPageSurface(params: {
       { id: "role_rev_sw", component: "Switch", label: "设为独立审查关卡（PASS / REJECT 自动返工）", bindingPath: "roleReviewGate", defaultChecked: Boolean(currentRole.reviewGate) },
       { id: "role_prompt_in", component: "TextInput", label: "System Prompt", bindingPath: "rolePrompt", defaultValue: currentRole.basePrompt, multiline: true, minLines: 4 },
       { id: "role_skills_grid", component: "Grid", columns: 2, children: skillSwitches },
-      { id: "role_save_row", component: "Row", children: actionBtns },
+      { id: "role_save_row", component: "Row", align: "end", children: actionBtns },
       {
         id: "role_editor_card",
         component: "Card",
-        title: `编辑角色 · @${currentRole.roleId} (${currentRole.displayName})`,
-        ...roleAvatarImageProp(currentRole),
+        title: `编辑角色 · @${currentRole.roleId}`,
+        maxWidth: "modal",
         tone: "default",
         badge: effExec.displayLabel,
         badgeTone: effExec.inherited ? "muted" : "primary",
-        children: ["role_avatar_picker", "er_grid", "role_desc_in", "er_adv", "role_save_row"],
+        children: ["er_top", "role_avatar_picker", "role_desc_in", "role_model_sel", "er_adv", "role_save_row"],
       },
     );
+    rootChildren.pop();
     rootChildren.push("role_editor_card");
     components.push({ id: "root", component: "Column", children: rootChildren });
     return [
@@ -1089,9 +1095,11 @@ export function buildStudioPageSurface(params: {
 
   const totalTpls = TEAM_TEMPLATES.length + ROLE_TEMPLATES.length;
   components.push(
-    { id: "home_top", component: "Row", children: ["btn_open_tpls", "btn_new_role", "btn_new_team"] },
+    { id: "home_top", component: "Row", align: "between", children: ["hm_title_t", "hm_top_acts"] },
+    { id: "hm_title_t", component: "Text", text: params.roles.length > 0 ? `我的团队 (${params.teams.length}) · 角色 (${params.roles.length})` : "开始组建智能体团队", style: "title" },
+    { id: "hm_top_acts", component: "Row", children: ["btn_open_tpls", "btn_new_role", "btn_new_team"] },
     { id: "btn_open_tpls", component: "Button", label: `⊞ 模板库 (${totalTpls})`, actionId: "open_templates", tone: "default" },
-    { id: "btn_new_role", component: "Button", label: "+ 新建角色", actionId: "open_create_role", tone: "primary" },
+    { id: "btn_new_role", component: "Button", label: "+ 新建", actionId: "open_create_role", tone: "primary" },
     { id: "btn_new_team", component: "Button", label: "+ 新建团队", actionId: "open_create_team", tone: "default" },
   );
   rootChildren.push("home_top");

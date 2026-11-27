@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
@@ -292,157 +293,143 @@ internal fun DesktopPluginWorkspacePane(
         else -> MaterialTheme.colorScheme.outline
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
-        // Workspace header bar (Title + sub-page tabs + Web Console / Refresh / Manage)
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
+        // Streamlined single-row workspace header (Title + inline sub-page tabs | Web / Refresh / Settings)
         Surface(
             modifier = Modifier.fillMaxWidth(),
             color = MaterialTheme.colorScheme.surface,
         ) {
-            Column(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = spacing.lg, vertical = spacing.md),
-                verticalArrangement = Arrangement.spacedBy(spacing.sm),
+                    .padding(horizontal = spacing.lg, vertical = spacing.md10),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(spacing.md),
                     verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f),
                 ) {
+                    val title = currentEntry?.name ?: pluginId
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(spacing.sm),
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f),
                     ) {
-                        val title = currentEntry?.name ?: pluginId
                         PluginIconTile(
                             letter = title.firstOrNull()?.uppercase() ?: "P",
                             containerColor = MaterialTheme.colorScheme.secondaryContainer,
                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                             statusDotColor = dotColor,
                         )
-                        Column(verticalArrangement = Arrangement.spacedBy(spacing.xxs)) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(spacing.xs),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = title,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                currentEntry?.version?.takeIf { it.isNotBlank() }?.let { ver ->
-                                    PillBadge(
-                                        text = "v$ver",
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                            val desc = currentEntry?.manifest?.description.orEmpty()
-                            if (desc.isNotBlank()) {
-                                Text(
-                                    text = desc,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(spacing.xs),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        val webUrl = uiInfo?.webUrl
-                        if (isRunning && !webUrl.isNullOrBlank()) {
-                            AppOutlinedButton(
-                                text = stringResource(Res.string.bot_host_open_web_console),
-                                onClick = { runCatching { uriHandler.openUri(webUrl) } },
-                                leadingIcon = Res.drawable.ic_external,
-                                size = AppButtonSize.Compact,
-                            )
+                    if (declaredPages.size > 1) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+                            verticalArrangement = Arrangement.spacedBy(spacing.xs),
+                        ) {
+                            for (page in declaredPages) {
+                                CompactTogglePill(
+                                    label = page.title,
+                                    selected = effectivePageId == page.id,
+                                    onClick = { selectedPageId = page.id },
+                                )
+                            }
                         }
-                        AppOutlinedButton(
-                            text = stringResource(Res.string.bot_host_plugins_refresh),
-                            onClick = { refreshNonce += 1 },
-                            size = AppButtonSize.Compact,
-                        )
-                        AppOutlinedButton(
-                            text = stringResource(Res.string.bot_host_workspace_manage_settings),
-                            onClick = { onOpenPluginSettings(pluginId) },
-                            leadingIcon = Res.drawable.ic_settings,
-                            size = AppButtonSize.Compact,
-                        )
                     }
                 }
-
-                if (declaredPages.size > 1) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(spacing.xs),
-                        verticalArrangement = Arrangement.spacedBy(spacing.xs),
-                    ) {
-                        for (page in declaredPages) {
-                            CompactTogglePill(
-                                label = page.title,
-                                selected = effectivePageId == page.id,
-                                onClick = { selectedPageId = page.id },
-                            )
-                        }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val webUrl = uiInfo?.webUrl
+                    if (isRunning && !webUrl.isNullOrBlank()) {
+                        AppOutlinedButton(
+                            text = stringResource(Res.string.bot_host_open_web_console),
+                            onClick = { runCatching { uriHandler.openUri(webUrl) } },
+                            leadingIcon = Res.drawable.ic_external,
+                            size = AppButtonSize.Compact,
+                        )
                     }
+                    AppOutlinedButton(
+                        text = stringResource(Res.string.bot_host_plugins_refresh),
+                        onClick = { refreshNonce += 1 },
+                        size = AppButtonSize.Compact,
+                    )
+                    AppOutlinedButton(
+                        text = stringResource(Res.string.bot_host_workspace_manage_settings),
+                        onClick = { onOpenPluginSettings(pluginId) },
+                        leadingIcon = Res.drawable.ic_settings,
+                        size = AppButtonSize.Compact,
+                    )
                 }
             }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-        // Full-bleed scrollable A2UI content area
-        Column(
+        // Centered calm canvas (max ~1008dp) so cards and modals never stretch absurdly across ultrawide screens
+        Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = spacing.lg, vertical = spacing.md),
+                .padding(horizontal = spacing.xl, vertical = spacing.lg),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            if (currentEntry != null && !isRunning) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = LocalCardShape.current,
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(Dp.Hairline, MaterialTheme.colorScheme.outlineVariant),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(spacing.lg),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
+            Column(
+                modifier = Modifier
+                    .widthIn(max = ComponentSizes.EmptyGlyphCircle * 18)
+                    .fillMaxWidth(),
+            ) {
+                if (currentEntry != null && !isRunning) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = LocalCardShape.current,
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(Dp.Hairline, MaterialTheme.colorScheme.outlineVariant),
                     ) {
-                        Text(
-                            text = stringResource(Res.string.bot_host_workspace_plugin_stopped),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f),
-                        )
-                        AppButton(
-                            text = stringResource(Res.string.bot_host_workspace_manage_settings),
-                            onClick = { onOpenPluginSettings(pluginId) },
-                            size = AppButtonSize.Compact,
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(spacing.lg),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(Res.string.bot_host_workspace_plugin_stopped),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            AppButton(
+                                text = stringResource(Res.string.bot_host_workspace_manage_settings),
+                                onClick = { onOpenPluginSettings(pluginId) },
+                                size = AppButtonSize.Compact,
+                            )
+                        }
+                    }
+                } else {
+                    key(pluginId, effectivePageId, refreshNonce) {
+                        PluginA2uiPageHost(
+                            pluginId = pluginId,
+                            pageId = effectivePageId,
+                            client = client,
+                            scrollable = false,
+                            autoRefreshIntervalMs = if (effectivePageId == "board") 3_000L else 0L,
                         )
                     }
-                }
-            } else {
-                key(pluginId, effectivePageId, refreshNonce) {
-                    PluginA2uiPageHost(
-                        pluginId = pluginId,
-                        pageId = effectivePageId,
-                        client = client,
-                        scrollable = false,
-                        autoRefreshIntervalMs = if (effectivePageId == "board") 3_000L else 0L,
-                    )
                 }
             }
         }
