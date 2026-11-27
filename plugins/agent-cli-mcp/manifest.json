@@ -7,13 +7,21 @@
   "bots": [],
   "ui": {
     "a2uiCatalog": "https://tenon.app/catalogs/relay-v0.9.json",
+    "webPath": "/ui",
     "pages": [
       {
-        "id": "settings",
-        "title": "Agent CLI 配置",
-        "placement": "plugin",
+        "id": "console",
+        "title": "Agent CLI 引擎",
+        "navLabel": "CLI引擎",
+        "icon": "terminal",
+        "placement": "nav",
         "mode": "web",
         "webPath": "/ui?embed=1"
+      },
+      {
+        "id": "settings",
+        "title": "概览",
+        "placement": "plugin"
       }
     ]
   },
