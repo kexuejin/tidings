@@ -49,8 +49,10 @@ import androidx.compose.ui.text.font.FontWeight
 import com.kapp.tenon.domain.model.FileCardUi
 import com.kapp.tenon.domain.model.TransferState
 import com.kapp.tenon.generated.resources.Res
+import com.kapp.tenon.generated.resources.desktop_view_automation
 import com.kapp.tenon.generated.resources.ic_bot
 import com.kapp.tenon.generated.resources.ic_chat_bubble
+import com.kapp.tenon.generated.resources.ic_clock_pending
 import com.kapp.tenon.generated.resources.ic_folder
 import com.kapp.tenon.generated.resources.ic_grid
 import com.kapp.tenon.generated.resources.ic_groups
@@ -140,6 +142,8 @@ public fun NavigationRail(
     onViewChange: (DesktopView) -> Unit,
     badges: Map<DesktopView, Int> = emptyMap(),
     onOpenSettings: (() -> Unit)? = null,
+    automationSelected: Boolean = false,
+    onSelectAutomation: (() -> Unit)? = null,
     pluginItems: List<DesktopPluginNavItem> = emptyList(),
     selectedPluginId: String? = null,
     onSelectPlugin: ((DesktopPluginNavItem) -> Unit)? = null,
@@ -161,9 +165,17 @@ public fun NavigationRail(
             RailButton(
                 label = stringResource(desktopViewLabel(item)),
                 icon = desktopViewIcon(item),
-                selected = selectedPluginId == null && item == view,
+                selected = !automationSelected && selectedPluginId == null && item == view,
                 onClick = { onViewChange(item) },
                 badge = badges[item] ?: 0,
+            )
+        }
+        if (onSelectAutomation != null) {
+            RailButton(
+                label = stringResource(Res.string.desktop_view_automation),
+                icon = painterResource(Res.drawable.ic_clock_pending),
+                selected = automationSelected && selectedPluginId == null,
+                onClick = onSelectAutomation,
             )
         }
         if (pluginItems.isNotEmpty() && onSelectPlugin != null) {

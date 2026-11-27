@@ -834,6 +834,19 @@ private fun DesktopMainWindow(
                             } else {
                                 null
                             },
+                            renderAutomationPane = if (activeBotHost != null) {
+                                {
+                                    DesktopAutomationPane(
+                                        bridge = activeBotHost,
+                                        registeredBots = agentSlice.registeredBots,
+                                        groups = settingsSlice.settings.groups,
+                                        avatarCache = avatarSlice.avatarCache,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                }
+                            } else {
+                                null
+                            },
                             desktopBadges = remember(chatSlice, agentSlice) {
                                 desktopNavBadges(chatSlice, agentSlice)
                             },

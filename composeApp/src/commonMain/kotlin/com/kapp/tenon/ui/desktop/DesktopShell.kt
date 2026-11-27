@@ -340,6 +340,8 @@ public fun DesktopShell(
     externalPluginNavRequest: Pair<Int, String?> = 0 to null,
     /** 选中侧边栏插件入口时由宿主渲染该插件的全幅工作区页面。 */
     renderPluginNavPage: (@Composable (DesktopPluginNavItem) -> Unit)? = null,
+    /** 选中侧边栏一级平台入口「自动化」时由宿主渲染平台定时调度工作台。 */
+    renderAutomationPane: (@Composable () -> Unit)? = null,
     actions: DesktopShellActions,
     modifier: Modifier = Modifier,
 
@@ -364,8 +366,9 @@ public fun DesktopShell(
     // 写回 view，仍复用既定窗格代码（不重写、不删）。
     var mobileTab by rememberSaveable(stateSaver = MobileTabSaver) { mutableStateOf(MobileTab.Conversations) }
 
-    // 侧边栏当前选中的插件工作区（null 表示显示 Tenon 原生四视图之一）。
+    // 侧边栏当前选中的插件工作区（null 表示显示 Tenon 原生视图或平台自动化页）。
     var selectedPluginNavId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showAutomation by rememberSaveable { mutableStateOf(false) }
     val activePluginNav = remember(selectedPluginNavId, pluginNavItems) {
         selectedPluginNavId?.let { id -> pluginNavItems.firstOrNull { it.pluginId == id } }
     }
@@ -377,6 +380,7 @@ public fun DesktopShell(
     LaunchedEffect(externalPluginNavRequest) {
         val (ticks, targetPluginId) = externalPluginNavRequest
         if (ticks > 0 && !targetPluginId.isNullOrBlank()) {
+            showAutomation = false
             selectedPluginNavId = targetPluginId
             mobileTab = MobileTab.Conversations
         }
@@ -393,6 +397,7 @@ public fun DesktopShell(
     // 以为链接没生效。
     LaunchedEffect(externalNodesRequest) {
         if (externalNodesRequest > 0) {
+            showAutomation = false
             selectedPluginNavId = null
             view = DesktopView.Nodes
         }
@@ -400,6 +405,7 @@ public fun DesktopShell(
     // 托盘菜单「收到的文件」同理：只报请求，路由仍归 shell。
     LaunchedEffect(externalFilesRequest) {
         if (externalFilesRequest > 0) {
+            showAutomation = false
             selectedPluginNavId = null
             view = DesktopView.Files
         }
@@ -512,6 +518,7 @@ public fun DesktopShell(
     var groupCreatePromptFor by remember { mutableStateOf<WorkspaceUi?>(null) }
     LaunchedEffect(externalConversationsRequest) {
         if (externalConversationsRequest > 0) {
+            showAutomation = false
             selectedPluginNavId = null
             view = DesktopView.Conversations
         }
@@ -877,9 +884,10 @@ public fun DesktopShell(
                 now = now,
             )
         }
-        // 工具栏只在宽档且处于原生视图（或平板需要溢出菜单）时画：
-        // 插件全幅工作区自带顶栏与子页签，隐藏会话工具栏可释放 46px 垂直空间并避免误导性的灰置按钮。
-        if (sizeClass != DesktopWindowSizeClass.Compact && (activePluginNav == null || overflowItems.isNotEmpty())) {
+        // 工具栏只在宽档且处于原生会话/文件/节点视图（或平板需要溢出菜单）时画：
+        // 插件工作区与平台自动化页自带顶栏，隐藏会话工具栏可释放 46px 垂直空间并避免误导性的灰置按钮。
+        val inDedicatedWorkspace = activePluginNav != null || (showAutomation && renderAutomationPane != null)
+        if (sizeClass != DesktopWindowSizeClass.Compact && (!inDedicatedWorkspace || overflowItems.isNotEmpty())) {
             DesktopToolbar(
                 sizeClass = sizeClass,
                 query = query,
@@ -1107,15 +1115,25 @@ public fun DesktopShell(
                     NavigationRail(
                         view = view,
                         onViewChange = {
+                            showAutomation = false
                             selectedPluginNavId = null
                             view = it
                             mobileTab = MobileTab.Conversations
                         },
                         badges = desktopBadges,
                         onOpenSettings = actions.onOpenSettings,
+                        automationSelected = showAutomation && renderAutomationPane != null,
+                        onSelectAutomation = renderAutomationPane?.let {
+                            {
+                                selectedPluginNavId = null
+                                showAutomation = true
+                                mobileTab = MobileTab.Conversations
+                            }
+                        },
                         pluginItems = pluginNavItems,
                         selectedPluginId = activePluginNav?.pluginId,
                         onSelectPlugin = { pluginItem ->
+                            showAutomation = false
                             selectedPluginNavId = pluginItem.pluginId
                             mobileTab = MobileTab.Conversations
                         },
@@ -1124,6 +1142,8 @@ public fun DesktopShell(
                         val currentPlugin = activePluginNav
                         if (currentPlugin != null && renderPluginNavPage != null) {
                             renderPluginNavPage(currentPlugin)
+                        } else if (showAutomation && renderAutomationPane != null) {
+                            renderAutomationPane()
                         } else if (mobileTab == MobileTab.Conversations) {
                             viewContent()
                         } else {

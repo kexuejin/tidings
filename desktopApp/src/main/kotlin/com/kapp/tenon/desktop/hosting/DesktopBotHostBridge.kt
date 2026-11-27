@@ -2,6 +2,7 @@
 
 package com.kapp.tenon.desktop.hosting
 
+import com.kapp.tenon.bothost.BotAutomationScheduler
 import com.kapp.tenon.bothost.BotDeliveredMessage
 import com.kapp.tenon.bothost.BotDeliveryBus
 import com.kapp.tenon.bothost.BotGatewayServer
@@ -115,6 +116,13 @@ public class DesktopBotHostBridge private constructor(
         bus = bus,
     )
 
+    public val scheduler: BotAutomationScheduler = BotAutomationScheduler(
+        registry = registry,
+        bus = bus,
+        stateFile = dataDirectory.resolve("bot-host-automations.json"),
+        clock = clock,
+    )
+
     public val gateway: BotGatewayServer = BotGatewayServer(
         registry = registry,
         bus = bus,
@@ -197,6 +205,7 @@ public class DesktopBotHostBridge private constructor(
         if (restoreEnabled) {
             runCatching { catalog.restoreEnabledPlugins() }
         }
+        scheduler.start()
         attachedController?.let { syncRegisteredBotsTo(it) }
         return this
     }
@@ -364,6 +373,7 @@ public class DesktopBotHostBridge private constructor(
     )
 
     override fun close() {
+        runCatching { scheduler.close() }
         runCatching { supervisor.close() }
         runCatching { gateway.close() }
     }

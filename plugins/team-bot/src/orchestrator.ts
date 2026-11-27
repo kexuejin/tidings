@@ -24,15 +24,6 @@ import {
   normalizeProposedTeam,
 } from "./ai-builder.ts";
 import type { RunnerClient } from "./mcp-client.ts";
-import {
-  AUTOMATION_PRESETS,
-  describeSchedule,
-  TeamAutomationStore,
-  type AutomationMode,
-  type AutomationRule,
-  type AutomationScheduleType,
-  type AutomationTargetKind,
-} from "./automation-store.ts";
 import { TeamProjectStore, type ProjectConfig } from "./project-store.ts";
 import { TeamPromptStore } from "./prompt-store.ts";
 import type { TaskLane, TeamStateStore } from "./state-store.ts";
@@ -342,9 +333,6 @@ export class TeamOrchestrator {
   private readonly rosterStore: TeamRosterStore;
   private readonly promptStore: TeamPromptStore;
   private readonly projectStore: TeamProjectStore;
-  private readonly automationStore: TeamAutomationStore;
-  private readonly runningAutomationIds = new Set<string>();
-  private automationTimer: ReturnType<typeof setInterval> | null = null;
   private readonly runners: RunnerClient;
   private readonly store: TeamStateStore;
   private readonly sender: BotSender;
@@ -379,7 +367,6 @@ export class TeamOrchestrator {
     startEmptyIfMissing?: boolean;
     promptsFilePath?: string;
     projectsFilePath?: string;
-    automationsFilePath?: string;
     runners: RunnerClient;
     store: TeamStateStore;
     sender: BotSender;
@@ -405,7 +392,6 @@ export class TeamOrchestrator {
       storeFilePath: params.promptsFilePath,
     });
     this.projectStore = new TeamProjectStore(params.projectsFilePath);
-    this.automationStore = new TeamAutomationStore(params.automationsFilePath);
     this.runners = params.runners;
     this.store = params.store;
     this.sender = params.sender;
@@ -430,138 +416,6 @@ export class TeamOrchestrator {
 
   getProjectStore(): TeamProjectStore {
     return this.projectStore;
-  }
-
-  getAutomationStore(): TeamAutomationStore {
-    return this.automationStore;
-  }
-
-  startAutomationScheduler(pollIntervalMs = 15_000): void {
-    if (this.automationTimer) return;
-    this.automationTimer = setInterval(() => {
-      void this.tickAutomations().catch((err) => {
-        console.error("[team-bot] automation tick failed:", err);
-      });
-    }, Math.max(2_000, pollIntervalMs));
-    this.automationTimer.unref?.();
-  }
-
-  stopAutomationScheduler(): void {
-    if (this.automationTimer) {
-      clearInterval(this.automationTimer);
-      this.automationTimer = null;
-    }
-  }
-
-  async tickAutomations(now: number = Date.now()): Promise<number> {
-    const due = this.automationStore.listDueRules(now);
-    let started = 0;
-    for (const rule of due) {
-      if (this.runningAutomationIds.has(rule.id)) continue;
-      started += 1;
-      void this.runAutomationNow(rule.id, "schedule").catch((err) => {
-        console.error(`[team-bot] scheduled automation ${rule.id} failed:`, err);
-      });
-    }
-    return started;
-  }
-
-  async runAutomationNow(
-    ruleId: string,
-    trigger: "manual" | "schedule" = "manual",
-  ): Promise<{ ok: boolean; notice: string }> {
-    const rule = this.automationStore.getRule(ruleId);
-    if (!rule) return { ok: false, notice: "未找到该自动化任务" };
-    if (this.runningAutomationIds.has(ruleId)) {
-      return { ok: false, notice: `自动化「${rule.name}」正在执行中，请稍候` };
-    }
-
-    const team = rule.targetKind === "team" ? this.rosterStore.getTeam(rule.targetId) : undefined;
-    const targetRoleId = team ? team.leaderRoleId : rule.targetId;
-    const leaderRole = this.rosterStore.getRole(targetRoleId);
-    if (!leaderRole) {
-      const msg = `未找到目标智能体（${rule.targetId}），请先在「智能体与团队」创建或更新任务绑定`;
-      this.automationStore.markRunFinished(ruleId, "error", msg);
-      return { ok: false, notice: msg };
-    }
-
-    const rawConv = rule.conversationId.trim();
-    let conversationId = rawConv
-      ? rawConv.includes(":")
-        ? rawConv
-        : `group:${rawConv}`
-      : "";
-    if (!conversationId) {
-      const seatedGroup = this.hostGroupsCache.find((g) =>
-        (g.seatedBotIds ?? []).some((id) => id.toLowerCase() === leaderRole.roleId.toLowerCase()),
-      );
-      if (seatedGroup) {
-        conversationId = `group:${seatedGroup.groupId}`;
-      } else if (this.hostGroupsCache[0]) {
-        conversationId = `group:${this.hostGroupsCache[0].groupId}`;
-      } else {
-        conversationId = `auto:${rule.id}`;
-      }
-    }
-
-    const boundProject = rule.projectId
-      ? this.projectStore.listProjects().find((p) => p.projectId === rule.projectId)
-      : undefined;
-    if (boundProject?.path) {
-      this.store.setProjectPath(conversationId, boundProject.path);
-    }
-
-    const modeDirective =
-      rule.mode === "analyze"
-        ? "执行模式：只读分析与群聊汇报（禁止修改生产代码、禁止提交或合并，请输出结构化分析结论与建议）。"
-        : "执行模式：Worktree 隔离开发修复（先复现定位根因，在独立 Worktree 做最小修复并跑通测试与内部审查，最终产出 Diff 审批卡待人工确认合并，禁止直接 push 或直接改动主分支）。";
-    const projectLine = boundProject
-      ? `目标代码仓库：${boundProject.name}（${boundProject.path}，基线 ${boundProject.baseBranch || "main"}）`
-      : "目标代码仓库：使用当前默认绑定工作区或对话上下文";
-    const triggerLabel = trigger === "manual" ? "手动立即触发" : "定时自动触发";
-    const fullPrompt = [
-      `[自动化任务：${rule.name}｜${triggerLabel}]`,
-      projectLine,
-      modeDirective,
-      "",
-      rule.prompt,
-    ].join("\n");
-
-    this.runningAutomationIds.add(ruleId);
-    this.automationStore.markRunStarted(ruleId);
-    const now = Date.now();
-    const syntheticId = `auto-${rule.id}-${now}`;
-    try {
-      if (conversationId.startsWith("group:")) {
-        await this.emit(
-          leaderRole.roleId,
-          conversationId,
-          `⏰ **${rule.name}**（${triggerLabel}）已启动，正在由 **${leaderRole.displayName}**${team ? `（团队「${team.name}」）` : ""} 开始处理…`,
-          undefined,
-          `${syntheticId}:start`,
-        ).catch(() => {});
-      }
-      await this.handleEvent({
-        schemaVersion: 1,
-        eventId: syntheticId,
-        type: "message",
-        botId: leaderRole.roleId,
-        conversationId,
-        messageId: syntheticId,
-        senderId: "automation",
-        text: fullPrompt,
-        ts: now,
-      });
-      const summary = `${triggerLabel}完成（${leaderRole.displayName} → ${conversationId.startsWith("group:") ? "已推送至群聊" : "已记录到看板"}）`;
-      this.automationStore.markRunFinished(ruleId, "ok", summary);
-      return { ok: true, notice: `自动化「${rule.name}」执行完成` };
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      this.automationStore.markRunFinished(ruleId, "error", `执行失败：${msg}`);
-      return { ok: false, notice: `自动化「${rule.name}」执行失败：${msg}` };
-    } finally {
-      this.runningAutomationIds.delete(ruleId);
-    }
   }
 
   /** Pushes current live bot roster (@guide + all custom roles with avatars) to Tenon BotGateway. */
@@ -896,12 +750,6 @@ export class TeamOrchestrator {
       groups: this.hostGroupsCache,
       pendingProposals: this.rosterStore.listPendingProposals(),
       projects: this.projectStore.listProjects(),
-      automations: this.automationStore.listRules().map((r) => ({
-        ...r,
-        scheduleLabel: describeSchedule(r),
-        running: this.runningAutomationIds.has(r.id),
-      })),
-      automationPresets: AUTOMATION_PRESETS,
       conversations: this.store.listKnownConversationIds(),
       tasks: this.store.listTaskRuns(40),
       autoReadRepoAgentsMd: this.promptStore.getAutoReadRepoAgentsMd(),
@@ -1683,108 +1531,6 @@ export class TeamOrchestrator {
       }
       this.lastUiNotice = "配置已保存";
       return { ok: true, notice: this.lastUiNotice, a2ui: this.getUiSurface("studio") };
-    }
-
-    if (actionId === "save_automation") {
-      try {
-        const saved = this.automationStore.upsertRule({
-          id: typeof data.id === "string" && data.id.trim() ? data.id.trim() : undefined,
-          name: String(data.name ?? ""),
-          enabled: data.enabled !== false,
-          scheduleType: String(data.scheduleType ?? "interval") as AutomationScheduleType,
-          intervalMinutes: Number(data.intervalMinutes ?? 60),
-          timeOfDay: String(data.timeOfDay ?? "09:30"),
-          cron: String(data.cron ?? "0 9 * * 1-5"),
-          targetKind: data.targetKind === "role" ? "role" : "team",
-          targetId: String(data.targetId ?? ""),
-          projectId: String(data.projectId ?? ""),
-          conversationId: String(data.conversationId ?? ""),
-          mode: data.mode === "analyze" ? "analyze" : "implement",
-          prompt: String(data.prompt ?? ""),
-        });
-        this.lastUiNotice = `已保存自动化任务「${saved.name}」（${describeSchedule(saved)}）`;
-        return { ok: true, notice: this.lastUiNotice, a2ui: this.getUiSurface(surfacePage) };
-      } catch (err) {
-        this.lastUiNotice = err instanceof Error ? err.message : String(err);
-        return { ok: false, notice: this.lastUiNotice, a2ui: this.getUiSurface(surfacePage) };
-      }
-    }
-
-    if (actionId.startsWith("apply_automation_preset:")) {
-      const presetId = actionId.slice("apply_automation_preset:".length).trim();
-      const preset = AUTOMATION_PRESETS.find((p) => p.presetId === presetId);
-      if (!preset) {
-        this.lastUiNotice = `未找到自动化预设：${presetId}`;
-        return { ok: false, notice: this.lastUiNotice, a2ui: this.getUiSurface(surfacePage) };
-      }
-      const teams = this.rosterStore.listTeams();
-      const roles = this.rosterStore.listCustomRoles();
-      const matchedTeam =
-        teams.find((t) => preset.preferredTeamIds.includes(t.teamId)) ?? teams[0];
-      const matchedRole =
-        roles.find((r) => preset.preferredRoleIds.includes(r.roleId)) ??
-        roles[0] ??
-        this.rosterStore.getRole(GUIDE_BOT_ID);
-      const targetKind: AutomationTargetKind = matchedTeam ? "team" : "role";
-      const targetId = matchedTeam ? matchedTeam.teamId : matchedRole?.roleId ?? GUIDE_BOT_ID;
-      const defaultProject = this.projectStore.listProjects()[0];
-      const defaultGroup = this.hostGroupsCache[0];
-      const created = this.automationStore.upsertRule({
-        name: preset.name,
-        enabled: true,
-        scheduleType: preset.scheduleType,
-        intervalMinutes: preset.intervalMinutes,
-        timeOfDay: preset.timeOfDay,
-        cron: preset.cron,
-        targetKind,
-        targetId,
-        projectId: defaultProject?.projectId ?? "",
-        conversationId: defaultGroup ? `group:${defaultGroup.groupId}` : "",
-        mode: preset.mode,
-        prompt: preset.prompt,
-      });
-      this.lastUiNotice = `已创建自动化「${created.name}」（${describeSchedule(created)}），可直接点「立即运行」试跑`;
-      return { ok: true, notice: this.lastUiNotice, a2ui: this.getUiSurface(surfacePage) };
-    }
-
-    if (actionId.startsWith("toggle_automation:")) {
-      const id = actionId.slice("toggle_automation:".length).trim();
-      const cur = this.automationStore.getRule(id);
-      if (!cur) {
-        this.lastUiNotice = "未找到该自动化任务";
-        return { ok: false, notice: this.lastUiNotice, a2ui: this.getUiSurface(surfacePage) };
-      }
-      const next = this.automationStore.setEnabled(id, !cur.enabled);
-      this.lastUiNotice = next?.enabled
-        ? `已启用「${cur.name}」（${describeSchedule(cur)}）`
-        : `已暂停「${cur.name}」`;
-      return { ok: true, notice: this.lastUiNotice, a2ui: this.getUiSurface(surfacePage) };
-    }
-
-    if (actionId.startsWith("run_automation_now:")) {
-      const id = actionId.slice("run_automation_now:".length).trim();
-      const rule = this.automationStore.getRule(id);
-      if (!rule) {
-        this.lastUiNotice = "未找到该自动化任务";
-        return { ok: false, notice: this.lastUiNotice, a2ui: this.getUiSurface(surfacePage) };
-      }
-      if (this.runningAutomationIds.has(id)) {
-        this.lastUiNotice = `「${rule.name}」已在执行中`;
-        return { ok: false, notice: this.lastUiNotice, a2ui: this.getUiSurface(surfacePage) };
-      }
-      // Run asynchronously so the UI immediately shows "执行中" and does not block HTTP timeout.
-      void this.runAutomationNow(id, "manual").catch((err) => {
-        console.error(`[team-bot] manual automation ${id} failed:`, err);
-      });
-      this.lastUiNotice = `已触发「${rule.name}」，团队正在后台分析处理（进度将推送到群聊与看板）`;
-      return { ok: true, notice: this.lastUiNotice, a2ui: this.getUiSurface(surfacePage) };
-    }
-
-    if (actionId.startsWith("delete_automation:")) {
-      const id = actionId.slice("delete_automation:".length).trim();
-      const ok = this.automationStore.deleteRule(id);
-      this.lastUiNotice = ok ? "已删除自动化任务" : "未找到该自动化任务";
-      return { ok, notice: this.lastUiNotice, a2ui: this.getUiSurface(surfacePage) };
     }
 
     if (actionId === "save_prompts") {

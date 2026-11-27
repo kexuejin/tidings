@@ -18,7 +18,6 @@ const dbPath = process.env.TEAM_BOT_DB ?? join(dataDir, "team-bot.sqlite");
 const promptsPath = process.env.TEAM_BOT_PROMPTS_FILE ?? join(dataDir, "team-prompts.json");
 const projectsPath = process.env.TEAM_BOT_PROJECTS_FILE ?? join(dataDir, "team-projects.json");
 const rosterPath = process.env.TEAM_BOT_ROSTER_FILE ?? join(dataDir, "team-roster.json");
-const automationsPath = process.env.TEAM_BOT_AUTOMATIONS_FILE ?? join(dataDir, "team-automations.json");
 const avatarsDir = join(dataDir, "avatars");
 const host = process.env.TENON_PLUGIN_HOST ?? process.env.TEAM_BOT_HOST ?? "127.0.0.1";
 const port = Number(process.env.TENON_BOT_PORT ?? process.env.TENON_PLUGIN_PORT ?? process.env.TEAM_BOT_PORT ?? "41301");
@@ -58,7 +57,6 @@ const orchestrator = new TeamOrchestrator({
   startEmptyIfMissing: !process.env.TEAM_BOT_ROLES_FILE,
   promptsFilePath: promptsPath,
   projectsFilePath: projectsPath,
-  automationsFilePath: automationsPath,
   runners,
   store,
   sender,
@@ -75,11 +73,9 @@ server.listen(port, host, () => {
   );
   void orchestrator.refreshRunnerCatalog(true);
   void orchestrator.syncBotsToHost();
-  orchestrator.startAutomationScheduler();
 });
 
 const shutdown = () => {
-  orchestrator.stopAutomationScheduler();
   server.close(() => {
     store.close();
     process.exit(0);

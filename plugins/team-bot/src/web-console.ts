@@ -341,26 +341,6 @@ pre.diff .d-hunk{color:var(--pri);font-weight:600}
   padding:4px 8px;border-radius:7px;border:1px solid var(--border);
   background:var(--bg);color:var(--fg);font:inherit;font-size:11.5px;max-width:170px;
 }
-
-/* Automation tab */
-.preset-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:20px}
-@media(max-width:740px){.preset-grid{grid-template-columns:1fr}}
-.preset-card{
-  background:var(--card);border:1px solid var(--border);border-radius:var(--r);
-  padding:13px 15px;display:flex;align-items:flex-start;gap:12px;transition:border-color .14s;
-}
-.preset-card:hover{border-color:var(--border-strong)}
-.preset-ico{
-  width:38px;height:38px;border-radius:10px;background:var(--secondary);
-  display:flex;align-items:center;justify-content:center;font-size:19px;flex-shrink:0;
-}
-.auto-meta{font-size:12px;color:var(--sub);display:flex;flex-wrap:wrap;gap:10px;align-items:center}
-.auto-summary{
-  font-size:12px;color:var(--sub);background:var(--bg);border:1px solid var(--border);
-  border-radius:8px;padding:7px 10px;line-height:1.45;
-}
-.pill.err{background:var(--err-s);color:var(--err)}
-.pill.ok{background:var(--ok-s);color:var(--ok);font-weight:600}
 </style>
 </head>
 <body>
@@ -372,7 +352,6 @@ pre.diff .d-hunk{color:var(--pri);font-weight:600}
         <button class="active" data-tab="studio" onclick="switchTab('studio')">智能体与团队</button>
         <button data-tab="board" onclick="switchTab('board')">任务看板</button>
         <button data-tab="projects" onclick="switchTab('projects')">项目</button>
-        <button data-tab="automation" onclick="switchTab('automation')">自动化</button>
       </div>
     </div>
     <div class="row">
@@ -385,19 +364,15 @@ pre.diff .d-hunk{color:var(--pri);font-weight:600}
     <div id="view-studio"></div>
     <div id="view-board" class="hidden"></div>
     <div id="view-projects" class="hidden"></div>
-    <div id="view-automation" class="hidden"></div>
   </div>
 </div>
 <div id="toast" class="toast"></div>
 
 <script>
 let S = null;
-const ALL_TABS = ['studio','board','projects','automation'];
 const initParams = new URLSearchParams(location.search);
-let activeTab = ALL_TABS.includes(initParams.get('tab')) ? initParams.get('tab') : 'studio';
+let activeTab = ['studio','board','projects'].includes(initParams.get('tab')) ? initParams.get('tab') : 'studio';
 let subView = 'home'; // home | create | templates | edit_role
-let autoModalOpen = false;
-let autoDraft = null;
 let createKind = 'role'; // role | team
 let popOpen = false;
 let advOpen = false;
@@ -425,7 +400,7 @@ window.__tenonApplyTheme = function(isDark){
   document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
 };
 window.__tenonSetTab = function(tab){
-  if(ALL_TABS.includes(tab)) switchTab(tab);
+  if(['studio','board','projects'].includes(tab)) switchTab(tab);
 };
 
 function decodeAv(idx){
@@ -465,9 +440,8 @@ function switchTab(t){
   if(t === 'studio' && subView !== 'home' && subView !== 'templates' && subView !== 'create' && subView !== 'edit_role'){
     subView = 'home';
   }
-  if(t !== 'automation') autoModalOpen = false;
   document.querySelectorAll('.seg button[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
-  ALL_TABS.forEach(k => document.getElementById('view-' + k).classList.toggle('hidden', k !== t));
+  ['studio','board','projects'].forEach(k => document.getElementById('view-' + k).classList.toggle('hidden', k !== t));
   render();
 }
 
@@ -539,14 +513,10 @@ async function doAction(surfaceId, actionId, dataModel = {}){
     });
     const j = await res.json();
     showToast(j.notice || (j.ok ? '操作成功' : '操作失败'), j.ok ? 'ok' : 'err');
-    if(j.ok && (actionId === 'quick_create_instant' || actionId.startsWith('apply_template:') || actionId.startsWith('apply_role_template:') || actionId.startsWith('save_role_profile:') || actionId.startsWith('delete_role:'))){
+    if(j.ok && (actionId === 'quick_create_instant' || actionId.startsWith('apply_') || actionId.startsWith('save_role_profile:') || actionId.startsWith('delete_role:'))){
       subView = 'home';
       popOpen = false;
       edPopOpen = false;
-    }
-    if(j.ok && actionId === 'save_automation'){
-      autoModalOpen = false;
-      autoDraft = null;
     }
     await loadState(false);
   } catch (err) {
@@ -626,11 +596,10 @@ function render(){
   const scroller = document.getElementById('main-scroll');
   scroller.classList.toggle('split-mode', activeTab === 'studio' && subView === 'templates');
   document.querySelectorAll('.seg button[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === activeTab));
-  ALL_TABS.forEach(k => document.getElementById('view-' + k).classList.toggle('hidden', k !== activeTab));
+  ['studio','board','projects'].forEach(k => document.getElementById('view-' + k).classList.toggle('hidden', k !== activeTab));
   if(activeTab === 'studio') renderStudio();
   else if(activeTab === 'board') renderBoard();
-  else if(activeTab === 'projects') renderProjects();
-  else renderAutomation();
+  else renderProjects();
 }
 
 function renderStudio(){
@@ -998,210 +967,6 @@ function renderProjects(){
   '</div>';
 }
 
-function fmtTime(ts){
-  if(!ts) return '未安排';
-  const d = new Date(ts);
-  const pad = n => String(n).padStart(2, '0');
-  return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
-}
-
-function openAutomationModal(ruleId){
-  const existing = ruleId ? (S?.automations || []).find(a => a.id === ruleId) : null;
-  const firstTeam = (S?.teams || [])[0];
-  const firstRole = (S?.roles || []).find(r => !r.isBuiltinGuide) || (S?.roles || [])[0];
-  const firstProj = (S?.projects || [])[0];
-  const firstGrp = (S?.groups || [])[0];
-  autoDraft = existing ? { ...existing } : {
-    id: '',
-    name: '',
-    enabled: true,
-    scheduleType: 'weekdays',
-    intervalMinutes: 60,
-    timeOfDay: '09:30',
-    cron: '30 9 * * 1-5',
-    targetKind: firstTeam ? 'team' : 'role',
-    targetId: firstTeam ? firstTeam.teamId : (firstRole?.roleId || 'guide'),
-    projectId: firstProj?.projectId || '',
-    conversationId: firstGrp ? ('group:' + firstGrp.groupId) : '',
-    mode: 'implement',
-    prompt: '',
-  };
-  autoModalOpen = true;
-  renderAutomation();
-}
-
-function syncAutomationDraft(){
-  if(!autoDraft) return;
-  const g = id => document.getElementById(id);
-  if(g('au-name')) autoDraft.name = g('au-name').value;
-  if(g('au-mode')) autoDraft.mode = g('au-mode').value;
-  if(g('au-target')){
-    const raw = g('au-target').value;
-    const idx = raw.indexOf(':');
-    if(idx > 0){
-      autoDraft.targetKind = raw.slice(0, idx);
-      autoDraft.targetId = raw.slice(idx + 1);
-    }
-  }
-  if(g('au-proj')) autoDraft.projectId = g('au-proj').value;
-  if(g('au-conv')) autoDraft.conversationId = g('au-conv').value;
-  if(g('au-sched')) autoDraft.scheduleType = g('au-sched').value;
-  if(g('au-int')) autoDraft.intervalMinutes = Number(g('au-int').value || 60);
-  if(g('au-time')) autoDraft.timeOfDay = g('au-time').value;
-  if(g('au-cron')) autoDraft.cron = g('au-cron').value;
-  if(g('au-prompt')) autoDraft.prompt = g('au-prompt').value;
-  if(g('au-en')) autoDraft.enabled = g('au-en').checked;
-}
-
-async function submitAutomation(){
-  syncAutomationDraft();
-  if(!autoDraft?.name?.trim()){ showToast('请填写自动化任务名称', 'err'); return; }
-  if(!autoDraft?.prompt?.trim()){ showToast('请填写任务执行指令', 'err'); return; }
-  await doAction('team-bot-automation', 'save_automation', autoDraft);
-}
-
-function renderAutomation(){
-  const el = document.getElementById('view-automation');
-  if(!S) return;
-  const teams = S.teams || [];
-  const roles = S.roles || [];
-  const projects = S.projects || [];
-  const groups = S.groups || [];
-  const rules = S.automations || [];
-  const presets = S.automationPresets || [];
-  const roleMap = Object.fromEntries(roles.map(r => [r.roleId, r]));
-  const teamMap = Object.fromEntries(teams.map(t => [t.teamId, t]));
-  const projMap = Object.fromEntries(projects.map(p => [p.projectId, p]));
-  const grpMap = Object.fromEntries(groups.map(g => ['group:' + g.groupId, g]));
-
-  if(autoModalOpen && autoDraft){
-    const d = autoDraft;
-    const targetVal = d.targetKind + ':' + d.targetId;
-    const targetOpts = [
-      ...teams.map(t => '<option value="team:' + esc(t.teamId) + '" ' + (targetVal === 'team:' + t.teamId ? 'selected' : '') + '>团队 · ' + esc(t.name) + '</option>'),
-      ...roles.filter(r => !r.isBuiltinGuide).map(r => '<option value="role:' + esc(r.roleId) + '" ' + (targetVal === 'role:' + r.roleId ? 'selected' : '') + '>角色 · ' + esc(r.displayName) + '</option>'),
-    ].join('') || '<option value="role:guide">团队向导</option>';
-
-    const schedInput = d.scheduleType === 'interval'
-      ? '<div class="field"><label>间隔分钟（最少 5）</label><input id="au-int" type="number" min="5" max="10080" class="field-input" value="' + esc(d.intervalMinutes || 60) + '"/></div>'
-      : (d.scheduleType === 'daily' || d.scheduleType === 'weekdays')
-        ? '<div class="field"><label>触发时间（HH:MM）</label><input id="au-time" class="field-input" value="' + esc(d.timeOfDay || '09:30') + '" placeholder="09:30"/></div>'
-        : '<div class="field"><label>5 段 Cron（分 时 日 月 周）</label><input id="au-cron" class="field-input" value="' + esc(d.cron || '0 9 * * 1-5') + '" placeholder="0 9 * * 1-5"/></div>';
-
-    el.innerHTML = '<div class="container"><div class="modal-stage"><div class="modal" style="max-width:540px" onkeydown="if((event.metaKey||event.ctrlKey)&&event.key===\\'Enter\\'){event.preventDefault();submitAutomation();}">' +
-      '<div class="modal-head"><h3>' + (d.id ? '编辑自动化任务' : '新建自动化任务') + '</h3><button class="btn ghost sm" onclick="autoModalOpen=false;renderAutomation()">✕</button></div>' +
-      '<div class="field" style="margin-bottom:10px"><label>任务名称</label><input id="au-name" class="field-input" value="' + esc(d.name) + '" placeholder="例如：每日 Bug 自动排查与修复"/></div>' +
-      '<div class="field-grid">' +
-        '<div class="field"><label>委派给团队 / 角色</label><select id="au-target" class="field-select">' + targetOpts + '</select></div>' +
-        '<div class="field"><label>执行模式</label><select id="au-mode" class="field-select">' +
-          '<option value="implement" ' + (d.mode !== 'analyze' ? 'selected' : '') + '>Worktree 自动修复 · 审后待合并</option>' +
-          '<option value="analyze" ' + (d.mode === 'analyze' ? 'selected' : '') + '>只读分析 · 自动汇报到群</option>' +
-        '</select></div>' +
-      '</div>' +
-      '<div class="field-grid">' +
-        '<div class="field"><label>关联代码仓库</label><select id="au-proj" class="field-select"><option value="">使用默认项目 / 当前上下文</option>' +
-          projects.map(p => '<option value="' + esc(p.projectId) + '" ' + (d.projectId === p.projectId ? 'selected' : '') + '>' + esc(p.name) + '</option>').join('') +
-        '</select></div>' +
-        '<div class="field"><label>进度与结果汇报群聊</label><select id="au-conv" class="field-select"><option value="">自动匹配团队所在群（无群则记入看板）</option>' +
-          groups.map(g => '<option value="group:' + esc(g.groupId) + '" ' + (d.conversationId === 'group:' + g.groupId ? 'selected' : '') + '>' + esc(g.name) + '</option>').join('') +
-        '</select></div>' +
-      '</div>' +
-      '<div class="field-grid">' +
-        '<div class="field"><label>触发周期</label><select id="au-sched" class="field-select" onchange="syncAutomationDraft();renderAutomation()">' +
-          '<option value="interval" ' + (d.scheduleType === 'interval' ? 'selected' : '') + '>每隔 N 分钟</option>' +
-          '<option value="daily" ' + (d.scheduleType === 'daily' ? 'selected' : '') + '>每天固定时间</option>' +
-          '<option value="weekdays" ' + (d.scheduleType === 'weekdays' ? 'selected' : '') + '>工作日固定时间</option>' +
-          '<option value="cron" ' + (d.scheduleType === 'cron' ? 'selected' : '') + '>自定义 Cron</option>' +
-        '</select></div>' +
-        schedInput +
-      '</div>' +
-      '<div class="field" style="margin-bottom:10px"><label>执行指令（Prompt）</label><textarea id="au-prompt" class="brief-box" style="min-height:110px;margin:0" placeholder="描述团队到点后要排查哪些 Bug、分析哪些需求以及验收标准…">' + esc(d.prompt) + '</textarea></div>' +
-      '<div class="check-row" style="margin-bottom:14px"><label><input id="au-en" type="checkbox" ' + (d.enabled ? 'checked' : '') + '/> 保存后立即启用定时调度</label></div>' +
-      '<div class="modal-foot">' +
-        '<button class="btn" onclick="autoModalOpen=false;renderAutomation()">取消</button>' +
-        '<button class="btn pri" ' + (busy ? 'disabled' : '') + ' onclick="submitAutomation()">保存任务 <span class="kbd">⌘↩</span></button>' +
-      '</div>' +
-    '</div></div></div>';
-    return;
-  }
-
-  let html = '<div class="container">' +
-    '<div class="between home-head">' +
-      '<div><h2>自动化任务 (' + rules.length + ')</h2><div style="font-size:12px;color:var(--sub);margin-top:2px">按周期自动唤醒智能体团队处理需求分析、Bug 修复与代码巡检，修改类任务在 Worktree 内审后推送 Diff 审批卡</div></div>' +
-      '<button class="btn pri sm" onclick="openAutomationModal()">+ 新建自动化</button>' +
-    '</div>';
-
-  html += '<div class="sec-label">需求与 Bug 自动化预设（一键启用）</div><div class="preset-grid">';
-  for(const p of presets){
-    html += '<div class="preset-card">' +
-      '<div class="preset-ico">' + esc(p.icon) + '</div>' +
-      '<div style="flex:1;min-width:0">' +
-        '<div class="between" style="margin-bottom:4px"><strong style="font-size:13.5px">' + esc(p.name) + '</strong>' +
-          '<span class="pill ' + (p.mode === 'implement' ? 'pri' : '') + '">' + (p.mode === 'implement' ? 'Worktree 修复' : '只读分析') + '</span>' +
-        '</div>' +
-        '<div style="font-size:12px;color:var(--sub);margin-bottom:10px;line-height:1.45">' + esc(p.tagline) + '</div>' +
-        '<button class="btn sm" ' + (busy ? 'disabled' : '') + ' onclick="doAction(\\'team-bot-automation\\',\\'apply_automation_preset:' + esc(p.presetId) + '\\')">+ 一键启用</button>' +
-      '</div>' +
-    '</div>';
-  }
-  html += '</div>';
-
-  html += '<div class="sec-label">已配置的自动化 (' + rules.length + ')</div>';
-  if(rules.length === 0){
-    html += '<div class="empty-box" style="margin:12px auto"><h3>还没有自动化任务</h3><p>点上方任意预设一键启用，或点右上角「+ 新建自动化」自定义触发周期与团队指令。</p></div>';
-  } else {
-    html += '<div class="cards-grid">';
-    for(const r of rules){
-      const team = r.targetKind === 'team' ? teamMap[r.targetId] : null;
-      const role = team ? roleMap[team.leaderRoleId] : roleMap[r.targetId];
-      const targetName = team ? ('团队 · ' + team.name) : (role ? role.displayName : r.targetId);
-      const proj = r.projectId ? projMap[r.projectId] : null;
-      const grp = r.conversationId ? grpMap[r.conversationId] : null;
-      const statusPill = r.running || r.lastStatus === 'running'
-        ? '<span class="pill warn">运行中</span>'
-        : r.lastStatus === 'error'
-          ? '<span class="pill err">上次异常</span>'
-          : r.enabled
-            ? '<span class="pill ok">已启用</span>'
-            : '<span class="pill">已暂停</span>';
-
-      html += '<div class="card">' +
-        '<div class="between">' +
-          '<div class="row" style="flex:1;min-width:0">' + avHtml(team ? { avatar: team.avatar } : (role || { avatar: 17 })) +
-            '<div style="flex:1;min-width:0"><div class="card-title">' + esc(r.name) + '</div>' +
-            '<div class="card-sub">' + esc(r.scheduleLabel || '') + ' · ' + esc(targetName) + '</div></div>' +
-          '</div>' +
-          statusPill +
-        '</div>' +
-        '<div class="row">' +
-          '<span class="pill ' + (r.mode === 'implement' ? 'pri' : '') + '">' + (r.mode === 'implement' ? 'Worktree 修复·待审批合并' : '只读分析·群汇报') + '</span>' +
-          (proj ? '<span class="pill">📁 ' + esc(proj.name) + '</span>' : '') +
-          (grp ? '<span class="pill">💬 ' + esc(grp.name) + '</span>' : '') +
-        '</div>' +
-        '<div class="auto-meta">' +
-          '<span>下次：' + esc(r.enabled ? fmtTime(r.nextRunAt) : '已暂停') + '</span>' +
-          '<span>已跑 ' + esc(r.runCount || 0) + ' 次' + (r.lastRunAt ? '（最近 ' + esc(fmtTime(r.lastRunAt)) + '）' : '') + '</span>' +
-        '</div>' +
-        (r.lastSummary ? '<div class="auto-summary">' + esc(r.lastSummary) + '</div>' : '') +
-        '<div class="between" style="padding-top:4px;border-top:1px solid var(--border)">' +
-          '<div class="row">' +
-            '<button class="btn pri sm" ' + (busy || r.running ? 'disabled' : '') + ' onclick="doAction(\\'team-bot-automation\\',\\'run_automation_now:' + esc(r.id) + '\\')">▶ 立即运行</button>' +
-            '<button class="btn sm" ' + (busy ? 'disabled' : '') + ' onclick="doAction(\\'team-bot-automation\\',\\'toggle_automation:' + esc(r.id) + '\\')">' + (r.enabled ? '暂停' : '启用') + '</button>' +
-          '</div>' +
-          '<div class="row">' +
-            '<button class="btn ghost sm" onclick="openAutomationModal(\\'' + esc(r.id) + '\\')">编辑</button>' +
-            '<button class="btn ghost sm" onclick="if(confirm(\\'确认删除自动化任务「' + esc(r.name) + '」？\\')){doAction(\\'team-bot-automation\\',\\'delete_automation:' + esc(r.id) + '\\');}">删除</button>' +
-          '</div>' +
-        '</div>' +
-      '</div>';
-    }
-    html += '</div>';
-  }
-
-  html += '</div>';
-  el.innerHTML = html;
-}
-
 // Paste image support when Create modal is open
 window.addEventListener('paste', (e) => {
   if(activeTab !== 'studio' || subView !== 'create') return;
@@ -1216,7 +981,7 @@ window.addEventListener('paste', (e) => {
 
 loadState(true);
 setInterval(() => {
-  if(activeTab === 'board' || (activeTab === 'automation' && !autoModalOpen)) loadState(true).catch(() => {});
+  if(activeTab === 'board') loadState(true).catch(() => {});
 }, 4000);
 </script>
 </body>
