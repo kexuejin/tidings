@@ -16,6 +16,7 @@ import {
   type TeamConfig,
 } from "../src/orchestrator.ts";
 import { TeamStateStore } from "../src/state-store.ts";
+import { computeNextRunAt, TeamAutomationStore, validateCronExpression } from "../src/automation-store.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const baseDir = resolve(here, "..");
@@ -1110,6 +1111,114 @@ test("autonomous closed-loop Supervisor: parallel_delegate, reviewGate rework wi
     });
     assert.equal(applyRoleTpl.ok, true, applyRoleTpl.notice);
     assert.ok(orch.getRosterStore().getRole("translator"));
+
+    store.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("automation store, cron scheduler, bug/requirement presets, and live team dispatch", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "tenon-team-auto-"));
+  try {
+    // 1. Validate cron parser & next-run computation
+    assert.equal(validateCronExpression("30 9 * * 1-5"), null);
+    assert.ok(validateCronExpression("bad cron") !== null);
+    const monMorning = new Date(2026, 10, 30, 8, 0, 0, 0).getTime(); // Monday 08:00
+    const nextInterval = computeNextRunAt(
+      { enabled: true, scheduleType: "interval", intervalMinutes: 30, timeOfDay: "09:00", cron: "" },
+      monMorning,
+    );
+    assert.equal(nextInterval, monMorning + 30 * 60_000);
+    const nextWeekday = computeNextRunAt(
+      { enabled: true, scheduleType: "weekdays", intervalMinutes: 60, timeOfDay: "09:30", cron: "" },
+      monMorning,
+    );
+    assert.ok(nextWeekday !== null && new Date(nextWeekday).getHours() === 9 && new Date(nextWeekday).getMinutes() === 30);
+    const nextCron = computeNextRunAt(
+      { enabled: true, scheduleType: "cron", intervalMinutes: 60, timeOfDay: "", cron: "15 10 * * *" },
+      monMorning,
+    );
+    assert.ok(nextCron !== null && new Date(nextCron).getHours() === 10 && new Date(nextCron).getMinutes() === 15);
+
+    // 2. End-to-end preset creation, persistence reload, toggle, and manual dispatch waking team Leader
+    const sent: BotOutboundMessage[] = [];
+    const sender: BotSender = {
+      async send(m) {
+        sent.push(m);
+      },
+      async listGroups() {
+        return [{ groupId: "g-auto", name: "研发自动化群", seatedBotIds: ["chief", "coder", "reviewer"] }];
+      },
+    };
+    const runners = new FakeMultiRunnerClient(["t3code"]);
+    let seenPrompt = "";
+    runners.turnHandler = (_serverId, _sessionId, args) => {
+      seenPrompt = String(args.prompt ?? "");
+      return {
+        status: "done",
+        text: "已排查并定位 1 处潜在空指针风险，建议补充空值校验。",
+        structuredOutput: args.outputSchema
+          ? { action: "finish", reply: "已完成本轮自动化巡检，一切正常。" }
+          : undefined,
+      };
+    };
+
+    const autoFile = join(dir, "team-automations.json");
+    const store = new TeamStateStore(":memory:");
+    const orch = new TeamOrchestrator({
+      config: makeConfig({ coordinatorBotId: "guide", roles: {} }),
+      baseDir,
+      rosterFilePath: join(dir, "team-roster.json"),
+      projectsFilePath: join(dir, "team-projects.json"),
+      automationsFilePath: autoFile,
+      startEmptyIfMissing: true,
+      runners,
+      store,
+      sender,
+      chiefSchema,
+      reviewSchema,
+    });
+
+    await orch.handleUiAction({ surfaceId: "team-bot-studio", actionId: "apply_template:dev-delivery" });
+    await orch.refreshRunnerCatalog(true);
+
+    const presetRes = await orch.handleUiAction({
+      surfaceId: "team-bot-automation",
+      actionId: "apply_automation_preset:bug-auto-triage-fix",
+    });
+    assert.equal(presetRes.ok, true, presetRes.notice);
+    const rules = orch.getAutomationStore().listRules();
+    assert.equal(rules.length, 1);
+    assert.equal(rules[0].mode, "implement");
+    assert.equal(rules[0].targetKind, "team");
+    assert.equal(rules[0].targetId, "dev-delivery");
+
+    const reloaded = new TeamAutomationStore(autoFile);
+    assert.equal(reloaded.listRules().length, 1);
+    assert.equal(reloaded.listRules()[0].name, rules[0].name);
+
+    const runRes = await orch.runAutomationNow(rules[0].id, "manual");
+    assert.equal(runRes.ok, true, runRes.notice);
+    assert.ok(seenPrompt.includes("Worktree 隔离开发修复"));
+    assert.ok(sent.some((m) => m.conversationId === "group:g-auto" && m.text.includes("Bug / 报错自动排查与修复")));
+    const after = orch.getAutomationStore().getRule(rules[0].id)!;
+    assert.equal(after.lastStatus, "ok");
+    assert.equal(after.runCount, 1);
+
+    const toggleRes = await orch.handleUiAction({
+      surfaceId: "team-bot-automation",
+      actionId: `toggle_automation:${rules[0].id}`,
+    });
+    assert.equal(toggleRes.ok, true);
+    assert.equal(orch.getAutomationStore().getRule(rules[0].id)?.enabled, false);
+
+    const delRes = await orch.handleUiAction({
+      surfaceId: "team-bot-automation",
+      actionId: `delete_automation:${rules[0].id}`,
+    });
+    assert.equal(delRes.ok, true);
+    assert.equal(orch.getAutomationStore().listRules().length, 0);
 
     store.close();
   } finally {
