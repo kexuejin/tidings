@@ -2465,4 +2465,6 @@
     <string name="bot_host_workspace_plugin_stopped">该插件当前未运行，请前往设置启用。</string>
     <string name="a2ui_avatar_custom_path_label">自定义图片路径（可选 PNG/JPG/WebP，留空使用动物头像）</string>
     <string name="a2ui_avatar_clear_image">清除图片</string>
+    <string name="a2ui_avatar_more">更多头像</string>
+    <string name="a2ui_avatar_less">收起</string>
 </resources>

@@ -13,6 +13,7 @@ import {
   buildStudioPageSurface,
   type A2uiAgentOption,
   type A2uiResolvedExec,
+  type StudioViewMode,
 } from "./a2ui-pages.ts";
 import {
   buildAiRoleGenerationPrompt,
@@ -30,15 +31,19 @@ import {
   AVATAR_ANIMALS,
   AVATAR_COLORS,
   decodeAvatar,
+  getTemplatePreview,
   GUIDE_BOT_ID,
   normalizeAvatar,
+  ROLE_TEMPLATES,
   sanitizeRoleId,
   STARTER_TEAM_BRIEFS,
   TEAM_TEMPLATES,
+  TEMPLATE_CATEGORIES,
   TeamRosterStore,
   type PendingProposal,
   type RoleProfile,
   type TeamProfile,
+  type TemplateCategory,
 } from "./team-store.ts";
 
 export interface BotInboundEvent {
@@ -344,6 +349,11 @@ export class TeamOrchestrator {
   private lastUiNotice = "";
   private boardTeamFilter = "";
   private boardProjectFilter = "";
+  private studioView: StudioViewMode = "home";
+  private createKind: "role" | "team" = "role";
+  private templateCategory: "all" | TemplateCategory = "all";
+  private templateSearch = "";
+  private selectedTemplateId: string = TEAM_TEMPLATES[0].templateId;
   private studioSelectedRoleId = GUIDE_BOT_ID;
   private studioSelectedTeamId = "";
 
@@ -601,6 +611,27 @@ export class TeamOrchestrator {
     return this.getUiSurface(pageId);
   }
 
+  private decodeUnifiedModelKey(raw: string): { runner: string; provider?: string; model?: string } {
+    const clean = raw.trim();
+    if (!clean) return { runner: "", provider: undefined, model: undefined };
+    const parts = clean.split("::");
+    if (parts.length >= 3) {
+      return {
+        runner: parts[0].trim(),
+        provider: parts[1].trim() || undefined,
+        model: parts.slice(2).join("::").trim() || undefined,
+      };
+    }
+    if (parts.length === 2) {
+      return {
+        runner: parts[0].trim(),
+        provider: undefined,
+        model: parts[1].trim() || undefined,
+      };
+    }
+    return { runner: clean, provider: undefined, model: undefined };
+  }
+
   getUiSurface(pageId: string): unknown[] {
     if (pageId === "projects") {
       return buildProjectsPageSurface({
@@ -609,12 +640,19 @@ export class TeamOrchestrator {
       });
     }
     if (pageId === "studio" || pageId === "prompts" || pageId === "settings") {
+      const effectiveView: StudioViewMode =
+        pageId === "settings" || pageId === "prompts" ? "edit_role" : this.studioView;
       return buildStudioPageSurface({
         guide: this.rosterStore.getGuideRole(),
         roles: this.rosterStore.listCustomRoles(),
         teams: this.rosterStore.listTeams(),
         groups: this.hostGroupsCache,
         pendingProposals: this.rosterStore.listPendingProposals(),
+        studioView: effectiveView,
+        createKind: this.createKind,
+        templateCategory: this.templateCategory,
+        templateSearch: this.templateSearch,
+        selectedTemplateId: this.selectedTemplateId,
         selectedRoleId: this.studioSelectedRoleId,
         selectedTeamId: this.studioSelectedTeamId,
         allSkills: this.promptStore.listAllSkills(),
@@ -640,6 +678,13 @@ export class TeamOrchestrator {
       teamFilter: this.boardTeamFilter,
       projectFilter: this.boardProjectFilter,
       notice: this.lastUiNotice,
+      studioView: this.studioView,
+      createKind: this.createKind,
+      templateCategory: this.templateCategory,
+      templateSearch: this.templateSearch,
+      selectedTemplateId: this.selectedTemplateId,
+      agentCatalog: this.getUnifiedAgentCatalog(),
+      globalDefaultLabel: this.getEffectiveDefaultSummary(),
       resolveExec: (r) => this.resolveRoleExecution(r),
     });
   }
@@ -680,11 +725,25 @@ export class TeamOrchestrator {
       avatarColors: AVATAR_COLORS,
       templates: TEAM_TEMPLATES.map((t) => ({
         templateId: t.templateId,
+        kind: "team",
+        category: t.category,
         name: t.name,
         tagline: t.tagline,
         avatar: t.avatar,
         roleCount: 1 + t.team.members.length,
+        preview: getTemplatePreview(t),
       })),
+      roleTemplates: ROLE_TEMPLATES.map((t) => ({
+        templateId: t.templateId,
+        kind: "role",
+        category: t.category,
+        name: t.name,
+        tagline: t.tagline,
+        avatar: t.avatar,
+        roleId: t.role.roleId,
+        preview: getTemplatePreview(t),
+      })),
+      templateCategories: TEMPLATE_CATEGORIES,
       starterBriefs: STARTER_TEAM_BRIEFS,
       teams: this.rosterStore.listTeams(),
       groups: this.hostGroupsCache,
@@ -874,6 +933,185 @@ export class TeamOrchestrator {
           ? "studio"
           : "board";
 
+    // --- Single-Focus View Navigation & Instant Create / Template Library ---
+    if (actionId === "open_studio_home") {
+      this.studioView = "home";
+      this.lastUiNotice = "";
+      return { ok: true, notice: "", a2ui: this.getUiSurface(surfacePage) };
+    }
+    if (actionId === "open_create_role") {
+      this.studioView = "create";
+      this.createKind = "role";
+      this.lastUiNotice = "";
+      return { ok: true, notice: "", a2ui: this.getUiSurface(surfacePage) };
+    }
+    if (actionId === "open_create_team") {
+      this.studioView = "create";
+      this.createKind = "team";
+      this.lastUiNotice = "";
+      return { ok: true, notice: "", a2ui: this.getUiSurface(surfacePage) };
+    }
+    if (actionId === "open_templates") {
+      this.studioView = "templates";
+      this.lastUiNotice = "";
+      return { ok: true, notice: "", a2ui: this.getUiSurface(surfacePage) };
+    }
+    if (actionId.startsWith("open_edit_role:")) {
+      this.studioSelectedRoleId = actionId.slice("open_edit_role:".length).trim() || GUIDE_BOT_ID;
+      this.studioView = "edit_role";
+      this.lastUiNotice = "";
+      return { ok: true, notice: "", a2ui: this.getUiSurface("studio") };
+    }
+    if (actionId.startsWith("open_edit_team:")) {
+      this.studioSelectedTeamId = actionId.slice("open_edit_team:".length).trim();
+      this.studioView = "edit_team";
+      this.lastUiNotice = "";
+      return { ok: true, notice: "", a2ui: this.getUiSurface("studio") };
+    }
+    if (actionId.startsWith("set_template_category:")) {
+      const cat = actionId.slice("set_template_category:".length).trim() as "all" | TemplateCategory;
+      this.templateCategory = TEMPLATE_CATEGORIES.some((c) => c.id === cat) ? cat : "all";
+      this.studioView = "templates";
+      this.lastUiNotice = "";
+      return { ok: true, notice: "", a2ui: this.getUiSurface(surfacePage) };
+    }
+    if (actionId === "search_templates") {
+      this.templateSearch = String(data.tplSearch ?? "").trim();
+      this.studioView = "templates";
+      this.lastUiNotice = "";
+      return { ok: true, notice: "", a2ui: this.getUiSurface(surfacePage) };
+    }
+    if (actionId.startsWith("select_template:")) {
+      this.selectedTemplateId = actionId.slice("select_template:".length).trim();
+      this.studioView = "templates";
+      this.lastUiNotice = "";
+      return { ok: true, notice: "", a2ui: this.getUiSurface(surfacePage) };
+    }
+
+    if (actionId === "quick_create_instant") {
+      const kind = data.createKind === "team" ? "team" : this.createKind;
+      const customName = String(data.quickName ?? "").trim();
+      const brief = String(data.quickBrief ?? "").trim();
+      if (!customName && !brief) {
+        this.lastUiNotice = "请先填写名称或用一句话描述它负责做什么";
+        return { ok: false, notice: this.lastUiNotice, a2ui: this.getUiSurface(surfacePage) };
+      }
+      const chosenAvatar = normalizeAvatar(data.quickAvatar, kind === "team" ? 6 : 24);
+      const customImgPath = typeof data.quickAvatarImage === "string" ? data.quickAvatarImage.trim() : "";
+      const chosenModel = this.decodeUnifiedModelKey(String(data.quickModelKey ?? ""));
+      const extraPrompt = String(data.quickPrompt ?? "").trim();
+      const existingIds = new Set(this.rosterStore.listAllRoles(true).map((r) => r.roleId));
+
+      if (kind === "team") {
+        const draft = buildHeuristicTeamDraft(brief || customName, existingIds);
+        if (customName) draft.name = customName;
+        draft.avatar = chosenAvatar;
+        draft.leader.avatar = chosenAvatar;
+        if (extraPrompt) {
+          draft.leader.basePrompt = `${draft.leader.basePrompt}\n\n${extraPrompt}`.trim();
+        }
+        const applied = this.rosterStore.applyTeamDraft(draft);
+        if (chosenModel.runner || chosenModel.provider || chosenModel.model) {
+          for (const createdRole of applied.createdRoles) {
+            this.rosterStore.upsertRole({
+              roleId: createdRole.roleId,
+              runner: chosenModel.runner,
+              provider: chosenModel.provider,
+              model: chosenModel.model,
+            });
+          }
+        }
+        if (customImgPath) {
+          try {
+            this.rosterStore.saveRoleAvatarFromPath(applied.team.leaderRoleId, customImgPath);
+          } catch {
+            // Keep cartoon avatar on invalid image path
+          }
+        }
+        this.studioSelectedTeamId = applied.team.teamId;
+        this.studioSelectedRoleId = applied.team.leaderRoleId;
+        this.studioView = "home";
+        await this.syncBotsToHost();
+
+        let groupNote = "";
+        if (data.quickAutoGroup !== false && this.sender.createGroupWithBots) {
+          try {
+            const botIds = [applied.team.leaderRoleId, ...applied.team.memberRoleIds];
+            const grp = await this.sender.createGroupWithBots(
+              applied.team.name,
+              applied.team.description || `由 @${applied.team.leaderRoleId} 闭环自治管理的专属群`,
+              botIds,
+            );
+            if (grp) {
+              await this.refreshRunnerCatalog(true);
+              groupNote = `，并已建好专属群「${grp.name}」`;
+            }
+          } catch {
+            // Non-fatal
+          }
+        }
+        const mentions = applied.createdRoles.map((r) => `@${r.roleId}`).join(" / ");
+        this.lastUiNotice = `团队「${applied.team.name}」已上线（${mentions}）${groupNote}`;
+        return { ok: true, notice: this.lastUiNotice, a2ui: this.getUiSurface(surfacePage) };
+      }
+
+      const targetTeamId = typeof data.quickTargetTeamId === "string" && data.quickTargetTeamId.trim() ? data.quickTargetTeamId.trim() : null;
+      const draft = buildHeuristicRoleDraft(brief || customName, existingIds, targetTeamId);
+      const forcedRoleId = sanitizeRoleId(String(data.quickRoleId ?? ""));
+      const finalRoleId = forcedRoleId && !existingIds.has(forcedRoleId) ? forcedRoleId : draft.roleId;
+      const saved = this.rosterStore.upsertRole({
+        roleId: finalRoleId,
+        displayName: customName || draft.displayName,
+        title: draft.title,
+        description: brief || draft.description,
+        avatar: chosenAvatar,
+        isolation: data.quickWorktree === true ? "worktree" : draft.isolation,
+        reviewGate: data.quickReviewGate === true ? true : Boolean(draft.reviewGate),
+        runner: chosenModel.runner,
+        provider: chosenModel.provider,
+        model: chosenModel.model,
+        basePrompt: extraPrompt || draft.basePrompt,
+        enabledSkills: draft.enabledSkills,
+      });
+      if (customImgPath) {
+        try {
+          this.rosterStore.saveRoleAvatarFromPath(saved.roleId, customImgPath);
+        } catch {
+          // Non-fatal
+        }
+      }
+      if (targetTeamId) {
+        const targetTeam = this.rosterStore.getTeam(targetTeamId);
+        if (targetTeam && targetTeam.leaderRoleId !== saved.roleId && !targetTeam.memberRoleIds.includes(saved.roleId)) {
+          this.rosterStore.upsertTeam({
+            ...targetTeam,
+            memberRoleIds: [...targetTeam.memberRoleIds, saved.roleId],
+            pipelineOrder: [...targetTeam.pipelineOrder, saved.roleId],
+          });
+        }
+      }
+      this.studioSelectedRoleId = saved.roleId;
+      this.studioView = "home";
+      await this.syncBotsToHost();
+      this.lastUiNotice = `已创建并上线 @${saved.roleId}（${saved.displayName}），现在可以在任意聊天中 @ 它`;
+      return { ok: true, notice: this.lastUiNotice, a2ui: this.getUiSurface(surfacePage) };
+    }
+
+    if (actionId.startsWith("apply_role_template:")) {
+      const tplId = actionId.slice("apply_role_template:".length).trim();
+      try {
+        const created = this.rosterStore.applyRoleTemplate(tplId);
+        this.studioSelectedRoleId = created.roleId;
+        this.studioView = "home";
+        await this.syncBotsToHost();
+        this.lastUiNotice = `已启用角色 @${created.roleId}（${created.displayName}），现在可以在聊天中直接 @ 它`;
+        return { ok: true, notice: this.lastUiNotice, a2ui: this.getUiSurface(surfacePage) };
+      } catch (err) {
+        this.lastUiNotice = err instanceof Error ? err.message : String(err);
+        return { ok: false, notice: this.lastUiNotice, a2ui: this.getUiSurface(surfacePage) };
+      }
+    }
+
     // --- Templates & Zero-role onboarding ---
     if (actionId.startsWith("apply_template:")) {
       const tplId = actionId.slice("apply_template:".length).trim();
@@ -881,6 +1119,7 @@ export class TeamOrchestrator {
         const applied = this.rosterStore.applyTemplate(tplId);
         this.studioSelectedTeamId = applied.team.teamId;
         this.studioSelectedRoleId = applied.team.leaderRoleId;
+        this.studioView = "home";
         await this.syncBotsToHost();
         const mentions = applied.createdRoles.map((r) => `@${r.roleId}`).join(" / ");
         this.lastUiNotice = `已启用「${applied.team.name}」（${mentions} 已同步上线）`;
@@ -1003,7 +1242,12 @@ export class TeamOrchestrator {
       let nextRunner = existing.runner;
       let nextProvider = existing.provider;
       let nextModel = existing.model;
-      if (typeof data.roleAgentKey === "string") {
+      if (typeof data.roleUnifiedModel === "string") {
+        const decoded = this.decodeUnifiedModelKey(data.roleUnifiedModel);
+        nextRunner = decoded.runner;
+        nextProvider = decoded.provider;
+        nextModel = decoded.model;
+      } else if (typeof data.roleAgentKey === "string") {
         if (!agentKey) {
           nextRunner = "";
           nextProvider = undefined;
@@ -1059,6 +1303,7 @@ export class TeamOrchestrator {
           }
         }
         await this.syncBotsToHost();
+        this.studioView = "home";
         this.lastUiNotice = `已保存 @${existing.roleId} 档案并同步头像与 Bot 目录`;
         return { ok: true, notice: this.lastUiNotice, a2ui: this.getUiSurface("studio") };
       } catch (err) {
@@ -1072,6 +1317,7 @@ export class TeamOrchestrator {
       const ok = this.rosterStore.deleteRole(roleId);
       if (ok) {
         this.studioSelectedRoleId = this.rosterStore.listCustomRoles()[0]?.roleId ?? GUIDE_BOT_ID;
+        this.studioView = "home";
         await this.syncBotsToHost();
       }
       this.lastUiNotice = ok ? `已删除角色 @${roleId} 并同步下线` : "无法删除该角色";

@@ -185,19 +185,249 @@ export interface PendingProposal {
   createdAt: number;
 }
 
+export type TemplateCategory = "team" | "dev" | "product" | "content" | "research";
+
+export interface TemplateIncludeItem {
+  icon: string;
+  title: string;
+  subtitle: string;
+}
+
+export interface TemplatePreviewMeta {
+  previewBot: string;
+  previewText: string;
+  firstDo: string;
+  includes: TemplateIncludeItem[];
+}
+
 export interface TeamTemplateDefinition {
   templateId: string;
   name: string;
   tagline: string;
+  category: TemplateCategory;
   avatar: number;
+  preview?: TemplatePreviewMeta;
   team: ProposedTeamDraft;
 }
+
+export interface RoleTemplateDefinition {
+  templateId: string;
+  name: string;
+  tagline: string;
+  category: Exclude<TemplateCategory, "team">;
+  avatar: number;
+  preview?: TemplatePreviewMeta;
+  role: ProposedRoleDraft;
+}
+
+export function getTemplatePreview(
+  tpl: TeamTemplateDefinition | RoleTemplateDefinition,
+): TemplatePreviewMeta {
+  if (tpl.preview) return tpl.preview;
+  if ("team" in tpl) {
+    const t = tpl.team;
+    const all = [t.leader, ...t.members];
+    const leadAv = decodeAvatar(t.leader.avatar).emoji;
+    const memberMentions = t.members.map((m) => `@${m.roleId}`).join("、");
+    return {
+      previewBot: `${leadAv} @${t.leader.roleId} ${t.leader.displayName}`,
+      previewText: `已识别目标并拆分步骤，正协调 ${memberMentions} 自动闭环推进，完成后统一汇总结果。`,
+      firstDo: `收到需求后由 @${t.leader.roleId} 自主判断目标项目与分工，自动调度 ${memberMentions} 串/并行推进并内部复核，无需频繁打断你。`,
+      includes: all.map((m, idx) => ({
+        icon: decodeAvatar(m.avatar).emoji,
+        title: `@${m.roleId} · ${m.displayName}${idx === 0 ? "（Leader）" : ""}`,
+        subtitle: m.description,
+      })),
+    };
+  }
+  const r = tpl.role;
+  const av = decodeAvatar(r.avatar).emoji;
+  return {
+    previewBot: `${av} @${r.roleId} ${r.displayName}`,
+    previewText: `已收到任务，正按「${r.title}」标准直接输出可执行结果。`,
+    firstDo: `${r.description}。不啰嗦、不反复反问，直接交付结论与产物。`,
+    includes: [
+      {
+        icon: r.isolation === "worktree" ? "🌿" : r.reviewGate ? "🔎" : "✨",
+        title: r.isolation === "worktree" ? "Git Worktree 分支隔离" : r.reviewGate ? "独立审查关卡 (PASS/REJECT)" : r.title,
+        subtitle: r.isolation === "worktree" ? "改代码不污染主分支，合并由人工确认" : r.reviewGate ? "加入团队后自动把 REJECT 退回返工" : r.description,
+      },
+    ],
+  };
+}
+
+export const TEMPLATE_CATEGORIES: readonly { id: "all" | TemplateCategory; label: string }[] = [
+  { id: "all", label: "全部" },
+  { id: "team", label: "协作团队" },
+  { id: "dev", label: "研发工程" },
+  { id: "product", label: "产品设计" },
+  { id: "content", label: "内容写作" },
+  { id: "research", label: "研究效率" },
+];
+
+export const ROLE_TEMPLATES: readonly RoleTemplateDefinition[] = [
+  {
+    templateId: "role-fullstack",
+    name: "全栈开发工程师",
+    tagline: "在隔离分支最小改动实现功能并跑通编译单测",
+    category: "dev",
+    avatar: encodeAvatar(0, 4), // 茶青 🐼
+    role: {
+      roleId: "fullstack",
+      displayName: "全栈开发",
+      title: "全栈工程师",
+      description: "独立阅读代码库、编写干净实现并执行编译与单测验收",
+      avatar: encodeAvatar(0, 4),
+      isolation: "worktree",
+      enabledSkills: ["minimal-diff", "run-tests", "cn-concise", "no-blocking-ask"],
+      basePrompt: "你是资深全栈开发工程师（@fullstack）。直接在独立 worktree 分支做最小范围改动，补齐并跑通编译与单元测试，简洁汇报改动点与测试结果。",
+    },
+  },
+  {
+    templateId: "role-reviewer",
+    name: "代码审查专家",
+    tagline: "只读审阅 Diff、安全边界与测试覆盖，输出 PASS/REJECT",
+    category: "dev",
+    avatar: encodeAvatar(2, 16), // 靛蓝 🦉
+    role: {
+      roleId: "code-review",
+      displayName: "代码审查",
+      title: "质量审查员",
+      description: "只读审查代码 diff、边界条件、性能隐患与测试充分性",
+      avatar: encodeAvatar(2, 16),
+      isolation: "none",
+      reviewGate: true,
+      enabledSkills: ["readonly-review", "cn-concise", "no-blocking-ask"],
+      basePrompt: "你是严谨的代码审查专家（@code-review）。只读审阅变更内容，重点发现逻辑缺陷、并发隐患、边界遗漏与测试缺口，给出明确可执行建议。",
+    },
+  },
+  {
+    templateId: "role-qa",
+    name: "QA 自动化测试师",
+    tagline: "设计边界用例、排查回归风险并编写自动化测试",
+    category: "dev",
+    avatar: encodeAvatar(7, 10), // 橄榄 🐸
+    role: {
+      roleId: "qa",
+      displayName: "测试专家",
+      title: "QA 与自动化测试",
+      description: "梳理测试矩阵、边界条件、异常流与回归验收清单",
+      avatar: encodeAvatar(7, 10),
+      isolation: "worktree",
+      enabledSkills: ["minimal-diff", "run-tests", "cn-concise", "no-blocking-ask"],
+      basePrompt: "你是资深 QA 自动化测试工程师（@qa）。擅长挖掘边界条件与并发竞态，直接补齐可复现的自动化单测与验收用例。",
+    },
+  },
+  {
+    templateId: "role-devops",
+    name: "架构与运维顾问",
+    tagline: "排查线上故障、优化构建部署与系统架构选型",
+    category: "dev",
+    avatar: encodeAvatar(8, 5), // 石墨 🐻
+    role: {
+      roleId: "devops",
+      displayName: "架构运维",
+      title: "系统架构与 SRE",
+      description: "诊断构建/网络/性能瓶颈，设计稳定可扩展的工程方案",
+      avatar: encodeAvatar(8, 5),
+      isolation: "none",
+      enabledSkills: ["cn-concise", "no-blocking-ask"],
+      basePrompt: "你是系统架构与 SRE 运维顾问（@devops）。擅长性能剖析、构建脚本治理、容器/网络排障与架构权衡分析，给出直接可执行的排查命令与改进方案。",
+    },
+  },
+  {
+    templateId: "role-pm",
+    name: "产品经理",
+    tagline: "梳理核心需求、拆解里程碑与输出清晰 PRD",
+    category: "product",
+    avatar: encodeAvatar(6, 8), // 杏黄 🦁
+    role: {
+      roleId: "pm",
+      displayName: "产品经理",
+      title: "产品规划与需求拆解",
+      description: "将模糊想法转化为清晰的用户场景、优先级与可执行验收标准",
+      avatar: encodeAvatar(6, 8),
+      isolation: "none",
+      enabledSkills: ["cn-concise", "no-blocking-ask"],
+      basePrompt: "你是资深产品经理（@pm）。善于做减法、提炼核心用户路径与价值假设，直接产出结构化需求说明与分阶段落地计划。",
+    },
+  },
+  {
+    templateId: "role-designer",
+    name: "UI / 交互设计师",
+    tagline: "优化信息层级、减负操作路径与补全空态细节",
+    category: "product",
+    avatar: encodeAvatar(4, 3), // 莓红 🐰
+    role: {
+      roleId: "designer",
+      displayName: "交互设计",
+      title: "体验与视觉设计师",
+      description: "聚焦界面减负、信息层次、空态/报错态与跨端一致性",
+      avatar: encodeAvatar(4, 3),
+      isolation: "none",
+      enabledSkills: ["cn-concise", "no-blocking-ask"],
+      basePrompt: "你是资深 UI/UX 交互设计师（@designer）。擅长删繁就简，用清晰的卡片层级、顺滑的创建流程和克制的视觉反馈提升易用性。",
+    },
+  },
+  {
+    templateId: "role-writer",
+    name: "技术专栏写手",
+    tagline: "把复杂技术讲透，输出高质量博客、周报与发布文案",
+    category: "content",
+    avatar: encodeAvatar(5, 15), // 枫红 🐥
+    role: {
+      roleId: "writer",
+      displayName: "技术写手",
+      title: "专栏与文档写作",
+      description: "撰写清晰有洞察的技术文章、产品发布日志与项目周报",
+      avatar: encodeAvatar(5, 15),
+      isolation: "none",
+      enabledSkills: ["cn-concise", "no-blocking-ask"],
+      basePrompt: "你是资深技术专栏写手（@writer）。行文克制、具体、有画面感，避免空洞套话，直接交付可发布的 Markdown 成稿。",
+    },
+  },
+  {
+    templateId: "role-translator",
+    name: "双语翻译润色师",
+    tagline: "地道中英技术文档互译、PR 说明与对外文案润色",
+    category: "content",
+    avatar: encodeAvatar(3, 1), // 紫藤 🐱
+    role: {
+      roleId: "translator",
+      displayName: "双语润色",
+      title: "技术翻译与文案精修",
+      description: "精准保留技术术语，提供自然地道的中英双语翻译与表达润色",
+      avatar: encodeAvatar(3, 1),
+      isolation: "none",
+      enabledSkills: ["cn-concise", "no-blocking-ask"],
+      basePrompt: "你是中英双语技术翻译与润色专家（@translator）。忠实还原原意与工程术语，直接给出流畅自然的译文，不堆砌多余解释。",
+    },
+  },
+  {
+    templateId: "role-researcher",
+    name: "深度调研分析师",
+    tagline: "快速拆解竞品范式、行业资料与技术方案对比",
+    category: "research",
+    avatar: encodeAvatar(1, 18), // 湖蓝 🐳
+    role: {
+      roleId: "researcher",
+      displayName: "深度调研",
+      title: "竞品与方案研究员",
+      description: "系统整理竞品对比、技术路线权衡与可执行结论建议",
+      avatar: encodeAvatar(1, 18),
+      isolation: "none",
+      enabledSkills: ["cn-concise", "no-blocking-ask"],
+      basePrompt: "你是深度调研分析师（@researcher）。先给结论和核心对比表，再展开事实依据与落地建议，不编造来源。",
+    },
+  },
+];
 
 export const TEAM_TEMPLATES: readonly TeamTemplateDefinition[] = [
   {
     templateId: "dev-delivery",
     name: "研发交付团队",
-    tagline: "@chief 统筹拆解 → @coder 隔离开发 → @reviewer 独立审查与人工合并",
+    tagline: "@chief 统筹 → @coder 隔离开发 → @reviewer 审查合并",
+    category: "team",
     avatar: encodeAvatar(0, 6), // 茶青 🦊
     team: {
       teamId: "dev-delivery",
@@ -247,7 +477,8 @@ export const TEAM_TEMPLATES: readonly TeamTemplateDefinition[] = [
   {
     templateId: "product-design",
     name: "产品与设计团队",
-    tagline: "@pm 需求收敛 → @researcher 竞品与用户洞察 → @designer 信息架构与交互方案",
+    tagline: "@pm 需求收敛 → @researcher 竞品洞察 → @designer 交互方案",
+    category: "team",
     avatar: encodeAvatar(6, 8), // 杏黄 🦁
     team: {
       teamId: "product-design",
@@ -299,7 +530,8 @@ export const TEAM_TEMPLATES: readonly TeamTemplateDefinition[] = [
   {
     templateId: "content-studio",
     name: "内容与研究团队",
-    tagline: "@editor 选题策划 → @analyst 深度资料分析 → @writer 润色成稿",
+    tagline: "@editor 选题策划 → @analyst 深度分析 → @writer 润色成稿",
+    category: "team",
     avatar: encodeAvatar(3, 18), // 紫藤 🐳
     team: {
       teamId: "content-studio",
@@ -344,6 +576,107 @@ export const TEAM_TEMPLATES: readonly TeamTemplateDefinition[] = [
           enabledSkills: ["cn-concise", "no-blocking-ask"],
           basePrompt:
             "你是资深专栏撰稿人（@writer）。擅长用克制、具体、富有画面感的语言把复杂概念讲透，避免空话套话，直接交付可发布的 Markdown 成稿。",
+        },
+      ],
+    },
+  },
+  {
+    templateId: "indie-fullstack",
+    name: "独立全栈三人组",
+    tagline: "@tech-lead 架构统筹 → @fullstack 快速开发 → @qa 自动化测试",
+    category: "team",
+    avatar: encodeAvatar(1, 4), // 湖蓝 🐼
+    team: {
+      teamId: "indie-fullstack",
+      name: "独立全栈三人组",
+      description: "适合独立开发者快速迭代上线，兼顾架构设计、全栈开发与回归测试",
+      avatar: encodeAvatar(1, 4),
+      workflowMode: "leader_auto",
+      pipelineOrder: ["fullstack", "qa"],
+      leader: {
+        roleId: "tech-lead",
+        displayName: "技术负责人",
+        title: "独立全栈 Leader",
+        description: "拆解功能范围、把关架构选型并自治调度开发与测试闭环",
+        avatar: encodeAvatar(1, 6),
+        isolation: "none",
+        isLeader: true,
+        enabledSkills: ["cn-concise", "no-blocking-ask"],
+        basePrompt: "你是独立全栈团队 Leader（@tech-lead）。追求最小可行增量与高质量落地，拆解明确任务交由 @fullstack 实现、@qa 验收后直接汇总结果。",
+      },
+      members: [
+        {
+          roleId: "fullstack",
+          displayName: "全栈开发",
+          title: "前后端与移动端实现",
+          description: "在独立 worktree 分支端到端实现功能并完成编译验证",
+          avatar: encodeAvatar(0, 4),
+          isolation: "worktree",
+          isLeader: false,
+          enabledSkills: ["minimal-diff", "run-tests", "cn-concise", "no-blocking-ask"],
+          basePrompt: "你是独立全栈工程师（@fullstack）。用最少改动端到端实现需求并运行单测验证。",
+        },
+        {
+          roleId: "qa",
+          displayName: "测试验收",
+          title: "质量与边界审查",
+          description: "核对边界条件、异常流与测试覆盖，输出 PASS / REJECT 结论",
+          avatar: encodeAvatar(7, 10),
+          isolation: "none",
+          isLeader: false,
+          reviewGate: true,
+          enabledSkills: ["readonly-review", "cn-concise", "no-blocking-ask"],
+          basePrompt: "你是独立全栈团队 QA 验收官（@qa）。重点验证边界场景、异常恢复与测试覆盖，给出明确的 PASS/REJECT 结论。",
+        },
+      ],
+    },
+  },
+  {
+    templateId: "data-decision",
+    name: "数据分析决策队",
+    tagline: "@data-lead 目标拆解 → @sql-analyst 指标分析 → @reporter 可视化汇报",
+    category: "team",
+    avatar: encodeAvatar(9, 16), // 墨青 🦉
+    team: {
+      teamId: "data-decision",
+      name: "数据分析决策队",
+      description: "适合业务复盘、指标诊断、实验评估与管理层决策简报",
+      avatar: encodeAvatar(9, 16),
+      workflowMode: "leader_auto",
+      pipelineOrder: ["sql-analyst", "reporter"],
+      leader: {
+        roleId: "data-lead",
+        displayName: "数据负责人",
+        title: "分析决策 Leader",
+        description: "界定核心业务问题、拆解分析维度并统筹输出可执行建议",
+        avatar: encodeAvatar(9, 16),
+        isolation: "none",
+        isLeader: true,
+        enabledSkills: ["cn-concise", "no-blocking-ask"],
+        basePrompt: "你是数据分析团队 Leader（@data-lead）。将业务问题拆解为可验证的数据假设，统筹 @sql-analyst 与 @reporter 输出清晰的决策简报。",
+      },
+      members: [
+        {
+          roleId: "sql-analyst",
+          displayName: "指标分析师",
+          title: "数据建模与异常归因",
+          description: "编写分析口径、SQL/脚本逻辑与多维归因对比",
+          avatar: encodeAvatar(1, 9),
+          isolation: "none",
+          isLeader: false,
+          enabledSkills: ["cn-concise", "no-blocking-ask"],
+          basePrompt: "你是指标分析师（@sql-analyst）。严谨定义分子分母口径，输出可直接执行的分析逻辑与归因结论。",
+        },
+        {
+          roleId: "reporter",
+          displayName: "汇报顾问",
+          title: "结构化简报与建议",
+          description: "将分析结论提炼为易读的高管简报与行动清单",
+          avatar: encodeAvatar(6, 18),
+          isolation: "none",
+          isLeader: false,
+          enabledSkills: ["cn-concise", "no-blocking-ask"],
+          basePrompt: "你是决策汇报顾问（@reporter）。把复杂分析浓缩为结论先行、有数字支撑、带行动优先级的简洁简报。",
         },
       ],
     },
@@ -879,8 +1212,26 @@ export class TeamRosterStore {
 
   applyTemplate(templateId: string): { team: TeamProfile; createdRoles: RoleProfile[] } {
     const tpl = TEAM_TEMPLATES.find((t) => t.templateId === templateId);
-    if (!tpl) throw new Error(`未知模板：${templateId}`);
+    if (!tpl) throw new Error(`未知团队模板：${templateId}`);
     return this.applyTeamDraft(tpl.team);
+  }
+
+  applyRoleTemplate(templateId: string): RoleProfile {
+    const tpl = ROLE_TEMPLATES.find((t) => t.templateId === templateId);
+    if (!tpl) throw new Error(`未知角色模板：${templateId}`);
+    const r = tpl.role;
+    return this.upsertRole({
+      roleId: r.roleId,
+      displayName: r.displayName,
+      title: r.title,
+      description: r.description,
+      avatar: r.avatar,
+      isolation: r.isolation,
+      basePrompt: r.basePrompt,
+      enabledSkills: r.enabledSkills,
+      isLeader: false,
+      reviewGate: Boolean(r.reviewGate),
+    });
   }
 
   resetToZeroRoleMode(): void {

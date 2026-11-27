@@ -1073,11 +1073,43 @@ test("autonomous closed-loop Supervisor: parallel_delegate, reviewGate rework wi
     assert.ok(ready.diffSummary?.includes("+autonomous-feature"));
     assert.ok(sender.messages.some((m) => m.text.includes("默认假设：默认兼容桌面与移动端配色")));
 
-    // 5. Studio page with host groups stays under 24 KiB
+    // 5. Studio page with host groups stays under 24 KiB, AND all single-focus views (create / templates / edit) work & stay under 24 KiB
     const studioA2ui = await orch.getUiSurfaceAsync("studio");
     assert.ok(JSON.stringify(studioA2ui).includes("一键建团队专属群"));
     assert.ok(JSON.stringify(studioA2ui).includes("拉整队进该群"));
     assert.ok(Buffer.byteLength(JSON.stringify(studioA2ui), "utf8") < 24 * 1024);
+
+    // 6. Test Orca-style single-focus create view + instant 1-step role creation + split-pane 14-item template gallery
+    const openCreate = await orch.handleUiAction({ surfaceId: "team-bot-studio", actionId: "open_create_role" });
+    assert.equal(openCreate.ok, true);
+    assert.ok(Buffer.byteLength(JSON.stringify(openCreate.a2ui), "utf8") < 24 * 1024);
+
+    const instantRole = await orch.handleUiAction({
+      surfaceId: "team-bot-studio",
+      actionId: "quick_create_instant",
+      dataModel: {
+        createKind: "role",
+        quickAvatar: 66,
+        quickName: "界面专家",
+        quickBrief: "专注 Android Compose 体验减负与动画优化",
+        quickModelKey: "t3code::antigravity::gemini-4-neon",
+      },
+    });
+    assert.equal(instantRole.ok, true, instantRole.notice);
+    const createdUiDev = orch.getRosterStore().listCustomRoles().find((r) => r.displayName === "界面专家");
+    assert.ok(createdUiDev && createdUiDev.avatar === 66 && createdUiDev.model === "gemini-4-neon");
+
+    const openTpls = await orch.handleUiAction({ surfaceId: "team-bot-studio", actionId: "open_templates" });
+    assert.equal(openTpls.ok, true);
+    assert.ok(JSON.stringify(openTpls.a2ui).includes("使用该团队模板并上线"));
+    assert.ok(Buffer.byteLength(JSON.stringify(openTpls.a2ui), "utf8") < 24 * 1024);
+
+    const applyRoleTpl = await orch.handleUiAction({
+      surfaceId: "team-bot-studio",
+      actionId: "apply_role_template:role-translator",
+    });
+    assert.equal(applyRoleTpl.ok, true, applyRoleTpl.notice);
+    assert.ok(orch.getRosterStore().getRole("translator"));
 
     store.close();
   } finally {

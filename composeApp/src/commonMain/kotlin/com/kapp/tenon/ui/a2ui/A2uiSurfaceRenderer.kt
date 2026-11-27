@@ -65,6 +65,8 @@ import com.kapp.tenon.feature.chat.MarkdownMessage
 import com.kapp.tenon.generated.resources.Res
 import com.kapp.tenon.generated.resources.a2ui_avatar_clear_image
 import com.kapp.tenon.generated.resources.a2ui_avatar_custom_path_label
+import com.kapp.tenon.generated.resources.a2ui_avatar_less
+import com.kapp.tenon.generated.resources.a2ui_avatar_more
 import com.kapp.tenon.generated.resources.a2ui_cancel_label
 import com.kapp.tenon.generated.resources.a2ui_confirm_label
 import com.kapp.tenon.generated.resources.a2ui_fallback_badge
@@ -1221,27 +1223,44 @@ private fun RenderNode(
             val previewBytes by produceState<ByteArray?>(initialValue = null, key1 = currentImagePath) {
                 value = loadA2uiAvatarBytes(currentImagePath.takeIf { it.isNotBlank() })
             }
+            var popoverOpen by remember(node.id) { mutableStateOf(false) }
+
+            val animalCount = AvatarPalette.ANIMAL_COUNT
+            val prevAnimalIdx = (currentAnimalIdx - 1 + animalCount) % animalCount
+            val nextAnimalIdx = (currentAnimalIdx + 1) % animalCount
 
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(spacing.sm),
             ) {
+                // Default compact row: clickable large cartoon avatar with edit badge + concise hint
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(spacing.md),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    PeerAvatar(
-                        name = previewName,
-                        isAgent = true,
-                        size = ComponentSizes.MessageAvatarPhone,
-                        avatar = currentAvatar,
-                        avatarBytes = previewBytes,
-                        shape = ShapeRoles.Avatar,
-                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(ShapeRoles.Avatar)
+                            .border(
+                                width = if (popoverOpen) spacing.xxs else 1.dp,
+                                color = if (popoverOpen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                shape = ShapeRoles.Avatar,
+                            )
+                            .clickable { popoverOpen = !popoverOpen },
+                    ) {
+                        PeerAvatar(
+                            name = previewName,
+                            isAgent = true,
+                            size = ComponentSizes.MessageAvatarPhone,
+                            avatar = currentAvatar,
+                            avatarBytes = previewBytes,
+                            shape = ShapeRoles.Avatar,
+                        )
+                    }
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(spacing.xs),
+                        verticalArrangement = Arrangement.spacedBy(spacing.xxs),
                     ) {
                         if (label.isNotBlank()) {
                             Text(
@@ -1251,99 +1270,177 @@ private fun RenderNode(
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
                         }
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(spacing.xs),
-                            verticalArrangement = Arrangement.spacedBy(spacing.xs),
-                        ) {
-                            AvatarPalette.COLORS.forEachIndexed { cIdx, color ->
-                                val selected = cIdx == currentColorIdx
-                                Box(
-                                    modifier = Modifier
-                                        .size(spacing.xl)
-                                        .clip(CircleShape)
-                                        .background(color.bg)
-                                        .border(
-                                            width = spacing.xxs,
-                                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                                            shape = CircleShape,
-                                        )
-                                        .clickable {
-                                            val encoded = AvatarPalette.encode(cIdx, currentAnimalIdx)
-                                            onDataChange(node.bindingPath, JsonPrimitive(encoded))
-                                        },
-                                )
-                            }
-                        }
-                    }
-                }
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(spacing.xs),
-                    verticalArrangement = Arrangement.spacedBy(spacing.xs),
-                ) {
-                    AvatarPalette.ANIMALS.forEachIndexed { aIdx, emoji ->
-                        val selected = aIdx == currentAnimalIdx
-                        Surface(
-                            shape = MaterialTheme.shapes.small,
-                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-                            border = BorderStroke(
-                                1.dp,
-                                if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                        AppOutlinedButton(
+                            text = stringResource(
+                                if (popoverOpen) Res.string.a2ui_avatar_less else Res.string.a2ui_avatar_more,
                             ),
-                            modifier = Modifier.clickable {
-                                val encoded = AvatarPalette.encode(currentColorIdx, aIdx)
-                                onDataChange(node.bindingPath, JsonPrimitive(encoded))
-                            },
-                        ) {
-                            Text(
-                                text = emoji,
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.padding(horizontal = spacing.sm, vertical = spacing.xs),
-                            )
-                        }
+                            onClick = { popoverOpen = !popoverOpen },
+                            size = AppButtonSize.Small,
+                        )
                     }
                 }
-                val imgPathBinding = node.imageBindingPath
-                if (imgPathBinding != null) {
-                    Column(
+
+                // Orca-inspired clean popover card: cartoon carousel + 10 color dots + custom image path
+                if (popoverOpen) {
+                    Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(spacing.xs),
+                        shape = LocalCardShape.current,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     ) {
-                        Text(
-                            text = stringResource(Res.string.a2ui_avatar_custom_path_label),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(spacing.xs),
-                            verticalAlignment = Alignment.CenterVertically,
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(spacing.md),
+                            verticalArrangement = Arrangement.spacedBy(spacing.md),
+                            horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Surface(
-                                shape = MaterialTheme.shapes.small,
-                                color = MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                modifier = Modifier.weight(1f),
+                            // Cartoon animal carousel (< prev | BIG CURRENT | next >)
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(spacing.md),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                BasicTextField(
-                                    value = currentImagePath,
-                                    onValueChange = { onDataChange(imgPathBinding, JsonPrimitive(it)) },
-                                    singleLine = true,
-                                    textStyle = MaterialTheme.typography.bodySmall.copy(
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                    ),
-                                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = spacing.sm, vertical = spacing.sm),
-                                )
-                            }
-                            if (currentImagePath.isNotBlank()) {
                                 AppOutlinedButton(
-                                    text = stringResource(Res.string.a2ui_avatar_clear_image),
-                                    onClick = { onDataChange(imgPathBinding, JsonPrimitive("")) },
+                                    text = "‹",
+                                    onClick = {
+                                        val encoded = AvatarPalette.encode(currentColorIdx, prevAnimalIdx)
+                                        onDataChange(node.bindingPath, JsonPrimitive(encoded))
+                                        node.imageBindingPath?.let { if (currentImagePath.isNotBlank()) onDataChange(it, JsonPrimitive("")) }
+                                    },
                                     size = AppButtonSize.Small,
                                 )
+                                Box(
+                                    modifier = Modifier
+                                        .graphicsLayer { alpha = 0.48f }
+                                        .clickable {
+                                            val encoded = AvatarPalette.encode(currentColorIdx, prevAnimalIdx)
+                                            onDataChange(node.bindingPath, JsonPrimitive(encoded))
+                                            node.imageBindingPath?.let { if (currentImagePath.isNotBlank()) onDataChange(it, JsonPrimitive("")) }
+                                        },
+                                ) {
+                                    PeerAvatar(
+                                        name = previewName,
+                                        isAgent = true,
+                                        size = ComponentSizes.MessageAvatar,
+                                        avatar = AvatarPalette.encode(currentColorIdx, prevAnimalIdx),
+                                        avatarBytes = null,
+                                        shape = ShapeRoles.Avatar,
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .clip(ShapeRoles.Avatar)
+                                        .border(spacing.xxs, MaterialTheme.colorScheme.primary, ShapeRoles.Avatar)
+                                        .padding(spacing.xxs),
+                                ) {
+                                    PeerAvatar(
+                                        name = previewName,
+                                        isAgent = true,
+                                        size = ComponentSizes.MessageAvatarPhone,
+                                        avatar = currentAvatar,
+                                        avatarBytes = previewBytes,
+                                        shape = ShapeRoles.Avatar,
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .graphicsLayer { alpha = 0.48f }
+                                        .clickable {
+                                            val encoded = AvatarPalette.encode(currentColorIdx, nextAnimalIdx)
+                                            onDataChange(node.bindingPath, JsonPrimitive(encoded))
+                                            node.imageBindingPath?.let { if (currentImagePath.isNotBlank()) onDataChange(it, JsonPrimitive("")) }
+                                        },
+                                ) {
+                                    PeerAvatar(
+                                        name = previewName,
+                                        isAgent = true,
+                                        size = ComponentSizes.MessageAvatar,
+                                        avatar = AvatarPalette.encode(currentColorIdx, nextAnimalIdx),
+                                        avatarBytes = null,
+                                        shape = ShapeRoles.Avatar,
+                                    )
+                                }
+                                AppOutlinedButton(
+                                    text = "›",
+                                    onClick = {
+                                        val encoded = AvatarPalette.encode(currentColorIdx, nextAnimalIdx)
+                                        onDataChange(node.bindingPath, JsonPrimitive(encoded))
+                                        node.imageBindingPath?.let { if (currentImagePath.isNotBlank()) onDataChange(it, JsonPrimitive("")) }
+                                    },
+                                    size = AppButtonSize.Small,
+                                )
+                            }
+
+                            // 10 color dots row
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+                                verticalArrangement = Arrangement.spacedBy(spacing.xs),
+                            ) {
+                                AvatarPalette.COLORS.forEachIndexed { cIdx, color ->
+                                    val selected = cIdx == currentColorIdx
+                                    Box(
+                                        modifier = Modifier
+                                            .size(spacing.xl)
+                                            .clip(CircleShape)
+                                            .background(color.bg)
+                                            .border(
+                                                width = spacing.xxs,
+                                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                                shape = CircleShape,
+                                            )
+                                            .clickable {
+                                                val encoded = AvatarPalette.encode(cIdx, currentAnimalIdx)
+                                                onDataChange(node.bindingPath, JsonPrimitive(encoded))
+                                                node.imageBindingPath?.let { if (currentImagePath.isNotBlank()) onDataChange(it, JsonPrimitive("")) }
+                                            },
+                                    )
+                                }
+                            }
+
+                            val imgPathBinding = node.imageBindingPath
+                            if (imgPathBinding != null) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(spacing.xs),
+                                ) {
+                                    Text(
+                                        text = stringResource(Res.string.a2ui_avatar_custom_path_label),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Surface(
+                                            shape = MaterialTheme.shapes.small,
+                                            color = MaterialTheme.colorScheme.surface,
+                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                            modifier = Modifier.weight(1f),
+                                        ) {
+                                            BasicTextField(
+                                                value = currentImagePath,
+                                                onValueChange = { onDataChange(imgPathBinding, JsonPrimitive(it)) },
+                                                singleLine = true,
+                                                textStyle = MaterialTheme.typography.bodySmall.copy(
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                ),
+                                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = spacing.sm, vertical = spacing.sm),
+                                            )
+                                        }
+                                        if (currentImagePath.isNotBlank()) {
+                                            AppOutlinedButton(
+                                                text = stringResource(Res.string.a2ui_avatar_clear_image),
+                                                onClick = { onDataChange(imgPathBinding, JsonPrimitive("")) },
+                                                size = AppButtonSize.Small,
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

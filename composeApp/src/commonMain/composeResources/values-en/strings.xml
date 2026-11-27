@@ -2270,4 +2270,6 @@ Collaboration channel connected; project directory events and progress will sync
     <string name="bot_host_workspace_plugin_stopped">This plugin is currently stopped. Enable it in Settings.</string>
     <string name="a2ui_avatar_custom_path_label">Custom image path (optional PNG/JPG/WebP; blank uses animal avatar)</string>
     <string name="a2ui_avatar_clear_image">Clear Image</string>
+    <string name="a2ui_avatar_more">More Avatars</string>
+    <string name="a2ui_avatar_less">Less</string>
 </resources>
