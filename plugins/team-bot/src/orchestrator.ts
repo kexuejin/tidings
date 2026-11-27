@@ -33,6 +33,7 @@ import {
   GUIDE_BOT_ID,
   normalizeAvatar,
   sanitizeRoleId,
+  STARTER_TEAM_BRIEFS,
   TEAM_TEMPLATES,
   TeamRosterStore,
   type PendingProposal,
@@ -81,6 +82,12 @@ export interface BotSyncSpec {
   commands: Array<{ name: string; description: string }>;
 }
 
+export interface HostGroupSummary {
+  groupId: string;
+  name: string;
+  seatedBotIds: string[];
+}
+
 export interface UiActionPayload {
   surfaceId?: string;
   actionId?: string;
@@ -90,6 +97,23 @@ export interface UiActionPayload {
 export interface BotSender {
   send(message: BotOutboundMessage): Promise<void>;
   syncBots?(bots: BotSyncSpec[]): Promise<void>;
+  listGroups?(): Promise<HostGroupSummary[]>;
+  seatBotsInGroup?(groupId: string, botIds: string[], action?: "add" | "remove"): Promise<{ ok: boolean; count: number }>;
+  createGroupWithBots?(name: string, description: string, botIds: string[]): Promise<HostGroupSummary | null>;
+}
+
+interface SupervisorLedgerEntry {
+  step: number;
+  roleId: string;
+  displayName: string;
+  taskBrief: string;
+  status: "done" | "waiting_human" | "failed" | "cancelled";
+  verdict?: "PASS" | "REJECT" | null;
+  issues?: string[];
+  summary: string;
+  branch?: string | null;
+  worktreePath?: string | null;
+  externalRef?: string | null;
 }
 
 export interface RoleDefinition {
@@ -315,6 +339,7 @@ export class TeamOrchestrator {
   private readonly cancelledConversations = new Set<string>();
   private readonly runnerTargetsCache = new Map<string, DiscoveredRunnerTarget[]>();
   private readonly runnerDefaultSelectionCache = new Map<string, { provider?: string; model?: string }>();
+  private hostGroupsCache: HostGroupSummary[] = [];
   private lastCatalogRefreshAt = 0;
   private lastUiNotice = "";
   private boardTeamFilter = "";
@@ -471,6 +496,13 @@ export class TeamOrchestrator {
         }
       }),
     );
+    if (this.sender.listGroups) {
+      try {
+        this.hostGroupsCache = await this.sender.listGroups();
+      } catch {
+        // Preserve group cache
+      }
+    }
     this.lastCatalogRefreshAt = Date.now();
   }
 
@@ -581,6 +613,7 @@ export class TeamOrchestrator {
         guide: this.rosterStore.getGuideRole(),
         roles: this.rosterStore.listCustomRoles(),
         teams: this.rosterStore.listTeams(),
+        groups: this.hostGroupsCache,
         pendingProposals: this.rosterStore.listPendingProposals(),
         selectedRoleId: this.studioSelectedRoleId,
         selectedTeamId: this.studioSelectedTeamId,
@@ -652,7 +685,9 @@ export class TeamOrchestrator {
         avatar: t.avatar,
         roleCount: 1 + t.team.members.length,
       })),
+      starterBriefs: STARTER_TEAM_BRIEFS,
       teams: this.rosterStore.listTeams(),
+      groups: this.hostGroupsCache,
       pendingProposals: this.rosterStore.listPendingProposals(),
       projects: this.projectStore.listProjects(),
       conversations: this.store.listKnownConversationIds(),
@@ -674,6 +709,7 @@ export class TeamOrchestrator {
           avatarFilePath: r.avatarFilePath,
           avatarUrl: r.avatarFilePath ? `/avatars/${encodeURIComponent(r.roleId)}?v=${r.createdAt}` : null,
           isLeader: r.isLeader,
+          reviewGate: Boolean(r.reviewGate),
           isBuiltinGuide: Boolean(r.isBuiltinGuide),
           runner: r.runner,
           effectiveRunner: resolved.runner,
@@ -866,6 +902,18 @@ export class TeamOrchestrator {
     }
 
     // --- AI Smart Role / Team Generation ---
+    if (actionId.startsWith("ai_starter_team:")) {
+      const presetId = actionId.slice("ai_starter_team:".length).trim();
+      const preset = STARTER_TEAM_BRIEFS.find((p) => p.id === presetId);
+      if (!preset) {
+        this.lastUiNotice = `未知示例模板：${presetId}`;
+        return { ok: false, notice: this.lastUiNotice, a2ui: this.getUiSurface(surfacePage) };
+      }
+      const proposal = await this.aiGenerateTeamDraft(preset.brief);
+      this.lastUiNotice = `已根据「${preset.label}」生成草案：${proposal.summary}，请点击「确认组建团队并上线」生效`;
+      return { ok: true, notice: this.lastUiNotice, a2ui: this.getUiSurface(surfacePage) };
+    }
+
     if (actionId === "ai_generate_role" || actionId === "ai_generate_team") {
       const brief = String(data.aiBrief ?? data.aiTeamBrief ?? "").trim();
       if (!brief) {
@@ -997,6 +1045,7 @@ export class TeamOrchestrator {
           description: typeof data.roleDesc === "string" ? data.roleDesc.trim() : existing.description,
           avatar: normalizeAvatar(data.roleAvatar, existing.avatar),
           isolation: typeof data.roleIsolation === "boolean" ? (data.roleIsolation ? "worktree" : "none") : existing.isolation,
+          reviewGate: typeof data.roleReviewGate === "boolean" ? data.roleReviewGate : existing.reviewGate,
           runner: nextRunner,
           provider: nextProvider,
           model: nextModel,
@@ -1069,6 +1118,7 @@ export class TeamOrchestrator {
         .split(/[,，\s]+/)
         .map((s) => sanitizeRoleId(s))
         .filter(Boolean);
+      const parsedSteps = Number(data.editTeamMaxSteps);
       try {
         const updated = this.rosterStore.upsertTeam({
           teamId,
@@ -1078,13 +1128,76 @@ export class TeamOrchestrator {
           leaderRoleId: sanitizeRoleId(String(data.editTeamLeaderId ?? existing.leaderRoleId)) || existing.leaderRoleId,
           memberRoleIds: members,
           workflowMode: data.editTeamWorkflow === "pipeline" ? "pipeline" : existing.workflowMode,
+          maxSteps: Number.isFinite(parsedSteps) && parsedSteps >= 2 ? parsedSteps : existing.maxSteps,
         });
         await this.syncBotsToHost();
-        this.lastUiNotice = `已更新团队「${updated.name}」`;
+        this.lastUiNotice = `已更新团队「${updated.name}」（自治上限 ${updated.maxSteps} 步）`;
         return { ok: true, notice: this.lastUiNotice, a2ui: this.getUiSurface("studio") };
       } catch (err) {
         this.lastUiNotice = err instanceof Error ? err.message : String(err);
         return { ok: false, notice: this.lastUiNotice, a2ui: this.getUiSurface("studio") };
+      }
+    }
+
+    if (actionId.startsWith("create_team_group:")) {
+      const teamId = actionId.slice("create_team_group:".length).trim();
+      const team = this.rosterStore.getTeam(teamId);
+      if (!team) {
+        this.lastUiNotice = "未找到该团队";
+        return { ok: false, notice: this.lastUiNotice, a2ui: this.getUiSurface(surfacePage) };
+      }
+      if (!this.sender.createGroupWithBots) {
+        this.lastUiNotice = "当前宿主未启用一键建群桥接";
+        return { ok: false, notice: this.lastUiNotice, a2ui: this.getUiSurface(surfacePage) };
+      }
+      try {
+        await this.syncBotsToHost();
+        const botIds = Array.from(new Set([team.leaderRoleId, ...team.memberRoleIds]));
+        const created = await this.sender.createGroupWithBots(
+          team.name,
+          team.description || `由 @${team.leaderRoleId} 统筹协作的团队专属群`,
+          botIds,
+        );
+        if (!created) {
+          this.lastUiNotice = "创建团队专属群失败";
+          return { ok: false, notice: this.lastUiNotice, a2ui: this.getUiSurface(surfacePage) };
+        }
+        await this.refreshRunnerCatalog(true);
+        this.lastUiNotice = `已创建专属群「${created.name}」，并拉入整队 ${botIds.map((id) => `@${id}`).join(" / ")}！请到左侧「会话」中直接开聊。`;
+        return { ok: true, notice: this.lastUiNotice, a2ui: this.getUiSurface(surfacePage) };
+      } catch (err) {
+        this.lastUiNotice = `建群失败：${err instanceof Error ? err.message : String(err)}`;
+        return { ok: false, notice: this.lastUiNotice, a2ui: this.getUiSurface(surfacePage) };
+      }
+    }
+
+    if (actionId.startsWith("seat_team_in_group:")) {
+      const teamId = actionId.slice("seat_team_in_group:".length).trim();
+      const team = this.rosterStore.getTeam(teamId);
+      const groupId = String(data.editTeamTargetGroupId ?? data.targetGroupId ?? "").trim();
+      if (!team) {
+        this.lastUiNotice = "未找到该团队";
+        return { ok: false, notice: this.lastUiNotice, a2ui: this.getUiSurface(surfacePage) };
+      }
+      if (!groupId) {
+        this.lastUiNotice = "请先选择一个目标群聊";
+        return { ok: false, notice: this.lastUiNotice, a2ui: this.getUiSurface(surfacePage) };
+      }
+      if (!this.sender.seatBotsInGroup) {
+        this.lastUiNotice = "当前宿主未启用一键入群桥接";
+        return { ok: false, notice: this.lastUiNotice, a2ui: this.getUiSurface(surfacePage) };
+      }
+      try {
+        await this.syncBotsToHost();
+        const botIds = Array.from(new Set([team.leaderRoleId, ...team.memberRoleIds]));
+        await this.sender.seatBotsInGroup(groupId, botIds, "add");
+        await this.refreshRunnerCatalog(true);
+        const grpName = this.hostGroupsCache.find((g) => g.groupId === groupId)?.name ?? groupId;
+        this.lastUiNotice = `已将「${team.name}」整队（${botIds.map((id) => `@${id}`).join(" / ")}）拉入群聊「${grpName}」`;
+        return { ok: true, notice: this.lastUiNotice, a2ui: this.getUiSurface(surfacePage) };
+      } catch (err) {
+        this.lastUiNotice = `拉群失败：${err instanceof Error ? err.message : String(err)}`;
+        return { ok: false, notice: this.lastUiNotice, a2ui: this.getUiSurface(surfacePage) };
       }
     }
 
@@ -1591,12 +1704,22 @@ export class TeamOrchestrator {
       try {
         const confirmed = this.rosterStore.confirmProposal(proposalId);
         await this.syncBotsToHost();
+        let autoSeatedNote = "";
+        if (event.conversationId.startsWith("group:") && this.sender.seatBotsInGroup) {
+          try {
+            const newIds = confirmed.createdRoles.map((r) => r.roleId);
+            await this.sender.seatBotsInGroup(event.conversationId, newIds, "add");
+            autoSeatedNote = "已自动拉入当前群聊，";
+          } catch {
+            // Non-fatal: bots are still synced globally.
+          }
+        }
         const mentions = confirmed.createdRoles
           .map((r) => `${decodeAvatar(r.avatar).emoji} \`@${r.roleId}\`（${r.displayName}）`)
           .join("、");
         const note = confirmed.team
-          ? `团队「${confirmed.team.name}」已正式上线！成员：${mentions}。现在可直接在聊天中 @ 它们协作。`
-          : `新角色已上线：${mentions}。现在可直接在聊天中 @ 它协作。`;
+          ? `团队「${confirmed.team.name}」已正式上线！成员：${mentions}。${autoSeatedNote}现在可直接在聊天中 @ 它们协作。`
+          : `新角色已上线：${mentions}。${autoSeatedNote}现在可直接在聊天中 @ 它协作。`;
         const surfId = event.surfaceId ?? existing?.surfaceId ?? `prop-${proposalId}`;
         await this.emit(replyBot, event.conversationId, note, event.messageId, `${event.eventId}:prop-ok`, {
           a2ui: buildProposalConfirmationA2ui({
@@ -1858,6 +1981,258 @@ export class TeamOrchestrator {
     await this.reportOutcome(role.roleId, event.conversationId, event.messageId, `${event.eventId}:single`, outcome, target);
   }
 
+  private buildSupervisorProtocolBlock(params: {
+    leader: RoleProfile;
+    team: TeamProfile | null;
+    members: RoleProfile[];
+    step: number;
+    maxSteps: number;
+    reworkCount: number;
+    maxRework: number;
+  }): string {
+    const { leader, team, members, step, maxSteps, reworkCount, maxRework } = params;
+    if (leader.isBuiltinGuide && !team) {
+      return [
+        "=== RUNTIME SUPERVISOR PROTOCOL (Guide Mode) ===",
+        "You are running inside Tenon's structured runtime. Return ONLY valid JSON matching the schema.",
+        "- Use `propose_team` or `propose_role` when the user wants to create a team/role (human confirms card before activation).",
+        "- Use `direct_reply` for greetings, questions, or guidance.",
+      ].join("\n");
+    }
+    return [
+      "=== RUNTIME AUTONOMOUS SUPERVISOR PROTOCOL ===",
+      `You are the closed-loop Supervisor for team "${team?.name ?? leader.displayName}" (step ${step}/${maxSteps}, internal rework ${reworkCount}/${maxRework}).`,
+      "Your persona defines your domain style; this runtime protocol governs autonomous execution:",
+      "1. L1 FULL AUTONOMY (NEVER ask the user): researching, reading code, planning, coding in worktree, running tests, independent code review, and dispatching internal rework when a reviewer returns REJECT.",
+      "2. L2 ASSUME & PROCEED (inform via `assumption`, NEVER block): if minor details are unspecified, pick the safest reasonable default and continue immediately.",
+      "3. L3 HARD HUMAN GATES ONLY: call `ask_user` ONLY when missing external secrets/credentials or facing a mutually exclusive business decision that cannot be inferred from repo/context. Do NOT ask permission to merge Git branches — the runtime automatically presents the Diff & Merge approval card once you call `finish`.",
+      "4. CLOSED-LOOP ACTIONS:",
+      "   - `delegate`: assign ONE crisp, context-isolated `task_prompt` to `target_role`. Their structured output will return to YOU in the next step so you can inspect, dispatch the next specialist (e.g. reviewer), request rework, or synthesize.",
+      "   - `parallel_delegate`: run 2~4 independent subtasks simultaneously via `parallel_tasks: [{ role, task_prompt }]`; all outputs return to YOU for synthesis or next step.",
+      "   - `finish`: once the Step Ledger satisfies the user's goal, synthesize all deliverables clearly in `reply`.",
+      "   - `direct_reply`: answer directly on step 1 when no team member is needed.",
+      "   - `pipeline`: optional shortcut for a fixed multi-stage sequence (`pipeline_roles`).",
+      "   - `propose_role` / `propose_team`: only when the user asks to add a new role or create a new team.",
+      `Available team members: ${members.map((m) => `@${m.roleId}`).join(", ") || "(none)"}`,
+    ].join("\n");
+  }
+
+  private buildIsolatedWorkerPrompt(params: {
+    worker: RoleProfile;
+    taskBrief: string;
+    originalGoal: string;
+    target: ResolvedProjectTarget;
+    ledger: SupervisorLedgerEntry[];
+    lastWorktreePath: string | null;
+    lastBranch: string | null;
+  }): string {
+    const { worker, taskBrief, originalGoal, target, ledger, lastWorktreePath, lastBranch } = params;
+    const recentArtifacts = ledger.slice(-4).map((e) => {
+      const tag = e.verdict ? `[${e.verdict}]` : `[${e.status}]`;
+      const branchNote = e.branch ? ` branch=${e.branch}` : "";
+      const issuesNote = e.issues && e.issues.length > 0 ? ` issues=${e.issues.join("; ")}` : "";
+      return `- Step ${e.step} @${e.roleId}(${e.displayName}) ${tag}${branchNote}: ${e.summary.slice(0, 320)}${issuesNote}`;
+    });
+    const sections = [
+      `Original user goal:\n${originalGoal}`,
+      `Assigned task from your Team Leader:\n${taskBrief}`,
+      recentArtifacts.length > 0 ? `Prior completed team deliverables (context-isolated):\n${recentArtifacts.join("\n")}` : "",
+      lastWorktreePath
+        ? `Active worktree path: ${lastWorktreePath}${lastBranch ? ` (branch: ${lastBranch})` : ""}`
+        : target.path
+          ? `Target project path: ${target.path} (baseBranch: ${target.baseBranch})`
+          : "",
+      worker.reviewGate
+        ? "Review gate mode: inspect actual deliverables/changes read-only and return structured PASS/REJECT verdict with concrete issues."
+        : "Worker autonomy rule: execute directly using reasonable engineering defaults. Do NOT ask the end user follow-up questions; if genuinely blocked by missing credentials or contradicting constraints, state `BLOCKED: <reason>` clearly for your Leader.",
+    ].filter(Boolean);
+    return this.composeRolePrompt(worker, sections.join("\n\n"), target);
+  }
+
+  private async executeAndRecordWorker(params: {
+    event: BotInboundEvent;
+    worker: RoleProfile;
+    step: number;
+    keySuffix: string;
+    taskBrief: string;
+    originalGoal: string;
+    target: ResolvedProjectTarget;
+    runId: string;
+    ledger: SupervisorLedgerEntry[];
+    lastWorktreePath: string | null;
+    lastBranch: string | null;
+  }): Promise<SupervisorLedgerEntry> {
+    const { event, worker, step, keySuffix, taskBrief, originalGoal, target, runId, ledger, lastWorktreePath, lastBranch } = params;
+    const prompt = this.buildIsolatedWorkerPrompt({
+      worker,
+      taskBrief,
+      originalGoal,
+      target,
+      ledger,
+      lastWorktreePath,
+      lastBranch,
+    });
+    const outcome = await this.executeRoleTurn({
+      conversationId: event.conversationId,
+      role: worker,
+      project: target,
+      runId,
+      prompt,
+      ...(worker.reviewGate ? { outputSchema: this.reviewSchema } : {}),
+    });
+
+    if (this.cancelledConversations.has(event.conversationId) || outcome.status === "cancelled") {
+      return {
+        step,
+        roleId: worker.roleId,
+        displayName: worker.displayName,
+        taskBrief,
+        status: "cancelled",
+        summary: "已中断",
+      };
+    }
+
+    if (worker.reviewGate && outcome.status === "done") {
+      const verdictObj =
+        outcome.structuredOutput && typeof outcome.structuredOutput === "object"
+          ? (outcome.structuredOutput as Record<string, unknown>)
+          : null;
+      const verdict: "PASS" | "REJECT" = verdictObj?.verdict === "PASS" ? "PASS" : "REJECT";
+      const summary =
+        typeof verdictObj?.summary === "string" && verdictObj.summary.trim()
+          ? verdictObj.summary.trim()
+          : outcome.text;
+      const issues = Array.isArray(verdictObj?.issues)
+        ? verdictObj.issues.filter((i): i is string => typeof i === "string")
+        : [];
+      await this.emit(
+        worker.roleId,
+        event.conversationId,
+        [`**审查结论：${verdict}**`, summary, ...(issues.length > 0 ? ["问题清单：", ...issues.map((i) => `- ${i}`)] : [])].join("\n"),
+        event.messageId,
+        `${event.eventId}:${keySuffix}`,
+      );
+      return {
+        step,
+        roleId: worker.roleId,
+        displayName: worker.displayName,
+        taskBrief,
+        status: "done",
+        verdict,
+        issues,
+        summary,
+        branch: outcome.branch,
+        worktreePath: outcome.worktreePath,
+        externalRef: outcome.externalRef,
+      };
+    }
+
+    await this.reportOutcome(worker.roleId, event.conversationId, event.messageId, `${event.eventId}:${keySuffix}`, outcome, target);
+    return {
+      step,
+      roleId: worker.roleId,
+      displayName: worker.displayName,
+      taskBrief,
+      status: outcome.status,
+      summary: outcome.error || outcome.question || outcome.text || "（完成，无文本输出）",
+      branch: outcome.branch,
+      worktreePath: outcome.worktreePath,
+      externalRef: outcome.externalRef,
+    };
+  }
+
+  private async finalizeSupervisorRun(params: {
+    event: BotInboundEvent;
+    leader: RoleProfile;
+    team: TeamProfile | null;
+    runId: string;
+    target: ResolvedProjectTarget;
+    ledger: SupervisorLedgerEntry[];
+    finalReply: string;
+    surfaceId: string;
+    surfaceOpened: boolean;
+    surfaceRev: number;
+    exhaustedBudget?: boolean;
+  }): Promise<void> {
+    const { event, leader, team, runId, target, ledger, finalReply, surfaceId, surfaceOpened, exhaustedBudget } = params;
+    let { surfaceRev } = params;
+    const hops = Math.max(1, ledger.length);
+    const lastBranch = [...ledger].reverse().find((e) => e.branch)?.branch ?? null;
+    const lastWorktreePath = [...ledger].reverse().find((e) => e.worktreePath)?.worktreePath ?? null;
+    const lastExternalRef = [...ledger].reverse().find((e) => e.externalRef)?.externalRef ?? null;
+    const lastReview = [...ledger].reverse().find((e) => e.verdict != null) ?? null;
+
+    let readyToMerge = false;
+    let diffSummary: string | null = null;
+    if (target.path && lastBranch && existsSync(target.path) && lastReview?.verdict !== "REJECT") {
+      diffSummary = computeGitDiffSummary(target.path, target.baseBranch, lastBranch);
+      if (diffSummary !== null || lastReview?.verdict === "PASS") {
+        readyToMerge = true;
+      }
+    }
+
+    const finalVerdict = readyToMerge
+      ? "READY_TO_MERGE"
+      : exhaustedBudget
+        ? "BUDGET_REACHED"
+        : lastReview?.verdict === "PASS"
+          ? "PASS"
+          : "DONE";
+
+    const closingText = readyToMerge
+      ? `${finalReply}\n\n改动位于分支 \`${lastBranch}\`，请查看 Diff 后决定是否合并到 \`${target.baseBranch}\`。`
+      : exhaustedBudget
+        ? `已达自治调度步数上限（${ledger.length} 步），自动收口汇报当前进展：\n${finalReply}`
+        : finalReply;
+
+    this.store.updateTaskRun(
+      runId,
+      {
+        roleId: leader.roleId,
+        lane: readyToMerge ? "review" : "done",
+        verdict: finalVerdict,
+        hops,
+        worktreePath: lastWorktreePath,
+        branch: lastBranch ?? lastWorktreePath,
+        externalRef: lastExternalRef,
+        diffSummary,
+        summary: closingText.slice(0, 220),
+        finishedAt: readyToMerge ? null : Date.now(),
+      },
+      {
+        at: Date.now(),
+        actor: `@${leader.roleId}`,
+        summary: readyToMerge
+          ? `闭环完成 · 待人工确认合并到 ${target.baseBranch}`
+          : exhaustedBudget
+            ? `达到自治步数上限自动收口`
+            : `自治闭环完成（${ledger.length} 步）`,
+      },
+    );
+
+    if (surfaceOpened || readyToMerge) {
+      surfaceRev += 1;
+      await this.emit(leader.roleId, event.conversationId, closingText, event.messageId, `${event.eventId}:sup-close`, {
+        a2ui: buildPipelineProgressA2ui({
+          surfaceId,
+          phase: readyToMerge ? "等待人工验收合并" : exhaustedBudget ? "已达步数上限自动收口" : "已完成",
+          progress: readyToMerge ? 90 : 100,
+          tone: readyToMerge ? "warning" : exhaustedBudget ? "warning" : "success",
+          summary: closingText.slice(0, 420),
+          teamName: team?.name,
+          projectName: target.name,
+          branch: lastBranch ?? lastWorktreePath,
+          diffSummary,
+          readyToMergeRunId: readyToMerge ? runId : null,
+          baseBranch: target.baseBranch,
+        }),
+        surfaceUpdate: { surfaceId, rev: surfaceRev },
+      });
+    } else {
+      await this.emit(leader.roleId, event.conversationId, closingText, event.messageId, `${event.eventId}:direct`);
+    }
+  }
+
   private async runLeaderOrGuideFlow(
     event: BotInboundEvent,
     leader: RoleProfile,
@@ -1873,6 +2248,8 @@ export class TeamOrchestrator {
     const leaderEff = this.resolveRoleExecution(leader);
     const runId = existingRunId ?? `run-${event.eventId}`;
     const initialTarget = this.toProjectTarget(explicitProject ?? null, explicitProject ? null : legacyPath);
+    const maxSteps = team?.maxSteps ?? Math.max(6, this.config.maxHops + 2);
+    const maxRework = team?.maxRework ?? 2;
 
     if (!existingRunId) {
       this.store.createTaskRun({
@@ -1882,7 +2259,7 @@ export class TeamOrchestrator {
         prompt: userText,
         roleId: leader.roleId,
         lane: "backlog",
-        maxHops: this.config.maxHops,
+        maxHops: Math.max(this.config.maxHops, maxSteps),
         modelLabel: leaderEff.displayLabel,
         teamId: team?.teamId ?? null,
         teamName: team?.name ?? null,
@@ -1899,7 +2276,10 @@ export class TeamOrchestrator {
     const rosterLines =
       memberProfiles.length > 0
         ? memberProfiles
-            .map((m) => `- @${m.roleId} (${m.displayName} · ${m.title}): ${m.description} [isolation=${m.isolation}]`)
+            .map(
+              (m) =>
+                `- @${m.roleId} (${m.displayName} · ${m.title}): ${m.description} [isolation=${m.isolation}${m.reviewGate ? ", reviewGate=true" : ""}]`,
+            )
             .join("\n")
         : "(no subordinate members yet; you may use propose_role / propose_team to help the user create them)";
     const existingAllIds = this.rosterStore.listAllRoles(true).map((r) => r.roleId);
@@ -1916,376 +2296,571 @@ export class TeamOrchestrator {
             .join("\n")
         : "(no prior turns)";
 
-    const routingPrompt = [
-      this.composeRolePrompt(leader, "", initialTarget),
-      team ? `Current Team: "${team.name}" (teamId="${team.teamId}", default pipeline=[${team.pipelineOrder.join(" -> ")}])` : `Mode: Built-in Onboarding Guide (@${GUIDE_BOT_ID})`,
-      `Available specialist roles: ${memberProfiles.map((m) => m.roleId).join(", ") || "(none)"}\n${rosterLines}`,
-      `Already occupied role IDs (do not reuse when proposing new roles): ${existingAllIds.join(", ")}`,
-      `Available projects:\n${projectsListBlock}`,
-      explicitProject
-        ? `Explicitly selected project: id="${explicitProject.id}" name="${explicitProject.name}" path="${explicitProject.path}"`
-        : legacyPath
-          ? `Conversation fallback project path: ${legacyPath}`
-          : `Explicitly selected project: None (infer from message/context; null for non-code tasks)`,
-      `Recent conversation context:\n${recentContextBlock}`,
-      `User request:\n${userText}`,
-      `IMPORTANT: Return ONLY your routing decision matching the JSON schema.`,
-    ].join("\n\n");
+    const surfaceId = `pipe-${event.eventId}`;
+    let surfaceOpened = false;
+    let surfaceRev = 0;
+    let target = initialTarget;
+    const ledger: SupervisorLedgerEntry[] = [];
+    let reworkCount = 0;
+    let lastLeaderReply = "";
 
-    const planOutcome = await this.executeRoleTurn({
-      conversationId: event.conversationId,
-      role: leader,
-      project: initialTarget.path ? initialTarget : this.toProjectTarget(null),
-      runId,
-      prompt: routingPrompt,
-      outputSchema: this.chiefSchema,
-    });
-    if (this.cancelledConversations.has(event.conversationId)) return;
+    for (let step = 1; step <= maxSteps; step += 1) {
+      if (this.cancelledConversations.has(event.conversationId)) return;
 
-    if (planOutcome.status !== "done") {
-      this.store.updateTaskRun(
-        runId,
-        {
-          lane: planOutcome.status === "waiting_human" ? "review" : "done",
-          verdict: planOutcome.status.toUpperCase(),
-          externalRef: planOutcome.externalRef,
-          summary: planOutcome.error || planOutcome.question || "统筹规划失败",
-          finishedAt: planOutcome.status === "waiting_human" ? null : Date.now(),
-        },
-        { at: Date.now(), actor: `@${leader.roleId}`, summary: `规划中止（${planOutcome.status}）` },
-      );
-      await this.reportOutcome(leader.roleId, event.conversationId, event.messageId, `${event.eventId}:plan-err`, planOutcome, initialTarget);
-      return;
-    }
+      const ledgerBlock =
+        ledger.length > 0
+          ? ledger
+              .map((e) => {
+                const vTag = e.verdict ? ` verdict=${e.verdict}` : "";
+                const bTag = e.branch ? ` branch=${e.branch}` : "";
+                const iTag = e.issues && e.issues.length > 0 ? ` issues=[${e.issues.join("; ")}]` : "";
+                return `- Step ${e.step} @${e.roleId}(${e.displayName}) status=${e.status}${vTag}${bTag}: ${e.summary.slice(0, 360)}${iTag}`;
+              })
+              .join("\n")
+          : "(none yet — decide the first step)";
 
-    const plan =
-      planOutcome.structuredOutput && typeof planOutcome.structuredOutput === "object"
-        ? (planOutcome.structuredOutput as Record<string, unknown>)
-        : null;
-    const action = typeof plan?.action === "string" ? plan.action : "direct_reply";
-    const leaderReply = typeof plan?.reply === "string" && plan.reply.trim() ? plan.reply.trim() : planOutcome.text;
+      const routingPrompt = [
+        this.composeRolePrompt(leader, "", target),
+        this.buildSupervisorProtocolBlock({
+          leader,
+          team,
+          members: memberProfiles,
+          step,
+          maxSteps,
+          reworkCount,
+          maxRework,
+        }),
+        team ? `Current Team: "${team.name}" (teamId="${team.teamId}", default pipeline=[${team.pipelineOrder.join(" -> ")}])` : `Mode: Built-in Onboarding Guide (@${GUIDE_BOT_ID})`,
+        `Available specialist roles: ${memberProfiles.map((m) => m.roleId).join(", ") || "(none)"}\n${rosterLines}`,
+        `Already occupied role IDs (do not reuse when proposing new roles): ${existingAllIds.join(", ")}`,
+        `Available projects:\n${projectsListBlock}`,
+        step === 1
+          ? explicitProject
+            ? `Explicitly selected project: id="${explicitProject.id}" name="${explicitProject.name}" path="${explicitProject.path}"`
+            : legacyPath
+              ? `Conversation fallback project path: ${legacyPath}`
+              : `Explicitly selected project: None (infer from message/context; null for non-code tasks)`
+          : target.path
+            ? `Active project for this run: id="${target.id ?? "ad-hoc"}" name="${target.name}" baseBranch="${target.baseBranch}" path="${target.path}"`
+            : `Active project for this run: None (non-code scratch conversation)`,
+        step === 1 ? `Recent conversation context:\n${recentContextBlock}` : "",
+        `Completed Step Ledger (${ledger.length} entries):\n${ledgerBlock}`,
+        `User request:\n${userText}`,
+        `IMPORTANT: Return ONLY your next Supervisor decision matching the JSON schema.`,
+      ]
+        .filter(Boolean)
+        .join("\n\n");
 
-    // --- Chat-native Role / Team Creation Proposals (human confirms card before going live) ---
-    if (action === "propose_role") {
-      const existingIds = new Set(existingAllIds);
-      const rawRole = plan?.proposed_role && typeof plan.proposed_role === "object"
-        ? (plan.proposed_role as Record<string, unknown>)
-        : null;
-      const roleDraft = rawRole
-        ? normalizeProposedRole(rawRole, existingIds, userText, team?.teamId ?? null)
-        : buildHeuristicRoleDraft(userText, existingIds, team?.teamId ?? null);
-      const surfaceId = `prop-role-${event.eventId}`;
-      const av = decodeAvatar(roleDraft.avatar);
-      const proposal = this.rosterStore.addProposal({
-        kind: "role",
+      const planOutcome = await this.executeRoleTurn({
         conversationId: event.conversationId,
-        surfaceId,
-        sourceBotId: leader.roleId,
-        summary: `${av.emoji} @${roleDraft.roleId}（${roleDraft.displayName} · ${roleDraft.title}）：${roleDraft.description}`,
-        roleDraft,
-      });
-      this.store.updateTaskRun(
+        role: leader,
+        project: target.path ? target : this.toProjectTarget(null),
         runId,
-        { lane: "review", verdict: "PROPOSAL_PENDING", hops: 1, summary: `已生成角色草案 @${roleDraft.roleId}，等待确认上线` },
-        { at: Date.now(), actor: `@${leader.roleId}`, summary: `发出角色确认卡 @${roleDraft.roleId}` },
-      );
-      await this.emit(leader.roleId, event.conversationId, leaderReply, event.messageId, `${event.eventId}:prop-role`, {
-        a2ui: buildProposalConfirmationA2ui({ surfaceId, proposal }),
-        surfaceUpdate: { surfaceId, rev: 1 },
+        prompt: routingPrompt,
+        outputSchema: this.chiefSchema,
       });
-      return;
-    }
+      if (this.cancelledConversations.has(event.conversationId)) return;
 
-    if (action === "propose_team") {
-      const existingIds = new Set(existingAllIds);
-      const rawTeam = plan?.proposed_team && typeof plan.proposed_team === "object"
-        ? (plan.proposed_team as Record<string, unknown>)
-        : null;
-      const teamDraft = rawTeam
-        ? normalizeProposedTeam(rawTeam, existingIds, userText)
-        : buildHeuristicTeamDraft(userText, existingIds);
-      const surfaceId = `prop-team-${event.eventId}`;
-      const rosterSummary = [teamDraft.leader, ...teamDraft.members]
-        .map((m) => `${decodeAvatar(m.avatar).emoji}@${m.roleId}(${m.displayName})`)
-        .join(" + ");
-      const proposal = this.rosterStore.addProposal({
-        kind: "team",
-        conversationId: event.conversationId,
-        surfaceId,
-        sourceBotId: leader.roleId,
-        summary: `团队「${teamDraft.name}」：${rosterSummary}`,
-        teamDraft,
-      });
-      this.store.updateTaskRun(
-        runId,
-        { lane: "review", verdict: "PROPOSAL_PENDING", hops: 1, summary: `已生成团队草案「${teamDraft.name}」，等待确认上线` },
-        { at: Date.now(), actor: `@${leader.roleId}`, summary: `发出团队确认卡「${teamDraft.name}」` },
-      );
-      await this.emit(leader.roleId, event.conversationId, leaderReply, event.messageId, `${event.eventId}:prop-team`, {
-        a2ui: buildProposalConfirmationA2ui({ surfaceId, proposal }),
-        surfaceUpdate: { surfaceId, rev: 1 },
-      });
-      return;
-    }
+      if (planOutcome.status !== "done") {
+        this.store.updateTaskRun(
+          runId,
+          {
+            lane: planOutcome.status === "waiting_human" ? "review" : "done",
+            verdict: planOutcome.status.toUpperCase(),
+            externalRef: planOutcome.externalRef,
+            summary: planOutcome.error || planOutcome.question || "统筹规划失败",
+            finishedAt: planOutcome.status === "waiting_human" ? null : Date.now(),
+          },
+          { at: Date.now(), actor: `@${leader.roleId}`, summary: `第 ${step} 步决策中止（${planOutcome.status}）` },
+        );
+        await this.reportOutcome(leader.roleId, event.conversationId, event.messageId, `${event.eventId}:plan-err-${step}`, planOutcome, target);
+        return;
+      }
 
-    // Resolve target project
-    let resolvedProjConfig: ProjectConfig | null = explicitProject ?? null;
-    if (!resolvedProjConfig && typeof plan?.project === "string" && plan.project.trim()) {
-      resolvedProjConfig = this.projectStore.matchReference(plan.project);
-    }
-    if (!resolvedProjConfig && plan?.project !== null) {
-      resolvedProjConfig = this.projectStore.inferUniqueMentionInText(userText);
-    }
-    const target = this.toProjectTarget(resolvedProjConfig, !resolvedProjConfig && plan?.project !== null ? legacyPath : null);
-    this.store.updateTaskRun(runId, { projectId: target.id, projectName: target.name, projectPath: target.path });
+      const plan =
+        planOutcome.structuredOutput && typeof planOutcome.structuredOutput === "object"
+          ? (planOutcome.structuredOutput as Record<string, unknown>)
+          : null;
+      const action = typeof plan?.action === "string" ? plan.action : ledger.length > 0 ? "finish" : "direct_reply";
+      const leaderReply = typeof plan?.reply === "string" && plan.reply.trim() ? plan.reply.trim() : planOutcome.text;
+      const assumption = typeof plan?.assumption === "string" && plan.assumption.trim() ? plan.assumption.trim() : "";
+      lastLeaderReply = leaderReply;
 
-    if (target.path) {
-      this.store.recordConversationTurn({
-        conversationId: event.conversationId,
-        messageId: `${event.messageId}:leader-plan`,
-        sender: `@${leader.roleId}`,
-        text: `${leaderReply} (project=${target.name ?? target.path})`,
-        projectId: target.id,
-        projectName: target.name,
-        projectPath: target.path,
-        taskRunId: runId,
-      });
-    }
+      // --- L3 Gate: Chat-native Role / Team Creation Proposals ---
+      if (action === "propose_role") {
+        const existingIds = new Set(existingAllIds);
+        const rawRole = plan?.proposed_role && typeof plan.proposed_role === "object"
+          ? (plan.proposed_role as Record<string, unknown>)
+          : null;
+        const roleDraft = rawRole
+          ? normalizeProposedRole(rawRole, existingIds, userText, team?.teamId ?? null)
+          : buildHeuristicRoleDraft(userText, existingIds, team?.teamId ?? null);
+        const propSurfaceId = `prop-role-${event.eventId}`;
+        const av = decodeAvatar(roleDraft.avatar);
+        const proposal = this.rosterStore.addProposal({
+          kind: "role",
+          conversationId: event.conversationId,
+          surfaceId: propSurfaceId,
+          sourceBotId: leader.roleId,
+          summary: `${av.emoji} @${roleDraft.roleId}（${roleDraft.displayName} · ${roleDraft.title}）：${roleDraft.description}`,
+          roleDraft,
+        });
+        this.store.updateTaskRun(
+          runId,
+          { lane: "review", verdict: "PROPOSAL_PENDING", hops: step, summary: `已生成角色草案 @${roleDraft.roleId}，等待确认上线` },
+          { at: Date.now(), actor: `@${leader.roleId}`, summary: `发出角色确认卡 @${roleDraft.roleId}` },
+        );
+        await this.emit(leader.roleId, event.conversationId, leaderReply, event.messageId, `${event.eventId}:prop-role`, {
+          a2ui: buildProposalConfirmationA2ui({ surfaceId: propSurfaceId, proposal }),
+          surfaceUpdate: { surfaceId: propSurfaceId, rev: 1 },
+        });
+        return;
+      }
 
-    if (action === "direct_reply") {
-      this.store.updateTaskRun(
-        runId,
-        { lane: "done", verdict: "DONE", hops: 1, summary: leaderReply.slice(0, 220), finishedAt: Date.now() },
-        { at: Date.now(), actor: `@${leader.roleId}`, summary: "直接回复完成" },
-      );
-      await this.emit(leader.roleId, event.conversationId, leaderReply, event.messageId, `${event.eventId}:direct`);
-      return;
-    }
+      if (action === "propose_team") {
+        const existingIds = new Set(existingAllIds);
+        const rawTeam = plan?.proposed_team && typeof plan.proposed_team === "object"
+          ? (plan.proposed_team as Record<string, unknown>)
+          : null;
+        const teamDraft = rawTeam
+          ? normalizeProposedTeam(rawTeam, existingIds, userText)
+          : buildHeuristicTeamDraft(userText, existingIds);
+        const propSurfaceId = `prop-team-${event.eventId}`;
+        const rosterSummary = [teamDraft.leader, ...teamDraft.members]
+          .map((m) => `${decodeAvatar(m.avatar).emoji}@${m.roleId}(${m.displayName})`)
+          .join(" + ");
+        const proposal = this.rosterStore.addProposal({
+          kind: "team",
+          conversationId: event.conversationId,
+          surfaceId: propSurfaceId,
+          sourceBotId: leader.roleId,
+          summary: `团队「${teamDraft.name}」：${rosterSummary}`,
+          teamDraft,
+        });
+        this.store.updateTaskRun(
+          runId,
+          { lane: "review", verdict: "PROPOSAL_PENDING", hops: step, summary: `已生成团队草案「${teamDraft.name}」，等待确认上线` },
+          { at: Date.now(), actor: `@${leader.roleId}`, summary: `发出团队确认卡「${teamDraft.name}」` },
+        );
+        await this.emit(leader.roleId, event.conversationId, leaderReply, event.messageId, `${event.eventId}:prop-team`, {
+          a2ui: buildProposalConfirmationA2ui({ surfaceId: propSurfaceId, proposal }),
+          surfaceUpdate: { surfaceId: propSurfaceId, rev: 1 },
+        });
+        return;
+      }
 
-    if (action === "ask_user") {
-      const q = typeof plan?.question === "string" && plan.question.trim() ? plan.question.trim() : leaderReply;
-      this.store.updateTaskRun(
-        runId,
-        { lane: "review", verdict: "WAITING_HUMAN", hops: 1, summary: `等待确认：${q.slice(0, 180)}` },
-        { at: Date.now(), actor: `@${leader.roleId}`, summary: "等待人工补充确认" },
-      );
-      await this.emit(leader.roleId, event.conversationId, `需要你确认：\n${q}`, event.messageId, `${event.eventId}:ask`);
-      return;
-    }
+      // Resolve target project on first step
+      if (step === 1) {
+        let resolvedProjConfig: ProjectConfig | null = explicitProject ?? null;
+        if (!resolvedProjConfig && typeof plan?.project === "string" && plan.project.trim()) {
+          resolvedProjConfig = this.projectStore.matchReference(plan.project);
+        }
+        if (!resolvedProjConfig && plan?.project !== null) {
+          resolvedProjConfig = this.projectStore.inferUniqueMentionInText(userText);
+        }
+        target = this.toProjectTarget(resolvedProjConfig, !resolvedProjConfig && plan?.project !== null ? legacyPath : null);
+        this.store.updateTaskRun(runId, { projectId: target.id, projectName: target.name, projectPath: target.path });
+        if (target.path) {
+          this.store.recordConversationTurn({
+            conversationId: event.conversationId,
+            messageId: `${event.messageId}:leader-plan`,
+            sender: `@${leader.roleId}`,
+            text: `${leaderReply} (project=${target.name ?? target.path})`,
+            projectId: target.id,
+            projectName: target.name,
+            projectPath: target.path,
+            taskRunId: runId,
+          });
+        }
+      }
 
-    const taskPrompt = typeof plan?.task_prompt === "string" && plan.task_prompt.trim() ? plan.task_prompt.trim() : userText;
-    const projectEcho = target.name ? `目标项目：\`${target.name}\`` : "无项目（纯对话）";
+      // --- Terminal Replies (`direct_reply` / `finish`) ---
+      if (action === "direct_reply" || action === "finish") {
+        await this.finalizeSupervisorRun({
+          event,
+          leader,
+          team,
+          runId,
+          target,
+          ledger,
+          finalReply: leaderReply,
+          surfaceId,
+          surfaceOpened,
+          surfaceRev,
+        });
+        return;
+      }
 
-    if (action === "dispatch") {
+      // --- L3 Gate: Genuine Blocker Question ---
+      if (action === "ask_user") {
+        const q = typeof plan?.question === "string" && plan.question.trim() ? plan.question.trim() : leaderReply;
+        this.store.updateTaskRun(
+          runId,
+          { lane: "review", verdict: "WAITING_HUMAN", hops: Math.max(1, ledger.length), summary: `等待确认：${q.slice(0, 180)}` },
+          { at: Date.now(), actor: `@${leader.roleId}`, summary: "触发 L3 门禁：等待人工补充确认" },
+        );
+        await this.emit(leader.roleId, event.conversationId, `需要你确认：\n${q}`, event.messageId, `${event.eventId}:ask-${step}`);
+        return;
+      }
+
+      const taskPrompt = typeof plan?.task_prompt === "string" && plan.task_prompt.trim() ? plan.task_prompt.trim() : userText;
+      const projectEcho = target.name ? `目标项目：\`${target.name}\`` : "无项目（纯对话）";
+
+      // --- Shortcut: Explicit Multi-Stage Pipeline (arbitrary length + review-gate rework + auto Diff merge gate) ---
+      if (action === "pipeline") {
+        const requestedPipeline = Array.isArray(plan?.pipeline_roles)
+          ? (plan!.pipeline_roles as unknown[])
+              .map((x) => (typeof x === "string" ? sanitizeRoleId(x) : ""))
+              .map((id) => this.rosterStore.getRole(id))
+              .filter((r): r is RoleProfile => Boolean(r && r.roleId !== leader.roleId))
+          : [];
+        const defaultPipeline = (team?.pipelineOrder ?? memberProfiles.map((m) => m.roleId))
+          .map((id) => this.rosterStore.getRole(id))
+          .filter((r): r is RoleProfile => Boolean(r && r.roleId !== leader.roleId));
+        const stages = requestedPipeline.length > 0 ? requestedPipeline : defaultPipeline;
+
+        if (stages.length === 0) {
+          await this.finalizeSupervisorRun({
+            event,
+            leader,
+            team,
+            runId,
+            target,
+            ledger,
+            finalReply: leaderReply,
+            surfaceId,
+            surfaceOpened,
+            surfaceRev,
+          });
+          return;
+        }
+        await this.runUnifiedStagePipeline({
+          event,
+          leader,
+          team,
+          stages,
+          runId,
+          target,
+          userText,
+          taskPrompt,
+          leaderReply,
+        });
+        return;
+      }
+
+      // --- Parallel Fan-Out (`parallel_delegate`) ---
+      if (action === "parallel_delegate") {
+        const rawTasks = Array.isArray(plan?.parallel_tasks) ? plan!.parallel_tasks : [];
+        const resolvedTasks: Array<{ worker: RoleProfile; brief: string }> = [];
+        const seenRole = new Set<string>();
+        for (const item of rawTasks.slice(0, 4)) {
+          if (!item || typeof item !== "object") continue;
+          const rec = item as Record<string, unknown>;
+          const rid = typeof rec.role === "string" ? sanitizeRoleId(rec.role) : "";
+          const brief = typeof rec.task_prompt === "string" && rec.task_prompt.trim() ? rec.task_prompt.trim() : taskPrompt;
+          const worker =
+            memberProfiles.find((m) => m.roleId === rid) ??
+            (rid ? this.rosterStore.getRole(rid) : null);
+          if (worker && worker.roleId !== leader.roleId && !seenRole.has(worker.roleId)) {
+            seenRole.add(worker.roleId);
+            resolvedTasks.push({ worker, brief });
+          }
+        }
+        if (resolvedTasks.length === 0) {
+          await this.finalizeSupervisorRun({
+            event,
+            leader,
+            team,
+            runId,
+            target,
+            ledger,
+            finalReply: leaderReply,
+            surfaceId,
+            surfaceOpened,
+            surfaceRev,
+          });
+          return;
+        }
+
+        const parallelLabels = resolvedTasks.map((t) => `@${t.worker.roleId}`).join(" + ");
+        const progressPct = Math.min(85, Math.round((step / maxSteps) * 80) + 10);
+        const assumptionNote = assumption ? `\n（默认假设：${assumption}）` : "";
+        surfaceRev += 1;
+        surfaceOpened = true;
+        this.store.updateTaskRun(
+          runId,
+          {
+            roleId: resolvedTasks[0].worker.roleId,
+            lane: "developing",
+            hops: ledger.length + resolvedTasks.length,
+            summary: `第 ${step} 步并行调度：${parallelLabels}…`,
+          },
+          { at: Date.now(), actor: `@${leader.roleId}`, summary: `并行派单 ${parallelLabels}` },
+        );
+        await this.emit(
+          leader.roleId,
+          event.conversationId,
+          `${leaderReply}${assumptionNote}\n→ ${projectEcho} · 并行调度 ${resolvedTasks.map((t) => `\`@${t.worker.roleId}\``).join(" + ")}…`,
+          event.messageId,
+          `${event.eventId}:par-${step}`,
+          {
+            a2ui: buildPipelineProgressA2ui({
+              surfaceId,
+              phase: `并行执行 ${parallelLabels}`,
+              progress: progressPct,
+              tone: "primary",
+              summary: `${leaderReply}${assumptionNote}`,
+              teamName: team?.name,
+              projectName: target.name,
+              running: true,
+            }),
+            surfaceUpdate: { surfaceId, rev: surfaceRev },
+          },
+        );
+
+        const prevWorktree = [...ledger].reverse().find((e) => e.worktreePath)?.worktreePath ?? null;
+        const prevBranch = [...ledger].reverse().find((e) => e.branch)?.branch ?? null;
+        const outcomes = await Promise.all(
+          resolvedTasks.map((item, idx) =>
+            this.executeAndRecordWorker({
+              event,
+              worker: item.worker,
+              step,
+              keySuffix: `par-${step}-${idx}-${item.worker.roleId}`,
+              taskBrief: item.brief,
+              originalGoal: userText,
+              target,
+              runId,
+              ledger,
+              lastWorktreePath: prevWorktree,
+              lastBranch: prevBranch,
+            }),
+          ),
+        );
+        if (this.cancelledConversations.has(event.conversationId)) return;
+        ledger.push(...outcomes);
+        for (const entry of outcomes) {
+          if (entry.verdict === "REJECT") reworkCount += 1;
+          this.store.updateTaskRun(
+            runId,
+            {
+              worktreePath: entry.worktreePath ?? undefined,
+              branch: entry.branch ?? undefined,
+              externalRef: entry.externalRef ?? undefined,
+              summary: `@${entry.roleId} 完成：${entry.summary.slice(0, 140)}`,
+            },
+            { at: Date.now(), actor: `@${entry.roleId}`, summary: `并行子任务完成（${entry.verdict ?? entry.status}）` },
+          );
+        }
+        continue;
+      }
+
+      // --- Closed-Loop `delegate` (returns to Leader) or Legacy 1-Hop `dispatch` ---
       const requestedRoleId = typeof plan?.target_role === "string" ? sanitizeRoleId(plan.target_role) : "";
       const worker =
         memberProfiles.find((m) => m.roleId === requestedRoleId) ??
         (requestedRoleId ? this.rosterStore.getRole(requestedRoleId) : null) ??
         memberProfiles[0];
-      if (!worker) {
-        this.store.updateTaskRun(runId, { lane: "done", verdict: "DONE", finishedAt: Date.now(), summary: leaderReply });
-        await this.emit(leader.roleId, event.conversationId, leaderReply, event.messageId, `${event.eventId}:no-worker`);
+      if (!worker || worker.roleId === leader.roleId) {
+        await this.finalizeSupervisorRun({
+          event,
+          leader,
+          team,
+          runId,
+          target,
+          ledger,
+          finalReply: leaderReply,
+          surfaceId,
+          surfaceOpened,
+          surfaceRev,
+        });
         return;
       }
+
       const workerEff = this.resolveRoleExecution(worker);
+      const progressPct = Math.min(85, Math.round((step / maxSteps) * 80) + 10);
+      const assumptionNote = assumption ? `\n（默认假设：${assumption}）` : "";
+      const nextLane: TaskLane = worker.reviewGate ? "review" : "developing";
       this.store.updateTaskRun(
         runId,
         {
           roleId: worker.roleId,
-          lane: worker.enabledSkills.includes("readonly-review") ? "review" : "developing",
-          hops: 1,
+          lane: nextLane,
+          hops: ledger.length + 1,
           modelLabel: workerEff.displayLabel,
-          summary: `${projectEcho} · ${leaderReply} → 派单给 @${worker.roleId}`,
+          summary: `第 ${step} 步 · @${worker.roleId}（${worker.displayName}）执行中…`,
         },
-        { at: Date.now(), actor: `@${leader.roleId}`, summary: `派单给 @${worker.roleId}（${projectEcho}）` },
+        { at: Date.now(), actor: `@${leader.roleId}`, summary: `第 ${step} 步派单给 @${worker.roleId}（${projectEcho}）` },
       );
-      await this.emit(leader.roleId, event.conversationId, `${leaderReply}\n→ ${projectEcho} · 派单给 \`@${worker.roleId}\`（${worker.displayName}）执行中…`, event.messageId, `${event.eventId}:dispatch-ack`);
-      const workerOutcome = await this.executeRoleTurn({
-        conversationId: event.conversationId,
-        role: worker,
-        project: target,
+
+      if (action === "delegate") {
+        surfaceRev += 1;
+        surfaceOpened = true;
+        await this.emit(
+          leader.roleId,
+          event.conversationId,
+          `${leaderReply}${assumptionNote}\n→ ${projectEcho} · 交由 \`@${worker.roleId}\`（${worker.displayName}）执行…`,
+          event.messageId,
+          `${event.eventId}:del-${step}`,
+          {
+            a2ui: buildPipelineProgressA2ui({
+              surfaceId,
+              phase: `第 ${step} 步 · @${worker.roleId}`,
+              progress: progressPct,
+              tone: "primary",
+              summary: `${leaderReply}${assumptionNote}`,
+              teamName: team?.name,
+              projectName: target.name,
+              branch: [...ledger].reverse().find((e) => e.branch)?.branch ?? null,
+              running: true,
+            }),
+            surfaceUpdate: { surfaceId, rev: surfaceRev },
+          },
+        );
+      } else {
+        await this.emit(
+          leader.roleId,
+          event.conversationId,
+          `${leaderReply}${assumptionNote}\n→ ${projectEcho} · 派单给 \`@${worker.roleId}\`（${worker.displayName}）执行中…`,
+          event.messageId,
+          `${event.eventId}:dispatch-ack-${step}`,
+        );
+      }
+
+      const prevWorktree = [...ledger].reverse().find((e) => e.worktreePath)?.worktreePath ?? null;
+      const prevBranch = [...ledger].reverse().find((e) => e.branch)?.branch ?? null;
+      const entry = await this.executeAndRecordWorker({
+        event,
+        worker,
+        step,
+        keySuffix: `step-${step}-${worker.roleId}`,
+        taskBrief: taskPrompt,
+        originalGoal: userText,
+        target,
         runId,
-        prompt: this.composeRolePrompt(worker, taskPrompt, target),
+        ledger,
+        lastWorktreePath: prevWorktree,
+        lastBranch: prevBranch,
       });
       if (this.cancelledConversations.has(event.conversationId)) return;
-      const doneLane: TaskLane = workerOutcome.status === "waiting_human" ? "review" : "done";
-      const verdict = workerOutcome.status === "done" ? "DONE" : workerOutcome.status.toUpperCase();
+
+      ledger.push(entry);
+      if (entry.verdict === "REJECT") reworkCount += 1;
       this.store.updateTaskRun(
         runId,
         {
-          lane: doneLane,
-          verdict,
-          worktreePath: workerOutcome.worktreePath,
-          branch: workerOutcome.branch ?? workerOutcome.worktreePath ?? null,
-          externalRef: workerOutcome.externalRef,
-          summary: (workerOutcome.error || workerOutcome.text || "执行完成").slice(0, 220),
-          finishedAt: doneLane === "done" ? Date.now() : null,
+          worktreePath: entry.worktreePath ?? prevWorktree,
+          branch: entry.branch ?? prevBranch,
+          externalRef: entry.externalRef ?? undefined,
+          summary: `@${worker.roleId}：${entry.summary.slice(0, 180)}`,
         },
-        { at: Date.now(), actor: `@${worker.roleId}`, summary: `执行完成（${verdict}）` },
+        { at: Date.now(), actor: `@${worker.roleId}`, summary: `第 ${step} 步完成（${entry.verdict ?? entry.status}）` },
       );
-      await this.reportOutcome(worker.roleId, event.conversationId, event.messageId, `${event.eventId}:worker`, workerOutcome, target);
-      return;
+
+      // Legacy 1-hop `dispatch` finishes immediately (with auto diff merge check if a branch was modified)
+      if (action === "dispatch" && step === 1) {
+        if (entry.status === "waiting_human") {
+          this.store.updateTaskRun(runId, { lane: "review", verdict: "WAITING_HUMAN", finishedAt: null });
+          return;
+        }
+        if (target.path && entry.branch && existsSync(target.path)) {
+          await this.finalizeSupervisorRun({
+            event,
+            leader,
+            team,
+            runId,
+            target,
+            ledger,
+            finalReply: `@${worker.roleId} 已完成任务。`,
+            surfaceId,
+            surfaceOpened,
+            surfaceRev,
+          });
+        } else {
+          const verdict = entry.status === "done" ? "DONE" : entry.status.toUpperCase();
+          this.store.updateTaskRun(runId, {
+            lane: "done",
+            verdict,
+            finishedAt: Date.now(),
+            summary: entry.summary.slice(0, 220),
+          });
+        }
+        return;
+      }
+
+      // Rework safety fuse inside closed loop
+      if (entry.verdict === "REJECT" && reworkCount > maxRework) {
+        await this.finalizeSupervisorRun({
+          event,
+          leader,
+          team,
+          runId,
+          target,
+          ledger,
+          finalReply: `内部审查返工已达上限（${maxRework} 轮），最后一次审查意见：${entry.summary}`,
+          surfaceId,
+          surfaceOpened,
+          surfaceRev,
+          exhaustedBudget: true,
+        });
+        return;
+      }
+
+      // Loop continues back to Leader to observe `ledger` and autonomously decide the next step!
     }
 
-    // --- Dynamic Multi-Team Pipeline ---
-    const requestedPipeline = Array.isArray(plan?.pipeline_roles)
-      ? (plan!.pipeline_roles as unknown[])
-          .map((x) => (typeof x === "string" ? sanitizeRoleId(x) : ""))
-          .map((id) => this.rosterStore.getRole(id))
-          .filter((r): r is RoleProfile => Boolean(r && r.roleId !== leader.roleId))
-      : [];
-    const defaultPipeline = (team?.pipelineOrder ?? memberProfiles.map((m) => m.roleId))
-      .map((id) => this.rosterStore.getRole(id))
-      .filter((r): r is RoleProfile => Boolean(r && r.roleId !== leader.roleId));
-    const stages = requestedPipeline.length > 0 ? requestedPipeline : defaultPipeline;
-
-    if (stages.length === 0) {
-      this.store.updateTaskRun(runId, { lane: "done", verdict: "DONE", finishedAt: Date.now(), summary: leaderReply });
-      await this.emit(leader.roleId, event.conversationId, leaderReply, event.messageId, `${event.eventId}:no-stages`);
-      return;
-    }
-
-    const lastStage = stages[stages.length - 1];
-    const isCodeReviewPipeline =
-      stages.length === 2 &&
-      (lastStage.roleId === "reviewer" || lastStage.enabledSkills.includes("readonly-review"));
-
-    if (isCodeReviewPipeline) {
-      await this.runCodeReviewPipeline({
-        event,
-        leader,
-        team,
-        coder: stages[0],
-        reviewer: stages[1],
-        runId,
-        target,
-        userText,
-        taskPrompt,
-        leaderReply,
-      });
-    } else {
-      await this.runSequentialStagePipeline({
-        event,
-        leader,
-        team,
-        stages,
-        runId,
-        target,
-        taskPrompt,
-        leaderReply,
-      });
-    }
+    // Step budget exhausted: gracefully summarize and surface any diff merge gate.
+    const fallbackSummary =
+      ledger.length > 0
+        ? ledger.map((e) => `- @${e.roleId}：${e.summary.slice(0, 120)}`).join("\n")
+        : lastLeaderReply || "任务已结束。";
+    await this.finalizeSupervisorRun({
+      event,
+      leader,
+      team,
+      runId,
+      target,
+      ledger,
+      finalReply: fallbackSummary,
+      surfaceId,
+      surfaceOpened,
+      surfaceRev,
+      exhaustedBudget: true,
+    });
   }
 
-  private async runSequentialStagePipeline(params: {
+  /**
+   * Unified arbitrary-length stage pipeline (e.g. coder->reviewer, researcher->coder->reviewer, researcher->designer):
+   * - Supports any number of stages (not limited to 2).
+   * - Any stage with `reviewGate=true` runs structured PASS/REJECT review and automatically bounces back to its
+   *   preceding producing stage on REJECT, bounded by `config.maxHops`.
+   * - Whenever ANY stage produces a real Git worktree branch diff on `target.path`, finishes cleanly at `READY_TO_MERGE`.
+   */
+  private async runUnifiedStagePipeline(params: {
     event: BotInboundEvent;
     leader: RoleProfile;
     team: TeamProfile | null;
     stages: RoleProfile[];
     runId: string;
     target: ResolvedProjectTarget;
-    taskPrompt: string;
-    leaderReply: string;
-  }): Promise<void> {
-    const { event, leader, team, stages, runId, target, taskPrompt, leaderReply } = params;
-    const surfaceId = `pipe-${event.eventId}`;
-    const routeChain = stages.map((s) => `\`@${s.roleId}\``).join(" → ");
-    await this.emit(
-      leader.roleId,
-      event.conversationId,
-      `${leaderReply}\n→ 启动协作接力：${routeChain}`,
-      event.messageId,
-      `${event.eventId}:seq-ack`,
-      {
-        a2ui: buildPipelineProgressA2ui({
-          surfaceId,
-          phase: `执行中 @${stages[0].roleId}`,
-          progress: 20,
-          tone: "primary",
-          summary: leaderReply,
-          teamName: team?.name,
-          projectName: target.name,
-          running: true,
-        }),
-        surfaceUpdate: { surfaceId, rev: 1 },
-      },
-    );
-
-    let carryInput = taskPrompt;
-    let hops = 0;
-    let lastText = "";
-    for (let i = 0; i < stages.length; i += 1) {
-      if (this.cancelledConversations.has(event.conversationId)) return;
-      const stage = stages[i];
-      hops += 1;
-      const eff = this.resolveRoleExecution(stage);
-      this.store.updateTaskRun(
-        runId,
-        { roleId: stage.roleId, lane: i === stages.length - 1 ? "review" : "developing", hops, modelLabel: eff.displayLabel, summary: `@${stage.roleId}（${stage.displayName}）执行第 ${i + 1}/${stages.length} 棒…` },
-        { at: Date.now(), actor: `@${stage.roleId}`, summary: `接棒执行第 ${i + 1}/${stages.length} 步` },
-      );
-      const outcome = await this.executeRoleTurn({
-        conversationId: event.conversationId,
-        role: stage,
-        project: target,
-        runId,
-        prompt: this.composeRolePrompt(stage, carryInput, target),
-      });
-      if (this.cancelledConversations.has(event.conversationId)) return;
-      await this.reportOutcome(stage.roleId, event.conversationId, event.messageId, `${event.eventId}:seq-${i}`, outcome, target);
-      if (outcome.status !== "done") {
-        this.store.updateTaskRun(runId, { lane: "done", verdict: outcome.status.toUpperCase(), hops, summary: outcome.error || "协作中止", finishedAt: Date.now() });
-        return;
-      }
-      lastText = outcome.text;
-      carryInput = `原始需求：\n${taskPrompt}\n\n上一棒 @${stage.roleId}（${stage.displayName}）的产出：\n${lastText}\n\n请基于以上内容完成你这一棒的工作。`;
-    }
-
-    this.store.updateTaskRun(
-      runId,
-      { lane: "done", verdict: "DONE", hops, summary: lastText.slice(0, 220), finishedAt: Date.now() },
-      { at: Date.now(), actor: `@${leader.roleId}`, summary: "多角色协作接力全部完成" },
-    );
-    await this.emit(
-      leader.roleId,
-      event.conversationId,
-      `协作接力已全部完成（${stages.map((s) => `@${s.roleId}`).join(" → ")}）。`,
-      event.messageId,
-      `${event.eventId}:seq-close`,
-      {
-        a2ui: buildPipelineProgressA2ui({
-          surfaceId,
-          phase: "已完成",
-          progress: 100,
-          tone: "success",
-          summary: lastText.slice(0, 260) || "全部协作步骤已完成",
-          teamName: team?.name,
-          projectName: target.name,
-        }),
-        surfaceUpdate: { surfaceId, rev: 2 },
-      },
-    );
-  }
-
-  private async runCodeReviewPipeline(params: {
-    event: BotInboundEvent;
-    leader: RoleProfile;
-    team: TeamProfile | null;
-    coder: RoleProfile;
-    reviewer: RoleProfile;
-    runId: string;
-    target: ResolvedProjectTarget;
     userText: string;
     taskPrompt: string;
     leaderReply: string;
   }): Promise<void> {
-    const { event, leader, team, coder, reviewer, runId, target, userText, taskPrompt, leaderReply } = params;
-    const coderEff = this.resolveRoleExecution(coder);
+    const { event, leader, team, stages, runId, target, userText, taskPrompt, leaderReply } = params;
     const projectEcho = target.name ? `目标项目：\`${target.name}\`` : "无项目（纯对话）";
+    const routeChain = stages.map((s) => `\`@${s.roleId}\``).join(" → ");
+    const firstEff = this.resolveRoleExecution(stages[0]);
     this.store.updateTaskRun(
       runId,
-      { roleId: coder.roleId, lane: "developing", hops: 1, modelLabel: coderEff.displayLabel, summary: `${projectEcho} · 启动流水线：@${coder.roleId} → @${reviewer.roleId}` },
-      { at: Date.now(), actor: `@${leader.roleId}`, summary: `启动流水线（${projectEcho}）→ @${coder.roleId}` },
+      {
+        roleId: stages[0].roleId,
+        lane: "developing",
+        hops: 1,
+        modelLabel: firstEff.displayLabel,
+        summary: `${projectEcho} · 启动流水线：${stages.map((s) => `@${s.roleId}`).join(" → ")}`,
+      },
+      { at: Date.now(), actor: `@${leader.roleId}`, summary: `启动流水线（${projectEcho}）→ @${stages[0].roleId}` },
     );
 
     const pipelineSurfaceId = `pipe-${event.eventId}`;
@@ -2293,14 +2868,14 @@ export class TeamOrchestrator {
     await this.emit(
       leader.roleId,
       event.conversationId,
-      `${leaderReply}\n→ ${projectEcho} · 启动协作流水线：\`@${coder.roleId}\` → \`@${reviewer.roleId}\`（上限 ${this.config.maxHops} 棒）`,
+      `${leaderReply}\n→ ${projectEcho} · 启动协作流水线：${routeChain}（上限 ${this.config.maxHops} 棒）`,
       event.messageId,
       `${event.eventId}:pipe-ack`,
       {
         a2ui: buildPipelineProgressA2ui({
           surfaceId: pipelineSurfaceId,
-          phase: `Running @${coder.roleId}`,
-          progress: 25,
+          phase: `执行中 @${stages[0].roleId}`,
+          progress: 20,
           tone: "primary",
           summary: leaderReply,
           teamName: team?.name,
@@ -2312,8 +2887,9 @@ export class TeamOrchestrator {
     );
 
     let hops = 0;
-    let currentPrompt = taskPrompt;
-    let lastCoderSummary = "";
+    let stageIdx = 0;
+    let carryInput = taskPrompt;
+    let lastProducerSummary = "";
     let lastWorktreePath: string | null = null;
     let lastBranch: string | null = null;
     let lastExternalRef: string | null = null;
@@ -2321,127 +2897,210 @@ export class TeamOrchestrator {
     let readyToMerge = false;
     let diffSummary: string | null = null;
 
-    while (hops < this.config.maxHops) {
+    while (stageIdx < stages.length && hops < this.config.maxHops) {
       if (this.cancelledConversations.has(event.conversationId)) return;
+      const stage = stages[stageIdx];
       hops += 1;
-      this.store.updateTaskRun(runId, { roleId: coder.roleId, lane: "developing", hops, modelLabel: coderEff.displayLabel, summary: `@${coder.roleId} 第 ${hops}/${this.config.maxHops} 棒编码与自测中…` });
-      const coderOutcome = await this.executeRoleTurn({
-        conversationId: event.conversationId,
-        role: coder,
-        project: target,
+      const eff = this.resolveRoleExecution(stage);
+      const isReviewer = Boolean(stage.reviewGate);
+
+      this.store.updateTaskRun(
         runId,
-        prompt: this.composeRolePrompt(coder, currentPrompt, target),
-      });
-      if (this.cancelledConversations.has(event.conversationId)) return;
-
-      lastExternalRef = coderOutcome.externalRef ?? lastExternalRef;
-      lastWorktreePath = coderOutcome.worktreePath ?? lastWorktreePath;
-      lastBranch = coderOutcome.branch ?? lastBranch;
-      await this.reportOutcome(coder.roleId, event.conversationId, event.messageId, `${event.eventId}:hop-${hops}-coder`, coderOutcome, target);
-
-      if (coderOutcome.status !== "done") {
-        finalVerdict = `STOPPED (${coderOutcome.status})`;
-        this.store.updateTaskRun(
-          runId,
-          { lane: coderOutcome.status === "waiting_human" ? "review" : "done", verdict: finalVerdict, worktreePath: lastWorktreePath, branch: lastBranch ?? lastWorktreePath, externalRef: lastExternalRef, summary: (coderOutcome.error || coderOutcome.question || "编码阶段中止").slice(0, 220), finishedAt: coderOutcome.status === "waiting_human" ? null : Date.now() },
-          { at: Date.now(), actor: `@${coder.roleId}`, summary: `编码中止（${coderOutcome.status}）` },
-        );
-        break;
-      }
-
-      lastCoderSummary = coderOutcome.text;
-      this.store.updateTaskRun(runId, { worktreePath: lastWorktreePath, branch: lastBranch ?? lastWorktreePath, externalRef: lastExternalRef, summary: lastCoderSummary.slice(0, 220) }, { at: Date.now(), actor: `@${coder.roleId}`, summary: `第 ${hops} 棒编码完成` });
-
-      if (hops >= this.config.maxHops) {
-        finalVerdict = "HALTED_MAX_HOPS";
-        break;
-      }
-
-      hops += 1;
-      const reviewerEff = this.resolveRoleExecution(reviewer);
-      this.store.updateTaskRun(runId, { roleId: reviewer.roleId, lane: "review", hops, modelLabel: reviewerEff.displayLabel, summary: `@${reviewer.roleId} 第 ${hops}/${this.config.maxHops} 棒独立审查中…` }, { at: Date.now(), actor: `@${reviewer.roleId}`, summary: "接棒进入独立只读审查" });
-
-      const reviewPrompt = [
-        `Original user task:\n${userText}`,
-        `Coder summary:\n${lastCoderSummary}`,
-        lastWorktreePath ? `Worktree path to inspect: ${lastWorktreePath}` : target.path ? `Project path: ${target.path}` : `Workspace: None`,
-        `Inspect the actual changes and return structured PASS/REJECT verdict.`,
-      ].join("\n\n");
-
-      const reviewOutcome = await this.executeRoleTurn({
-        conversationId: event.conversationId,
-        role: reviewer,
-        project: target,
-        runId,
-        prompt: this.composeRolePrompt(reviewer, reviewPrompt, target),
-        outputSchema: this.reviewSchema,
-      });
-      if (this.cancelledConversations.has(event.conversationId)) return;
-
-      lastExternalRef = reviewOutcome.externalRef ?? lastExternalRef;
-      if (reviewOutcome.status !== "done") {
-        await this.reportOutcome(reviewer.roleId, event.conversationId, event.messageId, `${event.eventId}:hop-${hops}-rev-err`, reviewOutcome, target);
-        finalVerdict = `REVIEW_ERROR (${reviewOutcome.status})`;
-        break;
-      }
-
-      const verdictObj = reviewOutcome.structuredOutput && typeof reviewOutcome.structuredOutput === "object"
-        ? (reviewOutcome.structuredOutput as Record<string, unknown>)
-        : null;
-      const verdict = verdictObj?.verdict === "PASS" ? "PASS" : "REJECT";
-      const summary = typeof verdictObj?.summary === "string" && verdictObj.summary.trim() ? verdictObj.summary.trim() : reviewOutcome.text;
-      const issues = Array.isArray(verdictObj?.issues) ? verdictObj.issues.filter((i): i is string => typeof i === "string") : [];
-
-      await this.emit(
-        reviewer.roleId,
-        event.conversationId,
-        [`**审查结论：${verdict}**`, summary, ...(issues.length > 0 ? ["问题清单：", ...issues.map((i) => `- ${i}`)] : [])].join("\n"),
-        event.messageId,
-        `${event.eventId}:hop-${hops}-rev`,
+        {
+          roleId: stage.roleId,
+          lane: isReviewer ? "review" : "developing",
+          hops,
+          modelLabel: eff.displayLabel,
+          summary: `@${stage.roleId}（${stage.displayName}）第 ${hops}/${this.config.maxHops} 棒执行中…`,
+        },
+        { at: Date.now(), actor: `@${stage.roleId}`, summary: isReviewer ? "接棒进入独立只读审查" : `接棒执行第 ${stageIdx + 1}/${stages.length} 阶段` },
       );
 
-      if (verdict === "PASS") {
-        finalVerdict = "PASS";
-        if (target.path && lastBranch && existsSync(target.path)) {
-          diffSummary = computeGitDiffSummary(target.path, target.baseBranch, lastBranch);
-          readyToMerge = true;
-          this.store.updateTaskRun(
-            runId,
-            { lane: "review", verdict: "READY_TO_MERGE", hops, worktreePath: lastWorktreePath, branch: lastBranch, externalRef: lastExternalRef, diffSummary, summary: `审查 PASS · 等待人工确认合并到 ${target.baseBranch}。${summary.slice(0, 140)}`, finishedAt: null },
-            { at: Date.now(), actor: `@${reviewer.roleId}`, summary: `审查 PASS · 待人工合并到 ${target.baseBranch}` },
-          );
-        } else {
-          this.store.updateTaskRun(
-            runId,
-            { lane: "done", verdict: "PASS", hops, worktreePath: lastWorktreePath, branch: lastBranch ?? lastWorktreePath, externalRef: lastExternalRef, summary: summary.slice(0, 220), finishedAt: Date.now() },
-            { at: Date.now(), actor: `@${reviewer.roleId}`, summary: `审查 PASS · ${summary.slice(0, 80)}` },
-          );
-        }
-        break;
-      }
+      if (isReviewer) {
+        const reviewPrompt = [
+          `Original user task:\n${userText}`,
+          `Previous stage summary:\n${lastProducerSummary || carryInput}`,
+          lastWorktreePath ? `Worktree path to inspect: ${lastWorktreePath}` : target.path ? `Project path: ${target.path}` : `Workspace: None`,
+          `Inspect the actual changes and return structured PASS/REJECT verdict.`,
+        ].join("\n\n");
+        const reviewOutcome = await this.executeRoleTurn({
+          conversationId: event.conversationId,
+          role: stage,
+          project: target,
+          runId,
+          prompt: this.composeRolePrompt(stage, reviewPrompt, target),
+          outputSchema: this.reviewSchema,
+        });
+        if (this.cancelledConversations.has(event.conversationId)) return;
 
-      if (hops >= this.config.maxHops) {
-        finalVerdict = "HALTED_MAX_HOPS";
+        lastExternalRef = reviewOutcome.externalRef ?? lastExternalRef;
+        if (reviewOutcome.status !== "done") {
+          await this.reportOutcome(stage.roleId, event.conversationId, event.messageId, `${event.eventId}:hop-${hops}-rev-err`, reviewOutcome, target);
+          finalVerdict = `REVIEW_ERROR (${reviewOutcome.status})`;
+          break;
+        }
+
+        const verdictObj =
+          reviewOutcome.structuredOutput && typeof reviewOutcome.structuredOutput === "object"
+            ? (reviewOutcome.structuredOutput as Record<string, unknown>)
+            : null;
+        const verdict = verdictObj?.verdict === "PASS" ? "PASS" : "REJECT";
+        const summary = typeof verdictObj?.summary === "string" && verdictObj.summary.trim() ? verdictObj.summary.trim() : reviewOutcome.text;
+        const issues = Array.isArray(verdictObj?.issues) ? verdictObj.issues.filter((i): i is string => typeof i === "string") : [];
+
+        await this.emit(
+          stage.roleId,
+          event.conversationId,
+          [`**审查结论：${verdict}**`, summary, ...(issues.length > 0 ? ["问题清单：", ...issues.map((i) => `- ${i}`)] : [])].join("\n"),
+          event.messageId,
+          `${event.eventId}:hop-${hops}-rev`,
+        );
+
+        if (verdict === "PASS") {
+          finalVerdict = "PASS";
+          lastProducerSummary = summary;
+          carryInput = `原始需求：\n${taskPrompt}\n\n上一棒 @${stage.roleId} 审查 PASS：\n${summary}`;
+          stageIdx += 1;
+          continue;
+        }
+
+        if (hops >= this.config.maxHops) {
+          finalVerdict = "HALTED_MAX_HOPS";
+          this.store.updateTaskRun(
+            runId,
+            {
+              lane: "done",
+              verdict: "HALTED_MAX_HOPS",
+              hops,
+              worktreePath: lastWorktreePath,
+              branch: lastBranch ?? lastWorktreePath,
+              externalRef: lastExternalRef,
+              summary: `达 ${this.config.maxHops} 棒上限自动熔断：${summary.slice(0, 160)}`,
+              finishedAt: Date.now(),
+            },
+            { at: Date.now(), actor: `@${stage.roleId}`, summary: "REJECT 并达最大棒数熔断" },
+          );
+          break;
+        }
+
+        // Bounce back to preceding producing stage for rework
+        const prevIdx = Math.max(0, stageIdx - 1);
+        const prevStage = stages[prevIdx];
         this.store.updateTaskRun(
           runId,
-          { lane: "done", verdict: "HALTED_MAX_HOPS", hops, worktreePath: lastWorktreePath, branch: lastBranch ?? lastWorktreePath, externalRef: lastExternalRef, summary: `达 ${this.config.maxHops} 棒上限自动熔断：${summary.slice(0, 160)}`, finishedAt: Date.now() },
-          { at: Date.now(), actor: `@${reviewer.roleId}`, summary: "REJECT 并达最大棒数熔断" },
+          { roleId: prevStage.roleId, lane: "developing", summary: `@${stage.roleId} 退回返工：${issues[0] || summary.slice(0, 120)}` },
+          { at: Date.now(), actor: `@${stage.roleId}`, summary: `REJECT，退回 @${prevStage.roleId} 返工` },
+        );
+        carryInput = [
+          `Reviewer (@${stage.roleId}) rejected the previous change. Please fix all reported issues and re-verify:`,
+          ...issues.map((i) => `- ${i}`),
+          summary ? `Reviewer summary: ${summary}` : "",
+        ]
+          .filter(Boolean)
+          .join("\n");
+        stageIdx = prevIdx;
+        continue;
+      }
+
+      // Normal producing stage
+      const outcome = await this.executeRoleTurn({
+        conversationId: event.conversationId,
+        role: stage,
+        project: target,
+        runId,
+        prompt: this.composeRolePrompt(stage, carryInput, target),
+      });
+      if (this.cancelledConversations.has(event.conversationId)) return;
+
+      lastExternalRef = outcome.externalRef ?? lastExternalRef;
+      lastWorktreePath = outcome.worktreePath ?? lastWorktreePath;
+      lastBranch = outcome.branch ?? lastBranch;
+      await this.reportOutcome(stage.roleId, event.conversationId, event.messageId, `${event.eventId}:hop-${hops}-${stage.roleId}`, outcome, target);
+
+      if (outcome.status !== "done") {
+        finalVerdict = `STOPPED (${outcome.status})`;
+        this.store.updateTaskRun(
+          runId,
+          {
+            lane: outcome.status === "waiting_human" ? "review" : "done",
+            verdict: finalVerdict,
+            hops,
+            worktreePath: lastWorktreePath,
+            branch: lastBranch ?? lastWorktreePath,
+            externalRef: lastExternalRef,
+            summary: (outcome.error || outcome.question || "阶段执行中止").slice(0, 220),
+            finishedAt: outcome.status === "waiting_human" ? null : Date.now(),
+          },
+          { at: Date.now(), actor: `@${stage.roleId}`, summary: `执行中止（${outcome.status}）` },
         );
         break;
       }
 
-      this.store.updateTaskRun(runId, { roleId: coder.roleId, lane: "developing", summary: `@${reviewer.roleId} 退回返工：${issues[0] || summary.slice(0, 120)}` }, { at: Date.now(), actor: `@${reviewer.roleId}`, summary: `REJECT，退回 @${coder.roleId} 返工` });
-      currentPrompt = [`Reviewer rejected the previous change. Please fix all reported issues and re-verify:`, ...issues.map((i) => `- ${i}`), summary ? `Reviewer summary: ${summary}` : ""].filter(Boolean).join("\n");
+      lastProducerSummary = outcome.text;
+      this.store.updateTaskRun(
+        runId,
+        {
+          worktreePath: lastWorktreePath,
+          branch: lastBranch ?? lastWorktreePath,
+          externalRef: lastExternalRef,
+          summary: lastProducerSummary.slice(0, 220),
+        },
+        { at: Date.now(), actor: `@${stage.roleId}`, summary: `第 ${hops} 棒完成` },
+      );
+      carryInput = `原始需求：\n${taskPrompt}\n\n上一棒 @${stage.roleId}（${stage.displayName}）的产出：\n${lastProducerSummary}\n\n请基于以上内容完成你这一棒的工作。`;
+      stageIdx += 1;
+
+      if (stageIdx < stages.length && hops >= this.config.maxHops) {
+        finalVerdict = "HALTED_MAX_HOPS";
+        break;
+      }
     }
 
     if (this.cancelledConversations.has(event.conversationId)) return;
+
+    // General Git Diff-to-Merge gate: applies to ANY pipeline length that produced a real branch change!
+    if ((finalVerdict === "PASS" || finalVerdict === "DONE") && target.path && lastBranch && existsSync(target.path)) {
+      diffSummary = computeGitDiffSummary(target.path, target.baseBranch, lastBranch);
+      if (diffSummary !== null || finalVerdict === "PASS") {
+        readyToMerge = true;
+        this.store.updateTaskRun(
+          runId,
+          {
+            lane: "review",
+            verdict: "READY_TO_MERGE",
+            hops,
+            worktreePath: lastWorktreePath,
+            branch: lastBranch,
+            externalRef: lastExternalRef,
+            diffSummary,
+            summary: `协作完成 · 等待人工确认合并到 ${target.baseBranch}。${lastProducerSummary.slice(0, 140)}`,
+            finishedAt: null,
+          },
+          { at: Date.now(), actor: `@${leader.roleId}`, summary: `待人工合并到 ${target.baseBranch}` },
+        );
+      }
+    }
+
     const existingTask = this.store.getTaskRun(runId);
     if (existingTask && existingTask.lane !== "done" && existingTask.verdict !== "WAITING_HUMAN" && existingTask.verdict !== "READY_TO_MERGE") {
-      this.store.updateTaskRun(runId, { lane: "done", verdict: finalVerdict, hops, worktreePath: lastWorktreePath, branch: lastBranch ?? lastWorktreePath, externalRef: lastExternalRef, summary: `协作结束（${finalVerdict}）`, finishedAt: Date.now() }, { at: Date.now(), actor: `@${leader.roleId}`, summary: `流水线结束（${finalVerdict}）` });
+      this.store.updateTaskRun(
+        runId,
+        {
+          lane: "done",
+          verdict: finalVerdict,
+          hops,
+          worktreePath: lastWorktreePath,
+          branch: lastBranch ?? lastWorktreePath,
+          externalRef: lastExternalRef,
+          summary: lastProducerSummary.slice(0, 220) || `协作结束（${finalVerdict}）`,
+          finishedAt: Date.now(),
+        },
+        { at: Date.now(), actor: `@${leader.roleId}`, summary: `流水线结束（${finalVerdict}）` },
+      );
     }
 
     const closing = readyToMerge
-      ? `审查已 PASS（共 ${hops} 棒），改动位于分支 \`${lastBranch}\`，请查看 Diff 后决定是否合并到 \`${target.baseBranch}\`。`
+      ? `协作已通过（共 ${hops} 棒），改动位于分支 \`${lastBranch}\`，请查看 Diff 后决定是否合并到 \`${target.baseBranch}\`。`
       : finalVerdict === "HALTED_MAX_HOPS"
         ? `协作已达最大交棒上限（${this.config.maxHops} 棒）自动熔断。`
         : `协作结束（状态：\`${finalVerdict}\`，共 ${hops} 棒）。`;

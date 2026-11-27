@@ -3,7 +3,17 @@
   "properties": {
     "action": {
       "type": "string",
-      "enum": ["direct_reply", "dispatch", "pipeline", "ask_user", "propose_role", "propose_team"]
+      "enum": [
+        "direct_reply",
+        "delegate",
+        "parallel_delegate",
+        "dispatch",
+        "pipeline",
+        "finish",
+        "ask_user",
+        "propose_role",
+        "propose_team"
+      ]
     },
     "project": {
       "type": ["string", "null"]
@@ -11,11 +21,26 @@
     "target_role": {
       "type": "string"
     },
+    "parallel_tasks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "role": { "type": "string" },
+          "task_prompt": { "type": "string" }
+        },
+        "required": ["role", "task_prompt"],
+        "additionalProperties": false
+      }
+    },
     "pipeline_roles": {
       "type": "array",
       "items": { "type": "string" }
     },
     "task_prompt": {
+      "type": "string"
+    },
+    "assumption": {
       "type": "string"
     },
     "reply": {

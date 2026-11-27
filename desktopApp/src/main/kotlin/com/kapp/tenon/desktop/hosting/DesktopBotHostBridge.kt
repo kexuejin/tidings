@@ -6,6 +6,7 @@ import com.kapp.tenon.bothost.BotDeliveredMessage
 import com.kapp.tenon.bothost.BotDeliveryBus
 import com.kapp.tenon.bothost.BotGatewayServer
 import com.kapp.tenon.bothost.BotGrantPolicy
+import com.kapp.tenon.bothost.BotGroupBridge
 import com.kapp.tenon.bothost.BotInboundEvent
 import com.kapp.tenon.bothost.BotMessageRouter
 import com.kapp.tenon.bothost.BotMessageSink
@@ -15,6 +16,7 @@ import com.kapp.tenon.bothost.IncomingChatMessage
 import com.kapp.tenon.bothost.ManagedPluginSupervisor
 import com.kapp.tenon.bothost.McpHostManager
 import com.kapp.tenon.bothost.PluginCatalogManager
+import com.kapp.tenon.bothost.PluginGroupSummary
 import com.kapp.tenon.bothost.RoutedBotDispatch
 import com.kapp.tenon.domain.RelayController
 import com.kapp.tenon.domain.model.MessageUi
@@ -118,6 +120,51 @@ public class DesktopBotHostBridge private constructor(
         bus = bus,
         mcpHost = mcpHost,
         requestedPort = bindPort,
+        groupBridgeProvider = {
+            attachedController?.let { controller ->
+                object : BotGroupBridge {
+                    override fun listGroupsForPlugin(hostNodeId: String, ownedBotIds: Set<String>): List<PluginGroupSummary> =
+                        controller.state.value.settings.groups.map { group ->
+                            val seated = group.virtualAgents.orEmpty()
+                                .filter { it.hostNodeId == hostNodeId && it.agentId.lowercase() in ownedBotIds }
+                                .map { it.agentId.lowercase() }
+                                .distinct()
+                            PluginGroupSummary(
+                                groupId = group.groupId,
+                                name = group.name,
+                                seatedBotIds = seated,
+                            )
+                        }
+
+                    override fun seatBotsInGroup(groupId: String, botIds: List<String>, remove: Boolean): Int {
+                        var applied = 0
+                        for (botId in botIds) {
+                            val ok = if (remove) {
+                                controller.removeGroupBot(groupId, botId)
+                            } else {
+                                controller.addGroupBot(groupId, botId, botId)
+                            }
+                            if (ok) applied += 1
+                        }
+                        return applied
+                    }
+
+                    override fun createGroupWithBots(
+                        name: String,
+                        description: String,
+                        botIds: List<String>,
+                    ): PluginGroupSummary? {
+                        val memberIds = botIds.map { "bot:$hostNodeId:$it" }
+                        val createdId = controller.createGroup(name, memberIds, description) ?: return null
+                        return PluginGroupSummary(
+                            groupId = createdId,
+                            name = name,
+                            seatedBotIds = botIds,
+                        )
+                    }
+                }
+            }
+        },
     )
 
     public val supervisor: ManagedPluginSupervisor = ManagedPluginSupervisor(

@@ -175,7 +175,7 @@ public fun NavigationRail(
             )
             Column(
                 modifier = Modifier
-                    .weight(1f, fill = false)
+                    .weight(1f)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -191,9 +191,10 @@ public fun NavigationRail(
                     )
                 }
             }
+        } else if (onOpenSettings != null) {
+            Spacer(Modifier.weight(1f))
         }
         if (onOpenSettings != null) {
-            Spacer(Modifier.weight(1f))
             RailButton(
                 label = stringResource(Res.string.screen_settings),
                 icon = painterResource(Res.drawable.ic_settings),

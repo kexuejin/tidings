@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import type { BotInboundEvent, BotOutboundMessage, BotSender, BotSyncSpec, TeamOrchestrator } from "./orchestrator.ts";
+import type {
+  BotInboundEvent,
+  BotOutboundMessage,
+  BotSender,
+  BotSyncSpec,
+  HostGroupSummary,
+  TeamOrchestrator,
+} from "./orchestrator.ts";
 import { MAX_AVATAR_BYTES } from "./team-store.ts";
 
 const MAX_EVENT_BODY_BYTES = 256 * 1024;
@@ -44,6 +51,53 @@ export class HttpBotSender implements BotSender {
       const detail = await response.text().catch(() => "");
       throw new Error(`POST /v1/plugin/bots/sync failed (${response.status}): ${detail || response.statusText}`);
     }
+  }
+
+  async listGroups(): Promise<HostGroupSummary[]> {
+    if (!this.pluginToken) return [];
+    const response = await fetch(`${this.hostBaseUrl}/v1/plugin/groups`, {
+      method: "GET",
+      headers: { Authorization: `Bearer ${this.pluginToken}` },
+    });
+    if (!response.ok) return [];
+    const data = (await response.json()) as { groups?: HostGroupSummary[] };
+    return Array.isArray(data.groups) ? data.groups : [];
+  }
+
+  async seatBotsInGroup(groupId: string, botIds: string[], action: "add" | "remove" = "add"): Promise<{ ok: boolean; count: number }> {
+    if (!this.pluginToken) return { ok: false, count: 0 };
+    const response = await fetch(`${this.hostBaseUrl}/v1/plugin/groups/seat`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${this.pluginToken}`,
+      },
+      body: JSON.stringify({ groupId, botIds, action }),
+    });
+    if (!response.ok) {
+      const detail = await response.text().catch(() => "");
+      throw new Error(`POST /v1/plugin/groups/seat failed (${response.status}): ${detail || response.statusText}`);
+    }
+    const data = (await response.json()) as { ok?: boolean; count?: number };
+    return { ok: data.ok === true, count: Number(data.count ?? 0) };
+  }
+
+  async createGroupWithBots(name: string, description: string, botIds: string[]): Promise<HostGroupSummary | null> {
+    if (!this.pluginToken) return null;
+    const response = await fetch(`${this.hostBaseUrl}/v1/plugin/groups/create`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${this.pluginToken}`,
+      },
+      body: JSON.stringify({ name, description, botIds }),
+    });
+    if (!response.ok) {
+      const detail = await response.text().catch(() => "");
+      throw new Error(`POST /v1/plugin/groups/create failed (${response.status}): ${detail || response.statusText}`);
+    }
+    const data = (await response.json()) as { group?: HostGroupSummary };
+    return data.group ?? null;
   }
 }
 
@@ -251,8 +305,9 @@ function renderBoard(){
     html += '<div class="card pri"><div class="card-head"><h2>'+avHtml(guide)+' 欢迎来到 Team Bot · 零角色冷启动引导</h2><span class="pill pri">@guide 在线</span></div>'+
       '<p style="color:var(--sub);margin-bottom:12px">一句话让 AI 生成完整团队（含 Leader、成员、头像与 Prompt），或一键套用下方模板，也可以在聊天里直接 <code>@guide</code> 边聊边建角色。</p>'+
       '<textarea id="ob-brief" rows="2" placeholder="例如：帮我组建一个全栈独立开发团队，包含架构师 Leader、前端、后端和 QA"></textarea>'+
-      '<div class="row"><button class="btn pri" onclick="doAction(\\'team-bot-board\\',\\'ai_generate_team\\',{aiTeamBrief:document.getElementById(\\'ob-brief\\').value})">AI 一句话生成团队</button>'+
-      '<button class="btn" onclick="doAction(\\'team-bot-board\\',\\'ai_generate_role\\',{aiTeamBrief:document.getElementById(\\'ob-brief\\').value})">仅生成单个角色</button></div></div>';
+      '<div class="row" style="margin-bottom:8px"><button class="btn pri" onclick="doAction(\\'team-bot-board\\',\\'ai_generate_team\\',{aiTeamBrief:document.getElementById(\\'ob-brief\\').value})">AI 一句话生成团队</button>'+
+      '<button class="btn" onclick="doAction(\\'team-bot-board\\',\\'ai_generate_role\\',{aiTeamBrief:document.getElementById(\\'ob-brief\\').value})">仅生成单个角色</button></div>'+
+      '<div class="row">'+(S.starterBriefs||[]).map(p=>'<button class="fchip" onclick="doAction(\\'team-bot-board\\',\\'ai_starter_team:'+esc(p.id)+'\\')">✨ '+esc(p.label)+'</button>').join('')+'</div></div>';
     html += '<div class="grid3">'+S.templates.map(t=>'<div class="card"><div class="card-head"><h3>'+avHtml({avatar:t.avatar})+' '+esc(t.name)+'</h3><span class="pill muted">'+t.roleCount+' 角色</span></div>'+
       '<p style="font-size:12px;color:var(--sub);margin-bottom:12px">'+esc(t.tagline)+'</p>'+
       '<button class="btn pri sm" onclick="doAction(\\'team-bot-board\\',\\'apply_template:'+esc(t.templateId)+'\\')">一键启用</button></div>').join('')+'</div>';
@@ -294,6 +349,17 @@ function renderStudio(){
     '<button class="btn pri sm" onclick="doAction(\\'team-bot-studio\\',\\'ai_generate_team\\',{aiBrief:document.getElementById(\\'st-ai-brief\\').value})">AI 组建新团队</button>'+
     S.templates.map(t=>'<button class="btn sm" onclick="doAction(\\'team-bot-studio\\',\\'apply_template:'+esc(t.templateId)+'\\')">+ '+esc(t.name)+'</button>').join('')+
     '</div></div>';
+
+  const curTeam = (S.teams||[]).find(t=>t.teamId===selTeam) || (S.teams||[])[0];
+  if(curTeam){
+    const groups = S.groups||[];
+    html += '<div class="card"><div class="card-head"><h2>团队编组与一键入群</h2><div class="row">'+
+      S.teams.map(t=>'<button class="fchip '+(t.teamId===curTeam.teamId?'on':'')+'" onclick="selTeam=\\''+esc(t.teamId)+'\\';renderStudio()">'+esc(t.name)+'</button>').join('')+
+      '</div></div><div style="font-size:12.5px;color:var(--sub);margin-bottom:10px">Leader: <code>@'+esc(curTeam.leaderRoleId)+'</code> · 成员: '+curTeam.memberRoleIds.map(id=>'<code>@'+esc(id)+'</code>').join(' ')+' · 自治上限 '+esc(curTeam.maxSteps||6)+' 步</div>'+
+      '<div class="row"><button class="btn pri sm" onclick="doAction(\\'team-bot-studio\\',\\'create_team_group:'+esc(curTeam.teamId)+'\\')">一键建团队专属群</button>'+
+      (groups.length>0?'<select id="st-grp-sel" style="width:auto;margin:0;padding:5px 8px">'+groups.map(g=>'<option value="'+esc(g.groupId)+'">'+esc(g.name)+'</option>').join('')+'</select><button class="btn sm" onclick="doAction(\\'team-bot-studio\\',\\'seat_team_in_group:'+esc(curTeam.teamId)+'\\',{editTeamTargetGroupId:document.getElementById(\\'st-grp-sel\\').value})">拉整队进该群</button>':'')+
+      '</div></div>';
+  }
 
   html += '<div class="card"><div class="card-head"><h2>角色档案与头像编辑</h2><div class="row">'+
     S.roles.map(x=>'<button class="fchip '+(x.roleId===selRole?'on':'')+'" onclick="selRole=\\''+esc(x.roleId)+'\\';renderStudio()">@'+esc(x.roleId)+'</button>').join('')+'</div></div>'+

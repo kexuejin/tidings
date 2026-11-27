@@ -102,6 +102,7 @@ export interface RoleProfile {
   basePrompt: string;
   enabledSkills: string[];
   isLeader: boolean;
+  reviewGate?: boolean;
   isBuiltinGuide?: boolean;
   createdAt: number;
 }
@@ -117,6 +118,8 @@ export interface TeamProfile {
   memberRoleIds: string[];
   workflowMode: TeamWorkflowMode;
   pipelineOrder: string[];
+  maxSteps: number;
+  maxRework: number;
   createdAt: number;
 }
 
@@ -130,8 +133,33 @@ export interface ProposedRoleDraft {
   basePrompt: string;
   enabledSkills: string[];
   isLeader?: boolean;
+  reviewGate?: boolean;
   targetTeamId?: string | null;
 }
+
+export interface StarterBriefPreset {
+  id: string;
+  label: string;
+  brief: string;
+}
+
+export const STARTER_TEAM_BRIEFS: readonly StarterBriefPreset[] = [
+  {
+    id: "fullstack",
+    label: "一句话建全栈研发战队",
+    brief: "组建一个全栈独立开发团队，包含技术负责人 Leader、核心开发与代码质量审查员，能自动闭环写代码、跑单测并提交合并审查",
+  },
+  {
+    id: "product",
+    label: "一句话建产品设计小组",
+    brief: "组建一个产品与体验设计团队，包含产品负责人 Leader、竞品用户研究员与交互视觉设计师，自动完成调研与原型方案输出",
+  },
+  {
+    id: "content",
+    label: "一句话建内容与研究团队",
+    brief: "组建一个技术内容与深度研究团队，包含内容主编 Leader、资料研究员与专栏撰稿人，自动完成资料核查与成稿润色",
+  },
+];
 
 export interface ProposedTeamDraft {
   teamId: string;
@@ -209,6 +237,7 @@ export const TEAM_TEMPLATES: readonly TeamTemplateDefinition[] = [
           avatar: encodeAvatar(2, 16), // 靛蓝 🦉
           isolation: "none",
           isLeader: false,
+          reviewGate: true,
           enabledSkills: ["readonly-review", "cn-concise", "no-blocking-ask"],
           basePrompt: "",
         },
@@ -492,6 +521,7 @@ export class TeamRosterStore {
           : id === "reviewer" ? ["readonly-review", "cn-concise", "no-blocking-ask"]
           : ["cn-concise", "no-blocking-ask"],
         isLeader: id === coordId,
+        reviewGate: id === "reviewer",
         createdAt: Date.now(),
       };
     }
@@ -509,6 +539,8 @@ export class TeamRosterStore {
             memberRoleIds: memberIds,
             workflowMode: "leader_auto",
             pipelineOrder: defaultPipeline.length > 0 ? defaultPipeline : memberIds,
+            maxSteps: 6,
+            maxRework: 2,
             createdAt: Date.now(),
           },
         ]
@@ -543,6 +575,12 @@ export class TeamRosterStore {
         ? raw.enabledSkills.filter((s): s is string => typeof s === "string" && s.trim().length > 0)
         : ["cn-concise", "no-blocking-ask"],
       isLeader: isGuide ? true : Boolean(raw.isLeader),
+      reviewGate:
+        typeof raw.reviewGate === "boolean"
+          ? raw.reviewGate
+          : !isGuide &&
+            (roleId === "reviewer" ||
+              (Array.isArray(raw.enabledSkills) && raw.enabledSkills.includes("readonly-review"))),
       isBuiltinGuide: isGuide ? true : undefined,
       createdAt: typeof raw.createdAt === "number" ? raw.createdAt : Date.now(),
     };
@@ -568,6 +606,14 @@ export class TeamRosterStore {
     );
     const workflowMode: TeamWorkflowMode =
       raw.workflowMode === "pipeline" || raw.workflowMode === "direct" ? raw.workflowMode : "leader_auto";
+    const maxSteps =
+      typeof raw.maxSteps === "number" && Number.isFinite(raw.maxSteps)
+        ? Math.max(2, Math.min(12, Math.trunc(raw.maxSteps)))
+        : 6;
+    const maxRework =
+      typeof raw.maxRework === "number" && Number.isFinite(raw.maxRework)
+        ? Math.max(0, Math.min(4, Math.trunc(raw.maxRework)))
+        : 2;
     return {
       teamId,
       name: (typeof raw.name === "string" && raw.name.trim()) || teamId,
@@ -577,6 +623,8 @@ export class TeamRosterStore {
       memberRoleIds: memberIds,
       workflowMode,
       pipelineOrder: pipelineOrder.length > 0 ? pipelineOrder : memberIds,
+      maxSteps,
+      maxRework,
       createdAt: typeof raw.createdAt === "number" ? raw.createdAt : Date.now(),
     };
   }
@@ -707,6 +755,8 @@ export class TeamRosterStore {
     memberRoleIds?: string[];
     workflowMode?: TeamWorkflowMode;
     pipelineOrder?: string[];
+    maxSteps?: number;
+    maxRework?: number;
   }): TeamProfile {
     const leaderId = sanitizeRoleId(input.leaderRoleId);
     if (!leaderId || !this.state.roles[leaderId]) {
@@ -714,6 +764,7 @@ export class TeamRosterStore {
     }
     const teamId = sanitizeTeamId(input.teamId?.trim() || input.name);
     const existingIdx = this.state.teams.findIndex((t) => t.teamId === teamId);
+    const existingTeam = existingIdx >= 0 ? this.state.teams[existingIdx] : null;
     const memberIds = Array.from(
       new Set(
         (input.memberRoleIds ?? [])
@@ -729,6 +780,14 @@ export class TeamRosterStore {
       ),
     );
     this.state.roles[leaderId].isLeader = true;
+    const maxSteps =
+      typeof input.maxSteps === "number" && Number.isFinite(input.maxSteps)
+        ? Math.max(2, Math.min(12, Math.trunc(input.maxSteps)))
+        : existingTeam?.maxSteps ?? 6;
+    const maxRework =
+      typeof input.maxRework === "number" && Number.isFinite(input.maxRework)
+        ? Math.max(0, Math.min(4, Math.trunc(input.maxRework)))
+        : existingTeam?.maxRework ?? 2;
     const team: TeamProfile = {
       teamId,
       name: input.name.trim() || teamId,
@@ -738,7 +797,9 @@ export class TeamRosterStore {
       memberRoleIds: memberIds,
       workflowMode: input.workflowMode ?? "leader_auto",
       pipelineOrder: pipeline.length > 0 ? pipeline : memberIds,
-      createdAt: existingIdx >= 0 ? this.state.teams[existingIdx].createdAt : Date.now(),
+      maxSteps,
+      maxRework,
+      createdAt: existingTeam ? existingTeam.createdAt : Date.now(),
     };
     if (existingIdx >= 0) {
       this.state.teams[existingIdx] = team;
@@ -797,6 +858,7 @@ export class TeamRosterStore {
         basePrompt: mPrompt,
         enabledSkills: m.enabledSkills,
         isLeader: false,
+        reviewGate: Boolean(m.reviewGate || mId === "reviewer" || m.enabledSkills.includes("readonly-review")),
       });
       createdRoles.push(saved);
       memberIds.push(saved.roleId);
@@ -934,6 +996,7 @@ export class TeamRosterStore {
         basePrompt: rd.basePrompt,
         enabledSkills: rd.enabledSkills,
         isLeader: Boolean(rd.isLeader),
+        reviewGate: Boolean(rd.reviewGate || rd.roleId === "reviewer" || rd.enabledSkills.includes("readonly-review")),
       });
       createdRoles = [saved];
       if (rd.targetTeamId) {

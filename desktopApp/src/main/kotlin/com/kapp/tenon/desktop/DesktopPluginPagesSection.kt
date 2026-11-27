@@ -574,7 +574,12 @@ internal fun DesktopPluginPagesSection(
         } else {
             val uiInfo = registeredUiPlugins[entry.pluginId]
             val declaredPages = uiInfo?.pages ?: entry.manifest.ui?.pages.orEmpty()
-            val hasAgentOrPerms = entry.manifest.mcp?.consumes?.isNotEmpty() == true || entry.manifest.bots.isNotEmpty()
+            val livePluginBotIds = registeredBots
+                .filter { it.pluginId == entry.pluginId }
+                .map { it.botId }
+                .ifEmpty { entry.manifest.bots.map { it.botId } }
+                .distinct()
+            val hasAgentOrPerms = entry.manifest.mcp?.consumes?.isNotEmpty() == true || livePluginBotIds.isNotEmpty()
             val validTabIds = declaredPages.map { it.id } + if (hasAgentOrPerms) listOf(DETAIL_TAB_AGENT_PERMS) else emptyList()
             val currentTabId = if (detailState.selectedTabId in validTabIds) {
                 detailState.selectedTabId
@@ -586,6 +591,7 @@ internal fun DesktopPluginPagesSection(
                 entry = entry,
                 uiInfo = uiInfo,
                 declaredPages = declaredPages,
+                livePluginBotIds = livePluginBotIds,
                 hasAgentOrPerms = hasAgentOrPerms,
                 selectedTabId = currentTabId,
                 defaultAgent = defaultAgent,
@@ -671,11 +677,11 @@ internal fun DesktopPluginPagesSection(
                 },
                 onToggleGroupBots = { groupId, currentlySeated ->
                     if (controller != null) {
-                        for (bot in entry.manifest.bots) {
+                        for (botId in livePluginBotIds) {
                             if (currentlySeated) {
-                                controller.removeGroupBot(groupId, bot.botId)
+                                controller.removeGroupBot(groupId, botId)
                             } else {
-                                controller.addGroupBot(groupId, bot.botId, bot.botId)
+                                controller.addGroupBot(groupId, botId, botId)
                             }
                         }
                     }
@@ -1310,6 +1316,7 @@ private fun PluginDetailView(
     entry: DiscoveredPluginEntry,
     uiInfo: RegisteredUiPluginPages?,
     declaredPages: List<com.kapp.tenon.bothost.ManifestUiPageSpec>,
+    livePluginBotIds: List<String>,
     hasAgentOrPerms: Boolean,
     selectedTabId: String,
     defaultAgent: AgentModelBinding,
@@ -1512,6 +1519,7 @@ private fun PluginDetailView(
         if (selectedTabId == DETAIL_TAB_AGENT_PERMS) {
             PluginAgentAndPermissionsTab(
                 entry = entry,
+                livePluginBotIds = livePluginBotIds,
                 defaultAgent = defaultAgent,
                 availableMcpServerIds = availableMcpServerIds,
                 runnerTargetsByServer = runnerTargetsByServer,
@@ -1553,6 +1561,7 @@ private fun PluginDetailView(
 @Composable
 private fun PluginAgentAndPermissionsTab(
     entry: DiscoveredPluginEntry,
+    livePluginBotIds: List<String>,
     defaultAgent: AgentModelBinding,
     availableMcpServerIds: List<String>,
     runnerTargetsByServer: Map<String, DiscoveredRunnerInfo>,
@@ -1745,7 +1754,7 @@ private fun PluginAgentAndPermissionsTab(
         }
     }
 
-    if (entry.manifest.bots.isNotEmpty()) {
+    if (livePluginBotIds.isNotEmpty()) {
         PrototypeGroupedCard(
             title = stringResource(Res.string.bot_host_group_seats_card_title),
             trailingNote = "${groups.size}",
@@ -1760,9 +1769,9 @@ private fun PluginAgentAndPermissionsTab(
             } else {
                 groups.forEachIndexed { idx, group ->
                     if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    val allSeated = entry.manifest.bots.all { bot ->
+                    val allSeated = livePluginBotIds.all { botId ->
                         group.virtualAgents.orEmpty().any {
-                            it.hostNodeId == hostNodeId && it.agentId.equals(bot.botId, ignoreCase = true)
+                            it.hostNodeId == hostNodeId && it.agentId.equals(botId, ignoreCase = true)
                         }
                     }
                     Row(

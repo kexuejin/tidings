@@ -429,4 +429,109 @@ class BotGatewayProtocolTest {
             dir.toFile().deleteRecursively()
         }
     }
+
+    @Test
+    fun pluginGroupRoutesListSeatCreateAndEnforceBotOwnership() {
+        val dir = Files.createTempDirectory("tenon-bot-groups-")
+        val registry = BotRegistry(hostNodeId = "desk-grp", stateFile = dir.resolve("registry.json"))
+        val bus = BotDeliveryBus(registry, BotGrantPolicy(setOf("owner")), BotMessageSink {})
+        val seatedLog = mutableListOf<Pair<String, List<String>>>()
+        val fakeGroups = mutableListOf(
+            PluginGroupSummary(groupId = "grp-1", name = "Dev Room", seatedBotIds = listOf("guide")),
+        )
+        val groupBridge = object : BotGroupBridge {
+            override fun listGroupsForPlugin(hostNodeId: String, ownedBotIds: Set<String>): List<PluginGroupSummary> =
+                fakeGroups.map { g -> g.copy(seatedBotIds = g.seatedBotIds.filter { it in ownedBotIds }) }
+
+            override fun seatBotsInGroup(groupId: String, botIds: List<String>, remove: Boolean): Int {
+                seatedLog += groupId to botIds
+                return botIds.size
+            }
+
+            override fun createGroupWithBots(name: String, description: String, botIds: List<String>): PluginGroupSummary {
+                val created = PluginGroupSummary(groupId = "grp-new", name = name, seatedBotIds = botIds)
+                fakeGroups += created
+                return created
+            }
+        }
+        val gateway = BotGatewayServer(registry, bus, groupBridgeProvider = { groupBridge }).start()
+        val http = HttpClient.newHttpClient()
+        try {
+            val otherCred = registry.registerBot("foreign-bot", "Foreign", pluginId = "other-plugin")
+            val teamCreds = registry.registerPluginBots(
+                pluginId = "team-bot",
+                botSpecs = listOf(
+                    ManifestBotSpec(botId = "guide", displayName = "向导", avatar = 17),
+                    ManifestBotSpec(botId = "pm", displayName = "产品", avatar = 128),
+                ),
+                deliveryMode = BotDeliveryMode.WEBHOOK,
+                webhookUrl = "http://127.0.0.1:41302/bot/event",
+            )
+
+            // SingleBot token cannot access plugin group endpoints
+            val singleForbidden = http.send(
+                HttpRequest.newBuilder()
+                    .uri(URI.create("${gateway.baseUrl}/v1/plugin/groups"))
+                    .header("Authorization", "Bearer ${otherCred.botToken}")
+                    .GET()
+                    .build(),
+                HttpResponse.BodyHandlers.ofString(Charsets.UTF_8),
+            )
+            assertEquals(403, singleForbidden.statusCode())
+
+            // List groups succeeds for PluginBundle token
+            val listResp = http.send(
+                HttpRequest.newBuilder()
+                    .uri(URI.create("${gateway.baseUrl}/v1/plugin/groups"))
+                    .header("Authorization", "Bearer ${teamCreds.pluginToken}")
+                    .GET()
+                    .build(),
+                HttpResponse.BodyHandlers.ofString(Charsets.UTF_8),
+            )
+            assertEquals(200, listResp.statusCode(), listResp.body())
+            assertTrue("Dev Room" in listResp.body())
+
+            // Seating a foreign plugin's bot is rejected with 403 bot_not_owned
+            val hijackSeat = http.send(
+                HttpRequest.newBuilder()
+                    .uri(URI.create("${gateway.baseUrl}/v1/plugin/groups/seat"))
+                    .header("Authorization", "Bearer ${teamCreds.pluginToken}")
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString("""{"groupId":"grp-1","botIds":["foreign-bot"]}"""))
+                    .build(),
+                HttpResponse.BodyHandlers.ofString(Charsets.UTF_8),
+            )
+            assertEquals(403, hijackSeat.statusCode())
+            assertTrue("bot_not_owned" in hijackSeat.body())
+
+            // Seating owned bots succeeds (accepts both "group:grp-1" and "grp-1")
+            val seatResp = http.send(
+                HttpRequest.newBuilder()
+                    .uri(URI.create("${gateway.baseUrl}/v1/plugin/groups/seat"))
+                    .header("Authorization", "Bearer ${teamCreds.pluginToken}")
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString("""{"groupId":"group:grp-1","botIds":["guide","pm"]}"""))
+                    .build(),
+                HttpResponse.BodyHandlers.ofString(Charsets.UTF_8),
+            )
+            assertEquals(200, seatResp.statusCode(), seatResp.body())
+            assertEquals("grp-1" to listOf("guide", "pm"), seatedLog.single())
+
+            // Creating a dedicated team group succeeds with owned bots
+            val createResp = http.send(
+                HttpRequest.newBuilder()
+                    .uri(URI.create("${gateway.baseUrl}/v1/plugin/groups/create"))
+                    .header("Authorization", "Bearer ${teamCreds.pluginToken}")
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString("""{"name":"产品创新队","description":"专属协作群","botIds":["guide","pm"]}"""))
+                    .build(),
+                HttpResponse.BodyHandlers.ofString(Charsets.UTF_8),
+            )
+            assertEquals(200, createResp.statusCode(), createResp.body())
+            assertTrue("grp-new" in createResp.body())
+        } finally {
+            gateway.close()
+            dir.toFile().deleteRecursively()
+        }
+    }
 }

@@ -111,6 +111,56 @@ private data class PluginSyncBotsResponse(
     val bots: List<PublicBotDescriptor>,
 )
 
+@Serializable
+public data class PluginGroupSummary(
+    val groupId: String,
+    val name: String,
+    val seatedBotIds: List<String> = emptyList(),
+)
+
+/**
+ * Pure IM host callback allowing an authenticated plugin bundle to query local groups
+ * and seat or create groups exclusively with bots owned by that plugin.
+ */
+public interface BotGroupBridge {
+    public fun listGroupsForPlugin(hostNodeId: String, ownedBotIds: Set<String>): List<PluginGroupSummary>
+    public fun seatBotsInGroup(groupId: String, botIds: List<String>, remove: Boolean = false): Int
+    public fun createGroupWithBots(name: String, description: String, botIds: List<String>): PluginGroupSummary?
+}
+
+@Serializable
+private data class PluginGroupsListResponse(
+    val ok: Boolean = true,
+    val groups: List<PluginGroupSummary>,
+)
+
+@Serializable
+private data class PluginGroupSeatRequest(
+    val groupId: String,
+    val botIds: List<String> = emptyList(),
+    val action: String = "add",
+)
+
+@Serializable
+private data class PluginGroupSeatResponse(
+    val ok: Boolean = true,
+    val groupId: String,
+    val count: Int,
+)
+
+@Serializable
+private data class PluginGroupCreateRequest(
+    val name: String,
+    val description: String = "",
+    val botIds: List<String> = emptyList(),
+)
+
+@Serializable
+private data class PluginGroupCreateResponse(
+    val ok: Boolean = true,
+    val group: PluginGroupSummary,
+)
+
 /**
  * Local loopback HTTP Bot Gateway (pure IM Bot base + A2UI surface proxy).
  *
@@ -119,6 +169,10 @@ private data class PluginSyncBotsResponse(
  * - GET  /v1/bots
  * - GET  /v1/bot/updates?offset=<seq>&timeout=<sec>&limit=<n>
  * - POST /v1/bot/send
+ * - POST /v1/plugin/bots/sync
+ * - GET  /v1/plugin/groups
+ * - POST /v1/plugin/groups/seat
+ * - POST /v1/plugin/groups/create
  * - GET  /v1/ui/surface?pluginId=<id>&page=<pageId>
  */
 public class BotGatewayServer(
@@ -130,6 +184,7 @@ public class BotGatewayServer(
     private val maxLongPollSeconds: Long = 30L,
     /** Optional admin bearer token enabling local BotFather routes (/v1/admin/bots*). Disabled when blank. */
     private val adminToken: String? = null,
+    private val groupBridgeProvider: () -> BotGroupBridge? = { null },
 ) : AutoCloseable {
 
     private val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
@@ -162,6 +217,9 @@ public class BotGatewayServer(
         http.createContext("/v1/bot/updates") { ex -> handleSafely(ex, ::handleUpdates) }
         http.createContext("/v1/bot/send") { ex -> handleSafely(ex, ::handleSend) }
         http.createContext("/v1/plugin/bots/sync") { ex -> handleSafely(ex, ::handlePluginSyncBots) }
+        http.createContext("/v1/plugin/groups") { ex -> handleSafely(ex, ::handlePluginGroupsList) }
+        http.createContext("/v1/plugin/groups/seat") { ex -> handleSafely(ex, ::handlePluginGroupsSeat) }
+        http.createContext("/v1/plugin/groups/create") { ex -> handleSafely(ex, ::handlePluginGroupsCreate) }
         http.createContext("/v1/ui/pages") { ex -> handleSafely(ex, ::handleUiPagesCatalog) }
         http.createContext("/v1/ui/surface") { ex -> handleSafely(ex, ::handleUiSurfaceProxy) }
         http.createContext("/v1/ui/action") { ex -> handleSafely(ex, ::handleUiActionProxy) }
@@ -506,6 +564,137 @@ public class BotGatewayServer(
             bots = owned,
         )
         writeJson(exchange, 200, json.encodeToString(PluginSyncBotsResponse.serializer(), resp))
+    }
+
+    private fun handlePluginGroupsList(exchange: HttpExchange) {
+        if (exchange.requestMethod != "GET") {
+            writeError(exchange, 405, "method_not_allowed")
+            return
+        }
+        val principal = authenticateExchange(exchange)
+        if (principal == null) {
+            writeError(exchange, 401, "unauthorized", "Missing or invalid Bearer token")
+            return
+        }
+        if (principal !is TokenAuthPrincipal.PluginBundle) {
+            writeError(exchange, 403, "forbidden", "Only plugin-scoped tokens may list groups")
+            return
+        }
+        val bridge = groupBridgeProvider()
+        val ownedIds = registry.listPublicCatalog()
+            .filter { it.pluginId == principal.pluginId }
+            .map { it.botId.lowercase() }
+            .toSet()
+        val groups = bridge?.listGroupsForPlugin(registry.hostNodeId, ownedIds).orEmpty()
+        writeJson(exchange, 200, json.encodeToString(PluginGroupsListResponse.serializer(), PluginGroupsListResponse(groups = groups)))
+    }
+
+    private fun handlePluginGroupsSeat(exchange: HttpExchange) {
+        if (exchange.requestMethod != "POST") {
+            writeError(exchange, 405, "method_not_allowed")
+            return
+        }
+        val principal = authenticateExchange(exchange)
+        if (principal == null) {
+            writeError(exchange, 401, "unauthorized", "Missing or invalid Bearer token")
+            return
+        }
+        if (principal !is TokenAuthPrincipal.PluginBundle) {
+            writeError(exchange, 403, "forbidden", "Only plugin-scoped tokens may seat plugin bots in groups")
+            return
+        }
+        val bridge = groupBridgeProvider()
+        if (bridge == null) {
+            writeError(exchange, 503, "group_bridge_unavailable", "Host group bridge is not attached")
+            return
+        }
+        val raw = readBoundedBody(exchange, BotHostConstants.MAX_HTTP_BODY_BYTES)
+            ?: return writeError(exchange, 413, "payload_too_large")
+        val req = runCatching { json.decodeFromString(PluginGroupSeatRequest.serializer(), raw) }.getOrNull()
+            ?: return writeError(exchange, 400, "invalid_json")
+        val cleanGroupId = req.groupId.trim().removePrefix("group:")
+        if (cleanGroupId.isEmpty()) {
+            writeError(exchange, 400, "invalid_group_id", "groupId is required")
+            return
+        }
+        val ownedIds = registry.listPublicCatalog()
+            .filter { it.pluginId == principal.pluginId }
+            .map { it.botId.lowercase() }
+            .toSet()
+        val requestedIds = req.botIds.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct()
+        if (requestedIds.isEmpty()) {
+            writeError(exchange, 400, "missing_bot_ids", "At least one botId is required")
+            return
+        }
+        val unowned = requestedIds.filter { it !in ownedIds }
+        if (unowned.isNotEmpty()) {
+            writeError(exchange, 403, "bot_not_owned", "Bots not owned by plugin '${principal.pluginId}': ${unowned.joinToString()}")
+            return
+        }
+        val remove = req.action.equals("remove", ignoreCase = true)
+        val count = bridge.seatBotsInGroup(cleanGroupId, requestedIds, remove = remove)
+        writeJson(
+            exchange,
+            200,
+            json.encodeToString(
+                PluginGroupSeatResponse.serializer(),
+                PluginGroupSeatResponse(groupId = cleanGroupId, count = count),
+            ),
+        )
+    }
+
+    private fun handlePluginGroupsCreate(exchange: HttpExchange) {
+        if (exchange.requestMethod != "POST") {
+            writeError(exchange, 405, "method_not_allowed")
+            return
+        }
+        val principal = authenticateExchange(exchange)
+        if (principal == null) {
+            writeError(exchange, 401, "unauthorized", "Missing or invalid Bearer token")
+            return
+        }
+        if (principal !is TokenAuthPrincipal.PluginBundle) {
+            writeError(exchange, 403, "forbidden", "Only plugin-scoped tokens may create team groups")
+            return
+        }
+        val bridge = groupBridgeProvider()
+        if (bridge == null) {
+            writeError(exchange, 503, "group_bridge_unavailable", "Host group bridge is not attached")
+            return
+        }
+        val raw = readBoundedBody(exchange, BotHostConstants.MAX_HTTP_BODY_BYTES)
+            ?: return writeError(exchange, 413, "payload_too_large")
+        val req = runCatching { json.decodeFromString(PluginGroupCreateRequest.serializer(), raw) }.getOrNull()
+            ?: return writeError(exchange, 400, "invalid_json")
+        val name = req.name.trim()
+        if (name.isEmpty()) {
+            writeError(exchange, 400, "invalid_group_name", "name is required")
+            return
+        }
+        val ownedIds = registry.listPublicCatalog()
+            .filter { it.pluginId == principal.pluginId }
+            .map { it.botId.lowercase() }
+            .toSet()
+        val requestedIds = req.botIds.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct()
+        if (requestedIds.isEmpty()) {
+            writeError(exchange, 400, "missing_bot_ids", "At least one botId is required")
+            return
+        }
+        val unowned = requestedIds.filter { it !in ownedIds }
+        if (unowned.isNotEmpty()) {
+            writeError(exchange, 403, "bot_not_owned", "Bots not owned by plugin '${principal.pluginId}': ${unowned.joinToString()}")
+            return
+        }
+        val created = bridge.createGroupWithBots(name, req.description.trim(), requestedIds)
+        if (created == null) {
+            writeError(exchange, 400, "group_create_failed", "Host refused group creation")
+            return
+        }
+        writeJson(
+            exchange,
+            200,
+            json.encodeToString(PluginGroupCreateResponse.serializer(), PluginGroupCreateResponse(group = created)),
+        )
     }
 
     private fun authorizeAdmin(exchange: HttpExchange): Boolean {

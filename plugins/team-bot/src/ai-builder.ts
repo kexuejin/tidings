@@ -118,11 +118,16 @@ export function normalizeProposedRole(
     : Array.isArray(raw.enabledSkills)
       ? raw.enabledSkills
       : null;
+  const isReviewGate =
+    Boolean(raw.review_gate ?? raw.reviewGate) ||
+    (!needsCodeIsolation && /review|审查|质检|复核|qa/i.test(`${roleId} ${displayName} ${title}`));
   const enabledSkills = rawSkills
     ? rawSkills.filter((s): s is string => typeof s === "string" && s.trim().length > 0)
     : needsCodeIsolation
       ? ["minimal-diff", "run-tests", "cn-concise", "no-blocking-ask"]
-      : ["cn-concise", "no-blocking-ask"];
+      : isReviewGate
+        ? ["readonly-review", "cn-concise", "no-blocking-ask"]
+        : ["cn-concise", "no-blocking-ask"];
   const explicitTeam =
     (typeof raw.target_team_id === "string" && raw.target_team_id.trim()) ||
     (typeof raw.targetTeamId === "string" && raw.targetTeamId.trim()) ||
@@ -139,6 +144,7 @@ export function normalizeProposedRole(
     basePrompt,
     enabledSkills,
     isLeader: Boolean(raw.is_leader ?? raw.isLeader),
+    reviewGate: isReviewGate,
     targetTeamId: explicitTeam,
   };
 }

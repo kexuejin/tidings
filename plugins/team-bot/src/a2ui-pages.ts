@@ -6,11 +6,18 @@ import type { TaskLane, TaskRunRecord } from "./state-store.ts";
 import {
   decodeAvatar,
   GUIDE_BOT_ID,
+  STARTER_TEAM_BRIEFS,
   TEAM_TEMPLATES,
   type PendingProposal,
   type RoleProfile,
   type TeamProfile,
 } from "./team-store.ts";
+
+export interface A2uiHostGroupOption {
+  groupId: string;
+  name: string;
+  seatedBotIds: string[];
+}
 
 export const A2UI_CATALOG_ID = "https://tenon.app/catalogs/relay-v0.9.json";
 
@@ -396,15 +403,27 @@ export function buildBoardPageSurface(params: {
     });
     rootChildren.push("onboard_hero");
 
-    // AI one-sentence team generator right on onboarding board
+    // AI one-sentence team generator right on onboarding board (with clickable starter chips)
+    const starterBtnIds: string[] = [];
+    for (const preset of STARTER_TEAM_BRIEFS) {
+      const pid = `ob_st_${preset.id}`;
+      starterBtnIds.push(pid);
+      components.push({
+        id: pid,
+        component: "Button",
+        label: `✨ ${preset.label}`,
+        actionId: `ai_starter_team:${preset.id}`,
+        tone: "default",
+      });
+    }
     components.push({
       id: "ob_ai_card",
       component: "Card",
-      title: "AI 一句话智能建队（自动配 Leader、成员、头像与 Prompt）",
+      title: "AI 一句话智能建队（自动配 Leader、成员、头像与自治调度协议）",
       tone: "default",
       badge: "推荐",
       badgeTone: "success",
-      children: ["ob_ai_input", "ob_ai_row"],
+      children: ["ob_ai_input", "ob_ai_row", "ob_starter_row"],
     });
     components.push({
       id: "ob_ai_input",
@@ -433,6 +452,11 @@ export function buildBoardPageSurface(params: {
       label: "仅生成单个角色",
       actionId: "ai_generate_role",
       tone: "default",
+    });
+    components.push({
+      id: "ob_starter_row",
+      component: "Row",
+      children: starterBtnIds,
     });
     rootChildren.push("ob_ai_card");
 
@@ -795,6 +819,7 @@ export function buildStudioPageSurface(params: {
   guide: RoleProfile;
   roles: RoleProfile[];
   teams: TeamProfile[];
+  groups?: A2uiHostGroupOption[];
   pendingProposals: PendingProposal[];
   selectedRoleId: string;
   selectedTeamId: string;
@@ -833,6 +858,7 @@ export function buildStudioPageSurface(params: {
     roleAvatar: currentRole.avatar,
     roleAvatarImage: currentRole.avatarFilePath ?? "",
     roleIsolation: currentRole.isolation === "worktree",
+    roleReviewGate: Boolean(currentRole.reviewGate),
     roleAgentKey: currentAgentKey,
     roleModelKey: currentModelKey,
     rolePrompt: currentRole.basePrompt,
@@ -853,6 +879,8 @@ export function buildStudioPageSurface(params: {
     editTeamLeaderId: currentTeam?.leaderRoleId ?? "",
     editTeamMembersCsv: currentTeam?.memberRoleIds.join(", ") ?? "",
     editTeamWorkflow: currentTeam?.workflowMode ?? "leader_auto",
+    editTeamMaxSteps: String(currentTeam?.maxSteps ?? 6),
+    editTeamTargetGroupId: params.groups?.[0]?.groupId ?? "",
     newSkillName: "",
     newSkillContent: "",
   };
@@ -966,17 +994,41 @@ export function buildStudioPageSurface(params: {
 
     if (currentTeam) {
       const roleOpts = params.roles.map((r) => ({ value: r.roleId, label: `@${r.roleId} · ${r.displayName}` }));
+      const hostGroups = params.groups ?? [];
       components.push(
         { id: "et_grid", component: "Grid", columns: 2, children: ["et_name", "et_leader"] },
         { id: "et_name", component: "TextInput", label: "团队名称", bindingPath: "editTeamName", defaultValue: currentTeam.name },
-        { id: "et_leader", component: "Select", label: "团队 Leader（自动管理与派单）", bindingPath: "editTeamLeaderId", options: roleOpts, defaultValue: currentTeam.leaderRoleId },
+        { id: "et_leader", component: "Select", label: "团队 Leader（闭环自治调度）", bindingPath: "editTeamLeaderId", options: roleOpts, defaultValue: currentTeam.leaderRoleId },
+        { id: "et_mgrid", component: "Grid", columns: 2, children: ["et_members", "et_steps"] },
         { id: "et_members", component: "TextInput", label: "团队成员 ID（逗号分隔）", bindingPath: "editTeamMembersCsv", placeholder: "例如：coder, reviewer", defaultValue: currentTeam.memberRoleIds.join(", ") },
+        { id: "et_steps", component: "TextInput", label: "自治调度步数上限（2~12）", bindingPath: "editTeamMaxSteps", defaultValue: String(currentTeam.maxSteps ?? 6) },
         { id: "et_desc", component: "TextInput", label: "团队定位说明", bindingPath: "editTeamDesc", defaultValue: currentTeam.description },
-        { id: "et_actions", component: "Row", children: ["et_save", "et_del"] },
+        { id: "et_actions", component: "Row", children: ["et_save", "et_mkgrp", "et_del"] },
         { id: "et_save", component: "Button", label: "保存团队", actionId: `save_team:${currentTeam.teamId}`, tone: "primary" },
+        { id: "et_mkgrp", component: "Button", label: "一键建团队专属群", actionId: `create_team_group:${currentTeam.teamId}`, tone: "default" },
         { id: "et_del", component: "ConfirmAction", label: "解散团队", confirmPrompt: `仅解散团队「${currentTeam.name}」，成员角色本身会保留。`, actionId: `delete_team:${currentTeam.teamId}`, tone: "danger" },
       );
-      teamSectionChildren.push("et_grid", "et_members", "et_desc", "et_actions");
+      teamSectionChildren.push("et_grid", "et_mgrid", "et_desc", "et_actions");
+
+      if (hostGroups.length > 0) {
+        const teamBotIds = [currentTeam.leaderRoleId, ...currentTeam.memberRoleIds];
+        components.push(
+          { id: "et_grp_row", component: "Row", children: ["et_grp_sel", "et_grp_btn"] },
+          {
+            id: "et_grp_sel",
+            component: "Select",
+            label: "拉整支团队进入已有群聊",
+            bindingPath: "editTeamTargetGroupId",
+            options: hostGroups.map((g) => {
+              const seatedCount = teamBotIds.filter((id) => g.seatedBotIds.includes(id)).length;
+              return { value: g.groupId, label: `${g.name}（已入驻 ${seatedCount}/${teamBotIds.length}）` };
+            }),
+            defaultValue: dataModel.editTeamTargetGroupId,
+          },
+          { id: "et_grp_btn", component: "Button", label: "拉整队进该群", actionId: `seat_team_in_group:${currentTeam.teamId}`, tone: "primary" },
+        );
+        teamSectionChildren.push("et_grp_row");
+      }
     }
   }
 
@@ -1064,6 +1116,7 @@ export function buildStudioPageSurface(params: {
     "role_desc_in",
     "role_model_grid",
     "role_iso_sw",
+    "role_rev_sw",
     "role_prompt_in",
     "role_skills_grid",
     "role_save_row",
@@ -1087,6 +1140,7 @@ export function buildStudioPageSurface(params: {
     { id: "role_agent_sel", component: "Select", label: "智能体引擎", bindingPath: "roleAgentKey", options: agentOptions, defaultValue: currentAgentKey },
     { id: "role_model_sel", component: "Select", label: "模型（按智能体联动过滤）", bindingPath: "roleModelKey", options: modelOptions, defaultValue: currentModelKey, filterByPath: "roleAgentKey" },
     { id: "role_iso_sw", component: "Switch", label: "启用独立 Git Worktree 分支隔离（写代码角色建议开启）", bindingPath: "roleIsolation", defaultChecked: currentRole.isolation === "worktree" },
+    { id: "role_rev_sw", component: "Switch", label: "设为独立审查关卡（输出 PASS / REJECT 结论并触发自动返工）", bindingPath: "roleReviewGate", defaultChecked: Boolean(currentRole.reviewGate) },
     { id: "role_prompt_in", component: "TextInput", label: "System Prompt", bindingPath: "rolePrompt", defaultValue: currentRole.basePrompt, multiline: true, minLines: 4 },
     { id: "role_skills_grid", component: "Grid", columns: 2, children: skillSwitches },
   );

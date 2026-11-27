@@ -861,3 +861,226 @@ test("zero-role cold start, @guide chat team proposal confirmation, dynamic bot 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("autonomous closed-loop Supervisor: parallel_delegate, reviewGate rework without human pause, auto Git diff gate, and team group onboarding", async () => {
+  const { execFileSync } = await import("node:child_process");
+  const { mkdirSync, writeFileSync } = await import("node:fs");
+  const dir = mkdtempSync(join(tmpdir(), "tenon-sup-loop-"));
+  const repoDir = join(dir, "repo-sup");
+  mkdirSync(repoDir, { recursive: true });
+
+  try {
+    execFileSync("git", ["init", "-b", "main"], { cwd: repoDir });
+    execFileSync("git", ["config", "user.name", "Test"], { cwd: repoDir });
+    execFileSync("git", ["config", "user.email", "test@local"], { cwd: repoDir });
+    writeFileSync(join(repoDir, "app.txt"), "base\n", "utf8");
+    execFileSync("git", ["add", "."], { cwd: repoDir });
+    execFileSync("git", ["commit", "-m", "init"], { cwd: repoDir });
+    execFileSync("git", ["checkout", "-b", "feat/sup-loop"], { cwd: repoDir });
+    writeFileSync(join(repoDir, "app.txt"), "base\nautonomous-feature\n", "utf8");
+    execFileSync("git", ["add", "."], { cwd: repoDir });
+    execFileSync("git", ["commit", "-m", "add autonomous feature"], { cwd: repoDir });
+    execFileSync("git", ["checkout", "main"], { cwd: repoDir });
+
+    const runners = new FakeMultiRunnerClient(["t3code"]);
+    const sender = new RecordingSender();
+    const createdGroups: Array<{ name: string; botIds: string[] }> = [];
+    const seatedCalls: Array<{ groupId: string; botIds: string[] }> = [];
+    sender.listGroups = async () => [{ groupId: "g-existing", name: "产品研发大群", seatedBotIds: ["guide"] }];
+    sender.createGroupWithBots = async (name, _desc, botIds) => {
+      createdGroups.push({ name, botIds });
+      return { groupId: "g-new-team", name, seatedBotIds: botIds };
+    };
+    sender.seatBotsInGroup = async (groupId, botIds) => {
+      seatedCalls.push({ groupId, botIds });
+      return { ok: true, count: botIds.length };
+    };
+
+    let leaderStepCalls = 0;
+    let reviewerCalls = 0;
+    const seenLeaderPrompts: string[] = [];
+    runners.turnHandler = (_serverId, _sessionId, args) => {
+      const prompt = String(args.prompt ?? "");
+      // Leader Supervisor turns
+      if (args.outputSchema && prompt.includes("RUNTIME AUTONOMOUS SUPERVISOR PROTOCOL")) {
+        leaderStepCalls += 1;
+        seenLeaderPrompts.push(prompt);
+        if (leaderStepCalls === 1) {
+          return {
+            status: "done",
+            text: "Step 1 parallel",
+            structuredOutput: {
+              action: "parallel_delegate",
+              project: "sup-repo",
+              assumption: "默认兼容桌面与移动端配色",
+              reply: "先并行安排研发与调研摸底。",
+              parallel_tasks: [
+                { role: "researcher", task_prompt: "梳理竞品引导流程" },
+                { role: "coder", task_prompt: "实现 autonomous-feature 并跑单测" },
+              ],
+            },
+          };
+        }
+        if (leaderStepCalls === 2) {
+          assert.ok(prompt.includes("researcher") && prompt.includes("coder"), "Leader must observe BOTH parallel worker outputs in Step Ledger");
+          return {
+            status: "done",
+            text: "Step 2 review",
+            structuredOutput: {
+              action: "delegate",
+              target_role: "reviewer",
+              reply: "代码已完成，自动交由审查员检查。",
+              task_prompt: "独立审查 feat/sup-loop 分支改动",
+            },
+          };
+        }
+        if (leaderStepCalls === 3) {
+          assert.ok(prompt.includes("verdict=REJECT"), "Leader must observe REJECT verdict and autonomously dispatch rework");
+          return {
+            status: "done",
+            text: "Step 3 rework",
+            structuredOutput: {
+              action: "delegate",
+              target_role: "coder",
+              reply: "审查发现 1 项遗漏，自动退回开发修复。",
+              task_prompt: "补齐边界单测并复跑测试",
+            },
+          };
+        }
+        if (leaderStepCalls === 4) {
+          return {
+            status: "done",
+            text: "Step 4 re-review",
+            structuredOutput: {
+              action: "delegate",
+              target_role: "reviewer",
+              reply: "修复完成，重新审查。",
+              task_prompt: "复核修复后的改动",
+            },
+          };
+        }
+        assert.ok(prompt.includes("verdict=PASS"), "Leader must observe PASS verdict before finish");
+        return {
+          status: "done",
+          text: "All done",
+          structuredOutput: {
+            action: "finish",
+            reply: "已完成竞品梳理、功能实现、内部返工修复与审查 PASS，准备合并。",
+          },
+        };
+      }
+
+      // Reviewer structured reviewGate turns
+      if (args.outputSchema && prompt.includes("Review gate mode")) {
+        reviewerCalls += 1;
+        if (reviewerCalls === 1) {
+          return {
+            status: "done",
+            text: "REJECT",
+            structuredOutput: { verdict: "REJECT", summary: "缺少边界单测", issues: ["补齐空输入测试"] },
+          };
+        }
+        return {
+          status: "done",
+          text: "PASS",
+          structuredOutput: { verdict: "PASS", summary: "代码与单测全部通过", issues: [] },
+        };
+      }
+
+      // Worker turns
+      if (prompt.includes("梳理竞品")) {
+        return { status: "done", text: "调研结论：3 步引导转化率最高。" };
+      }
+      return {
+        status: "done",
+        text: "已在 feat/sup-loop 完成实现与测试。",
+        worktreePath: repoDir,
+        branch: "feat/sup-loop",
+      };
+    };
+
+    const store = new TeamStateStore(":memory:");
+    const orch = new TeamOrchestrator({
+      config: makeConfig({ coordinatorBotId: "guide", roles: {} }),
+      baseDir,
+      rosterFilePath: join(dir, "team-roster.json"),
+      projectsFilePath: join(dir, "team-projects.json"),
+      startEmptyIfMissing: true,
+      runners,
+      store,
+      sender,
+      chiefSchema,
+      reviewSchema,
+    });
+
+    // 1. Starter chip in zero-role mode produces an AI team draft directly
+    const starterRes = await orch.handleUiAction({
+      surfaceId: "team-bot-board",
+      actionId: "ai_starter_team:fullstack",
+      dataModel: {},
+    });
+    assert.equal(starterRes.ok, true);
+    const starterProp = orch.getRosterStore().listPendingProposals()[0];
+    assert.ok(starterProp && starterProp.kind === "team");
+
+    // 2. Confirming a proposal inside a group chat automatically seats all created roles into that group!
+    await orch.handleEvent({
+      schemaVersion: 1,
+      eventId: "cb-auto-seat",
+      type: "callback",
+      botId: "guide",
+      conversationId: "group:g-existing",
+      messageId: "m-auto-seat",
+      senderId: "human-1",
+      surfaceId: "prop-starter",
+      actionId: `confirm_proposal:${starterProp.proposalId}`,
+      ts: Date.now(),
+    });
+    assert.equal(seatedCalls.length, 1);
+    assert.equal(seatedCalls[0].groupId, "group:g-existing");
+    assert.ok(seatedCalls[0].botIds.length >= 3);
+
+    // 3. Build a custom 4-role autonomous team (lead + researcher + coder + reviewer) & test 1-click create team group
+    const lead = orch.getRosterStore().upsertRole({ roleId: "sup-lead", displayName: "总控", title: "Leader", isLeader: true });
+    orch.getRosterStore().upsertRole({ roleId: "researcher", displayName: "调研员", title: "调研" });
+    orch.getRosterStore().upsertRole({ roleId: "coder", displayName: "开发", title: "开发", isolation: "worktree" });
+    orch.getRosterStore().upsertRole({ roleId: "reviewer", displayName: "审查", title: "审查", reviewGate: true });
+    const team = orch.getRosterStore().upsertTeam({
+      teamId: "sup-squad",
+      name: "自治研发战队",
+      leaderRoleId: lead.roleId,
+      memberRoleIds: ["researcher", "coder", "reviewer"],
+      maxSteps: 8,
+    });
+    const grpRes = await orch.handleUiAction({
+      surfaceId: "team-bot-studio",
+      actionId: `create_team_group:${team.teamId}`,
+      dataModel: {},
+    });
+    assert.equal(grpRes.ok, true, grpRes.notice);
+    assert.equal(createdGroups.length, 1);
+    assert.deepEqual(createdGroups[0].botIds, ["sup-lead", "researcher", "coder", "reviewer"]);
+
+    // Register real git repo project
+    orch.getProjectStore().addOrUpdateProject({ id: "sup-repo", name: "SupRepo", path: repoDir, baseBranch: "main" });
+
+    // 4. Trigger closed-loop autonomous run: parallel -> review REJECT -> rework -> review PASS -> finish -> READY_TO_MERGE!
+    await orch.handleEvent(msgEvent({ botId: "sup-lead", conversationId: "group:g-new-team", text: "#sup-repo 自动完成新功能" }));
+    assert.equal(leaderStepCalls, 5);
+    assert.equal(reviewerCalls, 2);
+    const ready = store.listTaskRuns(10).find((t) => t.verdict === "READY_TO_MERGE");
+    assert.ok(ready, "closed-loop Supervisor must auto-trigger READY_TO_MERGE when worktree branch has real git diff");
+    assert.ok(ready.diffSummary?.includes("+autonomous-feature"));
+    assert.ok(sender.messages.some((m) => m.text.includes("默认假设：默认兼容桌面与移动端配色")));
+
+    // 5. Studio page with host groups stays under 24 KiB
+    const studioA2ui = await orch.getUiSurfaceAsync("studio");
+    assert.ok(JSON.stringify(studioA2ui).includes("一键建团队专属群"));
+    assert.ok(JSON.stringify(studioA2ui).includes("拉整队进该群"));
+    assert.ok(Buffer.byteLength(JSON.stringify(studioA2ui), "utf8") < 24 * 1024);
+
+    store.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
