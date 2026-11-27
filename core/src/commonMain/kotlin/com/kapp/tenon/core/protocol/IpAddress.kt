@@ -117,13 +117,17 @@ object IpAddressUtils {
     /**
      * 这个地址是不是「局域网/本机可达」—— K1 只允许在**局域网**上跑明文长连接。
      *
-     * 判据刻意严格：IPv4 回环/链路本地/RFC1918；IPv6 回环/链路本地/ULA；带 %scope 的一律算
-     * 链路本地。主机名、公网 IPv4、公网 IPv6(GUA) 一律 false —— 公网要等 K2 的 TLS + 双向 pin。
+     * 判据刻意严格：IPv4 回环/链路本地/RFC1918；IPv6 回环/链路本地/ULA。主机名、公网 IPv4、
+     * 公网 IPv6(GUA) 一律 false —— 公网要等 K2 的 TLS + 双向 pin。
+     *
+     * `%zone`（IPv6 scope id）只是**链路本地地址的作用域修饰符**，不改变地址本身的可达性类别，
+     * 所以先剥掉后缀、只按地址本体分类（[parseIpv6Bytes] 也是这么做的）。曾经这里「见到 `%`
+     * 就返回 true」，于是 `2001:4860:4860::8888%en0` 这类公网 GUA 被升格成「局域网」，经
+     * [isLanAddress] 传导到明文直连与 TLS 候选的取舍上 —— 对公网拨明文，违反 AGENTS §2.5。
      */
     fun isPrivateOrLocal(host: String): Boolean {
-        val clean = unbracket(host).trim()
+        val clean = unbracket(host).trim().substringBefore('%').trim()
         if (clean.isEmpty()) return false
-        if (clean.contains('%')) return true
         if (isIpv4(clean)) {
             val parts = clean.split('.').mapNotNull { it.toIntOrNull() }
             if (parts.size != 4) return false
