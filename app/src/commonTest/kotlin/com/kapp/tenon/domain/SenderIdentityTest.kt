@@ -734,4 +734,26 @@ class SenderIdentityTest {
             "没有席位声明（群为 null）=> 无从判裸 id，原样通过",
         )
     }
+
+    @Test
+    fun groupParticipantRowsPreferRegisteredBotDisplayNameAndAvatar() {
+        val seat = VirtualAgentMember(agentId = "chief", hostNodeId = host, name = "chief")
+        val groupMeta = group(virtualAgents = listOf(seat))
+        val registered = com.kapp.tenon.domain.model.RegisteredBotUi(
+            botId = "chief",
+            senderId = "bot:$host:chief",
+            hostNodeId = host,
+            displayName = "统筹路由",
+            online = true,
+            avatar = 24,
+            avatarHash = "hash-chief",
+        )
+        val rows = groupParticipantRows(ctx(group = groupMeta).copy(registeredBots = listOf(registered)))
+        val bot = rows.agents.single()
+        assertEquals("统筹路由", bot.displayName)
+        assertEquals("@统筹路由", bot.mentionToken)
+        assertEquals(24, bot.avatar)
+        assertEquals("hash-chief", bot.avatarHash)
+        assertEquals(true, bot.online)
+    }
 }

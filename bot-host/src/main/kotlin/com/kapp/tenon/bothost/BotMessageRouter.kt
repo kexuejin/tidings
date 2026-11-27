@@ -79,7 +79,7 @@ public class BotMessageRouter(
             .associateBy { it.botId }
         if (memberBots.isEmpty()) return emptyList()
 
-        val mentionedIds = extractMentionedMemberIds(trimmed, memberBots.keys)
+        val mentionedIds = extractMentionedMemberIds(trimmed, memberBots)
         val repliedBotId = BotSenderId.parse(message.replyToSenderId)
             ?.takeIf { (h, id) -> (h == null || h == registry.hostNodeId) && id in memberBots }
             ?.second
@@ -105,7 +105,7 @@ public class BotMessageRouter(
 
         val dispatches = ArrayList<RoutedBotDispatch>()
         for (botId in directTargets) {
-            val stripped = stripLeadingMention(trimmed, botId)
+            val stripped = stripLeadingMention(trimmed, botId, memberBots[botId]?.displayName)
             val event = buildEvent(
                 botId = botId,
                 message = message,
@@ -164,20 +164,47 @@ public class BotMessageRouter(
         }
     }
 
-    private fun extractMentionedMemberIds(text: String, memberBotIds: Set<String>): List<String> {
+    private fun extractMentionedMemberIds(text: String, memberBots: Map<String, RegisteredBot>): List<String> {
         val out = LinkedHashSet<String>()
         for (m in mentionRegex.findAll(text)) {
             val normalized = BotSenderId.senderSlug(m.groupValues[1])
-            if (normalized in memberBotIds) {
+            if (normalized in memberBots) {
                 out += normalized
+            }
+        }
+        // Also match localized / display-name mentions (e.g. `@统筹路由`) longest-first so users
+        // tapping a bot's Chinese display name in chat route to the exact same botId.
+        val byName = memberBots.values
+            .mapNotNull { bot ->
+                val name = bot.displayName.trim()
+                if (name.isEmpty()) null else name to bot.botId
+            }
+            .sortedByDescending { it.first.length }
+        for ((name, botId) in byName) {
+            if (botId in out) continue
+            val pat = Regex(
+                """(?:^|[\s,，。!！?？(（\[【])@${Regex.escape(name)}(?:$|[\s:：,，。!！?？)）\]】])""",
+                RegexOption.IGNORE_CASE,
+            )
+            if (pat.containsMatchIn(text)) {
+                out += botId
             }
         }
         return out.toList()
     }
 
-    private fun stripLeadingMention(text: String, botId: String): String {
-        val pattern = Regex("""^@${Regex.escape(botId)}(?::|\s+|$)""", RegexOption.IGNORE_CASE)
-        return text.replaceFirst(pattern, "").trim()
+    private fun stripLeadingMention(text: String, botId: String, displayName: String? = null): String {
+        val candidates = listOfNotNull(
+            displayName?.trim()?.takeIf { it.isNotEmpty() },
+            botId.trim().takeIf { it.isNotEmpty() },
+        ).distinct().sortedByDescending { it.length }
+        for (token in candidates) {
+            val pattern = Regex("""^@${Regex.escape(token)}(?:[:：]|\s+|$)""", RegexOption.IGNORE_CASE)
+            if (pattern.containsMatchIn(text)) {
+                return text.replaceFirst(pattern, "").trim()
+            }
+        }
+        return text.trim()
     }
 
     private fun parseSlashCommand(text: String): Pair<String, List<String>>? {

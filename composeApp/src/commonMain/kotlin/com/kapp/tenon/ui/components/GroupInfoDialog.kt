@@ -159,6 +159,7 @@ fun GroupInfoDialog(
     declaredDirectoryTitle: String? = null,
     /** 设 / 清本群项目目录指针（D5；宿主壳接，手机壳不画入口）。 */
     onSetProjectDirectory: ((dirId: String?) -> Unit)? = null,
+    avatarCache: Map<String, ByteArray> = emptyMap(),
 ) {
     val isSelfOwner = group.ownerId == selfNodeId || (group.ownerId == null && group.creatorId == selfNodeId)
     /** 本机是否还在这份成员表里。被移出/被解散后为 false —— 见退出按钮的文案分支。 */
@@ -201,6 +202,7 @@ fun GroupInfoDialog(
                     hostDirectoryPort = hostDirectoryPort,
                     declaredDirectoryTitle = declaredDirectoryTitle,
                     onSetProjectDirectory = onSetProjectDirectory,
+                    avatarCache = avatarCache,
                     modifier = Modifier.fillMaxWidth().heightIn(max = cap),
                 )
             }
@@ -304,6 +306,7 @@ public fun GroupInfoPage(
     hostDirectoryPort: com.kapp.tenon.domain.HostDirectoryPort? = null,
     declaredDirectoryTitle: String? = null,
     onSetProjectDirectory: ((dirId: String?) -> Unit)? = null,
+    avatarCache: Map<String, ByteArray> = emptyMap(),
     modifier: Modifier = Modifier,
 ) {
     val sp = LocalAppSpacing.current
@@ -355,6 +358,7 @@ public fun GroupInfoPage(
                 hostDirectoryPort = hostDirectoryPort,
                 declaredDirectoryTitle = declaredDirectoryTitle,
                 onSetProjectDirectory = onSetProjectDirectory,
+                avatarCache = avatarCache,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
@@ -452,6 +456,7 @@ private fun GroupInfoBody(
     hostDirectoryPort: com.kapp.tenon.domain.HostDirectoryPort?,
     declaredDirectoryTitle: String?,
     onSetProjectDirectory: ((dirId: String?) -> Unit)?,
+    avatarCache: Map<String, ByteArray> = emptyMap(),
     modifier: Modifier = Modifier,
     footer: (@Composable () -> Unit)? = null,
 ) {
@@ -761,16 +766,18 @@ private fun GroupInfoBody(
                 // 席位定位走 core 的 `seatsOfAgent`（与代表席位同一套判据）；
                 // 撤回按 agentId（D4 的席位身份键）。
                 val ownSeat = rowSeats.firstOrNull { it.hostNodeId == selfNodeId }
+                val rawMention = identity.mentionToken.removePrefix("@").trim()
+                val agentSubtitle = if (rawMention.equals(identity.displayName.trim(), ignoreCase = true)) {
+                    null
+                } else {
+                    identity.mentionToken
+                }
                 GroupMemberRow(
                     identity = identity,
                     online = identity.online == true,
-                    // **副行显示「打什么能叫到它」。**
-                    //
-                    // 主行是 `DSH`（agentKind 大写），而真正能 @ 的是 token
-                    // `dsh-teahouse-mobile` —— 两者长得不一样，用户看不出关系。
-                    // 真机反馈：「界面显示的 dsh 跟我点击邀请的 agent 是一个吗，
-                    // 看起来名字不一样？」。把 token 写在副行，一眼就知道该打什么。
-                    subtitle = identity.mentionToken,
+                    avatarBytes = identity.avatarHash?.let { avatarCache[it] },
+                    // 当展示名本身就是可 @ 的名字时，不再在下方重复印一行 `@xxx` 技术后缀。
+                    subtitle = agentSubtitle,
                     onLongPressMention = onMentionMember
                         ?.takeIf { identity.canMention }
                         ?.let { mention -> { mention(identity) } },
@@ -936,6 +943,7 @@ private fun GroupMemberRow(
     badges: @Composable () -> Unit,
     trailing: @Composable () -> Unit,
     showStatus: Boolean = true,
+    avatarBytes: ByteArray? = null,
 ) {
     Row(
         modifier = Modifier
@@ -970,6 +978,7 @@ private fun GroupMemberRow(
                     isAgent = identity.isAgent,
                     size = 32.dp,
                     avatar = identity.avatar,
+                    avatarBytes = avatarBytes,
                 )
             }
             // 状态归头像，与 ConversationRow 同一套：在线圆点压在头像右下角。

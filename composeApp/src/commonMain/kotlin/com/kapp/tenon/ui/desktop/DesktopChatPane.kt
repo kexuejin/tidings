@@ -421,6 +421,7 @@ public fun ChatPane(
                 declaredDirectoryTitle = com.kapp.tenon.domain.workspaceOfGroup(
                     group.groupId, agentSlice, settingsSlice,
                 )?.wsTitle,
+                avatarCache = avatarSlice.avatarCache,
             )
         }
         if (showConversationInfo && group == null) {

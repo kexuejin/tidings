@@ -580,15 +580,24 @@ private fun resolveAgentOfHost(host: String, kind: String, ctx: SenderIdentityCo
     val declaredName = seat?.name
         ?.trim()
         ?.takeIf { it.isNotBlank() }
+    val registeredBot = ctx.registeredBots.firstOrNull { bot ->
+        sameAgent(k, null, bot.botId) && bot.hostNodeId == host
+    }
+    val registeredName = registeredBot?.displayName?.trim()?.takeIf { it.isNotBlank() }
     // D13：名字不再含目录。没有群声明可查时退回 kind（`dsh`）—— 与声明侧同一套归一化，
     // 但不再拼「kind-目录」的旧形态：那是换目录后历史署名割裂的根因。
     val generatedName = AgentMemberName.base(k, null, null)
     return base.copy(
         // 身份键必须带 kind：同一个宿主上的两个 agent 不能撞成一行。
         id = "bot:$host:$k",
-        displayName = declaredName
+        // 与 resolveSenderIdentity 同一套优先级：已注册 Bot 展示名 > 群入驻声明名 > kind。
+        displayName = registeredName
+            ?: declaredName
             ?: generatedName
             ?: agentDisplayName(k, ctx.agentAliasesByHost[host]),
+        avatar = registeredBot?.avatar?.takeIf { it >= 0 } ?: base.avatar,
+        avatarHash = registeredBot?.avatarHash,
+        online = registeredBot?.online ?: base.online,
         agentKind = k,
         isAgent = true,
         // **不继承宿主的 isSelf**：那台机器是我自己的，但**托管在它上面的 agent 不是我**。

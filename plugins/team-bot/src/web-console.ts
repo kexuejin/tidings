@@ -870,17 +870,19 @@ function renderHome(el){
     html += '<div class="sec-label">我的团队 (' + S.teams.length + ')</div><div class="cards-grid">';
     for(const t of S.teams){
       const memberIds = [t.leaderRoleId, ...(t.memberRoleIds || [])];
+      const leaderRole = roleMap[t.leaderRoleId];
+      const leaderLabel = leaderRole?.displayName || t.leaderRoleId;
       html += '<div class="card">' +
         '<div class="between">' +
           '<div class="row" style="flex:1;min-width:0">' + avHtml({ avatar: t.avatar }) +
             '<div style="flex:1;min-width:0"><div class="card-title">' + esc(t.name) + '</div>' +
-            '<div class="card-sub">Leader @' + esc(t.leaderRoleId) + ' · 自治步数上限 ' + esc(t.maxSteps || 6) + '</div></div>' +
+            '<div class="card-sub">负责人 ' + esc(leaderLabel) + ' · 自治步数上限 ' + esc(t.maxSteps || 6) + '</div></div>' +
           '</div>' +
           '<button class="btn ghost sm" onclick="if(confirm(\\'确认删除团队「'+esc(t.name)+'」？（角色保留）\\')){doAction(\\'team-bot-studio\\',\\'delete_team:'+esc(t.teamId)+'\\');}">删除</button>' +
         '</div>' +
         '<div class="row">' + memberIds.map(id => {
           const rm = roleMap[id];
-          return '<span class="pill click ' + (id === t.leaderRoleId ? 'pri' : '') + '" onclick="openEditRole(\\'' + esc(id) + '\\')">' + esc((rm?.avatarEmoji || '') + ' @' + id) + '</span>';
+          return '<span class="pill click ' + (id === t.leaderRoleId ? 'pri' : '') + '" onclick="openEditRole(\\'' + esc(id) + '\\')">' + esc((rm?.avatarEmoji || '') + ' ' + (rm?.displayName || id)) + '</span>';
         }).join('') + '</div>' +
         '<div class="seat-bar">' +
           '<button class="btn pri sm" '+(busy?'disabled':'')+' onclick="doAction(\\'team-bot-studio\\',\\'create_team_group:'+esc(t.teamId)+'\\')">一键建专属群</button>' +
@@ -899,7 +901,7 @@ function renderHome(el){
     html += '<div class="card">' +
       '<div class="between">' +
         '<div class="row" style="flex:1;min-width:0">' + avHtml(r) +
-          '<div style="flex:1;min-width:0"><div class="card-title">@' + esc(r.roleId) + ' · ' + esc(r.displayName) + '</div>' +
+          '<div style="flex:1;min-width:0"><div class="card-title">' + esc(r.displayName || r.roleId) + '</div>' +
           '<div class="card-sub">' + esc(r.description || r.title || '') + '</div></div>' +
         '</div>' +
         '<button class="btn sm" onclick="openEditRole(\\'' + esc(r.roleId) + '\\')">编辑</button>' +

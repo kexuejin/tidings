@@ -142,7 +142,11 @@ public class DesktopBotHostBridge private constructor(
                             val ok = if (remove) {
                                 controller.removeGroupBot(groupId, botId)
                             } else {
-                                controller.addGroupBot(groupId, botId, botId)
+                                val displayName = registry.getBot(botId)?.displayName
+                                    ?.trim()
+                                    ?.takeIf { it.isNotBlank() }
+                                    ?: botId
+                                controller.addGroupBot(groupId, botId, displayName)
                             }
                             if (ok) applied += 1
                         }

@@ -83,6 +83,7 @@ internal fun ChatDialogsHost(
     capsuleStateState: MutableState<CapsuleState>,
     /** 群信息用整屏页面（手机）还是弹窗（桌面）—— 外壳决定，见 `ChatScreenChrome` 同名参数。 */
     groupInfoAsPage: Boolean,
+    avatarCache: Map<String, ByteArray> = emptyMap(),
 ) {
     // ChatScreen 顶部的本地解包在早退（peer==null）之后才发生，宿主拿到的一律非空；
     // 这些同名别名让块体逐字保留。
@@ -161,6 +162,7 @@ internal fun ChatDialogsHost(
                 onSetProjectDirectory = setProjectDirectory,
                 hostDirectoryPort = groupActions.hostDirectoryPort,
                 declaredDirectoryTitle = declaredDirectoryTitle,
+                avatarCache = avatarCache,
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
@@ -185,6 +187,7 @@ internal fun ChatDialogsHost(
                 onSetProjectDirectory = setProjectDirectory,
                 hostDirectoryPort = groupActions.hostDirectoryPort,
                 declaredDirectoryTitle = declaredDirectoryTitle,
+                avatarCache = avatarCache,
             )
         }
     }

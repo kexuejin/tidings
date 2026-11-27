@@ -229,6 +229,41 @@ class BotRouterAndNonAgentTouchstoneTest {
         }
     }
 
+    @Test
+    fun localizedDisplayNameMentionRoutesAndStripsCleanly() {
+        val registry = BotRegistry(hostNodeId = "desk-cn")
+        registry.registerBot(
+            rawBotId = "chief",
+            displayName = "统筹路由",
+            privacyMode = BotPrivacyMode.MENTION_ONLY,
+            deliveryMode = BotDeliveryMode.LONG_POLL,
+        )
+        registry.registerBot(
+            rawBotId = "coder",
+            displayName = "开发实现",
+            privacyMode = BotPrivacyMode.MENTION_ONLY,
+            deliveryMode = BotDeliveryMode.LONG_POLL,
+        )
+        val grants = BotGrantPolicy(initialOwnerNodeIds = setOf("owner-1"))
+        val bus = BotDeliveryBus(registry, grants, BotMessageSink { })
+        val router = BotMessageRouter(registry, bus)
+
+        val routed = router.route(
+            IncomingChatMessage(
+                conversationId = "group:delivery",
+                messageId = "m-cn-2",
+                senderNodeId = "owner-1",
+                text = "@开发实现 请修一下登录按钮",
+                groupBotIds = setOf("chief", "coder"),
+                ts = 1_700_000_000_100L,
+            ),
+        )
+        assertEquals(listOf("coder"), routed.map { it.botId })
+        val updates = bus.pollUpdates(setOf("coder"), afterOffset = 0L, timeoutMs = 0L)
+        assertEquals(1, updates.size)
+        assertEquals("请修一下登录按钮", updates[0].event.text)
+    }
+
     private fun findRepoRoot(): File {
         var cur = File(System.getProperty("user.dir")).absoluteFile
         while (cur.parentFile != null) {

@@ -1337,6 +1337,7 @@ fun ChatScreen(
         nodeSlice = nodeSlice,
         settingsSlice = settingsSlice,
         identityCtx = identityCtx,
+        avatarCache = data.avatarCache,
         actions = actions,
         groupActions = groupActions,
         receivedFileActions = receivedFileActions,
