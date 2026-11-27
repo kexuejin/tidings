@@ -339,7 +339,13 @@ export class AgentCliClient {
     const driver = this.registry.get(target.driverId);
     if (!driver) throw new Error(`Unknown driverId: ${target.driverId}`);
 
-    const nextModel = target.model !== undefined ? (target.model?.trim() || null) : session.model;
+    const driverChanged = driver.id !== session.driverId;
+    const nextModel =
+      target.model !== undefined
+        ? target.model?.trim() || null
+        : driverChanged
+          ? null
+          : session.model;
     const nextPerm = target.permissionProfile ?? session.permissionProfile;
     this.db
       .prepare(

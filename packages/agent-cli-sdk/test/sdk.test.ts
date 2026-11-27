@@ -70,10 +70,24 @@ test("all 6 built-in drivers parse NDJSON lines, filter thinking, and surface er
   ]);
 
   const agy = new AgyDriver();
-  assert.deepEqual(agy.parseLine('{"type":"result","conversation_id":"ag-3","result":"ok"}'), [
-    { type: "session", sessionId: "ag-3" },
-    { type: "text", text: "ok", final: true },
-  ]);
+  assert.deepEqual(
+    agy.parseLine(
+      '{"event":"result","result":{"conversation_id":"ag-3","status":"SUCCESS","response":"ok","structured_output":{"verdict":"PASS"}}}',
+    ),
+    [
+      { type: "session", sessionId: "ag-3" },
+      { type: "text", text: '{"verdict":"PASS"}', final: true },
+    ],
+  );
+  assert.deepEqual(
+    agy.parseLine(
+      '{"event":"step_update","step_update":{"conversation_id":"ag-3","step_type":"agent_response","text_delta":"chunk"}}',
+    ),
+    [
+      { type: "session", sessionId: "ag-3" },
+      { type: "text", text: "chunk" },
+    ],
+  );
 
   const gemini = new GeminiDriver();
   assert.deepEqual(gemini.parseLine('{"type":"message","session_id":"gm-2","role":"assistant","content":"hi"}'), [

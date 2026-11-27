@@ -106,10 +106,11 @@ export class AgyDriver implements AgentCliDriver {
 
   buildCommand(input: CommandBuildInput): BuiltCommand {
     const args: string[] = ["-p", input.prompt, "--output-format", "stream-json"];
-    if (input.permissionProfile === "read-only") {
-      args.push("--mode", "plan");
-    } else {
-      args.push("--mode", "auto", "--dangerously-skip-permissions");
+    if (input.permissionProfile !== "read-only") {
+      args.push("--dangerously-skip-permissions");
+    }
+    if (input.gitCommonDir) {
+      args.push("--add-dir", input.gitCommonDir);
     }
     if (input.model?.trim()) {
       args.push("--model", input.model.trim());
@@ -143,16 +144,60 @@ export class AgyDriver implements AgentCliDriver {
     }
 
     const out: DriverEvent[] = [];
+    const stepUpdate =
+      obj.step_update && typeof obj.step_update === "object"
+        ? (obj.step_update as Record<string, unknown>)
+        : null;
+    const resultObj =
+      obj.result && typeof obj.result === "object" ? (obj.result as Record<string, unknown>) : null;
+
     const sid =
       typeof obj.conversation_id === "string"
         ? obj.conversation_id
-        : typeof obj.session_id === "string"
-          ? obj.session_id
-          : typeof obj.sessionId === "string"
-            ? obj.sessionId
-            : "";
+        : typeof resultObj?.conversation_id === "string"
+          ? resultObj.conversation_id
+          : typeof stepUpdate?.conversation_id === "string"
+            ? stepUpdate.conversation_id
+            : typeof obj.session_id === "string"
+              ? obj.session_id
+              : typeof obj.sessionId === "string"
+                ? obj.sessionId
+                : "";
     if (sid.trim()) out.push({ type: "session", sessionId: sid.trim() });
 
+    // Real agy CLI stream-json format: { event: "init" | "step_update" | "result", ... }
+    const event = String(obj.event ?? "");
+    if (event === "step_update" && stepUpdate) {
+      const stepType = String(stepUpdate.step_type ?? "");
+      if (stepType === "agent_response" && typeof stepUpdate.text_delta === "string" && stepUpdate.text_delta) {
+        out.push({ type: "text", text: stepUpdate.text_delta });
+      } else if (stepType === "thinking" && typeof stepUpdate.text_delta === "string" && stepUpdate.text_delta) {
+        out.push({ type: "thinking", text: stepUpdate.text_delta });
+      } else if (stepType === "tool_call" || stepType === "tool_use") {
+        const tool = typeof stepUpdate.tool_name === "string" ? stepUpdate.tool_name : stepType;
+        out.push({ type: "tool_call", tool });
+      }
+      return out;
+    }
+    if (event === "result" && resultObj) {
+      const status = String(resultObj.status ?? "").toUpperCase();
+      if (status === "ERROR" || status === "FAILED" || resultObj.is_error === true) {
+        const msg =
+          typeof resultObj.error === "string"
+            ? resultObj.error
+            : typeof resultObj.response === "string"
+              ? resultObj.response
+              : "Antigravity error";
+        out.push({ type: "error", message: msg });
+      } else if (resultObj.structured_output && typeof resultObj.structured_output === "object") {
+        out.push({ type: "text", text: JSON.stringify(resultObj.structured_output), final: true });
+      } else if (typeof resultObj.response === "string" && resultObj.response.trim()) {
+        out.push({ type: "text", text: resultObj.response, final: true });
+      }
+      return out;
+    }
+
+    // Legacy / alternate stream-json format: { type: "assistant" | "result" | "text" | "error", ... }
     const type = String(obj.type ?? "");
     if (type === "assistant") {
       const msg = obj.message && typeof obj.message === "object" ? (obj.message as Record<string, unknown>) : null;
