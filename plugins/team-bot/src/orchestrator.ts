@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -268,6 +268,59 @@ function registerProjectInT3BestEffort(projectPath: string, title?: string): voi
   } catch {
     // Non-fatal
   }
+}
+
+function execGitSafeAsync(cwd: string, args: string[], timeoutMs = 4000): Promise<string | null> {
+  return new Promise((resolveGit) => {
+    let settled = false;
+    const finish = (val: string | null) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolveGit(val);
+    };
+    const child = execFile(
+      "git",
+      ["-C", cwd, ...args],
+      { encoding: "utf8", maxBuffer: 512 * 1024, timeout: timeoutMs },
+      (err, stdout) => {
+        if (err) finish(null);
+        else finish(typeof stdout === "string" ? stdout.trim() : null);
+      },
+    );
+    const timer = setTimeout(() => {
+      try {
+        child.kill("SIGKILL");
+      } catch {
+        // ignore
+      }
+      finish(null);
+    }, timeoutMs + 250);
+  });
+}
+
+export async function computeGitDiffSummaryAsync(
+  repoPath: string,
+  baseBranch: string,
+  branch: string,
+  worktreePath?: string | null,
+): Promise<string | null> {
+  const roots = [worktreePath, repoPath].filter((p): p is string => Boolean(p && p.trim()));
+  for (const root of roots) {
+    let stat = await execGitSafeAsync(root, ["diff", "--stat", `${baseBranch}...${branch}`]);
+    let patch = await execGitSafeAsync(root, ["diff", `${baseBranch}...${branch}`]);
+    if (!stat && !patch && worktreePath && root === worktreePath) {
+      stat = await execGitSafeAsync(root, ["diff", "--stat"]);
+      patch = await execGitSafeAsync(root, ["diff"]);
+    }
+    if (stat || patch) {
+      const combined = stat ? `${stat}\n\n${patch ?? ""}`.trim() : (patch ?? "");
+      return combined.length > MAX_DIFF_PREVIEW_CHARS
+        ? `${combined.slice(0, MAX_DIFF_PREVIEW_CHARS)}\n…（diff 已截断）`
+        : combined;
+    }
+  }
+  return null;
 }
 
 export function computeGitDiffSummary(
@@ -2238,7 +2291,7 @@ export class TeamOrchestrator {
       role,
       project: target,
       runId,
-      prompt: this.composeRolePrompt(role, userText, target),
+      prompt: await this.composeRolePromptAsync(role, userText, target),
     });
     if (this.cancelledConversations.has(event.conversationId)) return;
 
@@ -2297,7 +2350,7 @@ export class TeamOrchestrator {
     ].join("\n");
   }
 
-  private buildIsolatedWorkerPrompt(params: {
+  private async buildIsolatedWorkerPromptAsync(params: {
     worker: RoleProfile;
     taskBrief: string;
     originalGoal: string;
@@ -2305,7 +2358,7 @@ export class TeamOrchestrator {
     ledger: SupervisorLedgerEntry[];
     lastWorktreePath: string | null;
     lastBranch: string | null;
-  }): string {
+  }): Promise<string> {
     const { worker, taskBrief, originalGoal, target, ledger, lastWorktreePath, lastBranch } = params;
     const recentArtifacts = ledger.slice(-4).map((e) => {
       const tag = e.verdict ? `[${e.verdict}]` : `[${e.status}]`;
@@ -2326,7 +2379,7 @@ export class TeamOrchestrator {
         ? "Review gate mode: inspect actual deliverables/changes read-only and return structured PASS/REJECT verdict with concrete issues."
         : "Worker autonomy rule: execute directly using reasonable engineering defaults. Do NOT ask the end user follow-up questions; if genuinely blocked by missing credentials or contradicting constraints, state `BLOCKED: <reason>` clearly for your Leader.",
     ].filter(Boolean);
-    return this.composeRolePrompt(worker, sections.join("\n\n"), target);
+    return this.composeRolePromptAsync(worker, sections.join("\n\n"), target);
   }
 
   private async executeAndRecordWorker(params: {
@@ -2344,7 +2397,7 @@ export class TeamOrchestrator {
     sessionScope?: string;
   }): Promise<SupervisorLedgerEntry> {
     const { event, worker, step, keySuffix, taskBrief, originalGoal, target, runId, ledger, lastWorktreePath, lastBranch, sessionScope } = params;
-    const prompt = this.buildIsolatedWorkerPrompt({
+    const prompt = await this.buildIsolatedWorkerPromptAsync({
       worker,
       taskBrief,
       originalGoal,
@@ -2446,8 +2499,8 @@ export class TeamOrchestrator {
 
     let readyToMerge = false;
     let diffSummary: string | null = null;
-    if (target.path && lastBranch && existsSync(target.path) && lastReview?.verdict !== "REJECT") {
-      diffSummary = computeGitDiffSummary(target.path, target.baseBranch, lastBranch, lastWorktreePath);
+    if (target.path && lastBranch && lastReview?.verdict !== "REJECT") {
+      diffSummary = await computeGitDiffSummaryAsync(target.path, target.baseBranch, lastBranch, lastWorktreePath);
       if (diffSummary !== null || lastReview?.verdict === "PASS") {
         readyToMerge = true;
       }
@@ -2603,7 +2656,7 @@ export class TeamOrchestrator {
           : "(none yet — decide the first step)";
 
       const routingPrompt = [
-        this.composeRolePrompt(leader, "", target),
+        await this.composeRolePromptAsync(leader, "", target),
         this.buildSupervisorProtocolBlock({
           leader,
           team,
@@ -3216,7 +3269,7 @@ export class TeamOrchestrator {
           role: stage,
           project: target,
           runId,
-          prompt: this.composeRolePrompt(stage, reviewPrompt, target),
+          prompt: await this.composeRolePromptAsync(stage, reviewPrompt, target),
           outputSchema: this.reviewSchema,
         });
         if (this.cancelledConversations.has(event.conversationId)) return;
@@ -3296,7 +3349,7 @@ export class TeamOrchestrator {
         role: stage,
         project: target,
         runId,
-        prompt: this.composeRolePrompt(stage, carryInput, target),
+        prompt: await this.composeRolePromptAsync(stage, carryInput, target),
       });
       if (this.cancelledConversations.has(event.conversationId)) return;
 
@@ -3347,8 +3400,8 @@ export class TeamOrchestrator {
     if (this.cancelledConversations.has(event.conversationId)) return;
 
     // General Git Diff-to-Merge gate: applies to ANY pipeline length that produced a real branch change!
-    if ((finalVerdict === "PASS" || finalVerdict === "DONE") && target.path && lastBranch && existsSync(target.path)) {
-      diffSummary = computeGitDiffSummary(target.path, target.baseBranch, lastBranch);
+    if ((finalVerdict === "PASS" || finalVerdict === "DONE") && target.path && lastBranch) {
+      diffSummary = await computeGitDiffSummaryAsync(target.path, target.baseBranch, lastBranch, lastWorktreePath);
       if (diffSummary !== null || finalVerdict === "PASS") {
         readyToMerge = true;
         this.store.updateTaskRun(
@@ -3564,6 +3617,22 @@ export class TeamOrchestrator {
         idempotencyKey,
       });
     }
+  }
+
+  private async composeRolePromptAsync(role: RoleProfile, body: string, target?: ResolvedProjectTarget): Promise<string> {
+    const base = role.basePrompt.trim() || this.promptStore.getDefaultRolePrompt(role.skill);
+    const composed = await this.promptStore.composePromptAsync({
+      roleId: role.roleId,
+      skillRelPath: role.skill,
+      projectPath: target?.path ?? null,
+      projectInstructions: target?.instructions ?? null,
+      autoReadAgentsMdOverride: target?.autoReadAgentsMd,
+      body,
+    });
+    if (base && !composed.includes(base)) {
+      return `${base}\n\n${composed}`;
+    }
+    return composed;
   }
 
   private composeRolePrompt(role: RoleProfile, body: string, target?: ResolvedProjectTarget): string {

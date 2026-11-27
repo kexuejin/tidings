@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
@@ -323,6 +324,100 @@ export class TeamPromptStore {
     const header = sections.join("\n\n").trim();
     if (!header) return params.body;
     return params.body ? `${header}\n\n---\n\n${params.body}` : header;
+  }
+
+  /**
+   * Async TCC-safe variant of [composePrompt]: reads repo AGENTS.md / CLAUDE.md in a bounded
+   * subprocess so macOS Removable-Volume / TCC permission prompts on external drives never
+   * freeze the Node.js event loop.
+   */
+  async composePromptAsync(params: {
+    roleId: string;
+    skillRelPath?: string;
+    projectPath?: string | null;
+    projectInstructions?: string | null;
+    autoReadAgentsMdOverride?: boolean;
+    body: string;
+  }): Promise<string> {
+    const view = this.getRoleView(params.roleId, params.skillRelPath);
+    const sections: string[] = [];
+
+    if (view.effectivePrompt) {
+      sections.push(view.effectivePrompt);
+    }
+
+    const skillMap = new Map(this.listAllSkills().map((s) => [s.id, s]));
+    const activeSkills = view.enabledSkills
+      .map((id) => skillMap.get(id))
+      .filter((s): s is SkillDefinition => Boolean(s));
+    if (activeSkills.length > 0) {
+      sections.push(
+        "## Enabled Skills\n" +
+          activeSkills.map((s) => `- **${s.name}**：${s.content}`).join("\n"),
+      );
+    }
+
+    if (params.projectInstructions && params.projectInstructions.trim()) {
+      sections.push(`## Project Instructions\n${params.projectInstructions.trim()}`);
+    }
+
+    const shouldReadRepoGuide =
+      typeof params.autoReadAgentsMdOverride === "boolean"
+        ? params.autoReadAgentsMdOverride
+        : this.state.autoReadRepoAgentsMd;
+
+    if (shouldReadRepoGuide && params.projectPath) {
+      const repoGuide = await this.readRepoGuideSafeAsync(params.projectPath, 1500);
+      if (repoGuide) {
+        sections.push(`## Repository Guidelines (${repoGuide.fileName})\n${repoGuide.text}`);
+      }
+    }
+
+    const header = sections.join("\n\n").trim();
+    if (!header) return params.body;
+    return params.body ? `${header}\n\n---\n\n${params.body}` : header;
+  }
+
+  private async readRepoGuideSafeAsync(
+    projectPath: string,
+    timeoutMs = 1500,
+  ): Promise<{ fileName: string; text: string } | null> {
+    for (const candidate of ["AGENTS.md", "CLAUDE.md"]) {
+      const full = join(projectPath, candidate);
+      const raw = await new Promise<string | null>((resolveRead) => {
+        let settled = false;
+        const finish = (val: string | null) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          resolveRead(val);
+        };
+        const child = execFile(
+          "/bin/cat",
+          [full],
+          { encoding: "utf8", maxBuffer: 256 * 1024, timeout: timeoutMs },
+          (err, stdout) => {
+            if (err) finish(null);
+            else finish(typeof stdout === "string" ? stdout.trim() : null);
+          },
+        );
+        const timer = setTimeout(() => {
+          try {
+            child.kill("SIGKILL");
+          } catch {
+            // ignore
+          }
+          finish(null);
+        }, timeoutMs + 200);
+      });
+      if (!raw) continue;
+      const text =
+        raw.length > MAX_REPO_GUIDE_CHARS
+          ? `${raw.slice(0, MAX_REPO_GUIDE_CHARS)}\n...(truncated)`
+          : raw;
+      return { fileName: candidate, text };
+    }
+    return null;
   }
 
   private readRepoGuide(projectPath: string): { fileName: string; text: string } | null {
