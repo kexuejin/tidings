@@ -8,6 +8,24 @@ export interface DriverUserConfig {
   enabled: boolean;
   cliPathOverride: string;
   defaultModel: string;
+  envOverrides?: Record<string, string>;
+}
+
+export interface MaskedEnvEntry {
+  key: string;
+  valuePreview: string;
+  isSecret: boolean;
+}
+
+const SECRET_ENV_RE = /(?:KEY|TOKEN|SECRET|PASS|AUTH|CRED)/i;
+
+export function maskEnvValue(key: string, value: string): MaskedEnvEntry {
+  const isSecret = SECRET_ENV_RE.test(key);
+  if (!isSecret) {
+    return { key, valuePreview: value, isSecret: false };
+  }
+  const preview = value.length > 6 ? `••••${value.slice(-4)}` : "••••";
+  return { key, valuePreview: preview, isSecret: true };
 }
 
 export interface AgentCliPluginConfig {
@@ -43,7 +61,30 @@ export class AgentCliConfigStore {
     return {
       ...this.config,
       drivers: Object.fromEntries(
-        Object.entries(this.config.drivers).map(([k, v]) => [k, { ...v }]),
+        Object.entries(this.config.drivers).map(([k, v]) => [
+          k,
+          { ...v, envOverrides: { ...(v.envOverrides ?? {}) } },
+        ]),
+      ),
+    };
+  }
+
+  /** Safe copy for Web UI responses — omits raw envOverrides values so secrets never leak to browser. */
+  getPublicSafe(): Omit<AgentCliPluginConfig, "drivers"> & {
+    drivers: Record<string, Omit<DriverUserConfig, "envOverrides">>;
+  } {
+    return {
+      schemaVersion: this.config.schemaVersion,
+      defaultDriverId: this.config.defaultDriverId,
+      defaultPermissionProfile: this.config.defaultPermissionProfile,
+      preferredTransport: this.config.preferredTransport,
+      defaultTimeoutSeconds: this.config.defaultTimeoutSeconds,
+      autoWorktree: this.config.autoWorktree,
+      drivers: Object.fromEntries(
+        Object.entries(this.config.drivers).map(([k, v]) => [
+          k,
+          { enabled: v.enabled, cliPathOverride: v.cliPathOverride, defaultModel: v.defaultModel },
+        ]),
       ),
     };
   }
@@ -51,8 +92,41 @@ export class AgentCliConfigStore {
   getDriverConfig(driverId: string): DriverUserConfig {
     const cur = this.config.drivers[driverId.toLowerCase()];
     return cur
-      ? { ...cur }
-      : { enabled: true, cliPathOverride: "", defaultModel: "" };
+      ? { ...cur, envOverrides: { ...(cur.envOverrides ?? {}) } }
+      : { enabled: true, cliPathOverride: "", defaultModel: "", envOverrides: {} };
+  }
+
+  listMaskedDriverEnv(driverId: string): MaskedEnvEntry[] {
+    const envMap = this.getDriverConfig(driverId).envOverrides ?? {};
+    return Object.entries(envMap)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([k, v]) => maskEnvValue(k, v));
+  }
+
+  setDriverEnvVar(driverId: string, envKey: string, envValue: string): Record<string, string> {
+    const key = driverId.trim().toLowerCase();
+    const k = envKey.trim();
+    const v = envValue.trim();
+    if (!k || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(k)) {
+      throw new Error(`Invalid environment variable name: ${envKey}`);
+    }
+    const cur = this.getDriverConfig(key);
+    const envOverrides = { ...(cur.envOverrides ?? {}) };
+    if (v) envOverrides[k] = v;
+    else delete envOverrides[k];
+    this.config.drivers[key] = { ...cur, envOverrides };
+    this.save();
+    return { ...envOverrides };
+  }
+
+  deleteDriverEnvVar(driverId: string, envKey: string): Record<string, string> {
+    const key = driverId.trim().toLowerCase();
+    const cur = this.getDriverConfig(key);
+    const envOverrides = { ...(cur.envOverrides ?? {}) };
+    delete envOverrides[envKey.trim()];
+    this.config.drivers[key] = { ...cur, envOverrides };
+    this.save();
+    return { ...envOverrides };
   }
 
   updateGlobal(patch: {
@@ -93,6 +167,7 @@ export class AgentCliConfigStore {
         typeof patch.cliPathOverride === "string" ? patch.cliPathOverride.trim() : cur.cliPathOverride,
       defaultModel:
         typeof patch.defaultModel === "string" ? patch.defaultModel.trim() : cur.defaultModel,
+      envOverrides: patch.envOverrides ? { ...patch.envOverrides } : { ...(cur.envOverrides ?? {}) },
     };
     this.config.drivers[key] = next;
     this.save();

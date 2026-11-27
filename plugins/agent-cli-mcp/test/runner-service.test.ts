@@ -76,6 +76,23 @@ test("agent-cli-mcp exposes valid web config page, Runner MCP 5 tools, and confi
       }).then((r) => r.json() as Promise<{ ok: boolean }>);
       assert.equal(saveRes.ok, true);
 
+      // Driver env override masks secrets in public /ui/api/state responses!
+      const envRes = await fetch(`${base}/ui/action`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          actionId: "set_driver_env:claude",
+          dataModel: { key: "ANTHROPIC_API_KEY", value: "sk-ant-secret-9876" },
+        }),
+      }).then((r) => r.json() as Promise<{ ok: boolean; state: { drivers: Array<{ driverId: string; envEntries: Array<{ key: string; valuePreview: string; isSecret: boolean }> }> } }>);
+      assert.equal(envRes.ok, true);
+      const claudeState = envRes.state.drivers.find((d) => d.driverId === "claude");
+      assert.ok(claudeState);
+      assert.equal(claudeState.envEntries[0]?.key, "ANTHROPIC_API_KEY");
+      assert.equal(claudeState.envEntries[0]?.isSecret, true);
+      assert.equal(claudeState.envEntries[0]?.valuePreview, "••••9876");
+      assert.equal(JSON.stringify(envRes.state).includes("sk-ant-secret-9876"), false);
+
       // Call Runner MCP tools over /mcp
       const rpc = async (name: string, args: Record<string, unknown>) => {
         const res = await fetch(`${base}/mcp`, {

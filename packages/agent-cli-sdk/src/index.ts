@@ -8,6 +8,13 @@ export {
   spawnAcpTurn,
 } from "./acp.ts";
 export type { AcpProbeResult } from "./acp.ts";
+export {
+  AuthSessionManager,
+  extractAuthHints,
+  getBuiltinAuthMethods,
+  stripAnsi,
+  writeDshCredentialKey,
+} from "./auth.ts";
 export { AgentCliClient, createAgentCliClient } from "./client.ts";
 export type {
   AgentCliClientConfig,
@@ -38,6 +45,9 @@ export type {
   AcpCommandBuildInput,
   AgentCliDriver,
   AgentSessionRecord,
+  AuthLoginSession,
+  AuthMethodDescriptor,
+  AuthMethodKind,
   AuthStatus,
   BuiltinDriverId,
   BuiltCommand,
@@ -47,10 +57,12 @@ export type {
   DriverId,
   IsolationSpec,
   JobStatus,
+  LogoutResult,
   ModelDescriptor,
   OpenSessionOptions,
   PermissionProfile,
   RunningTurnHandle,
+  StartLoginOptions,
   StartTurnOptions,
   TransportMode,
   TurnJobSnapshot,

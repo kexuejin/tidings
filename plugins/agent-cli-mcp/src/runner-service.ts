@@ -35,8 +35,12 @@ export class AgentCliRunnerService {
     this.configStore = new AgentCliConfigStore(options.configPath);
     const cfg = this.configStore.get();
     const overrides: Record<string, string> = {};
+    const driverEnvOverrides: Record<string, Record<string, string>> = {};
     for (const [id, d] of Object.entries(cfg.drivers)) {
       if (d.cliPathOverride) overrides[id] = d.cliPathOverride;
+      if (d.envOverrides && Object.keys(d.envOverrides).length > 0) {
+        driverEnvOverrides[id] = { ...d.envOverrides };
+      }
     }
     this.client =
       options.client ??
@@ -48,6 +52,7 @@ export class AgentCliRunnerService {
         defaultTransport: cfg.preferredTransport,
         defaultTimeoutMs: cfg.defaultTimeoutSeconds * 1_000,
         cliPathOverrides: overrides,
+        driverEnvOverrides,
       });
   }
 
@@ -250,12 +255,12 @@ export class AgentCliRunnerService {
 
   async getConsoleState(forceProbe = false): Promise<Record<string, unknown>> {
     const avail = await this.refreshCatalog(forceProbe);
-    const cfg = this.configStore.get();
+    const safeCfg = this.configStore.getPublicSafe();
     return {
       ok: true,
       pluginId: "agent-cli-mcp",
       notice: this.lastUiNotice,
-      config: cfg,
+      config: safeCfg,
       drivers: avail.map((d) => {
         const dc = this.configStore.getDriverConfig(d.driverId);
         return {
@@ -263,9 +268,18 @@ export class AgentCliRunnerService {
           enabled: dc.enabled,
           cliPathOverride: dc.cliPathOverride,
           defaultModel: dc.defaultModel || d.models[0]?.id || "",
+          envEntries: this.configStore.listMaskedDriverEnv(d.driverId),
         };
       }),
     };
+  }
+
+  private async refreshSingleDriver(driverId: string): Promise<DriverAvailability> {
+    const avail = await this.client.probeDriver(driverId);
+    const idx = this.cachedCatalog.findIndex((x) => x.driverId === avail.driverId);
+    if (idx >= 0) this.cachedCatalog[idx] = avail;
+    else this.cachedCatalog.push(avail);
+    return avail;
   }
 
   async handleUiAction(payload: {
@@ -328,15 +342,103 @@ export class AgentCliRunnerService {
     if (actionId.startsWith("probe_driver:")) {
       const driverId = actionId.slice("probe_driver:".length).trim();
       const started = Date.now();
-      const avail = await this.client.probeDriver(driverId);
+      const avail = await this.refreshSingleDriver(driverId);
       const elapsed = Date.now() - started;
-      const idx = this.cachedCatalog.findIndex((x) => x.driverId === avail.driverId);
-      if (idx >= 0) this.cachedCatalog[idx] = avail;
       const probeText = avail.installed
         ? `✓ ${avail.displayName} (${avail.cliPath})\n  传输: ${avail.supportsAcp ? "ACP v1 + Headless CLI" : "Headless CLI"} · 状态: ${avail.authStatus}\n  详情: ${avail.authDetail}\n  模型数: ${avail.models.length} · 耗时: ${elapsed}ms`
         : `✗ 未检测到 ${avail.displayName} 可执行文件 (${avail.authDetail})`;
       this.lastUiNotice = avail.installed ? `${avail.displayName} 探测完成 (${elapsed}ms)` : `未找到 ${avail.displayName}`;
       return { ok: avail.installed, notice: this.lastUiNotice, probeText, state: await this.getConsoleState(false) };
+    }
+
+    if (actionId.startsWith("start_login:")) {
+      const driverId = actionId.slice("start_login:".length).trim();
+      const methodId = typeof data.methodId === "string" ? data.methodId.trim() : undefined;
+      const apiKey = typeof data.apiKey === "string" ? data.apiKey : undefined;
+      try {
+        const loginSession = await this.client.startLogin(
+          driverId,
+          { methodId, apiKey },
+          (dId, envName, val) => {
+            const nextEnv = this.configStore.setDriverEnvVar(dId, envName, val);
+            this.client.setDriverEnvOverrides(dId, nextEnv);
+          },
+        );
+        if (loginSession.status === "succeeded") {
+          await this.refreshSingleDriver(driverId);
+          this.lastUiNotice = `${driverId} 登录配置已更新`;
+        } else {
+          this.lastUiNotice = `${driverId} 登录流程已启动，请按指引完成授权`;
+        }
+        return {
+          ok: true,
+          notice: this.lastUiNotice,
+          loginSession,
+          state: await this.getConsoleState(false),
+        };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        return { ok: false, notice: msg, state: await this.getConsoleState(false) };
+      }
+    }
+
+    if (actionId.startsWith("poll_login:")) {
+      const loginId = actionId.slice("poll_login:".length).trim();
+      const loginSession = this.client.getLoginSession(loginId);
+      if (!loginSession) {
+        return { ok: false, notice: `未找到登录会话 ${loginId}` };
+      }
+      if (loginSession.status === "succeeded") {
+        await this.refreshSingleDriver(loginSession.driverId);
+        this.lastUiNotice = `${loginSession.driverId} 登录成功并已刷新状态`;
+        return {
+          ok: true,
+          notice: this.lastUiNotice,
+          loginSession,
+          state: await this.getConsoleState(false),
+        };
+      }
+      return { ok: loginSession.status !== "failed", loginSession };
+    }
+
+    if (actionId.startsWith("cancel_login:")) {
+      const loginId = actionId.slice("cancel_login:".length).trim();
+      this.client.cancelLogin(loginId);
+      this.lastUiNotice = "已取消登录流程";
+      return { ok: true, notice: this.lastUiNotice };
+    }
+
+    if (actionId.startsWith("logout_driver:")) {
+      const driverId = actionId.slice("logout_driver:".length).trim();
+      const res = await this.client.logoutDriver(driverId);
+      await this.refreshSingleDriver(driverId);
+      this.lastUiNotice = res.ok ? `${driverId} 已退出登录` : `退出登录失败：${res.detail}`;
+      return { ok: res.ok, notice: this.lastUiNotice, state: await this.getConsoleState(false) };
+    }
+
+    if (actionId.startsWith("set_driver_env:")) {
+      const driverId = actionId.slice("set_driver_env:".length).trim();
+      const key = typeof data.key === "string" ? data.key.trim() : "";
+      const value = typeof data.value === "string" ? data.value : "";
+      try {
+        const nextEnv = this.configStore.setDriverEnvVar(driverId, key, value);
+        this.client.setDriverEnvOverrides(driverId, nextEnv);
+        await this.refreshSingleDriver(driverId);
+        this.lastUiNotice = `已更新 ${driverId} 环境变量 ${key}（0600 落盘）`;
+        return { ok: true, notice: this.lastUiNotice, state: await this.getConsoleState(false) };
+      } catch (err) {
+        return { ok: false, notice: err instanceof Error ? err.message : String(err) };
+      }
+    }
+
+    if (actionId.startsWith("delete_driver_env:")) {
+      const driverId = actionId.slice("delete_driver_env:".length).trim();
+      const key = typeof data.key === "string" ? data.key.trim() : "";
+      const nextEnv = this.configStore.deleteDriverEnvVar(driverId, key);
+      this.client.setDriverEnvOverrides(driverId, nextEnv);
+      await this.refreshSingleDriver(driverId);
+      this.lastUiNotice = `已移除 ${driverId} 环境变量 ${key}`;
+      return { ok: true, notice: this.lastUiNotice, state: await this.getConsoleState(false) };
     }
 
     return { ok: true, notice: "已刷新", state: await this.getConsoleState(false) };

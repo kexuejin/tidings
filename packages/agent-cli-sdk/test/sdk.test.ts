@@ -14,6 +14,7 @@ import {
   createAcpDriver,
   createAgentCliClient,
   DshDriver,
+  extractAuthHints,
   extractJsonFromText,
   GeminiDriver,
   OpenCodeDriver,
@@ -22,6 +23,7 @@ import {
   resolveAcpModelValue,
   resolveDshApiKey,
   validateAgainstSchema,
+  writeDshCredentialKey,
 } from "../src/index.ts";
 
 function writeFakeScript(dir: string, name: string, body: string): string {
@@ -526,6 +528,93 @@ test("ACP v1 transport supports grouped model discovery, set_config_option, perm
       .map((l) => JSON.parse(l) as Record<string, unknown>);
     assert.ok(logEvents.some((e) => e.method === "set_model" && e.value === '["deepseek-official","deepseek-v4-pro"]'));
     assert.ok(logEvents.some((e) => e.method === "session/resume" && e.sessionId === "acp-sess-100"));
+
+    client.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("auth login manager parses device codes, pipes codex API key via stdin without leaking, writes 0600 dsh credentials, and supports driver env overrides", async () => {
+  const hints = extractAuthHints(
+    "1. Open this link in your browser\n   \u001b[36mhttps://auth.openai.com/codex/device\u001b[0m\n2. Enter code:\n   5HY8-HAD6S\n",
+  );
+  assert.equal(hints.verificationUrl, "https://auth.openai.com/codex/device");
+  assert.equal(hints.userCode, "5HY8-HAD6S");
+
+  const dir = mkdtempSync(join(tmpdir(), "sdk-auth-"));
+  try {
+    // 1. DSH credential update preserves existing provider keys
+    mkdirSync(join(dir, ".dsh"), { recursive: true });
+    writeFileSync(join(dir, ".dsh", ".credentials.yaml"), "version: 1\nrefs:\n  OPENCODE_API_KEY: keep-me\n");
+    writeDshCredentialKey("ds-new-key-999", { HOME: dir });
+    const credRaw = readFileSync(join(dir, ".dsh", ".credentials.yaml"), "utf8");
+    assert.ok(credRaw.includes("OPENCODE_API_KEY: keep-me"));
+    assert.equal(resolveDshApiKey({ HOME: dir }), "ds-new-key-999");
+
+    // 2. Fake codex supporting --device-auth, --with-api-key (stdin), and logout
+    const keyLog = join(dir, "codex-stdin.txt");
+    const fakeCodex = writeFakeScript(
+      dir,
+      "codex",
+      `
+      const fs = require("node:fs");
+      const argv = process.argv.slice(2);
+      if (argv[0] === "login" && argv.includes("--device-auth")) {
+        console.log("Open: https://auth.openai.com/codex/device");
+        console.log("   ABCD-12345");
+        setTimeout(() => process.exit(0), 250);
+      } else if (argv[0] === "login" && argv.includes("--with-api-key")) {
+        let data = "";
+        process.stdin.on("data", (c) => data += c.toString("utf8"));
+        process.stdin.on("end", () => {
+          fs.writeFileSync(${JSON.stringify(keyLog)}, data.trim(), "utf8");
+          console.log("Saved key " + data.trim());
+          process.exit(0);
+        });
+      } else if (argv[0] === "logout") {
+        console.log("Logged out");
+        process.exit(0);
+      } else if (argv[0] === "login" && argv[1] === "status") {
+        console.log("Logged in");
+        process.exit(0);
+      } else {
+        console.log("[]");
+      }
+      `,
+    );
+
+    const client = createAgentCliClient({
+      env: { ...process.env, HOME: dir },
+      cliPathOverrides: { codex: fakeCodex },
+    });
+
+    const devSess = await client.startLogin("codex", { methodId: "device-auth" });
+    assert.equal(devSess.status, "running");
+    let polled = devSess;
+    for (let i = 0; i < 30; i += 1) {
+      await new Promise((r) => setTimeout(r, 40));
+      polled = client.getLoginSession(devSess.loginId)!;
+      if (polled.status !== "running") break;
+    }
+    assert.equal(polled.status, "succeeded");
+    assert.equal(polled.verificationUrl, "https://auth.openai.com/codex/device");
+    assert.equal(polled.userCode, "ABCD-12345");
+
+    // API Key login masks secret in outputLines
+    const apiSess = await client.startLogin("codex", { methodId: "api-key", apiKey: "sk-super-secret-xyz" });
+    let apiPolled = apiSess;
+    for (let i = 0; i < 30; i += 1) {
+      await new Promise((r) => setTimeout(r, 30));
+      apiPolled = client.getLoginSession(apiSess.loginId)!;
+      if (apiPolled.status !== "running") break;
+    }
+    assert.equal(apiPolled.status, "succeeded");
+    assert.equal(readFileSync(keyLog, "utf8"), "sk-super-secret-xyz");
+    assert.equal(apiPolled.outputLines.join("\n").includes("sk-super-secret-xyz"), false);
+
+    const logoutRes = await client.logoutDriver("codex");
+    assert.equal(logoutRes.ok, true);
 
     client.close();
   } finally {

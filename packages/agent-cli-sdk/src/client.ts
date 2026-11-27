@@ -7,18 +7,22 @@ import { dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import { spawnAcpTurn } from "./acp.ts";
+import { AuthSessionManager, getBuiltinAuthMethods } from "./auth.ts";
 import { AgentDriverRegistry } from "./drivers/index.ts";
 import { spawnDriverCommand, type SpawnedDriverRun } from "./process.ts";
 import { appendSchemaPromptInstruction, extractJsonFromText, validateAgainstSchema } from "./schema.ts";
 import type {
   AgentCliDriver,
   AgentSessionRecord,
+  AuthLoginSession,
   DriverAvailability,
   DriverEvent,
   DriverId,
+  LogoutResult,
   OpenSessionOptions,
   PermissionProfile,
   RunningTurnHandle,
+  StartLoginOptions,
   StartTurnOptions,
   TransportMode,
   TurnJobSnapshot,
@@ -65,6 +69,7 @@ export interface AgentCliClientConfig {
   defaultTransport?: TransportMode;
   defaultTimeoutMs?: number;
   cliPathOverrides?: Record<string, string>;
+  driverEnvOverrides?: Record<string, Record<string, string>>;
   registry?: AgentDriverRegistry;
   env?: Record<string, string | undefined>;
 }
@@ -114,7 +119,9 @@ export class AgentCliClient {
   private defaultTransport: TransportMode;
   private readonly defaultTimeoutMs: number;
   private readonly cliPathOverrides: Map<string, string>;
+  private readonly driverEnvOverrides: Map<string, Record<string, string>>;
   private readonly env: Record<string, string | undefined>;
+  private readonly authManager = new AuthSessionManager();
 
   private readonly jobs = new Map<string, TurnJobSnapshot>();
   private readonly activeRuns = new Map<string, { jobId: string; run: SpawnedDriverRun | null }>();
@@ -134,6 +141,12 @@ export class AgentCliClient {
     this.cliPathOverrides = new Map();
     for (const [k, v] of Object.entries(config.cliPathOverrides ?? {})) {
       if (v && v.trim()) this.cliPathOverrides.set(k.trim().toLowerCase(), v.trim());
+    }
+    this.driverEnvOverrides = new Map();
+    for (const [k, envObj] of Object.entries(config.driverEnvOverrides ?? {})) {
+      if (envObj && typeof envObj === "object") {
+        this.driverEnvOverrides.set(k.trim().toLowerCase(), { ...envObj });
+      }
     }
 
     const dbPath = config.dbPath ?? ":memory:";
@@ -208,22 +221,47 @@ export class AgentCliClient {
     }
   }
 
+  setDriverEnvOverrides(driverId: DriverId, overrides: Record<string, string>): void {
+    const key = driverId.trim().toLowerCase();
+    const cleaned: Record<string, string> = {};
+    for (const [ek, ev] of Object.entries(overrides)) {
+      const k = ek.trim();
+      const v = typeof ev === "string" ? ev.trim() : "";
+      if (k && v) cleaned[k] = v;
+    }
+    this.driverEnvOverrides.set(key, cleaned);
+  }
+
+  private buildDriverEnv(driverId: DriverId): Record<string, string | undefined> {
+    const key = driverId.trim().toLowerCase();
+    const customEnv = this.driverEnvOverrides.get(key) ?? {};
+    const pathOverride = this.cliPathOverrides.get(key);
+    return {
+      ...this.env,
+      ...customEnv,
+      ...(pathOverride ? { [`TENON_${driverId.toUpperCase()}_CLI`]: pathOverride } : {}),
+    };
+  }
+
   async discoverDrivers(driverIds?: DriverId[]): Promise<DriverAvailability[]> {
     const drivers = driverIds?.length
       ? driverIds.map((id) => this.registry.get(id)).filter((d): d is AgentCliDriver => Boolean(d))
       : this.registry.list();
     return Promise.all(
       drivers.map(async (driver) => {
-        const override = this.cliPathOverrides.get(driver.id.toLowerCase());
-        const envForDetect: Record<string, string | undefined> = override
-          ? {
-              ...this.env,
-              [`TENON_${driver.id.toUpperCase()}_CLI`]: override,
-            }
-          : this.env;
+        const envForDetect = this.buildDriverEnv(driver.id);
         const avail = await driver.detect(envForDetect);
         this.resolvedPathCache.set(driver.id.toLowerCase(), avail.cliPath);
-        return avail;
+        const builtinAuth = getBuiltinAuthMethods(driver.id);
+        return {
+          ...avail,
+          authMethods: avail.authMethods?.length
+            ? avail.authMethods
+            : driver.authMethods?.length
+              ? driver.authMethods
+              : builtinAuth.authMethods,
+          supportsLogout: avail.supportsLogout ?? driver.supportsLogout ?? builtinAuth.supportsLogout,
+        };
       }),
     );
   }
@@ -232,6 +270,44 @@ export class AgentCliClient {
     const [avail] = await this.discoverDrivers([driverId]);
     if (!avail) throw new Error(`Unknown driverId: ${driverId}`);
     return avail;
+  }
+
+  async startLogin(
+    driverId: DriverId,
+    options: StartLoginOptions = {},
+    onPersistEnvVar?: (driverId: DriverId, envVarName: string, value: string) => void,
+  ): Promise<AuthLoginSession> {
+    const driver = this.registry.get(driverId);
+    if (!driver) throw new Error(`Unknown driverId: ${driverId}`);
+    const cliPath = await this.resolveCliPath(driver);
+    const driverEnv = this.buildDriverEnv(driver.id);
+    return this.authManager.startLogin({
+      driver,
+      cliPath,
+      options,
+      env: driverEnv,
+      onPersistEnvVar: (dId, envName, val) => {
+        const key = dId.toLowerCase();
+        const cur = { ...(this.driverEnvOverrides.get(key) ?? {}), [envName]: val };
+        this.driverEnvOverrides.set(key, cur);
+        onPersistEnvVar?.(dId, envName, val);
+      },
+    });
+  }
+
+  getLoginSession(loginId: string): AuthLoginSession | null {
+    return this.authManager.get(loginId);
+  }
+
+  cancelLogin(loginId: string): boolean {
+    return this.authManager.cancel(loginId);
+  }
+
+  async logoutDriver(driverId: DriverId): Promise<LogoutResult> {
+    const driver = this.registry.get(driverId);
+    if (!driver) throw new Error(`Unknown driverId: ${driverId}`);
+    const cliPath = await this.resolveCliPath(driver);
+    return this.authManager.logout(driver, cliPath, this.buildDriverEnv(driver.id));
   }
 
   openSession(options: OpenSessionOptions): AgentSessionRecord {
@@ -578,6 +654,7 @@ export class AgentCliClient {
 
   close(): void {
     this.closed = true;
+    this.authManager.cancelAll();
     for (const active of this.activeRuns.values()) {
       active.run?.cancel();
     }
@@ -691,6 +768,8 @@ export class AgentCliClient {
       params.onEvent?.(ev);
     };
 
+    const driverEnv = this.buildDriverEnv(driver.id);
+
     let run: SpawnedDriverRun;
     if (useAcp && driver.buildAcpCommand) {
       const acpBuilt = driver.buildAcpCommand({
@@ -699,7 +778,7 @@ export class AgentCliClient {
         permissionProfile: session.permissionProfile,
         gitCommonDir,
         extraArgs: session.extraArgs,
-        env: this.env,
+        env: driverEnv,
       });
       const promptForAcp = params.outputSchema
         ? appendSchemaPromptInstruction(effectiveUserPrompt, params.outputSchema)
@@ -712,7 +791,7 @@ export class AgentCliClient {
         model: session.model,
         cliSessionId: providerRec?.providerSessionId ?? null,
         permissionProfile: session.permissionProfile,
-        env: this.env,
+        env: driverEnv,
         timeoutMs: params.timeoutMs ?? this.defaultTimeoutMs,
         onEvent: handleDriverEvent,
       });
@@ -727,7 +806,7 @@ export class AgentCliClient {
         outputSchema: params.outputSchema,
         gitCommonDir,
         extraArgs: session.extraArgs,
-        env: this.env,
+        env: driverEnv,
       });
 
       const built =
@@ -742,14 +821,14 @@ export class AgentCliClient {
               outputSchema: undefined,
               gitCommonDir,
               extraArgs: session.extraArgs,
-              env: this.env,
+              env: driverEnv,
             })
           : builtInitial;
 
       run = spawnDriverCommand({
         built,
         cwd,
-        env: this.env,
+        env: driverEnv,
         timeoutMs: params.timeoutMs ?? this.defaultTimeoutMs,
         parseLine: (line) => driver.parseLine(line),
         onEvent: handleDriverEvent,
@@ -820,7 +899,7 @@ export class AgentCliClient {
                   cwd,
                   permissionProfile: "read-only",
                   gitCommonDir,
-                  env: this.env,
+                  env: driverEnv,
                 }),
                 provider: driver.id,
                 cwd,
@@ -828,7 +907,7 @@ export class AgentCliClient {
                 model: session.model,
                 cliSessionId: effectiveProviderSid,
                 permissionProfile: "read-only",
-                env: this.env,
+                env: driverEnv,
                 timeoutMs: Math.min(60_000, params.timeoutMs ?? this.defaultTimeoutMs),
               })
             : spawnDriverCommand({
@@ -841,10 +920,10 @@ export class AgentCliClient {
                   permissionProfile: "read-only",
                   outputSchema: driver.supportsNativeSchema ? params.outputSchema : undefined,
                   gitCommonDir,
-                  env: this.env,
+                  env: driverEnv,
                 }),
                 cwd,
-                env: this.env,
+                env: driverEnv,
                 timeoutMs: Math.min(60_000, params.timeoutMs ?? this.defaultTimeoutMs),
                 parseLine: (line) => driver.parseLine(line),
               });

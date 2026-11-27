@@ -170,10 +170,45 @@ body{
 }
 .toast.show{opacity:1;transform:translateY(0)}
 .toast.err{border-color:var(--err);color:var(--err)}
+.btn.danger{color:var(--err);border-color:var(--err-s);background:var(--err-s)}
+.btn.danger:hover{border-color:var(--err)}
+.modal-backdrop{
+  position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.52);
+  display:flex;align-items:center;justify-content:center;padding:18px;
+}
+.modal{
+  width:100%;max-width:520px;background:var(--card);border:1px solid var(--border-strong);
+  border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:12px;
+  box-shadow:0 18px 46px rgba(0,0,0,.35);
+}
+.tab-bar{display:flex;gap:6px;flex-wrap:wrap}
+.tab-btn{
+  padding:5px 10px;border-radius:8px;border:1px solid var(--border);
+  background:var(--secondary);color:var(--sub);cursor:pointer;font:inherit;font-size:12px;font-weight:500;
+}
+.tab-btn.active{background:var(--pri-s);color:var(--pri);border-color:var(--pri);font-weight:600}
+.device-box{
+  padding:14px;border-radius:10px;background:var(--code-bg);border:1px solid var(--pri);
+  display:flex;flex-direction:column;gap:10px;align-items:flex-start;
+}
+.device-code{
+  font-family:var(--mono);font-size:22px;font-weight:700;letter-spacing:2.5px;
+  color:var(--pri);user-select:all;
+}
+.log-box{
+  padding:9px 11px;border-radius:8px;background:var(--code-bg);border:1px solid var(--border);
+  font-family:var(--mono);font-size:11px;color:var(--sub);white-space:pre-wrap;
+  max-height:150px;overflow-y:auto;width:100%;
+}
+.env-panel{
+  border-top:1px solid var(--border);padding-top:10px;display:flex;flex-direction:column;gap:8px;
+}
+.env-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 9px;border-radius:8px;background:var(--code-bg);border:1px solid var(--border)}
 </style>
 </head>
 <body>
 <div class="container" id="root"><div class="box sub">正在探测本机 Agent CLI…</div></div>
+<div id="modal-root"></div>
 <div id="toast" class="toast"></div>
 <script>
 const BADGES = { dsh:'DS', claude:'CL', codex:'CX', opencode:'OC', agy:'AG', gemini:'GM' };
@@ -189,7 +224,19 @@ let S = null;
 let selectedId = 'dsh';
 let busy = false;
 let showSdk = false;
+let showEnv = false;
 let probeText = '';
+let logoutConfirmFor = null;
+let loginModal = null; // { driverId, methodId, session, starting }
+let loginPollTimer = null;
+const ENV_PRESETS = {
+  claude: ['CLAUDE_CONFIG_DIR', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_API_KEY'],
+  codex: ['CODEX_HOME', 'OPENAI_BASE_URL', 'OPENAI_API_KEY'],
+  dsh: ['DEEPSEEK_API_KEY', 'OPENCODE_API_KEY'],
+  opencode: ['OPENCODE_API_KEY', 'OPENAI_BASE_URL'],
+  agy: ['AGY_APP_DATA_DIR'],
+  gemini: ['GEMINI_API_KEY'],
+};
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let toastTimer = null;
 function showToast(msg, isErr){
@@ -324,7 +371,12 @@ function render(){
             '</div>' +
             '<div class="between">' +
               '<div class="row" style="gap:5px">'+statusPill(d)+(d.supportsAcp?'<span class="pill pri">ACP v1</span>':'<span class="pill">CLI</span>')+'<span class="pill">'+esc((d.models||[]).length)+' 模型</span></div>' +
-              '<button class="btn xs" '+(busy?'disabled':'')+' onclick="event.stopPropagation();selectedId=\\''+esc(d.driverId)+'\\';callAction(\\'probe_driver:'+esc(d.driverId)+'\\')">测试连通</button>' +
+              '<div class="row" style="gap:5px">' +
+                ((d.installed && (d.authStatus === 'not_authenticated' || d.authStatus === 'unknown') && (d.authMethods||[]).length > 0)
+                  ? '<button class="btn xs pri" '+(busy?'disabled':'')+' onclick="event.stopPropagation();openLoginModal(\\''+esc(d.driverId)+'\\')">登录</button>'
+                  : '') +
+                '<button class="btn xs" '+(busy?'disabled':'')+' onclick="event.stopPropagation();selectedId=\\''+esc(d.driverId)+'\\';callAction(\\'probe_driver:'+esc(d.driverId)+'\\')">测试连通</button>' +
+              '</div>' +
             '</div>' +
           '</div>'
         ).join('') +
@@ -341,7 +393,15 @@ function render(){
             '</div>' +
           '</div>' +
           '<div class="row">' +
-            '<button class="btn" '+(busy?'disabled':'')+' onclick="callAction(\\'probe_driver:'+esc(cur.driverId)+'\\')">⚡ 发送探针测试</button>' +
+            ((cur.installed && (cur.authMethods||[]).length > 0)
+              ? '<button class="btn '+(cur.authStatus==='not_authenticated'||cur.authStatus==='unknown'?'pri':'')+'" '+(busy?'disabled':'')+' onclick="openLoginModal(\\''+esc(cur.driverId)+'\\')">🔑 '+(cur.authStatus==='authenticated'?'切换账号 / 重登':'登录账号')+'</button>'
+              : '') +
+            ((cur.installed && cur.supportsLogout && cur.authStatus === 'authenticated')
+              ? (logoutConfirmFor === cur.driverId
+                  ? '<button class="btn danger" '+(busy?'disabled':'')+' onclick="logoutConfirmFor=null;callAction(\\'logout_driver:'+esc(cur.driverId)+'\\')">确认退出</button><button class="btn xs" onclick="logoutConfirmFor=null;render()">取消</button>'
+                  : '<button class="btn" '+(busy?'disabled':'')+' onclick="logoutConfirmFor=\\''+esc(cur.driverId)+'\\';render()">退出登录</button>')
+              : '') +
+            '<button class="btn" '+(busy?'disabled':'')+' onclick="callAction(\\'probe_driver:'+esc(cur.driverId)+'\\')">⚡ 探针测试</button>' +
             '<button class="btn pri" '+(busy?'disabled':'')+' onclick="saveDriver(\\''+esc(cur.driverId)+'\\')">保存驱动配置</button>' +
           '</div>' +
         '</div>' +
@@ -360,6 +420,31 @@ function render(){
           '</div>' +
         '</div>' +
         '<div class="kv-strip"><strong>适配机制：</strong>' + esc(NOTES[cur.driverId] || '通过 @tenon/agent-cli-sdk 标准驱动接口调度') + '</div>' +
+        '<div class="env-panel">' +
+          '<div class="between">' +
+            '<span class="sub"><strong>环境变量 / 多账号目录覆盖</strong>（如 <span class="mono">CLAUDE_CONFIG_DIR</span>、<span class="mono">CODEX_HOME</span>、<span class="mono">BASE_URL</span> · 0600 落盘，敏感值自动脱敏）</span>' +
+            '<button class="btn xs" onclick="showEnv=!showEnv;render()">'+(showEnv?'收起':'展开 ('+esc((cur.envEntries||[]).length)+')')+'</button>' +
+          '</div>' +
+          (showEnv ? (
+            ((cur.envEntries||[]).length > 0
+              ? (cur.envEntries||[]).map(e =>
+                  '<div class="env-row">' +
+                    '<div class="row"><span class="mono" style="font-weight:600">'+esc(e.key)+'</span><span class="mono sub">'+esc(e.valuePreview)+'</span>'+(e.isSecret?'<span class="pill warn">已脱敏</span>':'')+'</div>' +
+                    '<button class="btn xs danger" onclick="callAction(\\'delete_driver_env:'+esc(cur.driverId)+'\\',{key:\\''+esc(e.key)+'\\'})">删除</button>' +
+                  '</div>'
+                ).join('')
+              : '<div class="sub">尚未配置自定义环境变量覆盖。</div>') +
+            '<div class="row" style="gap:5px">' +
+              (ENV_PRESETS[cur.driverId] || []).map(k =>
+                '<button class="btn xs" onclick="const el=document.getElementById(\\'env-k\\');if(el)el.value=\\''+esc(k)+'\\'">+ '+esc(k)+'</button>'
+              ).join('') +
+            '</div>' +
+            '<div class="form-grid-2">' +
+              '<input id="env-k" class="input mono" placeholder="变量名，如 CLAUDE_CONFIG_DIR"/>' +
+              '<div class="row" style="flex-wrap:nowrap"><input id="env-v" class="input mono" placeholder="变量值（KEY/TOKEN 保存后不回显）"/><button class="btn pri" onclick="saveEnv(\\''+esc(cur.driverId)+'\\')">写入</button></div>' +
+            '</div>'
+          ) : '') +
+        '</div>' +
         (probeText ? '<div class="probe-out">'+esc(probeText)+'</div>' : '') +
       '</div>'
     ) : '') +
@@ -389,6 +474,204 @@ function saveDriver(driverId){
     cliPathOverride: document.getElementById('d-path')?.value || '',
     defaultModel: document.getElementById('d-model')?.value || '',
   });
+}
+
+function saveEnv(driverId){
+  const key = (document.getElementById('env-k')?.value || '').trim();
+  const value = document.getElementById('env-v')?.value || '';
+  if(!key){ showToast('请先输入变量名', true); return; }
+  callAction('set_driver_env:' + driverId, { key, value });
+}
+
+function openLoginModal(driverId){
+  stopLoginPoll();
+  const drv = (S?.drivers || []).find(d => d.driverId === driverId);
+  if(!drv) return;
+  const methods = drv.authMethods || [];
+  loginModal = { driverId, methodId: methods[0]?.id || '', session: null, starting: false };
+  renderLoginModal();
+}
+
+function stopLoginPoll(){
+  if(loginPollTimer){ clearInterval(loginPollTimer); loginPollTimer = null; }
+}
+
+async function closeLoginModal(cancelRunning){
+  stopLoginPoll();
+  if(cancelRunning && loginModal?.session?.status === 'running'){
+    try {
+      await fetch('/ui/action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ actionId: 'cancel_login:' + loginModal.session.loginId, dataModel: {} }),
+      });
+    } catch {}
+  }
+  loginModal = null;
+  renderLoginModal();
+}
+
+async function triggerLoginStart(){
+  if(!loginModal || loginModal.starting) return;
+  const drv = (S?.drivers || []).find(d => d.driverId === loginModal.driverId);
+  const method = (drv?.authMethods || []).find(m => m.id === loginModal.methodId);
+  if(!method) return;
+  const apiKey = method.kind === 'api_key' ? (document.getElementById('login-apikey')?.value || '').trim() : undefined;
+  if(method.kind === 'api_key' && !apiKey){
+    showToast('请先粘贴有效的 API Key', true);
+    return;
+  }
+  loginModal.starting = true;
+  renderLoginModal();
+  try {
+    const r = await fetch('/ui/action', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        actionId: 'start_login:' + loginModal.driverId,
+        dataModel: { methodId: method.id, ...(apiKey ? { apiKey } : {}) },
+      }),
+    });
+    const j = await r.json();
+    if(j.state){ S = j.state; render(); }
+    if(!j.ok){
+      showToast(j.notice || '启动登录失败', true);
+      loginModal.starting = false;
+      renderLoginModal();
+      return;
+    }
+    loginModal.session = j.loginSession || null;
+    loginModal.starting = false;
+    if(loginModal.session?.status === 'succeeded'){
+      showToast(j.notice || '登录成功');
+      if(method.kind === 'api_key'){
+        loginModal = null;
+      }
+      renderLoginModal();
+      return;
+    }
+    if(loginModal.session?.status === 'running'){
+      startLoginPoll(loginModal.session.loginId);
+    }
+    renderLoginModal();
+  } catch (err) {
+    showToast('登录请求失败: ' + (err?.message || err), true);
+    loginModal.starting = false;
+    renderLoginModal();
+  }
+}
+
+function startLoginPoll(loginId){
+  stopLoginPoll();
+  loginPollTimer = setInterval(async () => {
+    if(!loginModal || !loginModal.session || loginModal.session.loginId !== loginId){
+      stopLoginPoll();
+      return;
+    }
+    try {
+      const r = await fetch('/ui/action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ actionId: 'poll_login:' + loginId, dataModel: {} }),
+      });
+      const j = await r.json();
+      if(j.loginSession) loginModal.session = j.loginSession;
+      if(j.state){ S = j.state; render(); }
+      if(loginModal.session?.status === 'succeeded'){
+        stopLoginPoll();
+        showToast(j.notice || '登录成功');
+        loginModal = null;
+        renderLoginModal();
+        return;
+      }
+      if(loginModal.session?.status === 'failed' || loginModal.session?.status === 'cancelled'){
+        stopLoginPoll();
+        if(loginModal.session.error) showToast(loginModal.session.error, true);
+      }
+      renderLoginModal();
+    } catch {}
+  }, 1200);
+}
+
+function copyText(txt, label){
+  if(navigator.clipboard?.writeText){
+    navigator.clipboard.writeText(txt).then(() => showToast('已复制' + (label || '内容')));
+  }
+}
+
+function renderLoginModal(){
+  const host = document.getElementById('modal-root');
+  if(!host) return;
+  if(!loginModal){ host.innerHTML = ''; return; }
+  const drv = (S?.drivers || []).find(d => d.driverId === loginModal.driverId);
+  if(!drv){ host.innerHTML = ''; return; }
+  const methods = drv.authMethods || [];
+  const method = methods.find(m => m.id === loginModal.methodId) || methods[0];
+  const sess = loginModal.session;
+
+  let bodyHtml = '';
+  if(method?.kind === 'api_key'){
+    bodyHtml =
+      '<div class="field"><label>' + esc(method.envVarName || 'API Key') + '（安全提交，保存后不回显明文）</label>' +
+      '<input id="login-apikey" class="input mono" type="password" autocomplete="off" placeholder="sk-..."/></div>' +
+      '<div class="row" style="justify-content:flex-end">' +
+        '<button class="btn" onclick="closeLoginModal(false)">取消</button>' +
+        '<button class="btn pri" '+(loginModal.starting?'disabled':'')+' onclick="triggerLoginStart()">'+(loginModal.starting?'保存中…':'安全保存并探测')+'</button>' +
+      '</div>';
+  } else if(method?.kind === 'terminal_guide'){
+    bodyHtml =
+      (method.commandHint
+        ? '<div class="between kv-strip"><span class="mono">'+esc(method.commandHint)+'</span><button class="btn xs" onclick="copyText(\\''+esc(method.commandHint)+'\\',\\'命令\\')">复制命令</button></div>'
+        : '') +
+      '<div class="row" style="justify-content:flex-end">' +
+        '<button class="btn" onclick="closeLoginModal(false)">关闭</button>' +
+        '<button class="btn pri" onclick="const d=loginModal.driverId;closeLoginModal(false);callAction(\\'probe_driver:\\'+d)">已完成，重新探测</button>' +
+      '</div>';
+  } else {
+    bodyHtml =
+      (!sess
+        ? '<div class="row" style="justify-content:flex-end">' +
+            '<button class="btn" onclick="closeLoginModal(false)">取消</button>' +
+            '<button class="btn pri" '+(loginModal.starting?'disabled':'')+' onclick="triggerLoginStart()">'+(loginModal.starting?'启动中…':'开始登录')+'</button>' +
+          '</div>'
+        : (
+            (sess.verificationUrl || sess.userCode
+              ? '<div class="device-box">' +
+                  (sess.userCode
+                    ? '<div class="between" style="width:100%"><div><div class="sub">一次性设备码</div><div class="device-code">'+esc(sess.userCode)+'</div></div><button class="btn xs" onclick="copyText(\\''+esc(sess.userCode)+'\\',\\'设备码\\')">复制验证码</button></div>'
+                    : '') +
+                  (sess.verificationUrl
+                    ? '<div class="between" style="width:100%;gap:8px"><a class="btn pri" href="'+esc(sess.verificationUrl)+'" target="_blank" rel="noopener noreferrer">打开授权页面 ↗</a><span class="mono sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1">'+esc(sess.verificationUrl)+'</span></div>'
+                    : '') +
+                '</div>'
+              : '<div class="kv-strip">正在等待 CLI 返回授权链接或设备码（约 2–5 秒）…</div>') +
+            ((sess.outputLines||[]).length > 0 ? '<div class="log-box">'+esc(sess.outputLines.join('\\n'))+'</div>' : '') +
+            (sess.error ? '<div class="pill err">'+esc(sess.error)+'</div>' : '') +
+            '<div class="between">' +
+              '<span class="sub">'+(sess.status==='running'?'等待浏览器完成授权，成功后将自动刷新状态…':sess.status==='failed'?'授权未完成，可重新发起':'已结束')+'</span>' +
+              '<div class="row">' +
+                (sess.status==='running' ? '<button class="btn danger" onclick="closeLoginModal(true)">取消登录</button>' : '<button class="btn" onclick="loginModal.session=null;renderLoginModal()">重试</button><button class="btn" onclick="closeLoginModal(false)">关闭</button>') +
+              '</div>' +
+            '</div>'
+          ));
+  }
+
+  host.innerHTML =
+    '<div class="modal-backdrop" onclick="if(event.target===this)closeLoginModal(true)">' +
+      '<div class="modal">' +
+        '<div class="between">' +
+          '<div class="row"><span class="title-sm">'+esc(drv.displayName)+' 账号登录</span>'+statusPill(drv)+'</div>' +
+          '<button class="btn xs" onclick="closeLoginModal(true)">✕</button>' +
+        '</div>' +
+        '<div class="tab-bar">' +
+          methods.map(m =>
+            '<button class="tab-btn '+(m.id===method?.id?'active':'')+'" onclick="if(loginModal.session?.status===\\'running\\')return;loginModal.methodId=\\''+esc(m.id)+'\\';loginModal.session=null;renderLoginModal()">'+esc(m.label)+'</button>'
+          ).join('') +
+        '</div>' +
+        '<div class="sub">'+esc(method?.description || '')+'</div>' +
+        bodyHtml +
+      '</div>' +
+    '</div>';
 }
 
 loadInitial();

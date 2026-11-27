@@ -4,9 +4,44 @@ export type BuiltinDriverId = "dsh" | "claude" | "codex" | "opencode" | "agy" | 
 export type DriverId = BuiltinDriverId | (string & {});
 
 export type AuthStatus = "authenticated" | "not_authenticated" | "hint" | "unknown";
+export type AuthMethodKind = "device_code" | "browser_oauth" | "api_key" | "terminal_guide";
 export type PermissionProfile = "default" | "workspace-write" | "read-only" | "full-auto";
 export type TransportMode = "auto" | "acp" | "cli";
 export type JobStatus = "running" | "done" | "waiting_human" | "failed" | "cancelled";
+
+export interface AuthMethodDescriptor {
+  id: string;
+  kind: AuthMethodKind;
+  label: string;
+  description: string;
+  commandHint?: string;
+  envVarName?: string;
+}
+
+export interface AuthLoginSession {
+  loginId: string;
+  driverId: DriverId;
+  methodId: string;
+  kind: AuthMethodKind;
+  status: "running" | "succeeded" | "failed" | "cancelled";
+  verificationUrl: string | null;
+  userCode: string | null;
+  outputLines: string[];
+  error: string | null;
+  startedAt: number;
+  finishedAt: number | null;
+}
+
+export interface StartLoginOptions {
+  methodId?: string;
+  apiKey?: string;
+}
+
+export interface LogoutResult {
+  ok: boolean;
+  driverId: DriverId;
+  detail: string;
+}
 
 export interface ModelDescriptor {
   id: string;
@@ -24,6 +59,8 @@ export interface DriverAvailability {
   cliPath: string | null;
   authStatus: AuthStatus;
   authDetail: string;
+  authMethods?: AuthMethodDescriptor[];
+  supportsLogout?: boolean;
   supportsResume: boolean;
   supportsNativeSchema: boolean;
   supportsAcp: boolean;
@@ -79,6 +116,8 @@ export interface AgentCliDriver {
   readonly supportsResume: boolean;
   readonly supportsNativeSchema: boolean;
   readonly supportsAcp: boolean;
+  readonly supportsLogout?: boolean;
+  readonly authMethods?: AuthMethodDescriptor[];
   detect(env?: Record<string, string | undefined>): Promise<DriverAvailability>;
   listModels(cliPath: string, env?: Record<string, string | undefined>): Promise<ModelDescriptor[]>;
   buildCommand(input: CommandBuildInput): BuiltCommand;
