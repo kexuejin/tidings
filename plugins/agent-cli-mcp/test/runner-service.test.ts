@@ -58,8 +58,29 @@ test("agent-cli-mcp exposes valid web config page, Runner MCP 5 tools, and confi
       assert.equal(health.profile, "runner");
 
       const uiHtml = await fetch(`${base}/ui?embed=1`).then((r) => r.text());
-      assert.ok(uiHtml.includes("本地 CLI 引擎"));
+      assert.ok(uiHtml.includes("智能体提供方"));
       assert.equal(uiHtml.includes("平级共存"), false);
+
+      // Verify custom model, favorite, reorder, and disable propagate to runner_list_targets
+      const addCustom = await fetch(`${base}/ui/action`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          actionId: "add_custom_model:dsh",
+          dataModel: { id: "custom-deepseek-x", label: "Custom DeepSeek X" },
+        }),
+      }).then((r) => r.json() as Promise<{ ok: boolean }>);
+      assert.equal(addCustom.ok, true);
+
+      const favRes = await fetch(`${base}/ui/action`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          actionId: "toggle_favorite_model:dsh",
+          dataModel: { modelId: "custom-deepseek-x" },
+        }),
+      }).then((r) => r.json() as Promise<{ ok: boolean }>);
+      assert.equal(favRes.ok, true);
 
       // Save global config via /ui/action
       const saveRes = await fetch(`${base}/ui/action`, {

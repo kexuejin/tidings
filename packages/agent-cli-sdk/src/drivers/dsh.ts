@@ -137,6 +137,7 @@ export class DshDriver implements AgentCliDriver {
       vendor: this.vendor,
       installed: true,
       cliPath,
+      version: acpProbe.agentVersion ? `v${acpProbe.agentVersion.replace(/^v/i, "")}` : null,
       authStatus: hasAnyCredHint ? "hint" : "not_authenticated",
       authDetail: key
         ? `DEEPSEEK_API_KEY resolved${acpNote}`

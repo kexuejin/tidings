@@ -4,10 +4,21 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSy
 import { dirname } from "node:path";
 import type { PermissionProfile, TransportMode } from "../../../packages/agent-cli-sdk/src/index.ts";
 
+export interface CustomModelEntry {
+  id: string;
+  label: string;
+}
+
 export interface DriverUserConfig {
   enabled: boolean;
+  displayNameOverride: string;
   cliPathOverride: string;
   defaultModel: string;
+  extraArgs: string[];
+  disabledModels: string[];
+  favoriteModels: string[];
+  modelOrder: string[];
+  customModels: CustomModelEntry[];
   envOverrides?: Record<string, string>;
 }
 
@@ -48,6 +59,33 @@ const DEFAULT_CONFIG: AgentCliPluginConfig = {
   drivers: {},
 };
 
+function normalizeDriverConfig(raw?: Partial<DriverUserConfig>): DriverUserConfig {
+  return {
+    enabled: typeof raw?.enabled === "boolean" ? raw.enabled : true,
+    displayNameOverride: typeof raw?.displayNameOverride === "string" ? raw.displayNameOverride.trim() : "",
+    cliPathOverride: typeof raw?.cliPathOverride === "string" ? raw.cliPathOverride.trim() : "",
+    defaultModel: typeof raw?.defaultModel === "string" ? raw.defaultModel.trim() : "",
+    extraArgs: Array.isArray(raw?.extraArgs)
+      ? raw.extraArgs.filter((x): x is string => typeof x === "string" && x.trim().length > 0).map((x) => x.trim())
+      : [],
+    disabledModels: Array.isArray(raw?.disabledModels)
+      ? [...new Set(raw.disabledModels.filter((x): x is string => typeof x === "string" && x.trim().length > 0))]
+      : [],
+    favoriteModels: Array.isArray(raw?.favoriteModels)
+      ? [...new Set(raw.favoriteModels.filter((x): x is string => typeof x === "string" && x.trim().length > 0))]
+      : [],
+    modelOrder: Array.isArray(raw?.modelOrder)
+      ? [...new Set(raw.modelOrder.filter((x): x is string => typeof x === "string" && x.trim().length > 0))]
+      : [],
+    customModels: Array.isArray(raw?.customModels)
+      ? raw.customModels
+          .filter((m): m is CustomModelEntry => Boolean(m && typeof m === "object" && typeof m.id === "string" && m.id.trim()))
+          .map((m) => ({ id: m.id.trim(), label: typeof m.label === "string" && m.label.trim() ? m.label.trim() : m.id.trim() }))
+      : [],
+    envOverrides: raw?.envOverrides && typeof raw.envOverrides === "object" ? { ...raw.envOverrides } : {},
+  };
+}
+
 export class AgentCliConfigStore {
   private readonly filePath?: string;
   private config: AgentCliPluginConfig;
@@ -61,10 +99,7 @@ export class AgentCliConfigStore {
     return {
       ...this.config,
       drivers: Object.fromEntries(
-        Object.entries(this.config.drivers).map(([k, v]) => [
-          k,
-          { ...v, envOverrides: { ...(v.envOverrides ?? {}) } },
-        ]),
+        Object.entries(this.config.drivers).map(([k, v]) => [k, normalizeDriverConfig(v)]),
       ),
     };
   }
@@ -81,19 +116,17 @@ export class AgentCliConfigStore {
       defaultTimeoutSeconds: this.config.defaultTimeoutSeconds,
       autoWorktree: this.config.autoWorktree,
       drivers: Object.fromEntries(
-        Object.entries(this.config.drivers).map(([k, v]) => [
-          k,
-          { enabled: v.enabled, cliPathOverride: v.cliPathOverride, defaultModel: v.defaultModel },
-        ]),
+        Object.entries(this.config.drivers).map(([k, v]) => {
+          const norm = normalizeDriverConfig(v);
+          const { envOverrides: _omitted, ...pub } = norm;
+          return [k, pub];
+        }),
       ),
     };
   }
 
   getDriverConfig(driverId: string): DriverUserConfig {
-    const cur = this.config.drivers[driverId.toLowerCase()];
-    return cur
-      ? { ...cur, envOverrides: { ...(cur.envOverrides ?? {}) } }
-      : { enabled: true, cliPathOverride: "", defaultModel: "", envOverrides: {} };
+    return normalizeDriverConfig(this.config.drivers[driverId.toLowerCase()]);
   }
 
   listMaskedDriverEnv(driverId: string): MaskedEnvEntry[] {
@@ -161,17 +194,65 @@ export class AgentCliConfigStore {
   updateDriver(driverId: string, patch: Partial<DriverUserConfig>): DriverUserConfig {
     const key = driverId.trim().toLowerCase();
     const cur = this.getDriverConfig(key);
-    const next: DriverUserConfig = {
-      enabled: typeof patch.enabled === "boolean" ? patch.enabled : cur.enabled,
-      cliPathOverride:
-        typeof patch.cliPathOverride === "string" ? patch.cliPathOverride.trim() : cur.cliPathOverride,
-      defaultModel:
-        typeof patch.defaultModel === "string" ? patch.defaultModel.trim() : cur.defaultModel,
+    const next = normalizeDriverConfig({
+      ...cur,
+      ...patch,
       envOverrides: patch.envOverrides ? { ...patch.envOverrides } : { ...(cur.envOverrides ?? {}) },
-    };
+    });
     this.config.drivers[key] = next;
     this.save();
-    return { ...next };
+    return normalizeDriverConfig(next);
+  }
+
+  toggleModel(driverId: string, modelId: string, enabled: boolean): DriverUserConfig {
+    const cur = this.getDriverConfig(driverId);
+    const disabled = new Set(cur.disabledModels);
+    if (enabled) disabled.delete(modelId);
+    else disabled.add(modelId);
+    return this.updateDriver(driverId, { disabledModels: [...disabled] });
+  }
+
+  setAllModelsEnabled(driverId: string, modelIds: string[], enabled: boolean): DriverUserConfig {
+    const cur = this.getDriverConfig(driverId);
+    const disabled = new Set(cur.disabledModels);
+    for (const id of modelIds) {
+      if (enabled) disabled.delete(id);
+      else disabled.add(id);
+    }
+    return this.updateDriver(driverId, { disabledModels: [...disabled] });
+  }
+
+  toggleFavoriteModel(driverId: string, modelId: string): DriverUserConfig {
+    const cur = this.getDriverConfig(driverId);
+    const favs = new Set(cur.favoriteModels);
+    if (favs.has(modelId)) favs.delete(modelId);
+    else favs.add(modelId);
+    return this.updateDriver(driverId, { favoriteModels: [...favs] });
+  }
+
+  setModelOrder(driverId: string, modelOrder: string[]): DriverUserConfig {
+    return this.updateDriver(driverId, { modelOrder });
+  }
+
+  addCustomModel(driverId: string, id: string, label?: string): DriverUserConfig {
+    const cleanId = id.trim();
+    if (!cleanId) throw new Error("模型 ID 不能为空");
+    const cleanLabel = label?.trim() || cleanId;
+    const cur = this.getDriverConfig(driverId);
+    const nextCustom = cur.customModels.filter((m) => m.id !== cleanId);
+    nextCustom.unshift({ id: cleanId, label: cleanLabel });
+    const nextDisabled = cur.disabledModels.filter((x) => x !== cleanId);
+    return this.updateDriver(driverId, { customModels: nextCustom, disabledModels: nextDisabled });
+  }
+
+  removeCustomModel(driverId: string, id: string): DriverUserConfig {
+    const cur = this.getDriverConfig(driverId);
+    return this.updateDriver(driverId, {
+      customModels: cur.customModels.filter((m) => m.id !== id),
+      disabledModels: cur.disabledModels.filter((x) => x !== id),
+      favoriteModels: cur.favoriteModels.filter((x) => x !== id),
+      modelOrder: cur.modelOrder.filter((x) => x !== id),
+    });
   }
 
   private load(): AgentCliPluginConfig {
@@ -180,6 +261,7 @@ export class AgentCliConfigStore {
     }
     try {
       const parsed = JSON.parse(readFileSync(this.filePath, "utf8")) as Partial<AgentCliPluginConfig>;
+      const rawDrivers = parsed.drivers && typeof parsed.drivers === "object" ? parsed.drivers : {};
       return {
         schemaVersion: 1,
         defaultDriverId: typeof parsed.defaultDriverId === "string" && parsed.defaultDriverId.trim()
@@ -199,7 +281,9 @@ export class AgentCliConfigStore {
             ? Math.max(30, Math.min(3600, Math.trunc(parsed.defaultTimeoutSeconds)))
             : DEFAULT_CONFIG.defaultTimeoutSeconds,
         autoWorktree: typeof parsed.autoWorktree === "boolean" ? parsed.autoWorktree : DEFAULT_CONFIG.autoWorktree,
-        drivers: parsed.drivers && typeof parsed.drivers === "object" ? parsed.drivers : {},
+        drivers: Object.fromEntries(
+          Object.entries(rawDrivers).map(([k, v]) => [k, normalizeDriverConfig(v)]),
+        ),
       };
     } catch {
       return { ...DEFAULT_CONFIG, drivers: {} };

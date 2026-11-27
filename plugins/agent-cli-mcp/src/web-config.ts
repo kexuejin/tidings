@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 /**
- * Interactive configuration page for `agent-cli-mcp`, faithful to the approved
- * `design/prototypes/agent-cli-config-prototype.html` layout and aligned with Tenon Desktop's
- * light + D10 dark surface palette.
+ * Master-detail Settings UI for "智能体提供方" (`agent-cli-mcp`), embedded directly inside
+ * Tenon Desktop Settings (`placement: "plugin"`, `mode: "web"`) with Tenon Light & D10 Dark sync.
  */
 export function renderAgentCliConfigHtml(): string {
   return `<!doctype html>
@@ -11,7 +10,7 @@ export function renderAgentCliConfigHtml(): string {
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
-<title>本地 CLI 引擎</title>
+<title>智能体提供方</title>
 <script>
 (function(){
   var q = new URLSearchParams(location.search);
@@ -24,167 +23,230 @@ export function renderAgentCliConfigHtml(): string {
 <style>
 :root, html[data-theme="light"]{
   --bg:#FAFAF8;
-  --card:#FFFFFF;
-  --secondary:#F0EFE9;
-  --hover:#E7E6DF;
-  --fg:#1A1C1A;
-  --sub:#5C5F5C;
-  --border:rgba(0,0,0,.08);
-  --border-strong:rgba(0,0,0,.16);
+  --panel:#FFFFFF;
+  --rail:#F5F4F0;
+  --rail-active:#EAE8E1;
+  --input:#FFFFFF;
+  --hover:#EFECE5;
+  --fg:#181A18;
+  --sub:#666A66;
+  --muted:#8B8F8B;
+  --border:rgba(0,0,0,.09);
+  --border-strong:rgba(0,0,0,.18);
   --pri:#2D6A4F;
   --pri-hover:#245740;
   --on-pri:#FFFFFF;
   --pri-s:rgba(45,106,79,.12);
+  --switch-on:#2D6A4F;
+  --switch-off:rgba(0,0,0,.18);
   --ok:#2E9E5B;
-  --ok-s:rgba(46,158,91,.13);
-  --info:#457B9D;
-  --info-s:rgba(69,123,157,.13);
   --warn:#B45309;
-  --warn-s:rgba(217,119,6,.13);
-  --err:#E63946;
-  --err-s:rgba(230,57,70,.11);
-  --code-bg:#F4F3EE;
-  --r:12px;
+  --err:#DC2626;
+  --err-s:rgba(220,38,38,.1);
+  --code-bg:#F2F1EC;
   --mono:ui-monospace,SFMono-Regular,Menlo,Monaco,monospace;
 }
 html[data-theme="dark"]{
-  --bg:#121413;
-  --card:#232625;
-  --secondary:#2A2C2B;
-  --hover:#323534;
-  --fg:#E8E8E6;
-  --sub:#A0A3A0;
+  --bg:#0E100F;
+  --panel:#141615;
+  --rail:#111312;
+  --rail-active:#1D201F;
+  --input:#171A19;
+  --hover:#1F2321;
+  --fg:#ECECE9;
+  --sub:#969B97;
+  --muted:#6E7370;
   --border:rgba(255,255,255,.09);
   --border-strong:rgba(255,255,255,.18);
   --pri:#74C69D;
   --pri-hover:#8BD3AE;
-  --on-pri:#003826;
-  --pri-s:rgba(116,198,157,.15);
+  --on-pri:#042B1D;
+  --pri-s:rgba(116,198,157,.14);
+  --switch-on:#2D6A4F;
+  --switch-off:rgba(255,255,255,.18);
   --ok:#52B788;
-  --ok-s:rgba(82,183,136,.16);
-  --info:#89B4C8;
-  --info-s:rgba(137,180,200,.15);
   --warn:#F59E0B;
-  --warn-s:rgba(245,158,11,.15);
   --err:#FCA5A5;
-  --err-s:rgba(248,113,113,.15);
+  --err-s:rgba(248,113,113,.14);
   --code-bg:#191C1B;
-  --r:12px;
   --mono:ui-monospace,SFMono-Regular,Menlo,Monaco,monospace;
 }
 *{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--fg)}
 body{
   font:13px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",system-ui,sans-serif;
-  background:var(--bg);color:var(--fg);-webkit-font-smoothing:antialiased;
-  padding:18px 22px 36px;
+  -webkit-font-smoothing:antialiased;
+  display:flex;flex-direction:column;
+  padding:14px 18px 16px;
+  gap:10px;
 }
-.container{max-width:960px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
-.box{background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:16px}
-.between{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
-.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.title-sm{font-size:14px;font-weight:650}
-.sub{font-size:12px;color:var(--sub)}
-.mono{font-family:var(--mono);font-size:11.5px}
-.pill{
-  display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:99px;
-  font-size:11px;font-weight:500;background:var(--secondary);color:var(--sub);
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-shrink:0}
+.topbar-left{display:flex;align-items:center;gap:10px}
+.page-title{font-size:16px;font-weight:650;letter-spacing:-0.01em}
+.topbar-right{display:flex;align-items:center;gap:8px}
+.ghost-btn{
+  display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:7px;
+  border:1px solid transparent;background:transparent;color:var(--sub);
+  cursor:pointer;font:inherit;font-size:12px;transition:all .12s;
 }
-.pill.ok{background:var(--ok-s);color:var(--ok);font-weight:600}
-.pill.info{background:var(--info-s);color:var(--info);font-weight:600}
-.pill.warn{background:var(--warn-s);color:var(--warn);font-weight:600}
-.pill.err{background:var(--err-s);color:var(--err);font-weight:600}
-.pill.pri{background:var(--pri-s);color:var(--pri);font-weight:600}
-.dot{width:6px;height:6px;border-radius:50%;background:currentColor;display:inline-block}
+.ghost-btn:hover{background:var(--hover);color:var(--fg)}
+.ghost-btn:disabled{opacity:.5;cursor:not-allowed}
 .btn{
   display:inline-flex;align-items:center;justify-content:center;gap:5px;
-  padding:5px 11px;border-radius:8px;border:1px solid var(--border);
-  background:var(--secondary);color:var(--fg);cursor:pointer;font:inherit;font-size:12px;font-weight:500;
+  padding:5px 11px;border-radius:8px;border:1px solid var(--border-strong);
+  background:var(--input);color:var(--fg);cursor:pointer;font:inherit;font-size:12px;font-weight:500;
+  transition:all .12s;
 }
-.btn:hover{border-color:var(--border-strong);background:var(--hover)}
-.btn:disabled{opacity:.55;cursor:not-allowed}
+.btn:hover{background:var(--hover)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
 .btn.pri{background:var(--pri);color:var(--on-pri);border-color:transparent;font-weight:600}
 .btn.pri:hover{background:var(--pri-hover)}
-.btn.xs{padding:3px 8px;font-size:11.5px;border-radius:7px}
-.form-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:12px}
-.form-grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-@media(max-width:720px){.form-grid,.form-grid-2,.drivers-grid{grid-template-columns:1fr!important}}
-.field label{display:block;font-size:11.5px;color:var(--sub);margin-bottom:4px;font-weight:500}
-.input,.select{
-  width:100%;padding:7px 10px;border-radius:8px;border:1px solid var(--border);
-  background:var(--bg);color:var(--fg);font:inherit;font-size:12px;outline:none;
-}
-.input:focus,.select:focus{border-color:var(--pri)}
-.sec-label{font-size:11.5px;font-weight:600;color:var(--sub);margin-bottom:8px;display:block}
-.drivers-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.dcard{
-  background:var(--card);border:1px solid var(--border);border-radius:var(--r);
-  padding:13px 14px;display:flex;flex-direction:column;gap:9px;cursor:pointer;
-  transition:border-color .14s,box-shadow .14s;
-}
-.dcard:hover{border-color:var(--border-strong)}
-.dcard.selected{border-color:var(--pri);box-shadow:0 0 0 1px var(--pri)}
-.badge-ico{
-  width:32px;height:32px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;
-  font-weight:700;font-size:12px;flex-shrink:0;background:var(--secondary);border:1px solid var(--border);
-}
-.dcard.selected .badge-ico{background:var(--pri-s);color:var(--pri);border-color:var(--pri)}
-.dname{font-size:13.5px;font-weight:650}
-.dpath{font-family:var(--mono);font-size:11px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sw{
-  position:relative;width:32px;height:18px;border-radius:99px;background:var(--secondary);
-  border:1px solid var(--border);cursor:pointer;flex-shrink:0;transition:background .15s;
-}
-.sw::after{
-  content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;
-  background:var(--sub);transition:transform .15s,background .15s;
-}
-.sw.on{background:var(--pri);border-color:transparent}
-.sw.on::after{transform:translateX(14px);background:var(--on-pri)}
-.detail-card{
-  background:var(--card);border:1px solid var(--pri);border-radius:var(--r);
-  padding:16px;display:flex;flex-direction:column;gap:12px;
-}
-.kv-strip{
-  padding:9px 11px;border-radius:8px;background:var(--code-bg);
-  border:1px solid var(--border);font-size:11.5px;color:var(--sub);
-}
-.kv-strip strong{color:var(--fg)}
-.probe-out{
-  padding:9px 11px;border-radius:8px;background:var(--code-bg);
-  border:1px solid var(--border);font-family:var(--mono);font-size:11.5px;
-  color:var(--ok);white-space:pre-wrap;
-}
-.sdk-bar{
-  background:var(--card);border:1px dashed var(--border-strong);border-radius:var(--r);
-  padding:12px 14px;display:flex;flex-direction:column;gap:8px;
-}
-.sdk-code{
-  padding:9px 11px;border-radius:8px;background:var(--code-bg);border:1px solid var(--border);
-  font-family:var(--mono);font-size:11.5px;overflow-x:auto;white-space:pre;
-}
-.check-inline{display:inline-flex;align-items:center;gap:6px;font-size:12px;cursor:pointer}
-.toast{
-  position:fixed;right:20px;bottom:18px;z-index:80;max-width:420px;padding:8px 13px;border-radius:9px;
-  background:var(--card);border:1px solid var(--pri);color:var(--pri);font-size:12px;font-weight:500;
-  opacity:0;pointer-events:none;transform:translateY(8px);transition:all .16s;
-}
-.toast.show{opacity:1;transform:translateY(0)}
-.toast.err{border-color:var(--err);color:var(--err)}
+.btn.xs{padding:3px 8px;font-size:11.5px;border-radius:6px}
 .btn.danger{color:var(--err);border-color:var(--err-s);background:var(--err-s)}
 .btn.danger:hover{border-color:var(--err)}
+.shell{
+  flex:1;min-height:0;
+  display:grid;grid-template-columns:256px minmax(0,1fr);
+  border:1px solid var(--border);border-radius:12px;overflow:hidden;
+  background:var(--panel);
+}
+@media(max-width:680px){
+  .shell{grid-template-columns:1fr;grid-template-rows:190px minmax(0,1fr)}
+  .rail{border-right:none!important;border-bottom:1px solid var(--border)}
+}
+.rail{
+  background:var(--rail);border-right:1px solid var(--border);
+  overflow-y:auto;display:flex;flex-direction:column;
+}
+.rail-item{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:13px 14px;border-bottom:1px solid var(--border);cursor:pointer;
+  transition:background .12s;
+}
+.rail-item:hover{background:var(--hover)}
+.rail-item.active{background:var(--rail-active)}
+.rail-left{display:flex;align-items:center;gap:11px;min-width:0;flex:1}
+.ico{
+  width:22px;height:22px;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;
+  color:var(--fg);opacity:.92;
+}
+.rail-item.dim .ico,.rail-item.dim .r-name{opacity:.52}
+.r-meta{min-width:0;flex:1}
+.r-top{display:flex;align-items:baseline;gap:6px;min-width:0}
+.r-name{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.r-ver{font-family:var(--mono);font-size:11px;color:var(--muted);flex-shrink:0}
+.r-sub{font-size:11.5px;color:var(--sub);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sw{
+  position:relative;width:36px;height:20px;border-radius:99px;
+  background:var(--switch-off);cursor:pointer;flex-shrink:0;transition:background .15s;
+}
+.sw::after{
+  content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;
+  background:#FFFFFF;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .15s;
+}
+.sw.on{background:var(--switch-on)}
+.sw.on::after{transform:translateX(16px)}
+.sw.sm{width:32px;height:18px}
+.sw.sm::after{width:14px;height:14px}
+.sw.sm.on::after{transform:translateX(14px)}
+
+.detail{
+  overflow-y:auto;padding:22px 26px 32px;display:flex;flex-direction:column;gap:0;
+}
+.d-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
+.d-head-left{display:flex;align-items:center;gap:10px}
+.d-head-title{font-size:16px;font-weight:650}
+.d-head-right{display:flex;align-items:center;gap:8px}
+.sec{padding:16px 0;border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:12px}
+.sec:last-child{border-bottom:none}
+.sec-title{font-size:15px;font-weight:650;margin-bottom:2px}
+.sec-sub{font-size:12px;color:var(--sub)}
+.row-setting{
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,320px);
+  align-items:center;gap:16px;padding:6px 0;
+}
+@media(max-width:780px){.row-setting{grid-template-columns:1fr;gap:6px}}
+.rs-label{font-size:13.5px;font-weight:550;color:var(--fg)}
+.rs-desc{font-size:12px;color:var(--sub);margin-top:2px}
+.input,.select{
+  width:100%;padding:7px 11px;border-radius:8px;border:1px solid var(--border-strong);
+  background:var(--input);color:var(--fg);font:inherit;font-size:12.5px;outline:none;
+  transition:border-color .12s;
+}
+.input:focus,.select:focus{border-color:var(--pri)}
+.mono{font-family:var(--mono);font-size:12px}
+.between{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.flex-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.status-line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.status-text{font-size:12.5px;color:var(--sub)}
+.status-text.ok{color:var(--ok)}
+.status-text.warn{color:var(--warn)}
+.status-text.err{color:var(--err)}
+.probe-box{
+  padding:9px 12px;border-radius:8px;background:var(--code-bg);border:1px solid var(--border);
+  font-family:var(--mono);font-size:11.5px;color:var(--ok);white-space:pre-wrap;
+}
+.env-item{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:8px 11px;border-radius:8px;background:var(--input);border:1px solid var(--border);
+}
+.env-form{
+  display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:center;
+  padding:10px;border-radius:8px;background:var(--code-bg);border:1px solid var(--border);
+}
+.pill{
+  display:inline-flex;align-items:center;padding:2px 7px;border-radius:99px;
+  font-size:11px;background:var(--code-bg);color:var(--sub);border:1px solid var(--border);
+}
+.pill.pri{background:var(--pri-s);color:var(--pri);border-color:transparent;font-weight:500}
+.model-toolbar{
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+}
+.model-search{flex:1;min-width:160px}
+.model-list{display:flex;flex-direction:column;gap:2px}
+.model-row{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:8px 6px;border-radius:8px;transition:background .1s;
+}
+.model-row:hover{background:var(--hover)}
+.model-left{display:flex;align-items:center;gap:10px;min-width:0;flex:1}
+.star-btn{
+  border:none;background:transparent;color:var(--muted);cursor:pointer;
+  font-size:15px;line-height:1;padding:2px;flex-shrink:0;
+}
+.star-btn:hover,.star-btn.on{color:var(--warn)}
+.m-name{font-size:13px;font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.m-id{font-family:var(--mono);font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.model-right{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.m-tag{font-size:11.5px;color:var(--muted);white-space:nowrap}
+.icon-btn{
+  border:none;background:transparent;color:var(--muted);cursor:pointer;
+  padding:3px 5px;border-radius:5px;font-size:12px;line-height:1;
+}
+.icon-btn:hover{background:var(--code-bg);color:var(--fg)}
+.icon-btn:disabled{opacity:.3;cursor:default}
+
+.global-bar{
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  padding:10px 14px;border-radius:10px;background:var(--panel);border:1px solid var(--border);
+  flex-shrink:0;
+}
+.global-bar .g-item{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--sub)}
+.global-bar .select{width:auto;padding:4px 8px;font-size:12px}
+
 .modal-backdrop{
-  position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.52);
+  position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.55);
   display:flex;align-items:center;justify-content:center;padding:18px;
 }
 .modal{
-  width:100%;max-width:520px;background:var(--card);border:1px solid var(--border-strong);
+  width:100%;max-width:500px;background:var(--panel);border:1px solid var(--border-strong);
   border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:12px;
-  box-shadow:0 18px 46px rgba(0,0,0,.35);
+  box-shadow:0 20px 50px rgba(0,0,0,.45);
 }
 .tab-bar{display:flex;gap:6px;flex-wrap:wrap}
 .tab-btn{
   padding:5px 10px;border-radius:8px;border:1px solid var(--border);
-  background:var(--secondary);color:var(--sub);cursor:pointer;font:inherit;font-size:12px;font-weight:500;
+  background:var(--code-bg);color:var(--sub);cursor:pointer;font:inherit;font-size:12px;font-weight:500;
 }
 .tab-btn.active{background:var(--pri-s);color:var(--pri);border-color:var(--pri);font-weight:600}
 .device-box{
@@ -200,64 +262,92 @@ body{
   font-family:var(--mono);font-size:11px;color:var(--sub);white-space:pre-wrap;
   max-height:150px;overflow-y:auto;width:100%;
 }
-.env-panel{
-  border-top:1px solid var(--border);padding-top:10px;display:flex;flex-direction:column;gap:8px;
+.toast{
+  position:fixed;right:20px;bottom:18px;z-index:80;max-width:380px;padding:8px 13px;border-radius:9px;
+  background:var(--panel);border:1px solid var(--pri);color:var(--pri);font-size:12px;font-weight:500;
+  opacity:0;pointer-events:none;transform:translateY(8px);transition:all .16s;
 }
-.env-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 9px;border-radius:8px;background:var(--code-bg);border:1px solid var(--border)}
+.toast.show{opacity:1;transform:translateY(0)}
+.toast.err{border-color:var(--err);color:var(--err)}
 </style>
 </head>
 <body>
-<div class="container" id="root"><div class="box sub">正在探测本机 Agent CLI…</div></div>
+<div id="app" style="display:flex;flex-direction:column;gap:10px;height:100%;min-height:0">
+  <div style="padding:20px;color:var(--sub)">正在加载智能体提供方…</div>
+</div>
 <div id="modal-root"></div>
 <div id="toast" class="toast"></div>
 <script>
-const BADGES = { dsh:'DS', claude:'CL', codex:'CX', opencode:'OC', agy:'AG', gemini:'GM' };
-const NOTES = {
-  dsh: '支持 ACP v1（dsh --profile acp）与 Headless CLI 双模式：自动通过 ACP session/new 拉取全部多提供商模型（30+），原生支持 session/resume 与动态切换模型；CLI 兜底模式下自动把提供商+模型拆入 --patch。',
-  claude: 'Headless CLI 模式（-p --output-format stream-json --verbose）；支持 --resume 续聊与原生 --json-schema，只读模式自动切 plan。',
-  codex: 'Headless CLI 模式（codex exec --json --sandbox）；支持 exec resume 续聊与原生 --output-schema，结束后自动清理临时 schema。',
-  opencode: '支持 ACP v1（opencode acp）与 Headless CLI 双模式：通过 ACP 实时拉取多提供商模型并流式执行，CLI 兜底使用 run --standalone --format json。',
-  agy: '支持 ACP v1（agy acp）与 Headless CLI 双模式：常规回合走 ACP 流式通信，带 outputSchema 时自动切 CLI 原生 --json-schema。',
-  gemini: '支持 ACP v1（gemini --experimental-acp）与 Headless CLI（-p -o stream-json）双模式，支持权限分级与会话续聊。',
+const ICONS = {
+  codex: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="8.5"/><path d="M9.2 9.2l5.6 5.6M14.8 9.2l-5.6 5.6M12 3.5v17M3.5 12h17" opacity=".7"/></svg>',
+  claude: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#D97757" stroke-width="1.9" stroke-linecap="round"><path d="M12 3v18M4.5 7.5l15 9M19.5 7.5l-15 9M3 12h18"/></svg>',
+  opencode: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1"><rect x="4" y="4" width="16" height="16" rx="2.5"/><rect x="9" y="9" width="6" height="6" fill="currentColor" stroke="none"/></svg>',
+  agy: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#4F8DF5" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19L12 5l7 14"/><path d="M8.5 14.5c1.8-1.4 5.2-1.4 7 0" stroke="#34A853"/></svg>',
+  dsh: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14c2-4 5-4 7 0 2-4 5-4 7 0 1.2-2.4 2.8-3 4-1.5"/><path d="M3 14c2 2 5 2 7 0 2 2 5 2 7 0"/></svg>',
+  gemini: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#60A5FA" stroke-width="1.9"><path d="M12 3c.8 4.8 4.2 8.2 9 9-4.8.8-8.2 4.2-9 9-.8-4.8-4.2-8.2-9-9 4.8-.8 8.2-4.2 9-9z"/></svg>',
 };
-let S = null;
-let selectedId = 'dsh';
-let busy = false;
-let showEnv = false;
-let probeText = '';
-let logoutConfirmFor = null;
-let loginModal = null; // { driverId, methodId, session, starting }
-let loginPollTimer = null;
+
 const ENV_PRESETS = {
-  claude: ['CLAUDE_CONFIG_DIR', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_API_KEY'],
-  codex: ['CODEX_HOME', 'OPENAI_BASE_URL', 'OPENAI_API_KEY'],
+  codex: ['OPENAI_API_KEY', 'OPENAI_BASE_URL'],
+  claude: ['ANTHROPIC_API_KEY', 'ANTHROPIC_BASE_URL'],
   dsh: ['DEEPSEEK_API_KEY', 'OPENCODE_API_KEY'],
   opencode: ['OPENCODE_API_KEY', 'OPENAI_BASE_URL'],
   agy: ['AGY_APP_DATA_DIR'],
   gemini: ['GEMINI_API_KEY'],
 };
+
+let S = null;
+let selectedId = 'codex';
+let busy = false;
+let modelQuery = '';
+let showGlobalBar = false;
+let showAddEnv = false;
+let showCustomModelModal = false;
+let probeText = '';
+let logoutConfirmFor = null;
+let loginModal = null;
+let loginPollTimer = null;
+
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let toastTimer = null;
 function showToast(msg, isErr){
   const el = document.getElementById('toast');
+  if(!el) return;
   el.textContent = msg;
   el.className = 'toast show' + (isErr ? ' err' : '');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 3600);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
 }
 window.__tenonApplyTheme = function(isDark){
   document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
 };
 
-function statusPill(d){
-  if(!d.installed) return '<span class="pill err"><span class="dot"></span>未安装</span>';
-  if(d.authStatus === 'authenticated') return '<span class="pill ok"><span class="dot"></span>已登录</span>';
-  if(d.authStatus === 'hint') return '<span class="pill info"><span class="dot"></span>凭证在位</span>';
-  if(d.authStatus === 'not_authenticated') return '<span class="pill warn"><span class="dot"></span>未登录</span>';
-  return '<span class="pill warn"><span class="dot"></span>待确认</span>';
+function relativeChecked(ts){
+  if(!ts) return '检查状态';
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if(diffSec < 60) return '检查于 刚刚';
+  const mins = Math.floor(diffSec / 60);
+  if(mins < 60) return '检查于 ' + mins + ' 分钟前';
+  return '检查于 ' + Math.floor(mins / 60) + ' 小时前';
 }
 
-async function callAction(actionId, dataModel = {}){
+function railStatusText(d){
+  if(!d.enabled) return '已停用';
+  if(!d.installed) return '未安装';
+  if(d.authStatus === 'authenticated') return '已认证';
+  if(d.authStatus === 'hint') return '可用';
+  if(d.authStatus === 'not_authenticated') return '未登录';
+  return '待确认';
+}
+
+function detailStatusClass(d){
+  if(!d.enabled) return '';
+  if(!d.installed) return 'err';
+  if(d.authStatus === 'authenticated' || d.authStatus === 'hint') return 'ok';
+  return 'warn';
+}
+
+async function callAction(actionId, dataModel = {}, silent = false){
   if(busy) return;
   busy = true;
   render();
@@ -270,7 +360,7 @@ async function callAction(actionId, dataModel = {}){
     const j = await r.json();
     if(j.state) S = j.state;
     if(typeof j.probeText === 'string') probeText = j.probeText;
-    showToast(j.notice || (j.ok ? '已更新' : '操作失败'), !j.ok);
+    if(!silent && (j.notice || !j.ok)) showToast(j.notice || (j.ok ? '已保存' : '操作失败'), !j.ok);
   } catch (err) {
     showToast('请求失败: ' + (err?.message || err), true);
   } finally {
@@ -282,194 +372,245 @@ async function callAction(actionId, dataModel = {}){
 async function loadInitial(){
   const r = await fetch('/ui/api/state');
   S = await r.json();
-  if(S?.config?.defaultDriverId) selectedId = S.config.defaultDriverId;
+  const list = S?.drivers || [];
+  const preferred = list.find(d => d.driverId === S?.config?.defaultDriverId) || list.find(d => d.installed) || list[0];
+  if(preferred) selectedId = preferred.driverId;
   render();
 }
 
-function renderModelOptions(models, currentId){
-  const list = models || [];
-  let html = '<option value="">跟随 CLI 默认</option>';
-  const hasGroups = list.some(m => m.group);
-  if(!hasGroups){
-    return html + list.map(m => '<option value="'+esc(m.id)+'" '+(m.id===currentId?'selected':'')+'>'+esc(m.label)+'</option>').join('');
-  }
-  const grouped = new Map();
-  for(const m of list){
-    const g = m.group || '其他';
-    if(!grouped.has(g)) grouped.set(g, []);
-    grouped.get(g).push(m);
-  }
-  for(const [g, items] of grouped.entries()){
-    html += '<optgroup label="'+esc(g)+' ('+items.length+')">' +
-      items.map(m => '<option value="'+esc(m.id)+'" '+(m.id===currentId?'selected':'')+'>'+esc(m.label)+'</option>').join('') +
-      '</optgroup>';
-  }
-  return html;
+function selectDriver(id){
+  selectedId = id;
+  modelQuery = '';
+  probeText = '';
+  showAddEnv = false;
+  logoutConfirmFor = null;
+  render();
 }
 
-function render(){
-  const root = document.getElementById('root');
-  if(!S) return;
-  const drivers = S.drivers || [];
-  const cfg = S.config || {};
-  const installedCount = drivers.filter(d => d.installed).length;
-  const enabledCount = drivers.filter(d => d.installed && d.enabled).length;
-  const cur = drivers.find(d => d.driverId === selectedId) || drivers[0];
-
-  root.innerHTML =
-    '<div class="box">' +
-      '<div class="between">' +
-        '<div>' +
-          '<div class="row">' +
-            '<span class="title-sm">本地 CLI 引擎</span>' +
-            '<span class="pill ok"><span class="dot"></span>已探测 ' + installedCount + '/' + drivers.length + ' 家 CLI · ' + enabledCount + ' 家已启用</span>' +
-          '</div>' +
-          '<div class="sub" style="margin-top:3px">管理本机编码智能体 CLI 的登录状态、通信协议（ACP / CLI）、默认模型与隔离环境变量。</div>' +
-        '</div>' +
-        '<div class="row">' +
-          '<button class="btn" '+(busy?'disabled':'')+' onclick="callAction(\\'rescan_drivers\\')">↻ 重新探测</button>' +
-          '<button class="btn pri" '+(busy?'disabled':'')+' onclick="saveGlobal()">保存全局配置</button>' +
-        '</div>' +
-      '</div>' +
-      '<div class="form-grid">' +
-        '<div class="field"><label>默认驱动引擎</label><select id="g-drv" class="select">' +
-          drivers.map(d => '<option value="'+esc(d.driverId)+'" '+(d.driverId===cfg.defaultDriverId?'selected':'')+'>'+esc(d.displayName)+' ('+esc(d.driverId)+')</option>').join('') +
-        '</select></div>' +
-        '<div class="field"><label>通信协议策略</label><select id="g-tr" class="select">' +
-          '<option value="auto" '+((cfg.preferredTransport||'auto')==='auto'?'selected':'')+'>ACP v1 优先，CLI 自动兜底（推荐）</option>' +
-          '<option value="acp" '+(cfg.preferredTransport==='acp'?'selected':'')+'>强制 ACP v1（仅限支持 ACP 的驱动）</option>' +
-          '<option value="cli" '+(cfg.preferredTransport==='cli'?'selected':'')+'>仅 Headless CLI 模式</option>' +
-        '</select></div>' +
-        '<div class="field"><label>默认执行权限姿态</label><select id="g-perm" class="select">' +
-          '<option value="workspace-write" '+(cfg.defaultPermissionProfile==='workspace-write'?'selected':'')+'>工作区可写（推荐）</option>' +
-          '<option value="read-only" '+(cfg.defaultPermissionProfile==='read-only'?'selected':'')+'>只读排查（审查专用）</option>' +
-          '<option value="full-auto" '+(cfg.defaultPermissionProfile==='full-auto'?'selected':'')+'>全自动放行（仅建议 Worktree）</option>' +
-        '</select></div>' +
-        '<div class="field"><label>单回合超时（秒）</label><input id="g-to" class="input mono" type="number" min="30" max="3600" value="'+esc(cfg.defaultTimeoutSeconds || 600)+'"/></div>' +
-      '</div>' +
-      '<div class="between" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border)">' +
-        '<label class="check-inline"><input id="g-wt" type="checkbox" '+(cfg.autoWorktree!==false?'checked':'')+'/> 默认启用插件自管 Git Worktree 隔离（固定分支命名 + 进程组真取消）</label>' +
-        '<span class="sub">Worktree 根目录：<span class="mono">~/.agent-cli-sdk/worktrees/</span></span>' +
-      '</div>' +
-    '</div>' +
-    '<div>' +
-      '<span class="sec-label">已适配的 CLI 驱动（点击任意卡片查看与编辑配置）</span>' +
-      '<div class="drivers-grid">' +
-        drivers.map(d =>
-          '<div class="dcard '+(d.driverId===selectedId?'selected':'')+'" onclick="selectedId=\\''+esc(d.driverId)+'\\';probeText=\\'\\';render()">' +
-            '<div class="between">' +
-              '<div class="row" style="min-width:0;flex:1">' +
-                '<span class="badge-ico">'+esc(BADGES[d.driverId] || d.driverId.slice(0,2).toUpperCase())+'</span>' +
-                '<div style="min-width:0;flex:1">' +
-                  '<div class="row" style="gap:6px"><span class="dname">'+esc(d.displayName)+'</span><span class="mono sub">'+esc(d.driverId)+'</span></div>' +
-                  '<div class="dpath" title="'+esc(d.cliPath || '未检测到可执行文件')+'">'+esc(d.cliPath || '未检测到可执行文件')+'</div>' +
-                '</div>' +
-              '</div>' +
-              '<div class="sw '+(d.enabled?'on':'')+'" title="启用/停用" onclick="event.stopPropagation();callAction(\\'toggle_driver:'+esc(d.driverId)+'\\',{enabled:'+(!d.enabled)+'})"></div>' +
-            '</div>' +
-            '<div class="between">' +
-              '<div class="row" style="gap:5px">'+statusPill(d)+(d.supportsAcp?'<span class="pill pri">ACP v1</span>':'<span class="pill">CLI</span>')+'<span class="pill">'+esc((d.models||[]).length)+' 模型</span></div>' +
-              '<div class="row" style="gap:5px">' +
-                ((d.installed && (d.authStatus === 'not_authenticated' || d.authStatus === 'unknown') && (d.authMethods||[]).length > 0)
-                  ? '<button class="btn xs pri" '+(busy?'disabled':'')+' onclick="event.stopPropagation();openLoginModal(\\''+esc(d.driverId)+'\\')">登录</button>'
-                  : '') +
-                '<button class="btn xs" '+(busy?'disabled':'')+' onclick="event.stopPropagation();selectedId=\\''+esc(d.driverId)+'\\';callAction(\\'probe_driver:'+esc(d.driverId)+'\\')">测试连通</button>' +
-              '</div>' +
-            '</div>' +
-          '</div>'
-        ).join('') +
-      '</div>' +
-    '</div>' +
-    (cur ? (
-      '<div class="detail-card">' +
-        '<div class="between">' +
-          '<div class="row">' +
-            '<span class="badge-ico">'+esc(BADGES[cur.driverId] || 'CL')+'</span>' +
-            '<div>' +
-              '<div class="row" style="gap:6px"><span class="title-sm">'+esc(cur.displayName)+' 详细配置</span>'+statusPill(cur)+'</div>' +
-              '<div class="sub">'+esc(cur.authDetail || '')+'</div>' +
-            '</div>' +
-          '</div>' +
-          '<div class="row">' +
-            ((cur.installed && (cur.authMethods||[]).length > 0)
-              ? '<button class="btn '+(cur.authStatus==='not_authenticated'||cur.authStatus==='unknown'?'pri':'')+'" '+(busy?'disabled':'')+' onclick="openLoginModal(\\''+esc(cur.driverId)+'\\')">🔑 '+(cur.authStatus==='authenticated'?'切换账号 / 重登':'登录账号')+'</button>'
-              : '') +
-            ((cur.installed && cur.supportsLogout && cur.authStatus === 'authenticated')
-              ? (logoutConfirmFor === cur.driverId
-                  ? '<button class="btn danger" '+(busy?'disabled':'')+' onclick="logoutConfirmFor=null;callAction(\\'logout_driver:'+esc(cur.driverId)+'\\')">确认退出</button><button class="btn xs" onclick="logoutConfirmFor=null;render()">取消</button>'
-                  : '<button class="btn" '+(busy?'disabled':'')+' onclick="logoutConfirmFor=\\''+esc(cur.driverId)+'\\';render()">退出登录</button>')
-              : '') +
-            '<button class="btn" '+(busy?'disabled':'')+' onclick="callAction(\\'probe_driver:'+esc(cur.driverId)+'\\')">⚡ 探针测试</button>' +
-            '<button class="btn pri" '+(busy?'disabled':'')+' onclick="saveDriver(\\''+esc(cur.driverId)+'\\')">保存驱动配置</button>' +
-          '</div>' +
-        '</div>' +
-        '<div class="row">' +
-          (cur.supportsAcp ? '<span class="pill pri">ACP v1 (JSON-RPC stdio)</span>' : '<span class="pill">Headless JSON-lines CLI</span>') +
-          (cur.supportsResume ? '<span class="pill pri">原生 Session 续聊</span>' : '') +
-          (cur.supportsNativeSchema ? '<span class="pill pri">原生 JSON Schema</span>' : '<span class="pill pri">JSON 校验 + 自动修复兜底</span>') +
-          '<span class="pill">跨 Agent 上下文桥接</span>' +
-        '</div>' +
-        '<div class="form-grid-2">' +
-          '<div class="field"><label>可执行路径覆盖（留空自动发现）</label><input id="d-path" class="input mono" value="'+esc(cur.cliPathOverride || '')+'" placeholder="'+esc(cur.cliPath || '/path/to/' + cur.driverId)+'"/></div>' +
-          '<div class="field"><label>该驱动默认模型（共 ' + esc((cur.models||[]).length) + ' 个可选）</label>' +
-            ((cur.models || []).length > 0
-              ? '<select id="d-model" class="select">' + renderModelOptions(cur.models, cur.defaultModel) + '</select>'
-              : '<input id="d-model" class="input mono" value="'+esc(cur.defaultModel || '')+'" placeholder="留空跟随 CLI 默认"/>') +
-          '</div>' +
-        '</div>' +
-        '<div class="kv-strip"><strong>适配机制：</strong>' + esc(NOTES[cur.driverId] || '通过 @tenon/agent-cli-sdk 标准驱动接口调度') + '</div>' +
-        '<div class="env-panel">' +
-          '<div class="between">' +
-            '<span class="sub"><strong>环境变量 / 多账号目录覆盖</strong>（如 <span class="mono">CLAUDE_CONFIG_DIR</span>、<span class="mono">CODEX_HOME</span>、<span class="mono">BASE_URL</span> · 0600 落盘，敏感值自动脱敏）</span>' +
-            '<button class="btn xs" onclick="showEnv=!showEnv;render()">'+(showEnv?'收起':'展开 ('+esc((cur.envEntries||[]).length)+')')+'</button>' +
-          '</div>' +
-          (showEnv ? (
-            ((cur.envEntries||[]).length > 0
-              ? (cur.envEntries||[]).map(e =>
-                  '<div class="env-row">' +
-                    '<div class="row"><span class="mono" style="font-weight:600">'+esc(e.key)+'</span><span class="mono sub">'+esc(e.valuePreview)+'</span>'+(e.isSecret?'<span class="pill warn">已脱敏</span>':'')+'</div>' +
-                    '<button class="btn xs danger" onclick="callAction(\\'delete_driver_env:'+esc(cur.driverId)+'\\',{key:\\''+esc(e.key)+'\\'})">删除</button>' +
-                  '</div>'
-                ).join('')
-              : '<div class="sub">尚未配置自定义环境变量覆盖。</div>') +
-            '<div class="row" style="gap:5px">' +
-              (ENV_PRESETS[cur.driverId] || []).map(k =>
-                '<button class="btn xs" onclick="const el=document.getElementById(\\'env-k\\');if(el)el.value=\\''+esc(k)+'\\'">+ '+esc(k)+'</button>'
-              ).join('') +
-            '</div>' +
-            '<div class="form-grid-2">' +
-              '<input id="env-k" class="input mono" placeholder="变量名，如 CLAUDE_CONFIG_DIR"/>' +
-              '<div class="row" style="flex-wrap:nowrap"><input id="env-v" class="input mono" placeholder="变量值（KEY/TOKEN 保存后不回显）"/><button class="btn pri" onclick="saveEnv(\\''+esc(cur.driverId)+'\\')">写入</button></div>' +
-            '</div>'
-          ) : '') +
-        '</div>' +
-        (probeText ? '<div class="probe-out">'+esc(probeText)+'</div>' : '') +
-      '</div>'
-    ) : '');
+function saveCurrentDriver(driverId){
+  callAction('save_driver:' + driverId, {
+    displayNameOverride: document.getElementById('f-name')?.value ?? '',
+    cliPathOverride: document.getElementById('f-path')?.value ?? '',
+    homeDirValue: document.getElementById('f-home')?.value ?? '',
+    extraArgsText: document.getElementById('f-args')?.value ?? '',
+  });
 }
 
-function saveGlobal(){
+function saveGlobalField(){
   callAction('save_global', {
-    defaultDriverId: document.getElementById('g-drv')?.value || 'dsh',
-    preferredTransport: document.getElementById('g-tr')?.value || 'auto',
-    defaultPermissionProfile: document.getElementById('g-perm')?.value || 'workspace-write',
-    defaultTimeoutSeconds: Number(document.getElementById('g-to')?.value) || 600,
+    defaultDriverId: document.getElementById('g-drv')?.value || S?.config?.defaultDriverId || 'dsh',
+    preferredTransport: document.getElementById('g-tr')?.value || S?.config?.preferredTransport || 'auto',
+    defaultPermissionProfile: document.getElementById('g-perm')?.value || S?.config?.defaultPermissionProfile || 'workspace-write',
     autoWorktree: Boolean(document.getElementById('g-wt')?.checked),
   });
 }
 
-function saveDriver(driverId){
-  callAction('save_driver:' + driverId, {
-    cliPathOverride: document.getElementById('d-path')?.value || '',
-    defaultModel: document.getElementById('d-model')?.value || '',
-  });
+function moveModel(driverId, modelId, dir){
+  const drv = (S?.drivers || []).find(d => d.driverId === driverId);
+  if(!drv) return;
+  const ids = (drv.models || []).map(m => m.id);
+  const idx = ids.indexOf(modelId);
+  const target = idx + dir;
+  if(idx < 0 || target < 0 || target >= ids.length) return;
+  const tmp = ids[idx];
+  ids[idx] = ids[target];
+  ids[target] = tmp;
+  callAction('reorder_model:' + driverId, { modelIds: ids }, true);
 }
 
-function saveEnv(driverId){
+function render(){
+  const app = document.getElementById('app');
+  if(!app || !S) return;
+  const drivers = S.drivers || [];
+  const cfg = S.config || {};
+  const cur = drivers.find(d => d.driverId === selectedId) || drivers[0];
+
+  const allModels = cur?.models || [];
+  const q = modelQuery.trim().toLowerCase();
+  const filteredModels = q
+    ? allModels.filter(m =>
+        (m.label || '').toLowerCase().includes(q) ||
+        (m.shortId || '').toLowerCase().includes(q) ||
+        (m.id || '').toLowerCase().includes(q) ||
+        (m.group || '').toLowerCase().includes(q)
+      )
+    : allModels;
+  const anyEnabled = filteredModels.some(m => m.enabled);
+
+  app.innerHTML =
+    '<div class="topbar">' +
+      '<div class="topbar-left">' +
+        '<span class="page-title">智能体提供方</span>' +
+        '<button class="ghost-btn" onclick="showGlobalBar=!showGlobalBar;render()">' + (showGlobalBar ? '收起全局选项' : '全局选项 ▾') + '</button>' +
+      '</div>' +
+      '<div class="topbar-right">' +
+        '<button class="ghost-btn" '+(busy?'disabled':'')+' onclick="callAction(\\'rescan_drivers\\')">↻ ' + esc(relativeChecked(S.lastCheckedAt)) + '</button>' +
+      '</div>' +
+    '</div>' +
+    (showGlobalBar ? (
+      '<div class="global-bar">' +
+        '<div class="g-item"><span>默认提供方</span><select id="g-drv" class="select" onchange="saveGlobalField()">' +
+          drivers.map(d => '<option value="'+esc(d.driverId)+'" '+(d.driverId===cfg.defaultDriverId?'selected':'')+'>'+esc(d.displayName)+'</option>').join('') +
+        '</select></div>' +
+        '<div class="g-item"><span>协议</span><select id="g-tr" class="select" onchange="saveGlobalField()">' +
+          '<option value="auto" '+((cfg.preferredTransport||'auto')==='auto'?'selected':'')+'>ACP v1 优先</option>' +
+          '<option value="acp" '+(cfg.preferredTransport==='acp'?'selected':'')+'>强制 ACP</option>' +
+          '<option value="cli" '+(cfg.preferredTransport==='cli'?'selected':'')+'>仅 CLI</option>' +
+        '</select></div>' +
+        '<div class="g-item"><span>权限</span><select id="g-perm" class="select" onchange="saveGlobalField()">' +
+          '<option value="workspace-write" '+(cfg.defaultPermissionProfile==='workspace-write'?'selected':'')+'>工作区可写</option>' +
+          '<option value="read-only" '+(cfg.defaultPermissionProfile==='read-only'?'selected':'')+'>只读排查</option>' +
+          '<option value="full-auto" '+(cfg.defaultPermissionProfile==='full-auto'?'selected':'')+'>全自动</option>' +
+        '</select></div>' +
+        '<label class="g-item" style="cursor:pointer"><input id="g-wt" type="checkbox" '+(cfg.autoWorktree!==false?'checked':'')+' onchange="saveGlobalField()"/> 自动 Worktree 隔离</label>' +
+      '</div>'
+    ) : '') +
+    '<div class="shell">' +
+      '<div class="rail">' +
+        drivers.map(d =>
+          '<div class="rail-item '+(d.driverId===cur?.driverId?'active':'')+(d.enabled?'':' dim')+'" onclick="selectDriver(\\''+esc(d.driverId)+'\\')">' +
+            '<div class="rail-left">' +
+              '<span class="ico">' + (ICONS[d.driverId] || ICONS.codex) + '</span>' +
+              '<div class="r-meta">' +
+                '<div class="r-top">' +
+                  '<span class="r-name">' + esc(d.displayName) + '</span>' +
+                  (d.version ? '<span class="r-ver">' + esc(d.version) + '</span>' : '') +
+                '</div>' +
+                '<div class="r-sub">' + esc(railStatusText(d)) + '</div>' +
+              '</div>' +
+            '</div>' +
+            '<div class="sw '+(d.enabled?'on':'')+'" title="启用/停用" onclick="event.stopPropagation();callAction(\\'toggle_driver:'+esc(d.driverId)+'\\',{enabled:'+(!d.enabled)+'})"></div>' +
+          '</div>'
+        ).join('') +
+      '</div>' +
+      (cur ? (
+        '<div class="detail">' +
+          '<div class="d-head">' +
+            '<div class="d-head-left">' +
+              '<span class="ico">' + (ICONS[cur.driverId] || ICONS.codex) + '</span>' +
+              '<span class="d-head-title">' + esc(cur.displayName) + '</span>' +
+              (cur.supportsAcp ? '<span class="pill pri">ACP v1</span>' : '<span class="pill">CLI</span>') +
+            '</div>' +
+            '<div class="d-head-right">' +
+              (cur.version ? '<span class="mono" style="color:var(--muted)">' + esc(cur.version) + '</span>' : '') +
+              ((cur.installed && (cur.authMethods||[]).length > 0)
+                ? '<button class="btn xs '+(cur.authStatus==='not_authenticated'||cur.authStatus==='unknown'?'pri':'')+'" '+(busy?'disabled':'')+' onclick="openLoginModal(\\''+esc(cur.driverId)+'\\')">' + (cur.authStatus==='authenticated'?'切换账号':'登录') + '</button>'
+                : '') +
+              ((cur.installed && cur.supportsLogout && cur.authStatus === 'authenticated')
+                ? (logoutConfirmFor === cur.driverId
+                    ? '<button class="btn xs danger" onclick="logoutConfirmFor=null;callAction(\\'logout_driver:'+esc(cur.driverId)+'\\')">确认退出</button><button class="btn xs" onclick="logoutConfirmFor=null;render()">取消</button>'
+                    : '<button class="btn xs" onclick="logoutConfirmFor=\\''+esc(cur.driverId)+'\\';render()">退出登录</button>')
+                : '') +
+              '<button class="btn xs" '+(busy?'disabled':'')+' onclick="callAction(\\'probe_driver:'+esc(cur.driverId)+'\\')">测试连通</button>' +
+            '</div>' +
+          '</div>' +
+
+          '<div class="sec" style="padding-top:4px">' +
+            '<div class="status-line">' +
+              '<div>' +
+                '<div class="rs-label">状态</div>' +
+                '<div class="status-text '+detailStatusClass(cur)+'" style="margin-top:3px">' + esc(railStatusText(cur)) + (cur.authDetail ? ' · ' + esc(cur.authDetail) : '') + '</div>' +
+              '</div>' +
+            '</div>' +
+            (probeText ? '<div class="probe-box">' + esc(probeText) + '</div>' : '') +
+            '<div class="row-setting" style="margin-top:4px">' +
+              '<div class="rs-label">显示名称</div>' +
+              '<input id="f-name" class="input" value="'+esc(cur.displayNameOverride || cur.displayName)+'" placeholder="'+esc(cur.baseDisplayName || cur.driverId)+'" onchange="saveCurrentDriver(\\''+esc(cur.driverId)+'\\')"/>' +
+            '</div>' +
+          '</div>' +
+
+          '<div class="sec">' +
+            '<div class="sec-title">运行环境</div>' +
+            '<div class="row-setting">' +
+              '<div><div class="rs-label">可执行文件路径</div><div class="rs-desc">此实例使用的 ' + esc(cur.baseDisplayName || cur.driverId) + ' 可执行文件路径。</div></div>' +
+              '<input id="f-path" class="input mono" value="'+esc(cur.cliPathOverride || '')+'" placeholder="'+esc(cur.cliPath || cur.driverId)+'" onchange="saveCurrentDriver(\\''+esc(cur.driverId)+'\\')"/>' +
+            '</div>' +
+            (cur.homeDirMeta ? (
+              '<div class="row-setting">' +
+                '<div><div class="rs-label">' + esc(cur.homeDirMeta.label) + '</div><div class="rs-desc">' + esc(cur.homeDirMeta.description) + '</div></div>' +
+                '<input id="f-home" class="input mono" value="'+esc(cur.homeDirValue || '')+'" placeholder="'+esc(cur.homeDirMeta.placeholder)+'" onchange="saveCurrentDriver(\\''+esc(cur.driverId)+'\\')"/>' +
+              '</div>'
+            ) : '') +
+            '<div class="row-setting">' +
+              '<div><div class="rs-label">启动参数</div><div class="rs-desc">启动智能体会话时传给 CLI 的额外参数（空格分隔）。</div></div>' +
+              '<input id="f-args" class="input mono" value="'+esc(cur.extraArgsText || '')+'" placeholder="留空使用默认参数" onchange="saveCurrentDriver(\\''+esc(cur.driverId)+'\\')"/>' +
+            '</div>' +
+          '</div>' +
+
+          '<div class="sec">' +
+            '<div class="sec-title">环境</div>' +
+            '<div class="between">' +
+              '<div><div class="rs-label">变量</div><div class="rs-desc">各实例的 API 密钥、基础 URL 和其他 CLI 设置（0600 落盘，敏感值自动脱敏）。</div></div>' +
+              '<button class="btn" onclick="showAddEnv=!showAddEnv;render()">+ 添加变量</button>' +
+            '</div>' +
+            (showAddEnv ? (
+              '<div class="env-form">' +
+                '<input id="env-k" class="input mono" placeholder="变量名，如 ' + esc((ENV_PRESETS[cur.driverId]||['API_KEY'])[0]) + '"/>' +
+                '<input id="env-v" class="input mono" placeholder="变量值"/>' +
+                '<button class="btn pri" onclick="addEnv(\\''+esc(cur.driverId)+'\\')">保存</button>' +
+              '</div>'
+            ) : '') +
+            ((cur.envEntries||[]).length > 0
+              ? (cur.envEntries||[]).map(e =>
+                  '<div class="env-item">' +
+                    '<div class="flex-row"><span class="mono" style="font-weight:600">'+esc(e.key)+'</span><span class="mono" style="color:var(--sub)">'+esc(e.valuePreview)+'</span>'+(e.isSecret?'<span class="pill">已脱敏</span>':'')+'</div>' +
+                    '<button class="icon-btn" title="删除" onclick="callAction(\\'delete_driver_env:'+esc(cur.driverId)+'\\',{key:\\''+esc(e.key)+'\\'})">✕</button>' +
+                  '</div>'
+                ).join('')
+              : '') +
+          '</div>' +
+
+          '<div class="sec">' +
+            '<div class="sec-title">模型</div>' +
+            '<div class="sec-sub">模型偏好、收藏与自定义模型保存在本机配置中，并同步用于会话与团队调度。</div>' +
+            '<div class="model-toolbar">' +
+              '<input id="m-filter" class="input model-search" value="'+esc(modelQuery)+'" placeholder="筛选模型" oninput="modelQuery=this.value;render();const el=document.getElementById(\\'m-filter\\');if(el){el.focus();el.setSelectionRange(el.value.length,el.value.length);}"/>' +
+              '<button class="ghost-btn" '+(busy?'disabled':'')+' onclick="callAction(\\'toggle_all_models:'+esc(cur.driverId)+'\\',{enabled:'+(!anyEnabled)+',modelIds:'+esc(JSON.stringify(filteredModels.map(m=>m.id)))+'})">' + (anyEnabled ? '全部停用' : '全部启用') + '</button>' +
+              '<span class="sec-sub">' + filteredModels.length + ' 个模型</span>' +
+              '<button class="btn" onclick="showCustomModelModal=true;renderModal()">+ 添加自定义模型</button>' +
+            '</div>' +
+            '<div class="model-list">' +
+              (filteredModels.length === 0
+                ? '<div class="sec-sub" style="padding:10px 4px">没有匹配的模型。</div>'
+                : filteredModels.map((m, idx) =>
+                    '<div class="model-row">' +
+                      '<div class="model-left">' +
+                        '<button class="star-btn '+(m.favorite?'on':'')+'" title="收藏" onclick="callAction(\\'toggle_favorite_model:'+esc(cur.driverId)+'\\',{modelId:'+esc(JSON.stringify(m.id))+'},true)">' + (m.favorite ? '★' : '☆') + '</button>' +
+                        '<span class="m-name" title="'+esc(m.label)+'">' + esc(m.label) + '</span>' +
+                        '<span class="m-id" title="'+esc(m.id)+'">' + esc(m.shortId || m.id) + '</span>' +
+                      '</div>' +
+                      '<div class="model-right">' +
+                        (m.group ? '<span class="m-tag">' + esc(m.group) + '</span>' : '') +
+                        (m.custom ? '<button class="icon-btn" title="删除自定义模型" onclick="callAction(\\'remove_custom_model:'+esc(cur.driverId)+'\\',{id:'+esc(JSON.stringify(m.id))+'})">✕</button>' : '') +
+                        (!q ? '<button class="icon-btn" title="上移" '+(idx===0?'disabled':'')+' onclick="moveModel(\\''+esc(cur.driverId)+'\\','+esc(JSON.stringify(m.id))+',-1)">↑</button>' : '') +
+                        (!q ? '<button class="icon-btn" title="下移" '+(idx===filteredModels.length-1?'disabled':'')+' onclick="moveModel(\\''+esc(cur.driverId)+'\\','+esc(JSON.stringify(m.id))+',1)">↓</button>' : '') +
+                        '<div class="sw sm '+(m.enabled?'on':'')+'" title="启用/停用模型" onclick="callAction(\\'toggle_model:'+esc(cur.driverId)+'\\',{modelId:'+esc(JSON.stringify(m.id))+',enabled:'+(!m.enabled)+'},true)"></div>' +
+                      '</div>' +
+                    '</div>'
+                  ).join('')) +
+            '</div>' +
+          '</div>' +
+        '</div>'
+      ) : '') +
+    '</div>';
+  renderModal();
+}
+
+function addEnv(driverId){
   const key = (document.getElementById('env-k')?.value || '').trim();
   const value = document.getElementById('env-v')?.value || '';
-  if(!key){ showToast('请先输入变量名', true); return; }
+  if(!key){ showToast('请输入变量名', true); return; }
+  showAddEnv = false;
   callAction('set_driver_env:' + driverId, { key, value });
+}
+
+function submitCustomModel(){
+  const id = (document.getElementById('cm-id')?.value || '').trim();
+  const label = (document.getElementById('cm-label')?.value || '').trim();
+  if(!id){ showToast('请输入模型 ID', true); return; }
+  showCustomModelModal = false;
+  renderModal();
+  callAction('add_custom_model:' + selectedId, { id, label });
 }
 
 function openLoginModal(driverId){
@@ -478,7 +619,7 @@ function openLoginModal(driverId){
   if(!drv) return;
   const methods = drv.authMethods || [];
   loginModal = { driverId, methodId: methods[0]?.id || '', session: null, starting: false };
-  renderLoginModal();
+  renderModal();
 }
 
 function stopLoginPoll(){
@@ -497,7 +638,7 @@ async function closeLoginModal(cancelRunning){
     } catch {}
   }
   loginModal = null;
-  renderLoginModal();
+  renderModal();
 }
 
 async function triggerLoginStart(){
@@ -511,7 +652,7 @@ async function triggerLoginStart(){
     return;
   }
   loginModal.starting = true;
-  renderLoginModal();
+  renderModal();
   try {
     const r = await fetch('/ui/action', {
       method: 'POST',
@@ -526,27 +667,25 @@ async function triggerLoginStart(){
     if(!j.ok){
       showToast(j.notice || '启动登录失败', true);
       loginModal.starting = false;
-      renderLoginModal();
+      renderModal();
       return;
     }
     loginModal.session = j.loginSession || null;
     loginModal.starting = false;
     if(loginModal.session?.status === 'succeeded'){
       showToast(j.notice || '登录成功');
-      if(method.kind === 'api_key'){
-        loginModal = null;
-      }
-      renderLoginModal();
+      if(method.kind === 'api_key') loginModal = null;
+      renderModal();
       return;
     }
     if(loginModal.session?.status === 'running'){
       startLoginPoll(loginModal.session.loginId);
     }
-    renderLoginModal();
+    renderModal();
   } catch (err) {
     showToast('登录请求失败: ' + (err?.message || err), true);
     loginModal.starting = false;
-    renderLoginModal();
+    renderModal();
   }
 }
 
@@ -570,14 +709,14 @@ function startLoginPoll(loginId){
         stopLoginPoll();
         showToast(j.notice || '登录成功');
         loginModal = null;
-        renderLoginModal();
+        renderModal();
         return;
       }
       if(loginModal.session?.status === 'failed' || loginModal.session?.status === 'cancelled'){
         stopLoginPoll();
         if(loginModal.session.error) showToast(loginModal.session.error, true);
       }
-      renderLoginModal();
+      renderModal();
     } catch {}
   }, 1200);
 }
@@ -588,9 +727,24 @@ function copyText(txt, label){
   }
 }
 
-function renderLoginModal(){
+function renderModal(){
   const host = document.getElementById('modal-root');
   if(!host) return;
+  if(showCustomModelModal){
+    host.innerHTML =
+      '<div class="modal-backdrop" onclick="if(event.target===this){showCustomModelModal=false;renderModal();}">' +
+        '<div class="modal">' +
+          '<div class="between"><span class="d-head-title">添加自定义模型</span><button class="icon-btn" onclick="showCustomModelModal=false;renderModal()">✕</button></div>' +
+          '<div><div class="rs-desc" style="margin-bottom:5px">模型 ID（传给 CLI / ACP 的精确值）</div><input id="cm-id" class="input mono" placeholder="例如 deepseek-v4-pro 或 gpt-6.2-sol"/></div>' +
+          '<div><div class="rs-desc" style="margin-bottom:5px">显示名称（可选）</div><input id="cm-label" class="input" placeholder="例如 DeepSeek V4 Pro"/></div>' +
+          '<div class="flex-row" style="justify-content:flex-end">' +
+            '<button class="btn" onclick="showCustomModelModal=false;renderModal()">取消</button>' +
+            '<button class="btn pri" onclick="submitCustomModel()">添加</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+    return;
+  }
   if(!loginModal){ host.innerHTML = ''; return; }
   const drv = (S?.drivers || []).find(d => d.driverId === loginModal.driverId);
   if(!drv){ host.innerHTML = ''; return; }
@@ -601,25 +755,25 @@ function renderLoginModal(){
   let bodyHtml = '';
   if(method?.kind === 'api_key'){
     bodyHtml =
-      '<div class="field"><label>' + esc(method.envVarName || 'API Key') + '（安全提交，保存后不回显明文）</label>' +
+      '<div><div class="rs-desc" style="margin-bottom:5px">' + esc(method.envVarName || 'API Key') + '（安全提交，保存后不回显明文）</div>' +
       '<input id="login-apikey" class="input mono" type="password" autocomplete="off" placeholder="sk-..."/></div>' +
-      '<div class="row" style="justify-content:flex-end">' +
+      '<div class="flex-row" style="justify-content:flex-end">' +
         '<button class="btn" onclick="closeLoginModal(false)">取消</button>' +
-        '<button class="btn pri" '+(loginModal.starting?'disabled':'')+' onclick="triggerLoginStart()">'+(loginModal.starting?'保存中…':'安全保存并探测')+'</button>' +
+        '<button class="btn pri" '+(loginModal.starting?'disabled':'')+' onclick="triggerLoginStart()">'+(loginModal.starting?'保存中…':'安全保存并检查')+'</button>' +
       '</div>';
   } else if(method?.kind === 'terminal_guide'){
     bodyHtml =
       (method.commandHint
-        ? '<div class="between kv-strip"><span class="mono">'+esc(method.commandHint)+'</span><button class="btn xs" onclick="copyText(\\''+esc(method.commandHint)+'\\',\\'命令\\')">复制命令</button></div>'
+        ? '<div class="env-item"><span class="mono">'+esc(method.commandHint)+'</span><button class="btn xs" onclick="copyText(\\''+esc(method.commandHint)+'\\',\\'命令\\')">复制命令</button></div>'
         : '') +
-      '<div class="row" style="justify-content:flex-end">' +
+      '<div class="flex-row" style="justify-content:flex-end">' +
         '<button class="btn" onclick="closeLoginModal(false)">关闭</button>' +
-        '<button class="btn pri" onclick="const d=loginModal.driverId;closeLoginModal(false);callAction(\\'probe_driver:\\'+d)">已完成，重新探测</button>' +
+        '<button class="btn pri" onclick="const d=loginModal.driverId;closeLoginModal(false);callAction(\\'probe_driver:\\'+d)">已完成，重新检查</button>' +
       '</div>';
   } else {
     bodyHtml =
       (!sess
-        ? '<div class="row" style="justify-content:flex-end">' +
+        ? '<div class="flex-row" style="justify-content:flex-end">' +
             '<button class="btn" onclick="closeLoginModal(false)">取消</button>' +
             '<button class="btn pri" '+(loginModal.starting?'disabled':'')+' onclick="triggerLoginStart()">'+(loginModal.starting?'启动中…':'开始登录')+'</button>' +
           '</div>'
@@ -627,19 +781,19 @@ function renderLoginModal(){
             (sess.verificationUrl || sess.userCode
               ? '<div class="device-box">' +
                   (sess.userCode
-                    ? '<div class="between" style="width:100%"><div><div class="sub">一次性设备码</div><div class="device-code">'+esc(sess.userCode)+'</div></div><button class="btn xs" onclick="copyText(\\''+esc(sess.userCode)+'\\',\\'设备码\\')">复制验证码</button></div>'
+                    ? '<div class="between" style="width:100%"><div><div class="rs-desc">一次性设备码</div><div class="device-code">'+esc(sess.userCode)+'</div></div><button class="btn xs" onclick="copyText(\\''+esc(sess.userCode)+'\\',\\'设备码\\')">复制验证码</button></div>'
                     : '') +
                   (sess.verificationUrl
-                    ? '<div class="between" style="width:100%;gap:8px"><a class="btn pri" href="'+esc(sess.verificationUrl)+'" target="_blank" rel="noopener noreferrer">打开授权页面 ↗</a><span class="mono sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1">'+esc(sess.verificationUrl)+'</span></div>'
+                    ? '<div class="between" style="width:100%;gap:8px"><a class="btn pri" href="'+esc(sess.verificationUrl)+'" target="_blank" rel="noopener noreferrer">打开授权页面 ↗</a><span class="mono rs-desc" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1">'+esc(sess.verificationUrl)+'</span></div>'
                     : '') +
                 '</div>'
-              : '<div class="kv-strip">正在等待 CLI 返回授权链接或设备码（约 2–5 秒）…</div>') +
+              : '<div class="env-item"><span class="rs-desc">正在等待 CLI 返回授权链接或设备码…</span></div>') +
             ((sess.outputLines||[]).length > 0 ? '<div class="log-box">'+esc(sess.outputLines.join('\\n'))+'</div>' : '') +
-            (sess.error ? '<div class="pill err">'+esc(sess.error)+'</div>' : '') +
+            (sess.error ? '<div class="status-text err">'+esc(sess.error)+'</div>' : '') +
             '<div class="between">' +
-              '<span class="sub">'+(sess.status==='running'?'等待浏览器完成授权，成功后将自动刷新状态…':sess.status==='failed'?'授权未完成，可重新发起':'已结束')+'</span>' +
-              '<div class="row">' +
-                (sess.status==='running' ? '<button class="btn danger" onclick="closeLoginModal(true)">取消登录</button>' : '<button class="btn" onclick="loginModal.session=null;renderLoginModal()">重试</button><button class="btn" onclick="closeLoginModal(false)">关闭</button>') +
+              '<span class="rs-desc">'+(sess.status==='running'?'等待浏览器完成授权，成功后将自动刷新…':sess.status==='failed'?'授权未完成，可重试':'已结束')+'</span>' +
+              '<div class="flex-row">' +
+                (sess.status==='running' ? '<button class="btn danger" onclick="closeLoginModal(true)">取消登录</button>' : '<button class="btn" onclick="loginModal.session=null;renderModal()">重试</button><button class="btn" onclick="closeLoginModal(false)">关闭</button>') +
               '</div>' +
             '</div>'
           ));
@@ -649,15 +803,15 @@ function renderLoginModal(){
     '<div class="modal-backdrop" onclick="if(event.target===this)closeLoginModal(true)">' +
       '<div class="modal">' +
         '<div class="between">' +
-          '<div class="row"><span class="title-sm">'+esc(drv.displayName)+' 账号登录</span>'+statusPill(drv)+'</div>' +
-          '<button class="btn xs" onclick="closeLoginModal(true)">✕</button>' +
+          '<span class="d-head-title">'+esc(drv.displayName)+' 账号登录</span>' +
+          '<button class="icon-btn" onclick="closeLoginModal(true)">✕</button>' +
         '</div>' +
         '<div class="tab-bar">' +
           methods.map(m =>
-            '<button class="tab-btn '+(m.id===method?.id?'active':'')+'" onclick="if(loginModal.session?.status===\\'running\\')return;loginModal.methodId=\\''+esc(m.id)+'\\';loginModal.session=null;renderLoginModal()">'+esc(m.label)+'</button>'
+            '<button class="tab-btn '+(m.id===method?.id?'active':'')+'" onclick="if(loginModal.session?.status===\\'running\\')return;loginModal.methodId=\\''+esc(m.id)+'\\';loginModal.session=null;renderModal()">'+esc(m.label)+'</button>'
           ).join('') +
         '</div>' +
-        '<div class="sub">'+esc(method?.description || '')+'</div>' +
+        '<div class="rs-desc">'+esc(method?.description || '')+'</div>' +
         bodyHtml +
       '</div>' +
     '</div>';

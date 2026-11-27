@@ -57,6 +57,7 @@ export interface DriverAvailability {
   vendor: string;
   installed: boolean;
   cliPath: string | null;
+  version?: string | null;
   authStatus: AuthStatus;
   authDetail: string;
   authMethods?: AuthMethodDescriptor[];

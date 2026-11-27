@@ -1,8 +1,8 @@
 {
   "pluginId": "agent-cli-mcp",
-  "name": "本地 CLI 引擎",
+  "name": "智能体提供方",
   "version": "0.1.0",
-  "description": "接入本机 DSH / Claude / Codex / OpenCode / Antigravity / Gemini 编码智能体 CLI，支持 ACP v1 与 Headless 双模式、会话续聊与 Git Worktree 隔离",
+  "description": "管理本机 Codex / Claude / OpenCode / Antigravity / DSH / Gemini 提供方、账号认证、环境变量与可用模型",
   "entrypoint": "node src/main.ts",
   "bots": [],
   "ui": {
@@ -10,18 +10,11 @@
     "webPath": "/ui",
     "pages": [
       {
-        "id": "console",
-        "title": "本地 CLI 引擎",
-        "navLabel": "本地CLI",
-        "icon": "terminal",
-        "placement": "nav",
+        "id": "settings",
+        "title": "智能体提供方",
+        "placement": "plugin",
         "mode": "web",
         "webPath": "/ui?embed=1"
-      },
-      {
-        "id": "settings",
-        "title": "概览",
-        "placement": "plugin"
       }
     ]
   },

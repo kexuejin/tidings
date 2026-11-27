@@ -55,12 +55,14 @@ export class GeminiDriver implements AgentCliDriver {
       existsSync(join(home, ".gemini", "oauth_creds.json")) ||
       existsSync(join(home, ".gemini", "settings.json"));
     const ver = await runProbeCommand(cliPath, ["--version"], { timeoutMs: 5_000, env });
+    const verClean = ver.stdout.trim().match(/\d+\.\d+[\w.-]*/)?.[0] ?? null;
     return {
       driverId: this.id,
       displayName: this.displayName,
       vendor: this.vendor,
       installed: true,
       cliPath,
+      version: verClean ? `v${verClean}` : null,
       authStatus: hasCredHint ? "hint" : "unknown",
       authDetail: hasCredHint
         ? `Gemini CLI ${ver.stdout.trim() || "ready"} (credentials hint present · ACP supported)`

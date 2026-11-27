@@ -589,15 +589,15 @@ internal fun DesktopPluginPagesSection(
         } else {
             val uiInfo = registeredUiPlugins[entry.pluginId]
             val declaredPages = uiInfo?.pages ?: entry.manifest.ui?.pages.orEmpty()
-            // Settings detail hosts only lightweight A2UI config pages; rich mode="web" workspaces live in their container pane.
-            val settingsA2uiPages = declaredPages.filter { !it.isWebContainer() }
+            // Settings detail hosts lightweight A2UI pages AND plugin-scoped web config pages (`placement == "plugin"`).
+            val settingsPages = declaredPages.filter { !it.isWebContainer() || it.placement == "plugin" }
             val livePluginBotIds = registeredBots
                 .filter { it.pluginId == entry.pluginId }
                 .map { it.botId }
                 .ifEmpty { entry.manifest.bots.map { it.botId } }
                 .distinct()
             val hasAgentOrPerms = entry.manifest.mcp?.consumes?.isNotEmpty() == true || livePluginBotIds.isNotEmpty()
-            val validTabIds = settingsA2uiPages.map { it.id } + if (hasAgentOrPerms) listOf(DETAIL_TAB_AGENT_PERMS) else emptyList()
+            val validTabIds = settingsPages.map { it.id } + if (hasAgentOrPerms) listOf(DETAIL_TAB_AGENT_PERMS) else emptyList()
             val currentTabId = if (detailState.selectedTabId in validTabIds) {
                 detailState.selectedTabId
             } else {
@@ -607,7 +607,7 @@ internal fun DesktopPluginPagesSection(
             PluginDetailView(
                 entry = entry,
                 uiInfo = uiInfo,
-                declaredPages = settingsA2uiPages,
+                declaredPages = settingsPages,
                 livePluginBotIds = livePluginBotIds,
                 hasAgentOrPerms = hasAgentOrPerms,
                 selectedTabId = currentTabId,
@@ -1372,11 +1372,22 @@ private fun PluginDetailView(
         else -> MaterialTheme.colorScheme.outline
     }
 
+    val selectedPageSpec = declaredPages.firstOrNull { it.id == selectedTabId }
+    val resolvedWebUrl = uiInfo?.resolveWebUrlForPage(selectedTabId) ?: uiInfo?.webUrl
+    val isWebDetailPage = isRunning && selectedPageSpec?.isWebContainer() == true && !resolvedWebUrl.isNullOrBlank()
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = spacing.lg, vertical = spacing.md),
+        modifier = if (isWebDetailPage) {
+            modifier
+                .fillMaxSize()
+                .padding(horizontal = spacing.lg, vertical = spacing.md)
+        } else {
+            modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = spacing.lg, vertical = spacing.md)
+        },
         verticalArrangement = Arrangement.spacedBy(spacing.md),
     ) {
         // Dedicated Detail Header
@@ -1561,6 +1572,18 @@ private fun PluginDetailView(
                     modifier = Modifier.padding(spacing.lg),
                 )
             }
+        } else if (isWebDetailPage && !resolvedWebUrl.isNullOrBlank()) {
+            DesktopEmbeddedWebView(
+                url = resolvedWebUrl,
+                activePageId = selectedTabId,
+                isDark = isDark,
+                visible = true,
+                reloadNonce = refreshNonce,
+                onOpenExternal = onOpenWebConsole,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            )
         } else {
             key(entry.pluginId, selectedTabId, refreshNonce) {
                 PluginA2uiPageHost(

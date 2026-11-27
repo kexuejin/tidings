@@ -4,13 +4,128 @@ import {
   AgentCliClient,
   createAgentCliClient,
   type DriverAvailability,
+  type ModelDescriptor,
   type PermissionProfile,
   type SendMode,
   type TransportMode,
 } from "../../../packages/agent-cli-sdk/src/index.ts";
-import { AgentCliConfigStore } from "./config-store.ts";
+import { AgentCliConfigStore, type DriverUserConfig } from "./config-store.ts";
 
 const A2UI_CATALOG_ID = "https://tenon.app/catalogs/relay-v0.9.json";
+
+const DRIVER_HOME_ENV_META: Record<string, { envKey: string; label: string; placeholder: string; description: string }> = {
+  codex: {
+    envKey: "CODEX_HOME",
+    label: "CODEX_HOME 路径",
+    placeholder: "~/.codex",
+    description: "自定义 Codex 主目录和配置目录。",
+  },
+  claude: {
+    envKey: "CLAUDE_CONFIG_DIR",
+    label: "CLAUDE_CONFIG_DIR 路径",
+    placeholder: "~/.claude",
+    description: "自定义 Claude 配置与登录状态目录（可用于多账号隔离）。",
+  },
+  opencode: {
+    envKey: "OPENCODE_CONFIG_DIR",
+    label: "OPENCODE_CONFIG_DIR 路径",
+    placeholder: "~/.config/opencode",
+    description: "自定义 OpenCode 配置与认证目录。",
+  },
+  agy: {
+    envKey: "AGY_APP_DATA_DIR",
+    label: "AGY_APP_DATA_DIR 路径",
+    placeholder: "~/.antigravity",
+    description: "自定义 Antigravity 数据与配置目录。",
+  },
+  dsh: {
+    envKey: "DSH_HOME",
+    label: "DSH_HOME 路径",
+    placeholder: "~/.dsh",
+    description: "自定义 DSH 配置与凭据根目录。",
+  },
+  gemini: {
+    envKey: "GEMINI_CLI_HOME",
+    label: "GEMINI_CLI_HOME 路径",
+    placeholder: "~/.gemini",
+    description: "自定义 Gemini CLI 配置目录。",
+  },
+};
+
+export interface MergedModelView {
+  id: string;
+  label: string;
+  shortId: string;
+  group?: string;
+  enabled: boolean;
+  favorite: boolean;
+  custom: boolean;
+}
+
+function deriveShortModelId(rawId: string): string {
+  const clean = rawId.trim();
+  if (clean.startsWith("[")) {
+    try {
+      const parsed = JSON.parse(clean);
+      if (Array.isArray(parsed) && parsed.length >= 2 && typeof parsed[1] === "string") {
+        return parsed[1];
+      }
+    } catch {
+      // fall through
+    }
+  }
+  return clean;
+}
+
+function mergeDriverModels(discovered: ModelDescriptor[], dc: DriverUserConfig): MergedModelView[] {
+  const disabledSet = new Set(dc.disabledModels);
+  const favSet = new Set(dc.favoriteModels);
+  const customMap = new Map(dc.customModels.map((m) => [m.id, m]));
+  const byId = new Map<string, MergedModelView>();
+
+  for (const m of dc.customModels) {
+    byId.set(m.id, {
+      id: m.id,
+      label: m.label,
+      shortId: deriveShortModelId(m.id),
+      enabled: !disabledSet.has(m.id),
+      favorite: favSet.has(m.id),
+      custom: true,
+    });
+  }
+  for (const m of discovered) {
+    if (byId.has(m.id)) continue;
+    const cleanLabel = m.group && m.label.startsWith(`${m.group} · `)
+      ? m.label.slice(`${m.group} · `.length)
+      : m.label;
+    byId.set(m.id, {
+      id: m.id,
+      label: cleanLabel || m.id,
+      shortId: deriveShortModelId(m.id),
+      group: m.group,
+      enabled: !disabledSet.has(m.id),
+      favorite: favSet.has(m.id) || Boolean(m.favorite),
+      custom: customMap.has(m.id),
+    });
+  }
+
+  const ordered: MergedModelView[] = [];
+  const seen = new Set<string>();
+  for (const id of dc.modelOrder) {
+    const item = byId.get(id);
+    if (item && !seen.has(id)) {
+      seen.add(id);
+      ordered.push(item);
+    }
+  }
+  for (const [id, item] of byId.entries()) {
+    if (!seen.has(id)) {
+      seen.add(id);
+      ordered.push(item);
+    }
+  }
+  return ordered;
+}
 
 export interface AgentCliRunnerServiceOptions {
   dbPath?: string;
@@ -20,9 +135,9 @@ export interface AgentCliRunnerServiceOptions {
 }
 
 /**
- * Thin Tenon Runner MCP service wrapping the standalone `@tenon/agent-cli-sdk`.
- * Exposes the standard 5 Runner MCP tools (plus driver switching & transcript access),
- * live CLI discovery/probing, and configuration persistence.
+ * Thin Tenon Runner MCP service wrapping `@tenon/agent-cli-sdk`.
+ * Exposes standard Runner MCP tools, Stale-While-Revalidate CLI discovery,
+ * login flows, and master-detail provider configuration persistence.
  */
 export class AgentCliRunnerService {
   readonly client: AgentCliClient;
@@ -30,7 +145,7 @@ export class AgentCliRunnerService {
   private cachedCatalog: DriverAvailability[] = [];
   private lastProbeAt = 0;
   private inFlightDiscover: Promise<DriverAvailability[]> | null = null;
-  private lastUiNotice = "已自动探测本机 CLI，可直接配置登录状态、协议与默认模型";
+  private lastUiNotice = "已就绪";
 
   constructor(options: AgentCliRunnerServiceOptions = {}) {
     this.configStore = new AgentCliConfigStore(options.configPath);
@@ -76,12 +191,6 @@ export class AgentCliRunnerService {
     return this.inFlightDiscover;
   }
 
-  /**
-   * Stale-While-Revalidate catalog access:
-   * - When cache is populated and `force` is false, returns cached drivers immediately (<1ms)
-   *   and refreshes asynchronously in the background if older than 5 minutes.
-   * - Prevents `runner_list_targets` and Web UI state loads from blocking on slow CLI probes.
-   */
   async refreshCatalog(force = false): Promise<DriverAvailability[]> {
     const now = Date.now();
     if (!force && this.cachedCatalog.length > 0) {
@@ -105,16 +214,24 @@ export class AgentCliRunnerService {
     const seen = new Set<string>();
     for (const d of enabledInstalled) {
       const dc = this.configStore.getDriverConfig(d.driverId);
-      const isDefaultDriver = d.driverId === cfg.defaultDriverId;
-      const models = d.models.length > 0 ? d.models : [{ id: dc.defaultModel || "default", label: dc.defaultModel || "默认模型" }];
-      for (const m of models) {
+      const displayName = dc.displayNameOverride || d.displayName;
+      const merged = mergeDriverModels(d.models, dc).filter((m) => m.enabled);
+      const effectiveList =
+        merged.length > 0
+          ? merged
+          : [{ id: dc.defaultModel || "default", label: dc.defaultModel || "默认模型", shortId: "default", enabled: true, favorite: false, custom: false }];
+
+      // Favorites float to the top while preserving explicit user ordering within groups
+      const sorted = [...effectiveList].sort((a, b) => Number(b.favorite) - Number(a.favorite));
+      for (const m of sorted) {
         const key = `${d.driverId}::${m.id}`;
         if (seen.has(key)) continue;
         seen.add(key);
-        const star = isDefaultDriver && (m.id === dc.defaultModel || m.favorite) ? "★ " : "";
+        const star = m.favorite ? "★ " : "";
+        const groupPrefix = m.group ? `${m.group} · ` : "";
         targets.push({
           id: key,
-          label: `${star}${d.displayName} · ${m.label}`,
+          label: `${star}${displayName} · ${groupPrefix}${m.label}`,
           provider: d.driverId,
           model: m.id,
         });
@@ -126,22 +243,26 @@ export class AgentCliRunnerService {
       healthy: enabledInstalled.length > 0,
       detail:
         enabledInstalled.length > 0
-          ? `${enabledInstalled.length}/${availList.length} CLI drivers ready (${enabledInstalled.map((d) => d.driverId).join(", ")})`
-          : "No enabled local agent CLI detected",
+          ? `${enabledInstalled.length}/${availList.length} CLI providers ready (${enabledInstalled.map((d) => d.driverId).join(", ")})`
+          : "No enabled local agent provider detected",
       profile: "runner",
       backend: "agent-cli-sdk",
       defaultSelection: {
         provider: cfg.defaultDriverId,
         model: defaultDriverCfg.defaultModel || undefined,
       },
-      providers: availList.map((d) => ({
-        instanceId: d.driverId,
-        displayName: d.displayName,
-        driver: d.driverId,
-        supportsAcp: d.supportsAcp,
-        status: d.installed ? d.authStatus : "not_installed",
-        modelCount: d.models.length,
-      })),
+      providers: availList.map((d) => {
+        const dc = this.configStore.getDriverConfig(d.driverId);
+        const merged = mergeDriverModels(d.models, dc);
+        return {
+          instanceId: d.driverId,
+          displayName: dc.displayNameOverride || d.displayName,
+          driver: d.driverId,
+          supportsAcp: d.supportsAcp,
+          status: !dc.enabled ? "disabled" : d.installed ? d.authStatus : "not_installed",
+          modelCount: merged.filter((m) => m.enabled).length,
+        };
+      }),
       targets,
     };
   }
@@ -161,8 +282,9 @@ export class AgentCliRunnerService {
     if (!driverId || !this.client.registry.get(driverId)) {
       driverId = cfg.defaultDriverId;
     }
+    const dc = this.configStore.getDriverConfig(driverId);
     if (!model) {
-      model = this.configStore.getDriverConfig(driverId).defaultModel;
+      model = dc.defaultModel;
     }
     if (model === "default") model = "";
 
@@ -173,6 +295,11 @@ export class AgentCliRunnerService {
       projectPath && (isolationObj?.mode === "worktree" || (isolationObj === null && cfg.autoWorktree))
         ? "worktree"
         : "none";
+
+    const callerOptions = Array.isArray(args.options)
+      ? args.options.filter((x): x is string => typeof x === "string" && x.trim().length > 0)
+      : [];
+    const mergedExtraArgs = [...dc.extraArgs, ...callerOptions];
 
     const session = this.client.openSession({
       driverId,
@@ -186,9 +313,7 @@ export class AgentCliRunnerService {
         baseRef: typeof isolationObj?.baseRef === "string" ? isolationObj.baseRef : undefined,
         branch: typeof isolationObj?.branch === "string" ? isolationObj.branch : undefined,
       },
-      extraArgs: Array.isArray(args.options)
-        ? args.options.filter((x): x is string => typeof x === "string")
-        : undefined,
+      extraArgs: mergedExtraArgs.length > 0 ? mergedExtraArgs : undefined,
     });
 
     return {
@@ -283,14 +408,26 @@ export class AgentCliRunnerService {
       ok: true,
       pluginId: "agent-cli-mcp",
       notice: this.lastUiNotice,
+      lastCheckedAt: this.lastProbeAt || Date.now(),
       config: safeCfg,
       drivers: avail.map((d) => {
         const dc = this.configStore.getDriverConfig(d.driverId);
+        const homeMeta = DRIVER_HOME_ENV_META[d.driverId] ?? null;
+        const homeDirValue = homeMeta ? (dc.envOverrides?.[homeMeta.envKey] ?? "") : "";
+        const mergedModels = mergeDriverModels(d.models, dc);
         return {
           ...d,
+          displayName: dc.displayNameOverride || d.displayName,
+          baseDisplayName: d.displayName,
+          displayNameOverride: dc.displayNameOverride,
           enabled: dc.enabled,
           cliPathOverride: dc.cliPathOverride,
-          defaultModel: dc.defaultModel || d.models[0]?.id || "",
+          defaultModel: dc.defaultModel || mergedModels.find((m) => m.enabled)?.id || "",
+          extraArgs: dc.extraArgs,
+          extraArgsText: dc.extraArgs.join(" "),
+          homeDirMeta: homeMeta,
+          homeDirValue,
+          models: mergedModels,
           envEntries: this.configStore.listMaskedDriverEnv(d.driverId),
         };
       }),
@@ -302,6 +439,7 @@ export class AgentCliRunnerService {
     const idx = this.cachedCatalog.findIndex((x) => x.driverId === avail.driverId);
     if (idx >= 0) this.cachedCatalog[idx] = avail;
     else this.cachedCatalog.push(avail);
+    this.lastProbeAt = Date.now();
     return avail;
   }
 
@@ -315,7 +453,7 @@ export class AgentCliRunnerService {
     if (actionId === "rescan_drivers") {
       const list = await this.refreshCatalog(true);
       const installed = list.filter((d) => d.installed).length;
-      this.lastUiNotice = `已完成本机 ${list.length} 家 CLI 探测，共发现 ${installed} 家已安装`;
+      this.lastUiNotice = `已完成提供方检查，发现 ${installed}/${list.length} 项可用`;
       return { ok: true, notice: this.lastUiNotice, state: await this.getConsoleState(false) };
     }
 
@@ -339,13 +477,14 @@ export class AgentCliRunnerService {
         autoWorktree: typeof data.autoWorktree === "boolean" ? data.autoWorktree : undefined,
       });
       this.client.setDefaultTransport(updated.preferredTransport);
-      this.lastUiNotice = "全局配置已保存（0600 原子落盘）";
+      this.lastUiNotice = "全局运行配置已保存";
       return { ok: true, notice: this.lastUiNotice, state: await this.getConsoleState(false) };
     }
 
     if (actionId.startsWith("toggle_driver:")) {
       const driverId = actionId.slice("toggle_driver:".length).trim();
-      const nextEnabled = typeof data.enabled === "boolean" ? data.enabled : !this.configStore.getDriverConfig(driverId).enabled;
+      const nextEnabled =
+        typeof data.enabled === "boolean" ? data.enabled : !this.configStore.getDriverConfig(driverId).enabled;
       this.configStore.updateDriver(driverId, { enabled: nextEnabled });
       this.lastUiNotice = `${driverId} 已${nextEnabled ? "启用" : "停用"}`;
       return { ok: true, notice: this.lastUiNotice, state: await this.getConsoleState(false) };
@@ -353,12 +492,92 @@ export class AgentCliRunnerService {
 
     if (actionId.startsWith("save_driver:")) {
       const driverId = actionId.slice("save_driver:".length).trim();
-      const cliPathOverride = typeof data.cliPathOverride === "string" ? data.cliPathOverride.trim() : "";
-      const defaultModel = typeof data.defaultModel === "string" ? data.defaultModel.trim() : "";
-      this.configStore.updateDriver(driverId, { cliPathOverride, defaultModel });
-      this.client.setCliPathOverride(driverId, cliPathOverride || null);
-      await this.refreshCatalog(true);
-      this.lastUiNotice = `已保存 ${driverId} 配置并刷新模型目录`;
+      const prev = this.configStore.getDriverConfig(driverId);
+      const cliPathOverride =
+        typeof data.cliPathOverride === "string" ? data.cliPathOverride.trim() : prev.cliPathOverride;
+      const defaultModel = typeof data.defaultModel === "string" ? data.defaultModel.trim() : prev.defaultModel;
+      const displayNameOverride =
+        typeof data.displayNameOverride === "string" ? data.displayNameOverride.trim() : prev.displayNameOverride;
+      const extraArgs =
+        typeof data.extraArgsText === "string"
+          ? data.extraArgsText.trim().split(/\s+/).filter(Boolean)
+          : Array.isArray(data.extraArgs)
+            ? data.extraArgs.filter((x): x is string => typeof x === "string" && x.trim().length > 0)
+            : prev.extraArgs;
+
+      this.configStore.updateDriver(driverId, {
+        displayNameOverride,
+        cliPathOverride,
+        defaultModel,
+        extraArgs,
+      });
+
+      const homeMeta = DRIVER_HOME_ENV_META[driverId];
+      if (homeMeta && typeof data.homeDirValue === "string") {
+        const nextEnv = this.configStore.setDriverEnvVar(driverId, homeMeta.envKey, data.homeDirValue.trim());
+        this.client.setDriverEnvOverrides(driverId, nextEnv);
+      }
+
+      if (cliPathOverride !== prev.cliPathOverride) {
+        this.client.setCliPathOverride(driverId, cliPathOverride || null);
+        await this.refreshSingleDriver(driverId);
+      }
+      this.lastUiNotice = "已保存提供方配置";
+      return { ok: true, notice: this.lastUiNotice, state: await this.getConsoleState(false) };
+    }
+
+    if (actionId.startsWith("toggle_model:")) {
+      const driverId = actionId.slice("toggle_model:".length).trim();
+      const modelId = typeof data.modelId === "string" ? data.modelId : "";
+      const enabled = Boolean(data.enabled);
+      if (modelId) this.configStore.toggleModel(driverId, modelId, enabled);
+      return { ok: true, notice: enabled ? "模型已启用" : "模型已停用", state: await this.getConsoleState(false) };
+    }
+
+    if (actionId.startsWith("toggle_all_models:")) {
+      const driverId = actionId.slice("toggle_all_models:".length).trim();
+      const enabled = Boolean(data.enabled);
+      const modelIds = Array.isArray(data.modelIds)
+        ? data.modelIds.filter((x): x is string => typeof x === "string")
+        : [];
+      this.configStore.setAllModelsEnabled(driverId, modelIds, enabled);
+      return { ok: true, notice: enabled ? "已启用全部模型" : "已停用全部模型", state: await this.getConsoleState(false) };
+    }
+
+    if (actionId.startsWith("toggle_favorite_model:")) {
+      const driverId = actionId.slice("toggle_favorite_model:".length).trim();
+      const modelId = typeof data.modelId === "string" ? data.modelId : "";
+      if (modelId) this.configStore.toggleFavoriteModel(driverId, modelId);
+      return { ok: true, notice: "已更新收藏状态", state: await this.getConsoleState(false) };
+    }
+
+    if (actionId.startsWith("reorder_model:")) {
+      const driverId = actionId.slice("reorder_model:".length).trim();
+      const modelIds = Array.isArray(data.modelIds)
+        ? data.modelIds.filter((x): x is string => typeof x === "string")
+        : [];
+      if (modelIds.length > 0) this.configStore.setModelOrder(driverId, modelIds);
+      return { ok: true, notice: "模型排序已更新", state: await this.getConsoleState(false) };
+    }
+
+    if (actionId.startsWith("add_custom_model:")) {
+      const driverId = actionId.slice("add_custom_model:".length).trim();
+      const id = typeof data.id === "string" ? data.id.trim() : "";
+      const label = typeof data.label === "string" ? data.label.trim() : "";
+      try {
+        this.configStore.addCustomModel(driverId, id, label);
+        this.lastUiNotice = `已添加自定义模型 ${label || id}`;
+        return { ok: true, notice: this.lastUiNotice, state: await this.getConsoleState(false) };
+      } catch (err) {
+        return { ok: false, notice: err instanceof Error ? err.message : String(err) };
+      }
+    }
+
+    if (actionId.startsWith("remove_custom_model:")) {
+      const driverId = actionId.slice("remove_custom_model:".length).trim();
+      const id = typeof data.id === "string" ? data.id.trim() : "";
+      if (id) this.configStore.removeCustomModel(driverId, id);
+      this.lastUiNotice = "已移除自定义模型";
       return { ok: true, notice: this.lastUiNotice, state: await this.getConsoleState(false) };
     }
 
@@ -368,9 +587,9 @@ export class AgentCliRunnerService {
       const avail = await this.refreshSingleDriver(driverId);
       const elapsed = Date.now() - started;
       const probeText = avail.installed
-        ? `✓ ${avail.displayName} (${avail.cliPath})\n  传输: ${avail.supportsAcp ? "ACP v1 + Headless CLI" : "Headless CLI"} · 状态: ${avail.authStatus}\n  详情: ${avail.authDetail}\n  模型数: ${avail.models.length} · 耗时: ${elapsed}ms`
+        ? `✓ ${avail.displayName} (${avail.cliPath})\n  传输: ${avail.supportsAcp ? "ACP v1 + CLI" : "CLI"} · 状态: ${avail.authStatus}\n  详情: ${avail.authDetail}\n  发现模型: ${avail.models.length} · 耗时: ${elapsed}ms`
         : `✗ 未检测到 ${avail.displayName} 可执行文件 (${avail.authDetail})`;
-      this.lastUiNotice = avail.installed ? `${avail.displayName} 探测完成 (${elapsed}ms)` : `未找到 ${avail.displayName}`;
+      this.lastUiNotice = avail.installed ? `${avail.displayName} 检查完成 (${elapsed}ms)` : `未找到 ${avail.displayName}`;
       return { ok: avail.installed, notice: this.lastUiNotice, probeText, state: await this.getConsoleState(false) };
     }
 
@@ -447,7 +666,7 @@ export class AgentCliRunnerService {
         const nextEnv = this.configStore.setDriverEnvVar(driverId, key, value);
         this.client.setDriverEnvOverrides(driverId, nextEnv);
         await this.refreshSingleDriver(driverId);
-        this.lastUiNotice = `已更新 ${driverId} 环境变量 ${key}（0600 落盘）`;
+        this.lastUiNotice = `已更新环境变量 ${key}`;
         return { ok: true, notice: this.lastUiNotice, state: await this.getConsoleState(false) };
       } catch (err) {
         return { ok: false, notice: err instanceof Error ? err.message : String(err) };
@@ -460,14 +679,14 @@ export class AgentCliRunnerService {
       const nextEnv = this.configStore.deleteDriverEnvVar(driverId, key);
       this.client.setDriverEnvOverrides(driverId, nextEnv);
       await this.refreshSingleDriver(driverId);
-      this.lastUiNotice = `已移除 ${driverId} 环境变量 ${key}`;
+      this.lastUiNotice = `已移除环境变量 ${key}`;
       return { ok: true, notice: this.lastUiNotice, state: await this.getConsoleState(false) };
     }
 
     return { ok: true, notice: "已刷新", state: await this.getConsoleState(false) };
   }
 
-  /** Lightweight A2UI v0.9 fallback card for hosts that render settings in A2UI mode. */
+  /** Lightweight A2UI v0.9 fallback card for non-WebView hosts. */
   getSettingsSurface(): unknown[] {
     const cfg = this.configStore.get();
     const installed = this.cachedCatalog.filter((d) => d.installed);
@@ -482,17 +701,17 @@ export class AgentCliRunnerService {
           surfaceId: "agent-cli-mcp-settings",
           components: [
             { id: "root", component: "Column", children: ["title", "sub", "btn-scan"] },
-            { id: "title", component: "Text", text: "本地 CLI 引擎", variant: "h3" },
+            { id: "title", component: "Text", text: "智能体提供方", variant: "h3" },
             {
               id: "sub",
               component: "Text",
-              text: `默认驱动：${cfg.defaultDriverId} · 权限：${cfg.defaultPermissionProfile} · 已探测 ${installed.length}/${this.cachedCatalog.length || 6} 家 CLI`,
+              text: `默认提供方：${cfg.defaultDriverId} · 权限：${cfg.defaultPermissionProfile} · 已探测 ${installed.length}/${this.cachedCatalog.length || 6} 项`,
               variant: "caption",
             },
             {
               id: "btn-scan",
               component: "Button",
-              label: "重新探测本机 CLI",
+              label: "重新检查提供方",
               action: { name: "rescan_drivers" },
             },
           ],
@@ -509,7 +728,7 @@ export class AgentCliRunnerService {
 export const AGENT_CLI_MCP_TOOLS = [
   {
     name: "runner_list_targets",
-    description: "Check local CLI driver availability and list enabled driver/model targets.",
+    description: "Check local provider availability and list enabled provider/model targets.",
     inputSchema: { type: "object", properties: { project: { type: "string" } }, additionalProperties: false },
   },
   {
@@ -563,7 +782,7 @@ export const AGENT_CLI_MCP_TOOLS = [
   },
   {
     name: "runner_switch_driver",
-    description: "Switch a live session to another CLI driver/model while preserving worktree and bridging transcript.",
+    description: "Switch a live session to another provider/model while preserving worktree and bridging transcript.",
     inputSchema: {
       type: "object",
       properties: {
