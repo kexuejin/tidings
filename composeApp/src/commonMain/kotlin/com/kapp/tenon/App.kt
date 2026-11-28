@@ -1014,6 +1014,13 @@ fun RelayApp(
                                         // 备注是本机给人起的名，不进协议（见 `PeerUi.remark` 的 KDoc）：
                                         // 落盘在设置里，所以走 `controller` 而不是导航。
                                         onSetPeerRemark = controller::setPeerRemark,
+                                        remoteBotStudioActions = remember(controller) {
+                                            com.kapp.tenon.feature.nodes.RemoteBotStudioActions(
+                                                onFetchCatalog = controller::fetchRemoteBotStudioCatalog,
+                                                onCreateRole = controller::createRemoteBotRole,
+                                                onApplyTemplate = controller::applyRemoteBotRoleTemplate,
+                                            )
+                                        },
                                         modifier = Modifier.weight(1f),
                                     )
 

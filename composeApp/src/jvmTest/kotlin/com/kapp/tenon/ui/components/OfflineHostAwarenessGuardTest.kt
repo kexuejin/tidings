@@ -305,4 +305,39 @@ class OfflineHostAwarenessGuardTest {
         assertTrue(filtered.any { it.token == "@DSH" && it.isHostOffline }, "前缀过滤丢了离线位")
         assertTrue(filtered.none { it.token == "@panda" }, "前缀过滤没生效")
     }
+
+    @Test
+    fun hostLabelAndGrantBadgeProjectCleanlyInMentionVisual() {
+        val visual = mentionItemVisual(
+            MentionTarget(
+                token = "@coder",
+                label = "Coder",
+                note = null,
+                isAgent = true,
+                isHostOffline = false,
+                hostLabel = "Mac Studio",
+                requiresHostGrant = true,
+                structuredId = "bot:mac-studio:coder",
+            ),
+        )
+        assertEquals("Mac Studio", visual.note)
+        assertTrue(visual.botBadge)
+        assertTrue(visual.requiresGrantBadge)
+        assertFalse(visual.offlineBadge)
+
+        val offlineVisual = mentionItemVisual(
+            MentionTarget(
+                token = "@coder",
+                label = "Coder",
+                note = "profile missing",
+                isAgent = true,
+                isHostOffline = true,
+                hostLabel = "Mac Studio",
+                requiresHostGrant = true,
+            ),
+        )
+        assertEquals("Mac Studio · profile missing", offlineVisual.note)
+        assertTrue(offlineVisual.offlineBadge)
+        assertFalse(offlineVisual.requiresGrantBadge, "offline badge takes precedence over grant badge")
+    }
 }

@@ -77,6 +77,7 @@ import com.kapp.tenon.generated.resources.ic_send
 import com.kapp.tenon.generated.resources.ic_user
 import com.kapp.tenon.generated.resources.chat_mention_all
 import com.kapp.tenon.generated.resources.chat_mention_host_offline
+import com.kapp.tenon.generated.resources.chat_mention_needs_grant
 import com.kapp.tenon.generated.resources.common_unknown_member
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.StringResource
@@ -156,6 +157,12 @@ public data class MentionTarget(
     val note: String? = null,
     val isAgent: Boolean = false,
     val isHostOffline: Boolean = false,
+    /** Source host display name for multi-device bot disambiguation (e.g. "Mac Studio"). */
+    val hostLabel: String? = null,
+    /** True when mentioning this remote bot may require explicit owner grant on its host. */
+    val requiresHostGrant: Boolean = false,
+    /** Optional structured wire identifier (`bot:<hostNodeId>:<botId>`) for unambiguous routing. */
+    val structuredId: String? = null,
 )
 
 /**
@@ -171,14 +178,22 @@ internal data class MentionItemVisual(
     val offlineBadge: Boolean,
     val note: String?,
     val botBadge: Boolean,
+    val requiresGrantBadge: Boolean = false,
 )
 
-internal fun mentionItemVisual(target: MentionTarget): MentionItemVisual = MentionItemVisual(
-    titleMuted = target.isHostOffline,
-    offlineBadge = target.isHostOffline,
-    note = target.note,
-    botBadge = target.isAgent,
-)
+internal fun mentionItemVisual(target: MentionTarget): MentionItemVisual {
+    val mergedNote = listOfNotNull(
+        target.hostLabel?.trim()?.takeIf { it.isNotEmpty() },
+        target.note?.trim()?.takeIf { it.isNotEmpty() },
+    ).joinToString(" · ").takeIf { it.isNotEmpty() }
+    return MentionItemVisual(
+        titleMuted = target.isHostOffline,
+        offlineBadge = target.isHostOffline,
+        note = mergedNote,
+        botBadge = target.isAgent,
+        requiresGrantBadge = target.isAgent && target.requiresHostGrant && !target.isHostOffline,
+    )
+}
 
 /**
  * 在光标处（有选区则在选区处）插入一个 @ mention，返回新文本与插入后的光标位置。
@@ -359,6 +374,19 @@ internal fun MentionDropdownItems(
                                 text = stringResource(Res.string.chat_mention_host_offline),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.padding(horizontal = sp.xs, vertical = sp.xxs),
+                            )
+                        }
+                    }
+                    if (visual.requiresGrantBadge) {
+                        Surface(
+                            shape = RelayShapes.extraSmall,
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                        ) {
+                            Text(
+                                text = stringResource(Res.string.chat_mention_needs_grant),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 modifier = Modifier.padding(horizontal = sp.xs, vertical = sp.xxs),
                             )
                         }

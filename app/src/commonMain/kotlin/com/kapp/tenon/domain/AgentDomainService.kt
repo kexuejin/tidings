@@ -126,6 +126,13 @@ internal interface AgentDomainHost {
         dataModel: JsonObject,
     ) -> Unit)?
         get() = null
+
+    /** 跨端可信设备远程角色工作台 RPC 处理器（桌面宿主接入，手机端为 null）。 */
+    val onRemoteBotStudioRequest: (suspend (
+        fromNodeId: String,
+        requestJson: String,
+    ) -> com.kapp.tenon.domain.model.RemoteBotStudioHostReply)?
+        get() = null
 }
 
 /**
@@ -258,4 +265,10 @@ internal class AgentDomainService(
         dataModel: JsonObject,
     ) -> Unit)?
         get() = host.onBotCardAction
+
+    override val onRemoteBotStudioRequest: (suspend (
+        fromNodeId: String,
+        requestJson: String,
+    ) -> com.kapp.tenon.domain.model.RemoteBotStudioHostReply)?
+        get() = host.onRemoteBotStudioRequest
 }

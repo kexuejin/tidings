@@ -227,4 +227,121 @@ class DesktopBotHostBridgeTest {
             dir.toFile().deleteRecursively()
         }
     }
+
+    @Test
+    fun remoteBotStudioEnforcesTrustedOwnerAndRoundTripsCatalogAndRoleCreation() {
+        val dir = Files.createTempDirectory("tenon-remote-studio-")
+        val seenTokens = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val createdRoles = java.util.concurrent.CopyOnWriteArrayList<String>()
+
+        val fakeTeamBot = HttpServer.create(InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 0)
+        fakeTeamBot.createContext("/ui/api/state") { ex ->
+            seenTokens += ex.requestHeaders.getFirst("X-Tenon-UI-Token").orEmpty()
+            val rolesJson = createdRoles.joinToString(",") { id ->
+                """{"roleId":"$id","displayName":"Role $id","title":"Builder","provider":"codex","model":"gpt-5.4","isolation":"worktree"}"""
+            }
+            val body = """{
+                "roles": [$rolesJson],
+                "agentCatalog": [
+                    {"key":"agent-cli::codex","runner":"agent-cli","provider":"codex","label":"Codex","models":[{"id":"gpt-5.4","label":"GPT-5.4"}]}
+                ],
+                "roleTemplates": [
+                    {"templateId":"coder","name":"研发工程师","title":"Coder","description":"Full-stack dev","avatar":24,"category":"dev"}
+                ]
+            }""".toByteArray(Charsets.UTF_8)
+            ex.responseHeaders.set("Content-Type", "application/json")
+            ex.sendResponseHeaders(200, body.size.toLong())
+            ex.responseBody.use { it.write(body) }
+        }
+        fakeTeamBot.createContext("/ui/action") { ex ->
+            seenTokens += ex.requestHeaders.getFirst("X-Tenon-UI-Token").orEmpty()
+            val raw = ex.requestBody.readBytes().toString(Charsets.UTF_8)
+            val createdId = if ("apply_role_template:coder" in raw) "coder" else "fe-dev"
+            createdRoles += createdId
+            val resp = """{"ok":true,"notice":"created @$createdId","createdRoleId":"$createdId"}""".toByteArray(Charsets.UTF_8)
+            ex.responseHeaders.set("Content-Type", "application/json")
+            ex.sendResponseHeaders(200, resp.size.toLong())
+            ex.responseBody.use { it.write(resp) }
+        }
+        fakeTeamBot.start()
+
+        val bridge = DesktopBotHostBridge(
+            hostNodeId = "desk-studio",
+            dataDirectory = dir,
+            appendToConversation = {},
+            initialOwnerNodeIds = setOf("desk-studio", "owner-phone"),
+        ).start(restoreEnabled = false)
+
+        try {
+            bridge.mcpHost.registerUiEndpoint(
+                pluginId = "team-bot",
+                baseUrl = "http://127.0.0.1:${fakeTeamBot.address.port}",
+                uiToken = "tui_bridge_secret",
+            )
+
+            // 1. Untrusted peer is strictly denied with zero upstream calls.
+            val denied = bridge.handleRemoteBotStudioRequest(
+                fromNodeId = "stranger-phone",
+                requestJson = com.kapp.tenon.domain.model.RemoteBotStudioCodec.encodeCatalogRequest(),
+            )
+            assertEquals(false, denied.ok)
+            assertEquals(com.kapp.tenon.core.protocol.CodecInvoke.InvokeResultStates.DENIED, denied.status)
+            assertTrue(seenTokens.isEmpty())
+
+            // 2. Trusted owner fetches catalog with X-Tenon-UI-Token forwarded.
+            val catReply = bridge.handleRemoteBotStudioRequest(
+                fromNodeId = "owner-phone",
+                requestJson = com.kapp.tenon.domain.model.RemoteBotStudioCodec.encodeCatalogRequest(),
+            )
+            assertTrue(catReply.ok)
+            val (cat, _) = com.kapp.tenon.domain.model.RemoteBotStudioCodec.parseResultCard(catReply.card)
+            assertEquals("desk-studio", cat?.hostNodeId)
+            assertEquals(1, cat?.agents?.size)
+            assertEquals(1, cat?.templates?.size)
+            assertTrue(seenTokens.all { it == "tui_bridge_secret" })
+
+            // 3. Trusted owner creates a custom role.
+            val createReply = bridge.handleRemoteBotStudioRequest(
+                fromNodeId = "owner-phone",
+                requestJson = com.kapp.tenon.domain.model.RemoteBotStudioCodec.encodeCreateRoleRequest(
+                    com.kapp.tenon.domain.model.RemoteBotCreateRoleDraft(
+                        displayName = "Frontend Dev",
+                        description = "Builds UI",
+                        roleId = "fe-dev",
+                        modelKey = "agent-cli::codex::gpt-5.4",
+                    ),
+                ),
+            )
+            assertTrue(createReply.ok)
+            val (afterCreate, createdId) = com.kapp.tenon.domain.model.RemoteBotStudioCodec.parseResultCard(createReply.card)
+            assertEquals("fe-dev", createdId)
+            assertEquals(listOf("fe-dev"), afterCreate?.roles?.map { it.roleId })
+
+            // 4. Trusted owner applies a role template with model override.
+            val tplReply = bridge.handleRemoteBotStudioRequest(
+                fromNodeId = "owner-phone",
+                requestJson = com.kapp.tenon.domain.model.RemoteBotStudioCodec.encodeApplyTemplateRequest(
+                    templateId = "coder",
+                    modelKey = "agent-cli::codex::gpt-5.4",
+                ),
+            )
+            assertTrue(tplReply.ok)
+            val (afterTpl, tplCreatedId) = com.kapp.tenon.domain.model.RemoteBotStudioCodec.parseResultCard(tplReply.card)
+            assertEquals("coder", tplCreatedId)
+            assertEquals(listOf("fe-dev", "coder"), afterTpl?.roles?.map { it.roleId })
+
+            // 5. Revoking owner-phone immediately denies subsequent studio requests.
+            bridge.grants.replaceTrustedOwnerNodes(setOf("desk-studio"))
+            val afterRevoke = bridge.handleRemoteBotStudioRequest(
+                fromNodeId = "owner-phone",
+                requestJson = com.kapp.tenon.domain.model.RemoteBotStudioCodec.encodeCatalogRequest(),
+            )
+            assertEquals(false, afterRevoke.ok)
+            assertEquals(com.kapp.tenon.core.protocol.CodecInvoke.InvokeResultStates.DENIED, afterRevoke.status)
+        } finally {
+            bridge.close()
+            fakeTeamBot.stop(0)
+            dir.toFile().deleteRecursively()
+        }
+    }
 }

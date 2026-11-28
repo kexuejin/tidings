@@ -19,13 +19,32 @@ import com.kapp.tenon.bothost.McpHostManager
 import com.kapp.tenon.bothost.PluginCatalogManager
 import com.kapp.tenon.bothost.PluginGroupSummary
 import com.kapp.tenon.bothost.RoutedBotDispatch
+import com.kapp.tenon.core.protocol.CodecInvoke
 import com.kapp.tenon.domain.RelayController
 import com.kapp.tenon.domain.model.MessageUi
+import com.kapp.tenon.domain.model.RemoteBotStudioAgentModel
+import com.kapp.tenon.domain.model.RemoteBotStudioAgentProvider
+import com.kapp.tenon.domain.model.RemoteBotStudioCatalog
+import com.kapp.tenon.domain.model.RemoteBotStudioCodec
+import com.kapp.tenon.domain.model.RemoteBotStudioHostReply
+import com.kapp.tenon.domain.model.RemoteBotStudioRole
+import com.kapp.tenon.domain.model.RemoteBotStudioTemplate
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
 import java.nio.file.Files
 import java.nio.file.Path
+import java.time.Duration
 import java.util.UUID
 
 /**
@@ -239,6 +258,9 @@ public class DesktopBotHostBridge private constructor(
                 dataModel = dataModel,
             )
         }
+        controller.onRemoteBotStudioRequest = { fromNodeId, requestJson ->
+            handleRemoteBotStudioRequest(fromNodeId, requestJson)
+        }
         syncRegisteredBotsTo(controller)
     }
 
@@ -284,6 +306,251 @@ public class DesktopBotHostBridge private constructor(
         }
         controller.onBotInboundMessage = null
         controller.onBotCardAction = null
+        controller.onRemoteBotStudioRequest = null
+    }
+
+    private val studioHttp: HttpClient = HttpClient.newBuilder()
+        .connectTimeout(Duration.ofSeconds(3))
+        .build()
+    private val studioJson: Json = Json { ignoreUnknownKeys = true }
+
+    /**
+     * Handles cross-device Remote Role Studio RPCs over authenticated `agent-invoke`.
+     * Enforces strict Host Sovereignty: only trusted owner devices (`grants.isTrustedOwner`)
+     * may query provider/model catalogs or create roles on this host.
+     */
+    public fun handleRemoteBotStudioRequest(
+        fromNodeId: String,
+        requestJson: String,
+    ): RemoteBotStudioHostReply {
+        if (!grants.isTrustedOwner(fromNodeId)) {
+            return RemoteBotStudioHostReply(
+                ok = false,
+                status = CodecInvoke.InvokeResultStates.DENIED,
+                error = "Only trusted owner devices can manage roles on this host",
+            )
+        }
+        val req = RemoteBotStudioCodec.parseRequestObject(requestJson)
+            ?: return RemoteBotStudioHostReply(
+                ok = false,
+                status = CodecInvoke.InvokeResultStates.ERROR,
+                error = "Invalid remote studio JSON request",
+            )
+        val op = (req["op"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+        val baseUrl = mcpHost.resolveUiEndpoint("team-bot")
+            ?: return RemoteBotStudioHostReply(
+                ok = false,
+                status = CodecInvoke.InvokeResultStates.NO_PLUGIN,
+                error = "team-bot plugin is not running on this host",
+            )
+        val uiToken = mcpHost.resolveUiToken("team-bot")
+
+        return when (op) {
+            RemoteBotStudioCodec.OP_CATALOG -> {
+                val catalog = fetchCompactedTeamBotCatalog(baseUrl, uiToken)
+                    ?: return RemoteBotStudioHostReply(
+                        ok = false,
+                        status = CodecInvoke.InvokeResultStates.ERROR,
+                        error = "Failed to query team-bot catalog",
+                    )
+                RemoteBotStudioHostReply(
+                    ok = true,
+                    status = CodecInvoke.InvokeResultStates.DONE,
+                    card = RemoteBotStudioCodec.encodeResultCard(catalog),
+                )
+            }
+            RemoteBotStudioCodec.OP_CREATE_ROLE -> {
+                val displayName = (req["displayName"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+                val description = (req["description"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+                if (displayName.isEmpty() && description.isEmpty()) {
+                    return RemoteBotStudioHostReply(
+                        ok = false,
+                        status = CodecInvoke.InvokeResultStates.ERROR,
+                        error = "displayName or description is required",
+                    )
+                }
+                val actionBody = buildJsonObject {
+                    put("surfaceId", "team-bot-studio")
+                    put("actionId", "quick_create_instant")
+                    put(
+                        "dataModel",
+                        buildJsonObject {
+                            put("createKind", "role")
+                            put("quickName", displayName)
+                            put("quickBrief", description)
+                            (req["roleId"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                                put("quickRoleId", it)
+                            }
+                            (req["basePrompt"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                                put("quickPrompt", it)
+                            }
+                            (req["modelKey"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                                put("quickModelKey", it)
+                            }
+                            (req["isolation"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                                put("quickIsolation", it)
+                            }
+                            (req["avatar"] as? JsonPrimitive)?.intOrNull?.let { put("quickAvatar", it) }
+                        },
+                    )
+                }
+                val actionRes = postTeamBotAction(baseUrl, uiToken, actionBody)
+                    ?: return RemoteBotStudioHostReply(
+                        ok = false,
+                        status = CodecInvoke.InvokeResultStates.ERROR,
+                        error = "Failed to invoke team-bot create role action",
+                    )
+                val ok = (actionRes["ok"] as? JsonPrimitive)?.booleanOrNull == true
+                val notice = (actionRes["notice"] as? JsonPrimitive)?.contentOrNull
+                val createdRoleId = (actionRes["createdRoleId"] as? JsonPrimitive)?.contentOrNull
+                if (!ok) {
+                    return RemoteBotStudioHostReply(
+                        ok = false,
+                        status = CodecInvoke.InvokeResultStates.ERROR,
+                        error = notice ?: "Role creation rejected by team-bot",
+                    )
+                }
+                val catalog = fetchCompactedTeamBotCatalog(baseUrl, uiToken)
+                RemoteBotStudioHostReply(
+                    ok = true,
+                    status = CodecInvoke.InvokeResultStates.DONE,
+                    notice = notice,
+                    card = catalog?.let { RemoteBotStudioCodec.encodeResultCard(it, createdRoleId = createdRoleId) },
+                )
+            }
+            RemoteBotStudioCodec.OP_APPLY_TEMPLATE -> {
+                val tplId = (req["templateId"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+                if (tplId.isEmpty()) {
+                    return RemoteBotStudioHostReply(
+                        ok = false,
+                        status = CodecInvoke.InvokeResultStates.ERROR,
+                        error = "templateId is required",
+                    )
+                }
+                val actionBody = buildJsonObject {
+                    put("surfaceId", "team-bot-studio")
+                    put("actionId", "apply_role_template:$tplId")
+                    put(
+                        "dataModel",
+                        buildJsonObject {
+                            (req["modelKey"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                                put("quickModelKey", it)
+                            }
+                        },
+                    )
+                }
+                val actionRes = postTeamBotAction(baseUrl, uiToken, actionBody)
+                    ?: return RemoteBotStudioHostReply(
+                        ok = false,
+                        status = CodecInvoke.InvokeResultStates.ERROR,
+                        error = "Failed to invoke team-bot template action",
+                    )
+                val ok = (actionRes["ok"] as? JsonPrimitive)?.booleanOrNull == true
+                val notice = (actionRes["notice"] as? JsonPrimitive)?.contentOrNull
+                val createdRoleId = (actionRes["createdRoleId"] as? JsonPrimitive)?.contentOrNull
+                if (!ok) {
+                    return RemoteBotStudioHostReply(
+                        ok = false,
+                        status = CodecInvoke.InvokeResultStates.ERROR,
+                        error = notice ?: "Template creation rejected by team-bot",
+                    )
+                }
+                val catalog = fetchCompactedTeamBotCatalog(baseUrl, uiToken)
+                RemoteBotStudioHostReply(
+                    ok = true,
+                    status = CodecInvoke.InvokeResultStates.DONE,
+                    notice = notice,
+                    card = catalog?.let { RemoteBotStudioCodec.encodeResultCard(it, createdRoleId = createdRoleId) },
+                )
+            }
+            else -> RemoteBotStudioHostReply(
+                ok = false,
+                status = CodecInvoke.InvokeResultStates.ERROR,
+                error = "Unsupported remote studio op: $op",
+            )
+        }
+    }
+
+    private fun fetchCompactedTeamBotCatalog(baseUrl: String, uiToken: String?): RemoteBotStudioCatalog? {
+        val builder = HttpRequest.newBuilder()
+            .uri(URI.create("$baseUrl/ui/api/state"))
+            .timeout(Duration.ofSeconds(5))
+            .GET()
+        if (!uiToken.isNullOrBlank()) builder.header("X-Tenon-UI-Token", uiToken)
+        val res = runCatching {
+            studioHttp.send(builder.build(), HttpResponse.BodyHandlers.ofString(Charsets.UTF_8))
+        }.getOrNull() ?: return null
+        if (res.statusCode() !in 200..299) return null
+        val root = runCatching { studioJson.parseToJsonElement(res.body()) as? JsonObject }.getOrNull() ?: return null
+        val roles = (root["roles"] as? JsonArray).orEmpty().mapNotNull { elem ->
+            val o = elem as? JsonObject ?: return@mapNotNull null
+            val roleId = (o["roleId"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+            if (roleId.isEmpty() || roleId.equals("guide", ignoreCase = true)) return@mapNotNull null
+            RemoteBotStudioRole(
+                roleId = roleId,
+                displayName = (o["displayName"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty().ifEmpty { roleId },
+                title = (o["title"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty(),
+                description = (o["description"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty(),
+                avatar = (o["avatar"] as? JsonPrimitive)?.intOrNull ?: 24,
+                runner = (o["runner"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty(),
+                provider = (o["provider"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty(),
+                model = (o["model"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty(),
+                isolation = (o["isolation"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty().ifEmpty { "worktree" },
+            )
+        }
+        val agents = (root["agentCatalog"] as? JsonArray).orEmpty().mapNotNull { elem ->
+            val o = elem as? JsonObject ?: return@mapNotNull null
+            val key = (o["key"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+            val runner = (o["runner"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+            if (key.isEmpty() || runner.isEmpty()) return@mapNotNull null
+            val models = (o["models"] as? JsonArray).orEmpty().mapNotNull { mElem ->
+                val mo = mElem as? JsonObject ?: return@mapNotNull null
+                val id = (mo["id"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+                if (id.isEmpty()) return@mapNotNull null
+                val label = (mo["label"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty().ifEmpty { id }
+                RemoteBotStudioAgentModel(id = id, label = label)
+            }
+            RemoteBotStudioAgentProvider(
+                key = key,
+                runner = runner,
+                provider = (o["provider"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty(),
+                label = (o["label"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty().ifEmpty { key },
+                models = models,
+            )
+        }
+        val templates = (root["roleTemplates"] as? JsonArray).orEmpty().mapNotNull { elem ->
+            val o = elem as? JsonObject ?: return@mapNotNull null
+            val tplId = (o["templateId"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+            if (tplId.isEmpty()) return@mapNotNull null
+            RemoteBotStudioTemplate(
+                templateId = tplId,
+                name = (o["name"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty().ifEmpty { tplId },
+                title = (o["title"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty(),
+                description = (o["description"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty(),
+                avatar = (o["avatar"] as? JsonPrimitive)?.intOrNull ?: 24,
+                category = (o["category"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty(),
+            )
+        }
+        return RemoteBotStudioCatalog(
+            hostNodeId = hostNodeId,
+            roles = roles,
+            agents = agents,
+            templates = templates,
+        )
+    }
+
+    private fun postTeamBotAction(baseUrl: String, uiToken: String?, body: JsonObject): JsonObject? {
+        val builder = HttpRequest.newBuilder()
+            .uri(URI.create("$baseUrl/ui/action"))
+            .timeout(Duration.ofSeconds(10))
+            .header("Content-Type", "application/json; charset=utf-8")
+            .POST(HttpRequest.BodyPublishers.ofString(body.toString(), Charsets.UTF_8))
+        if (!uiToken.isNullOrBlank()) builder.header("X-Tenon-UI-Token", uiToken)
+        val res = runCatching {
+            studioHttp.send(builder.build(), HttpResponse.BodyHandlers.ofString(Charsets.UTF_8))
+        }.getOrNull() ?: return null
+        if (res.statusCode() !in 200..299) return null
+        return runCatching { studioJson.parseToJsonElement(res.body()) as? JsonObject }.getOrNull()
     }
 
     public fun routeChatMessage(

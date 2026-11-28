@@ -13,9 +13,16 @@ import com.kapp.tenon.core.protocol.newId
 import com.kapp.tenon.domain.model.MessageUi
 import com.kapp.tenon.domain.model.NoticeDetail
 import com.kapp.tenon.domain.model.NoticeKind
+import com.kapp.tenon.domain.model.REMOTE_BOT_STUDIO_AGENT_ID
+import com.kapp.tenon.domain.model.RemoteBotStudioCodec
+import com.kapp.tenon.domain.model.RemoteBotStudioResult
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
@@ -252,8 +259,129 @@ internal class RelayControllerAgentInvokeComponent(private val host: AgentDomain
         convId: String? = null,
         deadlineMs: Long = DEFAULT_INVOKE_DEADLINE_MS,
     ): String? = leases.dispatchDirectInvoke(peerId, agentId, prompt, wsId, convId, deadlineMs)
-    /** 入站结果帧（B → A）：租约落终态 + Leader 拼看板卡上群 —— 见 [RelayControllerAgentInvokeLeases]。 */
-    fun handleOnAgentInvokeResult(envelope: Envelope) = leases.handleOnAgentInvokeResult(envelope)
+
+    private val studioRpcMutex = Mutex()
+    private val pendingStudioRpc = LinkedHashMap<String, Pair<String, CompletableDeferred<RemoteBotStudioResult>>>()
+
+    /** 跨端远程角色工作台 RPC：通过已鉴权的 `agent-invoke` 隧道请求目标宿主并等待回执。 */
+    suspend fun callRemoteBotStudio(
+        hostNodeId: String,
+        requestJson: String,
+        timeoutMs: Long = 15_000L,
+    ): RemoteBotStudioResult {
+        val target = hostNodeId.trim()
+        if (target.isEmpty()) {
+            return RemoteBotStudioResult(
+                ok = false,
+                status = com.kapp.tenon.core.protocol.CodecInvoke.InvokeResultStates.ERROR,
+                error = "missing target hostNodeId",
+            )
+        }
+        val self = host.state.value.selfNodeId
+        if (target == self) {
+            val localHandler = host.onRemoteBotStudioRequest
+                ?: return RemoteBotStudioResult(
+                    ok = false,
+                    status = com.kapp.tenon.core.protocol.CodecInvoke.InvokeResultStates.NO_EXECUTOR,
+                    error = "local host does not expose bot studio",
+                )
+            val reply = runCatching { localHandler.invoke(self, requestJson) }.getOrElse { err ->
+                return RemoteBotStudioResult(
+                    ok = false,
+                    status = com.kapp.tenon.core.protocol.CodecInvoke.InvokeResultStates.ERROR,
+                    error = err.message ?: "local studio handler failed",
+                )
+            }
+            val (catalog, createdRoleId) = RemoteBotStudioCodec.parseResultCard(reply.card)
+            return RemoteBotStudioResult(
+                ok = reply.ok,
+                status = reply.status,
+                notice = reply.notice,
+                error = reply.error,
+                createdRoleId = createdRoleId,
+                catalog = catalog,
+            )
+        }
+        val rt = host.runtime ?: return RemoteBotStudioResult(
+            ok = false,
+            status = com.kapp.tenon.core.protocol.CodecInvoke.InvokeResultStates.ERROR,
+            error = "network runtime is offline",
+        )
+        val invokeId = newId()
+        val deferred = CompletableDeferred<RemoteBotStudioResult>()
+        studioRpcMutex.withLock {
+            pendingStudioRpc[invokeId] = target to deferred
+        }
+        try {
+            rt.sendAgentInvoke(
+                peerId = target,
+                invokeId = invokeId,
+                op = com.kapp.tenon.core.protocol.CodecInvoke.InvokeOps.TASK,
+                agentId = REMOTE_BOT_STUDIO_AGENT_ID,
+                requestedBy = self,
+                deadlineMs = timeoutMs,
+                prompt = requestJson,
+                groupId = null,
+            )
+            return withTimeoutOrNull(timeoutMs) { deferred.await() }
+                ?: RemoteBotStudioResult(
+                    ok = false,
+                    status = com.kapp.tenon.core.protocol.CodecInvoke.InvokeResultStates.TIMEOUT,
+                    error = "host did not respond before timeout",
+                )
+        } catch (t: Throwable) {
+            return RemoteBotStudioResult(
+                ok = false,
+                status = com.kapp.tenon.core.protocol.CodecInvoke.InvokeResultStates.ERROR,
+                error = t.message ?: "failed to send studio request",
+            )
+        } finally {
+            studioRpcMutex.withLock {
+                pendingStudioRpc.remove(invokeId)
+            }
+        }
+    }
+
+    /** 入站结果帧（B → A）：优先匹配远程角色工作台 RPC，否则交给租约表落终态。 */
+    fun handleOnAgentInvokeResult(envelope: Envelope) {
+        val p = envelope.payload as? JsonObject
+        val invokeId = p?.strField("invokeId")
+        if (p != null && invokeId != null) {
+            host.scope.launch {
+                val waiter = studioRpcMutex.withLock {
+                    val entry = pendingStudioRpc[invokeId]
+                    if (entry != null && entry.first == envelope.from) {
+                        pendingStudioRpc.remove(invokeId)
+                        entry.second
+                    } else {
+                        null
+                    }
+                }
+                if (waiter != null) {
+                    val ok = (p["ok"] as? JsonPrimitive)?.contentOrNull?.toBooleanStrictOrNull() == true
+                    val status = p.strField("status").orEmpty()
+                    val summary = p.strField("summary")
+                    val error = p.strField("error")
+                    val card = p["card"] as? JsonObject
+                    val (catalog, createdRoleId) = RemoteBotStudioCodec.parseResultCard(card)
+                    waiter.complete(
+                        RemoteBotStudioResult(
+                            ok = ok,
+                            status = status,
+                            notice = summary,
+                            error = error,
+                            createdRoleId = createdRoleId,
+                            catalog = catalog,
+                        ),
+                    )
+                } else {
+                    leases.handleOnAgentInvokeResult(envelope)
+                }
+            }
+            return
+        }
+        leases.handleOnAgentInvokeResult(envelope)
+    }
 
     /** 租约巡检协程；由 `RelayController.start` 挂进 jobs（stop 随之取消）。 */
     fun startLeaseTicker() = leases.startLeaseTicker()
@@ -290,6 +418,33 @@ internal class RelayControllerAgentInvokeComponent(private val host: AgentDomain
         }
 
         val meta = groupId?.let { g -> host.state.value.settings.groups.firstOrNull { it.groupId == g } }
+        if (meta == null && groupId == null && agentId == REMOTE_BOT_STUDIO_AGENT_ID) {
+            if (envelope.from.isEmpty() || requestedBy != envelope.from) {
+                reply(false, com.kapp.tenon.core.protocol.CodecInvoke.InvokeResultStates.DENIED, error = "sender identity mismatch")
+                return
+            }
+            val studioHandler = host.onRemoteBotStudioRequest
+            if (studioHandler == null) {
+                reply(false, com.kapp.tenon.core.protocol.CodecInvoke.InvokeResultStates.NO_EXECUTOR, error = "this device does not host bot studio")
+                return
+            }
+            val res = runCatching { studioHandler.invoke(envelope.from, prompt) }.getOrElse { err ->
+                reply(
+                    false,
+                    com.kapp.tenon.core.protocol.CodecInvoke.InvokeResultStates.ERROR,
+                    error = (err.message ?: "studio handler failed").take(Limits.AGENT_NOTE),
+                )
+                return
+            }
+            reply(
+                ok = res.ok,
+                status = res.status,
+                summary = res.notice?.take(Limits.AGENT_INVOKE_SUMMARY),
+                error = res.error?.take(Limits.AGENT_NOTE),
+                card = res.card,
+            )
+            return
+        }
         val botInbound = host.onBotInboundMessage
         if (meta == null && groupId == null && botInbound != null && envelope.from.isNotEmpty() &&
             host.state.value.registeredBots.any { it.botId.equals(agentId, ignoreCase = true) }

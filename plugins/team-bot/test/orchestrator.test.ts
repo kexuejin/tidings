@@ -1518,6 +1518,21 @@ test("host sovereignty: @guide is 1:1 DM owner-only, non-owner blocked on propos
       await new Promise<void>((r) => server.close(() => r()));
     }
 
+    // 8. apply_role_template supports model override & returns createdRoleId for cross-device studio RPC.
+    const { ROLE_TEMPLATES } = await import("../src/team-store.ts");
+    const tplOut = await orch.handleUiAction({
+      surfaceId: "team-bot-studio",
+      actionId: `apply_role_template:${ROLE_TEMPLATES[0].templateId}`,
+      dataModel: { quickModelKey: "agent-cli::codex::gpt-5.4" },
+    });
+    assert.equal(tplOut.ok, true, tplOut.notice);
+    const createdId = (tplOut as { createdRoleId?: string }).createdRoleId;
+    assert.ok(createdId, "expected createdRoleId from apply_role_template");
+    const createdRole = orch.getRosterStore().getRole(createdId!);
+    assert.equal(createdRole?.runner, "agent-cli");
+    assert.equal(createdRole?.provider, "codex");
+    assert.equal(createdRole?.model, "gpt-5.4");
+
     store.close();
   } finally {
     rmSync(dir, { recursive: true, force: true });

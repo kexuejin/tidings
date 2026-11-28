@@ -762,6 +762,42 @@ class RelayController(
         dataModel: JsonObject,
     ) -> Unit)? = null
 
+    /** 跨端可信设备远程角色工作台 RPC 处理器（由桌面宿主注入，手机端保持 null）。 */
+    var onRemoteBotStudioRequest: (suspend (
+        fromNodeId: String,
+        requestJson: String,
+    ) -> com.kapp.tenon.domain.model.RemoteBotStudioHostReply)? = null
+
+    /** 向指定可信宿主查询可用 Agent 提供方、模型、模板与现有角色列表。 */
+    suspend fun fetchRemoteBotStudioCatalog(
+        hostNodeId: String,
+    ): com.kapp.tenon.domain.model.RemoteBotStudioResult =
+        agentDomain.invoke.callRemoteBotStudio(
+            hostNodeId = hostNodeId,
+            requestJson = com.kapp.tenon.domain.model.RemoteBotStudioCodec.encodeCatalogRequest(),
+        )
+
+    /** 在指定可信宿主上创建自定义智能体角色（仅宿主拥有者可信设备放行）。 */
+    suspend fun createRemoteBotRole(
+        hostNodeId: String,
+        draft: com.kapp.tenon.domain.model.RemoteBotCreateRoleDraft,
+    ): com.kapp.tenon.domain.model.RemoteBotStudioResult =
+        agentDomain.invoke.callRemoteBotStudio(
+            hostNodeId = hostNodeId,
+            requestJson = com.kapp.tenon.domain.model.RemoteBotStudioCodec.encodeCreateRoleRequest(draft),
+        )
+
+    /** 在指定可信宿主上通过模板一键创建智能体角色（可选覆盖提供方与模型）。 */
+    suspend fun applyRemoteBotRoleTemplate(
+        hostNodeId: String,
+        templateId: String,
+        modelKey: String? = null,
+    ): com.kapp.tenon.domain.model.RemoteBotStudioResult =
+        agentDomain.invoke.callRemoteBotStudio(
+            hostNodeId = hostNodeId,
+            requestJson = com.kapp.tenon.domain.model.RemoteBotStudioCodec.encodeApplyTemplateRequest(templateId, modelKey),
+        )
+
     /**
      * 诊断日志桥（编排规范 §7.2）：`:app` 不依赖编排层的
      * `RelayLog`，而未唤醒的消息根本到不了编排层 —— `NO_WAKE` 只能在路由点**就地**发出，

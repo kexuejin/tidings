@@ -688,6 +688,39 @@ fun handleSendToGroup(
         }
         base
     }
+    val effectiveMentions: List<String>? = if (!mentions.isNullOrEmpty()) {
+        mentions
+    } else {
+        val seats = meta.virtualAgents.orEmpty()
+        if (seats.isEmpty()) {
+            null
+        } else {
+            val resolved = LinkedHashSet<String>()
+            val seatsBySlug = seats.groupBy { it.agentId.lowercase() }
+            for ((slug, candidates) in seatsBySlug) {
+                val matchedBySlug = Regex("""(?<![A-Za-z0-9_-])@${Regex.escape(slug)}(?![A-Za-z0-9_-])""", RegexOption.IGNORE_CASE)
+                    .containsMatchIn(body)
+                val matchedByName = candidates.any { seat ->
+                    val n = seat.name.trim()
+                    n.isNotEmpty() && Regex(
+                        "(?:^|[\\s,\\uFF0C\\u3002!\\uFF01?\\uFF1F(\\uFF08\\[\\u3010])@${Regex.escape(n)}(?:$|[\\s:\\uFF1A,\\uFF0C\\u3002!\\uFF01?\\uFF1F)\\uFF09\\]\\u3011])",
+                        RegexOption.IGNORE_CASE,
+                    ).containsMatchIn(body)
+                }
+                if (!matchedBySlug && !matchedByName) continue
+                val scoped = if (effectiveHostNodeId != null) {
+                    candidates.filter { it.hostNodeId == effectiveHostNodeId }
+                } else {
+                    candidates
+                }
+                val distinctHosts = scoped.map { it.hostNodeId }.distinct()
+                if (distinctHosts.size == 1) {
+                    resolved += com.kapp.tenon.core.protocol.BotSenderId.of(distinctHosts.first(), scoped.first().agentId)
+                }
+            }
+            resolved.toList().takeIf { it.isNotEmpty() }
+        }
+    }
     val bytes = body.encodeToByteArray().size
     if (bytes > Protocol.TEXT_TCP_LIMIT) {
         host.warn(BannerMessage.MessageTooLong(bytes, Protocol.TEXT_TCP_LIMIT))
@@ -704,7 +737,7 @@ fun handleSendToGroup(
                 groupId = groupId,
                 groupRev = meta.rev,
                 members = meta.members,
-                mentions = mentions,
+                mentions = effectiveMentions,
                 replyTo = replyTo,
                 envelopeId = envelopeId,
                 agentIntent = effectiveIntent,
@@ -731,7 +764,7 @@ fun handleSendToGroup(
             replyTo,
             repliedToMsg?.senderId,
             localGroupBots,
-            mentions.orEmpty(),
+            effectiveMentions.orEmpty(),
             groupBotHostsByBotId,
         )
         // 触发 ≠ 本机执行：远端 agent 在场时这条消息已经按群协议送达那台设备，

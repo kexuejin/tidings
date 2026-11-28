@@ -85,6 +85,9 @@ import com.kapp.tenon.generated.resources.node_detail_remark_save
 import com.kapp.tenon.generated.resources.node_detail_remark_section
 import com.kapp.tenon.generated.resources.node_detail_ungrouped
 import com.kapp.tenon.generated.resources.nodes_menu_message
+import com.kapp.tenon.generated.resources.remote_studio_open_btn
+import com.kapp.tenon.generated.resources.remote_studio_section_desc
+import com.kapp.tenon.generated.resources.remote_studio_section_title
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 节点详情（手机档）
@@ -190,6 +193,7 @@ internal fun NodeDetailBody(
      * `null` = 这个壳没接这条路，不画（按了没反应的按钮比没有更糟）。
      */
     onReconnectPeer: ((ManualPeerEntry) -> Unit)? = null,
+    remoteBotStudioActions: RemoteBotStudioActions? = null,
     /**
      * 渲染「最近」那一行用的当前时刻。
      *
@@ -202,6 +206,7 @@ internal fun NodeDetailBody(
     val sp = LocalAppSpacing.current
     val presence = item.presence
     val nodeId = item.nodeId
+    var studioSheetOpen by remember(nodeId) { mutableStateOf(false) }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -247,6 +252,34 @@ internal fun NodeDetailBody(
         }
 
         SendMessageButton(target = nodeId, onOpenChat = onOpenChat)
+
+        if (remoteBotStudioActions != null && nodeId != null && item.isAgent && item.online) {
+            DetailCard {
+                CardGroupHeader(stringResource(Res.string.remote_studio_section_title))
+                Text(
+                    text = stringResource(Res.string.remote_studio_section_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = sp.md, vertical = sp.xs),
+                )
+                AppOutlinedButton(
+                    text = stringResource(Res.string.remote_studio_open_btn),
+                    onClick = { studioSheetOpen = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = sp.md, end = sp.md, bottom = sp.md),
+                )
+            }
+            if (studioSheetOpen) {
+                RemoteBotStudioSheet(
+                    hostNodeId = nodeId,
+                    hostDisplayName = item.displayName,
+                    actions = remoteBotStudioActions,
+                    onOpenBotChat = onOpenChat,
+                    onDismiss = { studioSheetOpen = false },
+                )
+            }
+        }
 
         // 管理动作收在详情页底部（原型把行尾 ⋯ 菜单从列表撤掉时留下的判据：
         // 「管理动作不进主列表」）。复制对任何行都有；移除对两种行都有，但**含义不同**。

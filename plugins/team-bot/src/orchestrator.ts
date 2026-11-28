@@ -1216,18 +1216,27 @@ export class TeamOrchestrator {
       this.studioView = "home";
       await this.syncBotsToHost();
       this.lastUiNotice = `已创建并上线 @${saved.roleId}（${saved.displayName}），现在可以在任意聊天中 @ 它`;
-      return { ok: true, notice: this.lastUiNotice, a2ui: this.getUiSurface(surfacePage) };
+      return { ok: true, notice: this.lastUiNotice, createdRoleId: saved.roleId, a2ui: this.getUiSurface(surfacePage) };
     }
 
     if (actionId.startsWith("apply_role_template:")) {
       const tplId = actionId.slice("apply_role_template:".length).trim();
       try {
         const created = this.rosterStore.applyRoleTemplate(tplId);
+        const chosenModel = this.decodeUnifiedModelKey(String(data.quickModelKey ?? ""));
+        if (chosenModel.runner || chosenModel.provider || chosenModel.model) {
+          this.rosterStore.upsertRole({
+            roleId: created.roleId,
+            runner: chosenModel.runner,
+            provider: chosenModel.provider,
+            model: chosenModel.model,
+          });
+        }
         this.studioSelectedRoleId = created.roleId;
         this.studioView = "home";
         await this.syncBotsToHost();
         this.lastUiNotice = `已启用角色 @${created.roleId}（${created.displayName}），现在可以在聊天中直接 @ 它`;
-        return { ok: true, notice: this.lastUiNotice, a2ui: this.getUiSurface(surfacePage) };
+        return { ok: true, notice: this.lastUiNotice, createdRoleId: created.roleId, a2ui: this.getUiSurface(surfacePage) };
       } catch (err) {
         this.lastUiNotice = err instanceof Error ? err.message : String(err);
         return { ok: false, notice: this.lastUiNotice, a2ui: this.getUiSurface(surfacePage) };

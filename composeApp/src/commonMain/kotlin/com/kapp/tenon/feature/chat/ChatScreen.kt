@@ -85,6 +85,7 @@ import com.kapp.tenon.generated.resources.chat_peer_offline
 import com.kapp.tenon.generated.resources.chat_offline_host_send_hint
 import com.kapp.tenon.generated.resources.chat_pk
 import com.kapp.tenon.generated.resources.common_agent
+import com.kapp.tenon.generated.resources.chat_mention_this_device
 import com.kapp.tenon.generated.resources.common_profile_unavailable
 import com.kapp.tenon.generated.resources.chat_voice_record
 import com.kapp.tenon.generated.resources.hist_search_title
@@ -276,13 +277,28 @@ fun ChatScreen(
     // 于是**单聊里输 @ 什么都不弹** —— 而单聊正是跟 agent 说话的主场景。
     val mentionIdentities = if (group != null) {
         val candidateRows = remember(groupRows, group) { mentionCandidateRows(groupRows, group) }
-        (candidateRows.agents + candidateRows.humans).filter { it.canMention }
+        // Exclude built-in @guide from group @mention suggestions (role/team creation is 1:1 DM only).
+        (candidateRows.agents + candidateRows.humans).filter {
+            it.canMention && !(it.isAgent && it.agentKind.equals("guide", ignoreCase = true))
+        }
     } else {
         peerId?.let { directChatMentionTargets(it, identityCtx) }.orEmpty()
             .filter { it.canMention }
     }
     val profileNote = stringResource(Res.string.common_profile_unavailable)
+    val thisDeviceLabel = stringResource(Res.string.chat_mention_this_device)
     val mentionTargets = mentionIdentities.map { identity ->
+        val parsedBot = if (identity.isAgent) com.kapp.tenon.core.protocol.BotSenderId.parse(identity.id) else null
+        val botHostId = parsedBot?.first
+        val hostLabel = if (identity.isAgent && !botHostId.isNullOrBlank()) {
+            if (botHostId == identityCtx.selfNodeId) {
+                thisDeviceLabel
+            } else {
+                com.kapp.tenon.domain.resolveNodeIdentity(botHostId, identityCtx).displayName
+            }
+        } else {
+            null
+        }
         MentionTarget(
             token = identity.mentionToken,
             label = identity.displayName,
@@ -292,6 +308,8 @@ fun ChatScreen(
             // 是「不知道」，沉默不等于离线（与 WorkspaceUi.online 的既有消费同一口径）。
             // 真人候选不标：这条提示说的是「派给智能体宿主的活现在不会开始」。
             isHostOffline = identity.isAgent && identity.online == false,
+            hostLabel = hostLabel,
+            structuredId = if (parsedBot != null) identity.id else null,
         )
     }
     // 发送侧要用同一份离线事实：token → 显示名，提示里报的是用户认识的那个名字。
