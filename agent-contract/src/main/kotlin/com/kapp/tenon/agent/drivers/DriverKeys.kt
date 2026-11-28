@@ -23,7 +23,7 @@ package com.kapp.tenon.agent.drivers
  *
  * - **注册**：`cliDriverRegistrations` 与各驱动的 `driverId`（[cliDriverId]）；
  * - **解析 / 在位**：`ControlPlane.resolveCliDriver`（[driverIdAliases]）；
- * - **档案**：`BotProfiles.normalizeKey`（[canonicalKey] + [stripCliSuffix]）。
+ * - **档案**：`BotProfiles.normalizeKey`（[profileKey]）。
  *
  * ## 取值域（逐条对齐既有实现，行为零变更）
  *
@@ -69,6 +69,22 @@ object DriverKeys {
     fun stripCliSuffix(key: String): String = key.removeSuffix(CLI_SUFFIX)
 
     /**
+     * 任意写法 → **档案键**：去 `-cli` 后缀 + 别名归一，幂等；空串 / 纯空白 → null。
+     *
+     * 两条规则**必须按叠加顺序只归一一次**：先剥 `-cli` 后缀（[stripCliSuffix]），再映射别名。
+     * `antigravity-cli` 先得到 `antigravity`，再映射到 [AGY]；反过来先映射别名会得到
+     * `antigravity-cli`（别名没命中），再剥后缀只剩 `antigravity`（仍不是档案键）。
+     *
+     * 这是档案 / 模型旗标 / 限流槽的**唯一出口**。各消费点不要再自己
+     * `canonicalKey(...) ?: stripCliSuffix(...)` 拼两段 —— 那样两种写法会各自停在
+     * 两个不同的键上，症状是「同一个 agent 派单跑得到、查档案查不到」。
+     */
+    fun profileKey(rawKey: String?): String? {
+        val key = canonicalKey(rawKey) ?: return null
+        return canonicalKey(stripCliSuffix(key))
+    }
+
+    /**
      * 一个 agent 键可能对应的**驱动 id 集合**，按既有匹配规则展开：
      * `key` / `key + "-cli"` / `去后缀再加后缀`，外加 `antigravity → agy-cli`。
      *
@@ -84,16 +100,16 @@ object DriverKeys {
     }
 
     /**
-     * CLI 驱动的**注册 id**：档案键 → `<键>-cli`（`antigravity` 归一成 `agy-cli`，
-     * 已经带后缀的写法幂等）。
+     * CLI 驱动的**注册 id**：档案键 → `<键>-cli`（`antigravity` / `antigravity-cli` 都归一成
+     * `agy-cli`；`codex-cli` 这类已带后缀的写法输出不变）。
      *
      * 注册侧（`cliDriverRegistrations` 与各驱动的 `driverId`）必须用它，而不是手写
      * `"codex-cli"`：手写与这里的规则只差一个字符时，`resolveCliDriver` 就永远匹配不上，
      * 而两端都能编译 —— 症状是「CLI 装了、发现得到，派单却报 no cli driver」。
      */
     fun cliDriverId(rawKey: String): String {
-        val key = canonicalKey(rawKey) ?: rawKey.trim().lowercase()
-        return stripCliSuffix(key) + CLI_SUFFIX
+        val key = profileKey(rawKey) ?: rawKey.trim().lowercase()
+        return key + CLI_SUFFIX
     }
 
     /**

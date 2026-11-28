@@ -4,6 +4,7 @@ package com.kapp.tenon.agent.drivers
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 /**
@@ -38,6 +39,20 @@ class BotProfilesResolveKeyTest {
         assertNull(BotProfiles.resolveKey("", roster))
         assertNull(BotProfiles.resolveKey(null, roster))
         assertNull(BotProfiles.resolveKey("dsh", emptySet()), "不在位就不许解析出来")
+    }
+
+    @Test
+    fun antigravityCliNamesTheSameProfileAsAgy() {
+        // 真实现场：`antigravity` 派单能跑、查档案却查不到；`antigravity-cli` 更彻底，
+        // 两条归一规则各做一步，最终停在 `antigravity`（档案表里只有 `agy`）。
+        assertEquals("agy", BotProfiles.normalizeKey("antigravity-cli"))
+        assertEquals("agy", BotProfiles.normalizeKey(" Antigravity-CLI "))
+        val agy = BotProfiles.profileOf("agy")
+        assertNotNull(agy, "agy 必须是内置档案")
+        assertEquals(agy, BotProfiles.profileOf("antigravity-cli"))
+        assertEquals("agy", BotProfiles.resolveKey("antigravity-cli", setOf("agy")))
+        // 席位全名（`@<档案键>-<host>-<workspace>`）不是档案键：仍然返回 null。
+        assertNull(BotProfiles.normalizeKey("antigravity-cli-a030882e"))
     }
 
     @Test

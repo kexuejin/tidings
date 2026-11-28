@@ -46,7 +46,7 @@ object BotProfiles {
 
     /** 动态注册外部或插件驱动档案。 */
     fun registerProfile(profile: Profile) {
-        val canonical = DriverKeys.canonicalKey(profile.key) ?: profile.key
+        val canonical = DriverKeys.profileKey(profile.key) ?: profile.key
         // 内置档案不可被外部插件覆盖（否则可伪造 displayName/vendor/角色）。
         if (known.containsKey(canonical)) return
         dynamicProfiles[canonical] = profile
@@ -54,7 +54,7 @@ object BotProfiles {
 
     /** 移除动态注册的驱动档案。 */
     fun unregisterProfile(key: String) {
-        val canonical = DriverKeys.canonicalKey(key) ?: key
+        val canonical = DriverKeys.profileKey(key) ?: key
         dynamicProfiles.remove(canonical)
     }
 
@@ -68,19 +68,16 @@ object BotProfiles {
     fun vendorOf(rawKey: String?): String? = profileOf(rawKey)?.vendor
 
     /**
-     * 任意写法 → 档案键：`codex-cli`/`codex` 命中，`antigravity` 归一成 `agy`；
-     * 未知键 → null。
+     * 任意写法 → 档案键：`codex-cli`/`codex` 命中，`antigravity` / `antigravity-cli` 都归一成
+     * `agy`；未知键 → null。
      *
-     * 归一规则本身在 [DriverKeys] 里（:agent-contract），与
-     * [com.kapp.tenon.agent.ControlPlane.resolveCliDriver] 用的是同一个对象；
-     * 这里只补「档案表里有没有这个键」这一步。
+     * 归一规则本身在 [DriverKeys.profileKey] 里（:agent-contract），两条规则（别名 + 去后缀）
+     * 的叠加顺序也在那里定；这里只补「档案表里有没有这个键」这一步。注册与注销走同一条
+     * 归一出口，否则动态插件的 `-cli` 写法会出现「注册得到、查不到」。
      */
     fun normalizeKey(rawKey: String?): String? {
-        val key = DriverKeys.canonicalKey(rawKey) ?: return null
-        if (known.containsKey(key) || dynamicProfiles.containsKey(key)) return key
-        val stripped = DriverKeys.stripCliSuffix(key)
-        if (known.containsKey(stripped) || dynamicProfiles.containsKey(stripped)) return stripped
-        return null
+        val key = DriverKeys.profileKey(rawKey) ?: return null
+        return if (known.containsKey(key) || dynamicProfiles.containsKey(key)) key else null
     }
 
     /**
