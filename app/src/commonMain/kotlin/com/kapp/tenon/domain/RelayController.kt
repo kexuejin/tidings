@@ -762,41 +762,35 @@ class RelayController(
         dataModel: JsonObject,
     ) -> Unit)? = null
 
-    /** 跨端可信设备远程角色工作台 RPC 处理器（由桌面宿主注入，手机端保持 null）。 */
-    var onRemoteBotStudioRequest: (suspend (
+    /** 跨端可信设备通用插件 A2UI 页面代理 RPC 处理器（由桌面宿主注入，手机端保持 null）。 */
+    var onRemotePluginUiRequest: (suspend (
         fromNodeId: String,
         requestJson: String,
-    ) -> com.kapp.tenon.domain.model.RemoteBotStudioHostReply)? = null
+    ) -> com.kapp.tenon.domain.model.RemotePluginUiHostReply)? = null
 
-    /** 向指定可信宿主查询可用 Agent 提供方、模型、模板与现有角色列表。 */
-    suspend fun fetchRemoteBotStudioCatalog(
+    /** 查询指定可信宿主当前已安装并启用的插件 UI 页面清单（零硬编码插件名）。 */
+    suspend fun listRemotePluginUiPages(
         hostNodeId: String,
-    ): com.kapp.tenon.domain.model.RemoteBotStudioResult =
-        agentDomain.invoke.callRemoteBotStudio(
-            hostNodeId = hostNodeId,
-            requestJson = com.kapp.tenon.domain.model.RemoteBotStudioCodec.encodeCatalogRequest(),
-        )
+    ): com.kapp.tenon.domain.model.RemotePluginUiPagesResult =
+        agentDomain.invoke.listRemotePluginUiPages(hostNodeId)
 
-    /** 在指定可信宿主上创建自定义智能体角色（仅宿主拥有者可信设备放行）。 */
-    suspend fun createRemoteBotRole(
+    /** 通过已鉴权 P2P 通道拉取指定宿主上任意插件的 A2UI 声明式页面。 */
+    suspend fun fetchRemotePluginUiSurface(
         hostNodeId: String,
-        draft: com.kapp.tenon.domain.model.RemoteBotCreateRoleDraft,
-    ): com.kapp.tenon.domain.model.RemoteBotStudioResult =
-        agentDomain.invoke.callRemoteBotStudio(
-            hostNodeId = hostNodeId,
-            requestJson = com.kapp.tenon.domain.model.RemoteBotStudioCodec.encodeCreateRoleRequest(draft),
-        )
+        pluginId: String,
+        pageId: String,
+    ): com.kapp.tenon.domain.model.RemotePluginUiSurfaceResult =
+        agentDomain.invoke.fetchRemotePluginUiSurface(hostNodeId, pluginId, pageId)
 
-    /** 在指定可信宿主上通过模板一键创建智能体角色（可选覆盖提供方与模型）。 */
-    suspend fun applyRemoteBotRoleTemplate(
+    /** 通过已鉴权 P2P 通道向指定宿主上任意插件提交 A2UI 页面动作并获取刷新后的页面。 */
+    suspend fun submitRemotePluginUiAction(
         hostNodeId: String,
-        templateId: String,
-        modelKey: String? = null,
-    ): com.kapp.tenon.domain.model.RemoteBotStudioResult =
-        agentDomain.invoke.callRemoteBotStudio(
-            hostNodeId = hostNodeId,
-            requestJson = com.kapp.tenon.domain.model.RemoteBotStudioCodec.encodeApplyTemplateRequest(templateId, modelKey),
-        )
+        pluginId: String,
+        surfaceId: String,
+        actionId: String,
+        dataModel: JsonObject,
+    ): com.kapp.tenon.domain.model.RemotePluginUiSurfaceResult =
+        agentDomain.invoke.submitRemotePluginUiAction(hostNodeId, pluginId, surfaceId, actionId, dataModel)
 
     /**
      * 诊断日志桥（编排规范 §7.2）：`:app` 不依赖编排层的

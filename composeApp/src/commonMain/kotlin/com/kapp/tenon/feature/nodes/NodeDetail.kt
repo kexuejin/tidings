@@ -85,9 +85,9 @@ import com.kapp.tenon.generated.resources.node_detail_remark_save
 import com.kapp.tenon.generated.resources.node_detail_remark_section
 import com.kapp.tenon.generated.resources.node_detail_ungrouped
 import com.kapp.tenon.generated.resources.nodes_menu_message
-import com.kapp.tenon.generated.resources.remote_studio_open_btn
-import com.kapp.tenon.generated.resources.remote_studio_section_desc
-import com.kapp.tenon.generated.resources.remote_studio_section_title
+import com.kapp.tenon.generated.resources.remote_plugin_ui_open_btn
+import com.kapp.tenon.generated.resources.remote_plugin_ui_section_desc
+import com.kapp.tenon.generated.resources.remote_plugin_ui_section_title
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 节点详情（手机档）
@@ -193,7 +193,7 @@ internal fun NodeDetailBody(
      * `null` = 这个壳没接这条路，不画（按了没反应的按钮比没有更糟）。
      */
     onReconnectPeer: ((ManualPeerEntry) -> Unit)? = null,
-    remoteBotStudioActions: RemoteBotStudioActions? = null,
+    remotePluginUiActions: RemotePluginUiActions? = null,
     /**
      * 渲染「最近」那一行用的当前时刻。
      *
@@ -206,7 +206,7 @@ internal fun NodeDetailBody(
     val sp = LocalAppSpacing.current
     val presence = item.presence
     val nodeId = item.nodeId
-    var studioSheetOpen by remember(nodeId) { mutableStateOf(false) }
+    var pluginPagesSheetOpen by remember(nodeId) { mutableStateOf(false) }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -253,30 +253,29 @@ internal fun NodeDetailBody(
 
         SendMessageButton(target = nodeId, onOpenChat = onOpenChat)
 
-        if (remoteBotStudioActions != null && nodeId != null && item.isAgent && item.online) {
+        if (remotePluginUiActions != null && nodeId != null && item.isAgent && item.online) {
             DetailCard {
-                CardGroupHeader(stringResource(Res.string.remote_studio_section_title))
+                CardGroupHeader(stringResource(Res.string.remote_plugin_ui_section_title))
                 Text(
-                    text = stringResource(Res.string.remote_studio_section_desc),
+                    text = stringResource(Res.string.remote_plugin_ui_section_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = sp.md, vertical = sp.xs),
                 )
                 AppOutlinedButton(
-                    text = stringResource(Res.string.remote_studio_open_btn),
-                    onClick = { studioSheetOpen = true },
+                    text = stringResource(Res.string.remote_plugin_ui_open_btn),
+                    onClick = { pluginPagesSheetOpen = true },
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(start = sp.md, end = sp.md, bottom = sp.md),
                 )
             }
-            if (studioSheetOpen) {
-                RemoteBotStudioSheet(
+            if (pluginPagesSheetOpen) {
+                RemotePluginPagesSheet(
                     hostNodeId = nodeId,
                     hostDisplayName = item.displayName,
-                    actions = remoteBotStudioActions,
-                    onOpenBotChat = onOpenChat,
-                    onDismiss = { studioSheetOpen = false },
+                    actions = remotePluginUiActions,
+                    onDismiss = { pluginPagesSheetOpen = false },
                 )
             }
         }

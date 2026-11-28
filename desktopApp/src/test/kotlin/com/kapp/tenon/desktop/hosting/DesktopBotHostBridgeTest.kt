@@ -229,118 +229,118 @@ class DesktopBotHostBridgeTest {
     }
 
     @Test
-    fun remoteBotStudioEnforcesTrustedOwnerAndRoundTripsCatalogAndRoleCreation() {
-        val dir = Files.createTempDirectory("tenon-remote-studio-")
+    fun remotePluginUiProxyEnforcesTrustedOwnerAndProxiesAnyRegisteredPlugin() {
+        val dir = Files.createTempDirectory("tenon-remote-plugin-ui-")
         val seenTokens = java.util.concurrent.CopyOnWriteArrayList<String>()
-        val createdRoles = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val catalogId = "https://tenon.app/catalogs/relay-v0.9.json"
 
-        val fakeTeamBot = HttpServer.create(InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 0)
-        fakeTeamBot.createContext("/ui/api/state") { ex ->
+        val fakePlugin = HttpServer.create(InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 0)
+        fakePlugin.createContext("/ui/surface") { ex ->
             seenTokens += ex.requestHeaders.getFirst("X-Tenon-UI-Token").orEmpty()
-            val rolesJson = createdRoles.joinToString(",") { id ->
-                """{"roleId":"$id","displayName":"Role $id","title":"Builder","provider":"codex","model":"gpt-5.4","isolation":"worktree"}"""
-            }
-            val body = """{
-                "roles": [$rolesJson],
-                "agentCatalog": [
-                    {"key":"agent-cli::codex","runner":"agent-cli","provider":"codex","label":"Codex","models":[{"id":"gpt-5.4","label":"GPT-5.4"}]}
-                ],
-                "roleTemplates": [
-                    {"templateId":"coder","name":"研发工程师","title":"Coder","description":"Full-stack dev","avatar":24,"category":"dev"}
+            val a2ui = """[
+                {"createSurface":{"surfaceId":"demo-surf","catalogId":"$catalogId","rootId":"root"}},
+                {"updateComponents":{"surfaceId":"demo-surf","components":[
+                    {"id":"root","component":"Column","children":["t1"]},
+                    {"id":"t1","component":"Text","text":"Initial Plugin Page"}
+                ]}}
+            ]""".toByteArray(Charsets.UTF_8)
+            ex.responseHeaders.set("Content-Type", "application/json")
+            ex.sendResponseHeaders(200, a2ui.size.toLong())
+            ex.responseBody.use { it.write(a2ui) }
+        }
+        fakePlugin.createContext("/ui/action") { ex ->
+            seenTokens += ex.requestHeaders.getFirst("X-Tenon-UI-Token").orEmpty()
+            val resp = """{
+                "ok": true,
+                "notice": "Saved by custom-demo-plugin",
+                "a2ui": [
+                    {"createSurface":{"surfaceId":"demo-surf","catalogId":"$catalogId","rootId":"root"}},
+                    {"updateComponents":{"surfaceId":"demo-surf","components":[
+                        {"id":"root","component":"Column","children":["t1"]},
+                        {"id":"t1","component":"Text","text":"Updated Plugin Page"}
+                    ]}}
                 ]
             }""".toByteArray(Charsets.UTF_8)
-            ex.responseHeaders.set("Content-Type", "application/json")
-            ex.sendResponseHeaders(200, body.size.toLong())
-            ex.responseBody.use { it.write(body) }
-        }
-        fakeTeamBot.createContext("/ui/action") { ex ->
-            seenTokens += ex.requestHeaders.getFirst("X-Tenon-UI-Token").orEmpty()
-            val raw = ex.requestBody.readBytes().toString(Charsets.UTF_8)
-            val createdId = if ("apply_role_template:coder" in raw) "coder" else "fe-dev"
-            createdRoles += createdId
-            val resp = """{"ok":true,"notice":"created @$createdId","createdRoleId":"$createdId"}""".toByteArray(Charsets.UTF_8)
             ex.responseHeaders.set("Content-Type", "application/json")
             ex.sendResponseHeaders(200, resp.size.toLong())
             ex.responseBody.use { it.write(resp) }
         }
-        fakeTeamBot.start()
+        fakePlugin.start()
 
         val bridge = DesktopBotHostBridge(
-            hostNodeId = "desk-studio",
+            hostNodeId = "desk-proxy",
             dataDirectory = dir,
             appendToConversation = {},
-            initialOwnerNodeIds = setOf("desk-studio", "owner-phone"),
+            initialOwnerNodeIds = setOf("desk-proxy", "owner-phone"),
         ).start(restoreEnabled = false)
 
         try {
+            // Register an arbitrary plugin ID (zero hardcoding of team-bot or any specific plugin).
             bridge.mcpHost.registerUiEndpoint(
-                pluginId = "team-bot",
-                baseUrl = "http://127.0.0.1:${fakeTeamBot.address.port}",
-                uiToken = "tui_bridge_secret",
+                pluginId = "custom-demo-plugin",
+                baseUrl = "http://127.0.0.1:${fakePlugin.address.port}",
+                pages = listOf(ManifestUiPageSpec(id = "config", title = "Demo Config")),
+                uiToken = "tui_proxy_secret",
             )
 
             // 1. Untrusted peer is strictly denied with zero upstream calls.
-            val denied = bridge.handleRemoteBotStudioRequest(
+            val denied = bridge.handleRemotePluginUiRequest(
                 fromNodeId = "stranger-phone",
-                requestJson = com.kapp.tenon.domain.model.RemoteBotStudioCodec.encodeCatalogRequest(),
+                requestJson = com.kapp.tenon.domain.model.RemotePluginUiCodec.encodeListPagesRequest(),
             )
             assertEquals(false, denied.ok)
             assertEquals(com.kapp.tenon.core.protocol.CodecInvoke.InvokeResultStates.DENIED, denied.status)
             assertTrue(seenTokens.isEmpty())
 
-            // 2. Trusted owner fetches catalog with X-Tenon-UI-Token forwarded.
-            val catReply = bridge.handleRemoteBotStudioRequest(
+            // 2. Trusted owner discovers whatever plugins are installed dynamically.
+            val listReply = bridge.handleRemotePluginUiRequest(
                 fromNodeId = "owner-phone",
-                requestJson = com.kapp.tenon.domain.model.RemoteBotStudioCodec.encodeCatalogRequest(),
+                requestJson = com.kapp.tenon.domain.model.RemotePluginUiCodec.encodeListPagesRequest(),
             )
-            assertTrue(catReply.ok)
-            val (cat, _) = com.kapp.tenon.domain.model.RemoteBotStudioCodec.parseResultCard(catReply.card)
-            assertEquals("desk-studio", cat?.hostNodeId)
-            assertEquals(1, cat?.agents?.size)
-            assertEquals(1, cat?.templates?.size)
-            assertTrue(seenTokens.all { it == "tui_bridge_secret" })
+            assertTrue(listReply.ok)
+            val (resolvedHost, plugins) = com.kapp.tenon.domain.model.RemotePluginUiCodec.parseListPagesCard(listReply.card)
+            assertEquals("desk-proxy", resolvedHost)
+            assertEquals(listOf("custom-demo-plugin"), plugins.map { it.pluginId })
+            assertEquals(listOf("config"), plugins[0].pages.map { it.id })
 
-            // 3. Trusted owner creates a custom role.
-            val createReply = bridge.handleRemoteBotStudioRequest(
+            // 3. Trusted owner fetches generic A2UI surface with X-Tenon-UI-Token forwarded.
+            val surfaceReply = bridge.handleRemotePluginUiRequest(
                 fromNodeId = "owner-phone",
-                requestJson = com.kapp.tenon.domain.model.RemoteBotStudioCodec.encodeCreateRoleRequest(
-                    com.kapp.tenon.domain.model.RemoteBotCreateRoleDraft(
-                        displayName = "Frontend Dev",
-                        description = "Builds UI",
-                        roleId = "fe-dev",
-                        modelKey = "agent-cli::codex::gpt-5.4",
-                    ),
+                requestJson = com.kapp.tenon.domain.model.RemotePluginUiCodec.encodeGetSurfaceRequest("custom-demo-plugin", "config"),
+            )
+            assertTrue(surfaceReply.ok)
+            val rawSurface = com.kapp.tenon.domain.model.RemotePluginUiCodec.extractRawA2uiFromCard(surfaceReply.card)
+            assertTrue(rawSurface != null && "Initial Plugin Page" in rawSurface)
+            assertIs<A2uiParseResult.Valid>(A2uiDocumentParser.parseRaw(rawSurface!!))
+
+            // 4. Trusted owner submits generic A2UI action and receives refreshed surface + notice.
+            val actionReply = bridge.handleRemotePluginUiRequest(
+                fromNodeId = "owner-phone",
+                requestJson = com.kapp.tenon.domain.model.RemotePluginUiCodec.encodeSubmitActionRequest(
+                    pluginId = "custom-demo-plugin",
+                    surfaceId = "demo-surf",
+                    actionId = "save",
+                    dataModel = buildJsonObject { put("k", "v") },
                 ),
             )
-            assertTrue(createReply.ok)
-            val (afterCreate, createdId) = com.kapp.tenon.domain.model.RemoteBotStudioCodec.parseResultCard(createReply.card)
-            assertEquals("fe-dev", createdId)
-            assertEquals(listOf("fe-dev"), afterCreate?.roles?.map { it.roleId })
+            assertTrue(actionReply.ok)
+            assertEquals("Saved by custom-demo-plugin", actionReply.notice)
+            val refreshed = com.kapp.tenon.domain.model.RemotePluginUiCodec.extractRawA2uiFromCard(actionReply.card)
+            assertTrue(refreshed != null && "Updated Plugin Page" in refreshed)
+            assertIs<A2uiParseResult.Valid>(A2uiDocumentParser.parseRaw(refreshed!!))
+            assertTrue(seenTokens.all { it == "tui_proxy_secret" })
 
-            // 4. Trusted owner applies a role template with model override.
-            val tplReply = bridge.handleRemoteBotStudioRequest(
+            // 5. Revoking owner-phone immediately denies subsequent requests.
+            bridge.grants.replaceTrustedOwnerNodes(setOf("desk-proxy"))
+            val afterRevoke = bridge.handleRemotePluginUiRequest(
                 fromNodeId = "owner-phone",
-                requestJson = com.kapp.tenon.domain.model.RemoteBotStudioCodec.encodeApplyTemplateRequest(
-                    templateId = "coder",
-                    modelKey = "agent-cli::codex::gpt-5.4",
-                ),
-            )
-            assertTrue(tplReply.ok)
-            val (afterTpl, tplCreatedId) = com.kapp.tenon.domain.model.RemoteBotStudioCodec.parseResultCard(tplReply.card)
-            assertEquals("coder", tplCreatedId)
-            assertEquals(listOf("fe-dev", "coder"), afterTpl?.roles?.map { it.roleId })
-
-            // 5. Revoking owner-phone immediately denies subsequent studio requests.
-            bridge.grants.replaceTrustedOwnerNodes(setOf("desk-studio"))
-            val afterRevoke = bridge.handleRemoteBotStudioRequest(
-                fromNodeId = "owner-phone",
-                requestJson = com.kapp.tenon.domain.model.RemoteBotStudioCodec.encodeCatalogRequest(),
+                requestJson = com.kapp.tenon.domain.model.RemotePluginUiCodec.encodeListPagesRequest(),
             )
             assertEquals(false, afterRevoke.ok)
             assertEquals(com.kapp.tenon.core.protocol.CodecInvoke.InvokeResultStates.DENIED, afterRevoke.status)
         } finally {
             bridge.close()
-            fakeTeamBot.stop(0)
+            fakePlugin.stop(0)
             dir.toFile().deleteRecursively()
         }
     }

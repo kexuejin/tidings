@@ -2,6 +2,7 @@
 
 package com.kapp.tenon.desktop.hosting
 
+import com.kapp.tenon.bothost.A2uiCardValidator
 import com.kapp.tenon.bothost.BotAutomationScheduler
 import com.kapp.tenon.bothost.BotDeliveredMessage
 import com.kapp.tenon.bothost.BotDeliveryBus
@@ -12,6 +13,7 @@ import com.kapp.tenon.bothost.BotInboundEvent
 import com.kapp.tenon.bothost.BotMessageRouter
 import com.kapp.tenon.bothost.BotMessageSink
 import com.kapp.tenon.bothost.BotRegistry
+import com.kapp.tenon.bothost.BotValidationResult
 import com.kapp.tenon.bothost.InboundDispatchResult
 import com.kapp.tenon.bothost.IncomingChatMessage
 import com.kapp.tenon.bothost.ManagedPluginSupervisor
@@ -22,13 +24,10 @@ import com.kapp.tenon.bothost.RoutedBotDispatch
 import com.kapp.tenon.core.protocol.CodecInvoke
 import com.kapp.tenon.domain.RelayController
 import com.kapp.tenon.domain.model.MessageUi
-import com.kapp.tenon.domain.model.RemoteBotStudioAgentModel
-import com.kapp.tenon.domain.model.RemoteBotStudioAgentProvider
-import com.kapp.tenon.domain.model.RemoteBotStudioCatalog
-import com.kapp.tenon.domain.model.RemoteBotStudioCodec
-import com.kapp.tenon.domain.model.RemoteBotStudioHostReply
-import com.kapp.tenon.domain.model.RemoteBotStudioRole
-import com.kapp.tenon.domain.model.RemoteBotStudioTemplate
+import com.kapp.tenon.domain.model.RemotePluginPageItem
+import com.kapp.tenon.domain.model.RemotePluginUiCodec
+import com.kapp.tenon.domain.model.RemotePluginUiEntry
+import com.kapp.tenon.domain.model.RemotePluginUiHostReply
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -36,9 +35,9 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import java.net.URI
+import java.net.URLEncoder
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
@@ -258,8 +257,8 @@ public class DesktopBotHostBridge private constructor(
                 dataModel = dataModel,
             )
         }
-        controller.onRemoteBotStudioRequest = { fromNodeId, requestJson ->
-            handleRemoteBotStudioRequest(fromNodeId, requestJson)
+        controller.onRemotePluginUiRequest = { fromNodeId, requestJson ->
+            handleRemotePluginUiRequest(fromNodeId, requestJson)
         }
         syncRegisteredBotsTo(controller)
     }
@@ -306,251 +305,205 @@ public class DesktopBotHostBridge private constructor(
         }
         controller.onBotInboundMessage = null
         controller.onBotCardAction = null
-        controller.onRemoteBotStudioRequest = null
+        controller.onRemotePluginUiRequest = null
     }
 
-    private val studioHttp: HttpClient = HttpClient.newBuilder()
+    private val pluginUiHttp: HttpClient = HttpClient.newBuilder()
         .connectTimeout(Duration.ofSeconds(3))
         .build()
-    private val studioJson: Json = Json { ignoreUnknownKeys = true }
+    private val pluginUiJson: Json = Json { ignoreUnknownKeys = true }
 
     /**
-     * Handles cross-device Remote Role Studio RPCs over authenticated `agent-invoke`.
-     * Enforces strict Host Sovereignty: only trusted owner devices (`grants.isTrustedOwner`)
-     * may query provider/model catalogs or create roles on this host.
+     * Plugin-agnostic cross-device A2UI page proxy over authenticated `agent-invoke`.
+     *
+     * - Enforces strict Host Sovereignty: only trusted owner devices (`grants.isTrustedOwner`)
+     *   may list, fetch, or submit actions to installed plugin UI pages on this host.
+     * - Contains zero hardcoded plugin IDs or domain schemas: dynamically discovers whatever
+     *   plugins are currently registered in [McpHostManager.listUiPages] and proxies their
+     *   standard `/ui/surface` and `/ui/action` endpoints with `X-Tenon-UI-Token`.
      */
-    public fun handleRemoteBotStudioRequest(
+    public fun handleRemotePluginUiRequest(
         fromNodeId: String,
         requestJson: String,
-    ): RemoteBotStudioHostReply {
+    ): RemotePluginUiHostReply {
         if (!grants.isTrustedOwner(fromNodeId)) {
-            return RemoteBotStudioHostReply(
+            return RemotePluginUiHostReply(
                 ok = false,
                 status = CodecInvoke.InvokeResultStates.DENIED,
-                error = "Only trusted owner devices can manage roles on this host",
+                error = "Only trusted owner devices can access host plugin pages",
             )
         }
-        val req = RemoteBotStudioCodec.parseRequestObject(requestJson)
-            ?: return RemoteBotStudioHostReply(
+        val req = RemotePluginUiCodec.parseRequestObject(requestJson)
+            ?: return RemotePluginUiHostReply(
                 ok = false,
                 status = CodecInvoke.InvokeResultStates.ERROR,
-                error = "Invalid remote studio JSON request",
+                error = "Invalid remote plugin UI JSON request",
             )
         val op = (req["op"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
-        val baseUrl = mcpHost.resolveUiEndpoint("team-bot")
-            ?: return RemoteBotStudioHostReply(
-                ok = false,
-                status = CodecInvoke.InvokeResultStates.NO_PLUGIN,
-                error = "team-bot plugin is not running on this host",
-            )
-        val uiToken = mcpHost.resolveUiToken("team-bot")
-
         return when (op) {
-            RemoteBotStudioCodec.OP_CATALOG -> {
-                val catalog = fetchCompactedTeamBotCatalog(baseUrl, uiToken)
-                    ?: return RemoteBotStudioHostReply(
-                        ok = false,
-                        status = CodecInvoke.InvokeResultStates.ERROR,
-                        error = "Failed to query team-bot catalog",
-                    )
-                RemoteBotStudioHostReply(
+            RemotePluginUiCodec.OP_LIST_PAGES -> {
+                val entries = mcpHost.listUiPages()
+                    .filter { it.pages.isNotEmpty() }
+                    .map { reg ->
+                        RemotePluginUiEntry(
+                            pluginId = reg.pluginId,
+                            pages = reg.pages.map { p ->
+                                RemotePluginPageItem(
+                                    id = p.id,
+                                    title = p.title.ifBlank { p.id },
+                                    placement = p.placement,
+                                )
+                            },
+                        )
+                    }
+                RemotePluginUiHostReply(
                     ok = true,
                     status = CodecInvoke.InvokeResultStates.DONE,
-                    card = RemoteBotStudioCodec.encodeResultCard(catalog),
+                    card = RemotePluginUiCodec.encodeListPagesCard(hostNodeId, entries),
                 )
             }
-            RemoteBotStudioCodec.OP_CREATE_ROLE -> {
-                val displayName = (req["displayName"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
-                val description = (req["description"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
-                if (displayName.isEmpty() && description.isEmpty()) {
-                    return RemoteBotStudioHostReply(
+
+            RemotePluginUiCodec.OP_GET_SURFACE -> {
+                val pluginId = (req["pluginId"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+                val pageId = (req["pageId"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+                if (pluginId.isEmpty() || pageId.isEmpty()) {
+                    return RemotePluginUiHostReply(
                         ok = false,
                         status = CodecInvoke.InvokeResultStates.ERROR,
-                        error = "displayName or description is required",
+                        error = "pluginId and pageId are required",
                     )
                 }
-                val actionBody = buildJsonObject {
-                    put("surfaceId", "team-bot-studio")
-                    put("actionId", "quick_create_instant")
-                    put(
-                        "dataModel",
-                        buildJsonObject {
-                            put("createKind", "role")
-                            put("quickName", displayName)
-                            put("quickBrief", description)
-                            (req["roleId"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }?.let {
-                                put("quickRoleId", it)
-                            }
-                            (req["basePrompt"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }?.let {
-                                put("quickPrompt", it)
-                            }
-                            (req["modelKey"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }?.let {
-                                put("quickModelKey", it)
-                            }
-                            (req["isolation"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }?.let {
-                                put("quickIsolation", it)
-                            }
-                            (req["avatar"] as? JsonPrimitive)?.intOrNull?.let { put("quickAvatar", it) }
-                        },
+                val baseUrl = mcpHost.resolveUiEndpoint(pluginId)
+                    ?: return RemotePluginUiHostReply(
+                        ok = false,
+                        status = CodecInvoke.InvokeResultStates.NO_PLUGIN,
+                        error = "Plugin '$pluginId' does not expose UI pages on this host",
                     )
-                }
-                val actionRes = postTeamBotAction(baseUrl, uiToken, actionBody)
-                    ?: return RemoteBotStudioHostReply(
+                val uiToken = mcpHost.resolveUiToken(pluginId)
+                val encodedPage = URLEncoder.encode(pageId, Charsets.UTF_8)
+                val builder = HttpRequest.newBuilder()
+                    .uri(URI.create("$baseUrl/ui/surface?page=$encodedPage"))
+                    .timeout(Duration.ofSeconds(6))
+                    .GET()
+                if (!uiToken.isNullOrBlank()) builder.header("X-Tenon-UI-Token", uiToken)
+                val res = runCatching {
+                    pluginUiHttp.send(builder.build(), HttpResponse.BodyHandlers.ofString(Charsets.UTF_8))
+                }.getOrElse { err ->
+                    return RemotePluginUiHostReply(
                         ok = false,
                         status = CodecInvoke.InvokeResultStates.ERROR,
-                        error = "Failed to invoke team-bot create role action",
-                    )
-                val ok = (actionRes["ok"] as? JsonPrimitive)?.booleanOrNull == true
-                val notice = (actionRes["notice"] as? JsonPrimitive)?.contentOrNull
-                val createdRoleId = (actionRes["createdRoleId"] as? JsonPrimitive)?.contentOrNull
-                if (!ok) {
-                    return RemoteBotStudioHostReply(
-                        ok = false,
-                        status = CodecInvoke.InvokeResultStates.ERROR,
-                        error = notice ?: "Role creation rejected by team-bot",
+                        error = err.message ?: "Plugin UI endpoint unreachable",
                     )
                 }
-                val catalog = fetchCompactedTeamBotCatalog(baseUrl, uiToken)
-                RemoteBotStudioHostReply(
-                    ok = true,
-                    status = CodecInvoke.InvokeResultStates.DONE,
-                    notice = notice,
-                    card = catalog?.let { RemoteBotStudioCodec.encodeResultCard(it, createdRoleId = createdRoleId) },
-                )
+                if (res.statusCode() !in 200..299) {
+                    return RemotePluginUiHostReply(
+                        ok = false,
+                        status = CodecInvoke.InvokeResultStates.ERROR,
+                        error = "Plugin UI returned HTTP ${res.statusCode()}",
+                    )
+                }
+                validateAndWrapA2uiResponse(res.body())
             }
-            RemoteBotStudioCodec.OP_APPLY_TEMPLATE -> {
-                val tplId = (req["templateId"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
-                if (tplId.isEmpty()) {
-                    return RemoteBotStudioHostReply(
+
+            RemotePluginUiCodec.OP_SUBMIT_ACTION -> {
+                val pluginId = (req["pluginId"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+                val surfaceId = (req["surfaceId"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+                val actionId = (req["actionId"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+                val dataModel = req["dataModel"] as? JsonObject ?: buildJsonObject {}
+                if (pluginId.isEmpty() || actionId.isEmpty()) {
+                    return RemotePluginUiHostReply(
                         ok = false,
                         status = CodecInvoke.InvokeResultStates.ERROR,
-                        error = "templateId is required",
+                        error = "pluginId and actionId are required",
                     )
                 }
-                val actionBody = buildJsonObject {
-                    put("surfaceId", "team-bot-studio")
-                    put("actionId", "apply_role_template:$tplId")
-                    put(
-                        "dataModel",
-                        buildJsonObject {
-                            (req["modelKey"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }?.let {
-                                put("quickModelKey", it)
-                            }
-                        },
+                val baseUrl = mcpHost.resolveUiEndpoint(pluginId)
+                    ?: return RemotePluginUiHostReply(
+                        ok = false,
+                        status = CodecInvoke.InvokeResultStates.NO_PLUGIN,
+                        error = "Plugin '$pluginId' does not expose UI pages on this host",
                     )
-                }
-                val actionRes = postTeamBotAction(baseUrl, uiToken, actionBody)
-                    ?: return RemoteBotStudioHostReply(
+                val uiToken = mcpHost.resolveUiToken(pluginId)
+                val body = buildJsonObject {
+                    if (surfaceId.isNotEmpty()) put("surfaceId", surfaceId)
+                    put("actionId", actionId)
+                    put("dataModel", dataModel)
+                }.toString()
+                val builder = HttpRequest.newBuilder()
+                    .uri(URI.create("$baseUrl/ui/action"))
+                    .timeout(Duration.ofSeconds(10))
+                    .header("Content-Type", "application/json; charset=utf-8")
+                    .POST(HttpRequest.BodyPublishers.ofString(body, Charsets.UTF_8))
+                if (!uiToken.isNullOrBlank()) builder.header("X-Tenon-UI-Token", uiToken)
+                val res = runCatching {
+                    pluginUiHttp.send(builder.build(), HttpResponse.BodyHandlers.ofString(Charsets.UTF_8))
+                }.getOrElse { err ->
+                    return RemotePluginUiHostReply(
                         ok = false,
                         status = CodecInvoke.InvokeResultStates.ERROR,
-                        error = "Failed to invoke team-bot template action",
-                    )
-                val ok = (actionRes["ok"] as? JsonPrimitive)?.booleanOrNull == true
-                val notice = (actionRes["notice"] as? JsonPrimitive)?.contentOrNull
-                val createdRoleId = (actionRes["createdRoleId"] as? JsonPrimitive)?.contentOrNull
-                if (!ok) {
-                    return RemoteBotStudioHostReply(
-                        ok = false,
-                        status = CodecInvoke.InvokeResultStates.ERROR,
-                        error = notice ?: "Template creation rejected by team-bot",
+                        error = err.message ?: "Plugin UI action unreachable",
                     )
                 }
-                val catalog = fetchCompactedTeamBotCatalog(baseUrl, uiToken)
-                RemoteBotStudioHostReply(
-                    ok = true,
-                    status = CodecInvoke.InvokeResultStates.DONE,
-                    notice = notice,
-                    card = catalog?.let { RemoteBotStudioCodec.encodeResultCard(it, createdRoleId = createdRoleId) },
-                )
+                if (res.statusCode() !in 200..299) {
+                    return RemotePluginUiHostReply(
+                        ok = false,
+                        status = CodecInvoke.InvokeResultStates.ERROR,
+                        error = "Plugin UI action returned HTTP ${res.statusCode()}",
+                    )
+                }
+                validateAndWrapA2uiResponse(res.body())
             }
-            else -> RemoteBotStudioHostReply(
+
+            else -> RemotePluginUiHostReply(
                 ok = false,
                 status = CodecInvoke.InvokeResultStates.ERROR,
-                error = "Unsupported remote studio op: $op",
+                error = "Unsupported remote plugin UI op: $op",
             )
         }
     }
 
-    private fun fetchCompactedTeamBotCatalog(baseUrl: String, uiToken: String?): RemoteBotStudioCatalog? {
-        val builder = HttpRequest.newBuilder()
-            .uri(URI.create("$baseUrl/ui/api/state"))
-            .timeout(Duration.ofSeconds(5))
-            .GET()
-        if (!uiToken.isNullOrBlank()) builder.header("X-Tenon-UI-Token", uiToken)
-        val res = runCatching {
-            studioHttp.send(builder.build(), HttpResponse.BodyHandlers.ofString(Charsets.UTF_8))
-        }.getOrNull() ?: return null
-        if (res.statusCode() !in 200..299) return null
-        val root = runCatching { studioJson.parseToJsonElement(res.body()) as? JsonObject }.getOrNull() ?: return null
-        val roles = (root["roles"] as? JsonArray).orEmpty().mapNotNull { elem ->
-            val o = elem as? JsonObject ?: return@mapNotNull null
-            val roleId = (o["roleId"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
-            if (roleId.isEmpty() || roleId.equals("guide", ignoreCase = true)) return@mapNotNull null
-            RemoteBotStudioRole(
-                roleId = roleId,
-                displayName = (o["displayName"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty().ifEmpty { roleId },
-                title = (o["title"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty(),
-                description = (o["description"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty(),
-                avatar = (o["avatar"] as? JsonPrimitive)?.intOrNull ?: 24,
-                runner = (o["runner"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty(),
-                provider = (o["provider"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty(),
-                model = (o["model"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty(),
-                isolation = (o["isolation"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty().ifEmpty { "worktree" },
+    private fun validateAndWrapA2uiResponse(rawBody: String): RemotePluginUiHostReply {
+        val parsed = runCatching { pluginUiJson.parseToJsonElement(rawBody) }.getOrNull()
+            ?: return RemotePluginUiHostReply(
+                ok = false,
+                status = CodecInvoke.InvokeResultStates.ERROR,
+                error = "Plugin UI returned invalid JSON",
+            )
+        val okField = (parsed as? JsonObject)?.get("ok")?.let { (it as? JsonPrimitive)?.booleanOrNull }
+        val notice = (parsed as? JsonObject)?.get("notice")?.let { (it as? JsonPrimitive)?.contentOrNull }
+        val a2uiArray: JsonArray? = when (parsed) {
+            is JsonArray -> parsed
+            is JsonObject -> parsed["a2ui"] as? JsonArray
+            else -> null
+        }
+        if (okField == false) {
+            return RemotePluginUiHostReply(
+                ok = false,
+                status = CodecInvoke.InvokeResultStates.ERROR,
+                error = notice ?: "Plugin rejected UI action",
             )
         }
-        val agents = (root["agentCatalog"] as? JsonArray).orEmpty().mapNotNull { elem ->
-            val o = elem as? JsonObject ?: return@mapNotNull null
-            val key = (o["key"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
-            val runner = (o["runner"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
-            if (key.isEmpty() || runner.isEmpty()) return@mapNotNull null
-            val models = (o["models"] as? JsonArray).orEmpty().mapNotNull { mElem ->
-                val mo = mElem as? JsonObject ?: return@mapNotNull null
-                val id = (mo["id"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
-                if (id.isEmpty()) return@mapNotNull null
-                val label = (mo["label"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty().ifEmpty { id }
-                RemoteBotStudioAgentModel(id = id, label = label)
-            }
-            RemoteBotStudioAgentProvider(
-                key = key,
-                runner = runner,
-                provider = (o["provider"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty(),
-                label = (o["label"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty().ifEmpty { key },
-                models = models,
+        if (a2uiArray == null) {
+            return RemotePluginUiHostReply(
+                ok = false,
+                status = CodecInvoke.InvokeResultStates.ERROR,
+                error = "Plugin UI response did not contain an A2UI surface",
             )
         }
-        val templates = (root["roleTemplates"] as? JsonArray).orEmpty().mapNotNull { elem ->
-            val o = elem as? JsonObject ?: return@mapNotNull null
-            val tplId = (o["templateId"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
-            if (tplId.isEmpty()) return@mapNotNull null
-            RemoteBotStudioTemplate(
-                templateId = tplId,
-                name = (o["name"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty().ifEmpty { tplId },
-                title = (o["title"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty(),
-                description = (o["description"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty(),
-                avatar = (o["avatar"] as? JsonPrimitive)?.intOrNull ?: 24,
-                category = (o["category"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty(),
+        val check = A2uiCardValidator.validate(a2uiArray)
+        if (check is BotValidationResult.Invalid) {
+            return RemotePluginUiHostReply(
+                ok = false,
+                status = CodecInvoke.InvokeResultStates.ERROR,
+                error = check.message,
             )
         }
-        return RemoteBotStudioCatalog(
-            hostNodeId = hostNodeId,
-            roles = roles,
-            agents = agents,
-            templates = templates,
+        return RemotePluginUiHostReply(
+            ok = true,
+            status = CodecInvoke.InvokeResultStates.DONE,
+            notice = notice,
+            card = buildJsonObject { put("a2ui", a2uiArray) },
         )
-    }
-
-    private fun postTeamBotAction(baseUrl: String, uiToken: String?, body: JsonObject): JsonObject? {
-        val builder = HttpRequest.newBuilder()
-            .uri(URI.create("$baseUrl/ui/action"))
-            .timeout(Duration.ofSeconds(10))
-            .header("Content-Type", "application/json; charset=utf-8")
-            .POST(HttpRequest.BodyPublishers.ofString(body.toString(), Charsets.UTF_8))
-        if (!uiToken.isNullOrBlank()) builder.header("X-Tenon-UI-Token", uiToken)
-        val res = runCatching {
-            studioHttp.send(builder.build(), HttpResponse.BodyHandlers.ofString(Charsets.UTF_8))
-        }.getOrNull() ?: return null
-        if (res.statusCode() !in 200..299) return null
-        return runCatching { studioJson.parseToJsonElement(res.body()) as? JsonObject }.getOrNull()
     }
 
     public fun routeChatMessage(

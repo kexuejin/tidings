@@ -127,11 +127,11 @@ internal interface AgentDomainHost {
     ) -> Unit)?
         get() = null
 
-    /** 跨端可信设备远程角色工作台 RPC 处理器（桌面宿主接入，手机端为 null）。 */
-    val onRemoteBotStudioRequest: (suspend (
+    /** 跨端可信设备通用插件 A2UI 页面代理 RPC 处理器（桌面宿主接入，手机端为 null）。 */
+    val onRemotePluginUiRequest: (suspend (
         fromNodeId: String,
         requestJson: String,
-    ) -> com.kapp.tenon.domain.model.RemoteBotStudioHostReply)?
+    ) -> com.kapp.tenon.domain.model.RemotePluginUiHostReply)?
         get() = null
 }
 
@@ -266,9 +266,9 @@ internal class AgentDomainService(
     ) -> Unit)?
         get() = host.onBotCardAction
 
-    override val onRemoteBotStudioRequest: (suspend (
+    override val onRemotePluginUiRequest: (suspend (
         fromNodeId: String,
         requestJson: String,
-    ) -> com.kapp.tenon.domain.model.RemoteBotStudioHostReply)?
-        get() = host.onRemoteBotStudioRequest
+    ) -> com.kapp.tenon.domain.model.RemotePluginUiHostReply)?
+        get() = host.onRemotePluginUiRequest
 }

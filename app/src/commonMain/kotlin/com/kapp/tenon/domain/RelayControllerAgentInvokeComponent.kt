@@ -13,9 +13,11 @@ import com.kapp.tenon.core.protocol.newId
 import com.kapp.tenon.domain.model.MessageUi
 import com.kapp.tenon.domain.model.NoticeDetail
 import com.kapp.tenon.domain.model.NoticeKind
-import com.kapp.tenon.domain.model.REMOTE_BOT_STUDIO_AGENT_ID
-import com.kapp.tenon.domain.model.RemoteBotStudioCodec
-import com.kapp.tenon.domain.model.RemoteBotStudioResult
+import com.kapp.tenon.domain.model.REMOTE_PLUGIN_UI_AGENT_ID
+import com.kapp.tenon.domain.model.RemotePluginUiCodec
+import com.kapp.tenon.domain.model.RemotePluginUiHostReply
+import com.kapp.tenon.domain.model.RemotePluginUiPagesResult
+import com.kapp.tenon.domain.model.RemotePluginUiSurfaceResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -260,18 +262,65 @@ internal class RelayControllerAgentInvokeComponent(private val host: AgentDomain
         deadlineMs: Long = DEFAULT_INVOKE_DEADLINE_MS,
     ): String? = leases.dispatchDirectInvoke(peerId, agentId, prompt, wsId, convId, deadlineMs)
 
-    private val studioRpcMutex = Mutex()
-    private val pendingStudioRpc = LinkedHashMap<String, Pair<String, CompletableDeferred<RemoteBotStudioResult>>>()
+    private val pluginUiRpcMutex = Mutex()
+    private val pendingPluginUiRpc = LinkedHashMap<String, Pair<String, CompletableDeferred<RemotePluginUiHostReply>>>()
 
-    /** 跨端远程角色工作台 RPC：通过已鉴权的 `agent-invoke` 隧道请求目标宿主并等待回执。 */
-    suspend fun callRemoteBotStudio(
+    suspend fun listRemotePluginUiPages(hostNodeId: String): RemotePluginUiPagesResult {
+        val reply = callRemotePluginUi(hostNodeId, RemotePluginUiCodec.encodeListPagesRequest())
+        val (resolvedHost, plugins) = RemotePluginUiCodec.parseListPagesCard(reply.card)
+        return RemotePluginUiPagesResult(
+            ok = reply.ok,
+            status = reply.status,
+            error = reply.error,
+            hostNodeId = resolvedHost,
+            plugins = plugins,
+        )
+    }
+
+    suspend fun fetchRemotePluginUiSurface(
+        hostNodeId: String,
+        pluginId: String,
+        pageId: String,
+    ): RemotePluginUiSurfaceResult {
+        val reply = callRemotePluginUi(hostNodeId, RemotePluginUiCodec.encodeGetSurfaceRequest(pluginId, pageId))
+        return RemotePluginUiSurfaceResult(
+            ok = reply.ok,
+            status = reply.status,
+            notice = reply.notice,
+            error = reply.error,
+            rawA2uiJson = RemotePluginUiCodec.extractRawA2uiFromCard(reply.card),
+        )
+    }
+
+    suspend fun submitRemotePluginUiAction(
+        hostNodeId: String,
+        pluginId: String,
+        surfaceId: String,
+        actionId: String,
+        dataModel: JsonObject,
+    ): RemotePluginUiSurfaceResult {
+        val reply = callRemotePluginUi(
+            hostNodeId,
+            RemotePluginUiCodec.encodeSubmitActionRequest(pluginId, surfaceId, actionId, dataModel),
+        )
+        return RemotePluginUiSurfaceResult(
+            ok = reply.ok,
+            status = reply.status,
+            notice = reply.notice,
+            error = reply.error,
+            rawA2uiJson = RemotePluginUiCodec.extractRawA2uiFromCard(reply.card),
+        )
+    }
+
+    /** 跨端通用插件 A2UI 代理 RPC：通过已鉴权的 `agent-invoke` 隧道请求目标宿主并等待回执。 */
+    private suspend fun callRemotePluginUi(
         hostNodeId: String,
         requestJson: String,
         timeoutMs: Long = 15_000L,
-    ): RemoteBotStudioResult {
+    ): RemotePluginUiHostReply {
         val target = hostNodeId.trim()
         if (target.isEmpty()) {
-            return RemoteBotStudioResult(
+            return RemotePluginUiHostReply(
                 ok = false,
                 status = com.kapp.tenon.core.protocol.CodecInvoke.InvokeResultStates.ERROR,
                 error = "missing target hostNodeId",
@@ -279,79 +328,70 @@ internal class RelayControllerAgentInvokeComponent(private val host: AgentDomain
         }
         val self = host.state.value.selfNodeId
         if (target == self) {
-            val localHandler = host.onRemoteBotStudioRequest
-                ?: return RemoteBotStudioResult(
+            val localHandler = host.onRemotePluginUiRequest
+                ?: return RemotePluginUiHostReply(
                     ok = false,
                     status = com.kapp.tenon.core.protocol.CodecInvoke.InvokeResultStates.NO_EXECUTOR,
-                    error = "local host does not expose bot studio",
+                    error = "local host does not expose plugin UI proxy",
                 )
-            val reply = runCatching { localHandler.invoke(self, requestJson) }.getOrElse { err ->
-                return RemoteBotStudioResult(
+            return runCatching { localHandler.invoke(self, requestJson) }.getOrElse { err ->
+                RemotePluginUiHostReply(
                     ok = false,
                     status = com.kapp.tenon.core.protocol.CodecInvoke.InvokeResultStates.ERROR,
-                    error = err.message ?: "local studio handler failed",
+                    error = err.message ?: "local plugin UI proxy failed",
                 )
             }
-            val (catalog, createdRoleId) = RemoteBotStudioCodec.parseResultCard(reply.card)
-            return RemoteBotStudioResult(
-                ok = reply.ok,
-                status = reply.status,
-                notice = reply.notice,
-                error = reply.error,
-                createdRoleId = createdRoleId,
-                catalog = catalog,
-            )
         }
-        val rt = host.runtime ?: return RemoteBotStudioResult(
+        val rt = host.runtime ?: return RemotePluginUiHostReply(
             ok = false,
             status = com.kapp.tenon.core.protocol.CodecInvoke.InvokeResultStates.ERROR,
             error = "network runtime is offline",
         )
         val invokeId = newId()
-        val deferred = CompletableDeferred<RemoteBotStudioResult>()
-        studioRpcMutex.withLock {
-            pendingStudioRpc[invokeId] = target to deferred
+        val deferred = CompletableDeferred<RemotePluginUiHostReply>()
+        pluginUiRpcMutex.withLock {
+            pendingPluginUiRpc[invokeId] = target to deferred
         }
         try {
             rt.sendAgentInvoke(
                 peerId = target,
                 invokeId = invokeId,
                 op = com.kapp.tenon.core.protocol.CodecInvoke.InvokeOps.TASK,
-                agentId = REMOTE_BOT_STUDIO_AGENT_ID,
+                agentId = REMOTE_PLUGIN_UI_AGENT_ID,
                 requestedBy = self,
                 deadlineMs = timeoutMs,
                 prompt = requestJson,
                 groupId = null,
             )
             return withTimeoutOrNull(timeoutMs) { deferred.await() }
-                ?: RemoteBotStudioResult(
+                ?: RemotePluginUiHostReply(
                     ok = false,
                     status = com.kapp.tenon.core.protocol.CodecInvoke.InvokeResultStates.TIMEOUT,
                     error = "host did not respond before timeout",
                 )
         } catch (t: Throwable) {
-            return RemoteBotStudioResult(
+            return RemotePluginUiHostReply(
                 ok = false,
                 status = com.kapp.tenon.core.protocol.CodecInvoke.InvokeResultStates.ERROR,
-                error = t.message ?: "failed to send studio request",
+                error = t.message ?: "failed to send plugin UI request",
             )
         } finally {
-            studioRpcMutex.withLock {
-                pendingStudioRpc.remove(invokeId)
+            pluginUiRpcMutex.withLock {
+                pendingPluginUiRpc.remove(invokeId)
             }
         }
     }
 
-    /** 入站结果帧（B → A）：优先匹配远程角色工作台 RPC，否则交给租约表落终态。 */
+    /** 入站结果帧（B → A）：优先匹配跨端插件 UI 代理 RPC，否则交给租约表落终态。 */
     fun handleOnAgentInvokeResult(envelope: Envelope) {
         val p = envelope.payload as? JsonObject
         val invokeId = p?.strField("invokeId")
         if (p != null && invokeId != null) {
             host.scope.launch {
-                val waiter = studioRpcMutex.withLock {
-                    val entry = pendingStudioRpc[invokeId]
+                val waiter = pluginUiRpcMutex.withLock {
+                    val entry = pendingPluginUiRpc[invokeId]
                     if (entry != null && entry.first == envelope.from) {
-                        pendingStudioRpc.remove(invokeId)
+                        pendingPluginUiRpc.remove(invokeId)
                         entry.second
                     } else {
                         null
@@ -363,15 +403,13 @@ internal class RelayControllerAgentInvokeComponent(private val host: AgentDomain
                     val summary = p.strField("summary")
                     val error = p.strField("error")
                     val card = p["card"] as? JsonObject
-                    val (catalog, createdRoleId) = RemoteBotStudioCodec.parseResultCard(card)
                     waiter.complete(
-                        RemoteBotStudioResult(
+                        RemotePluginUiHostReply(
                             ok = ok,
                             status = status,
                             notice = summary,
                             error = error,
-                            createdRoleId = createdRoleId,
-                            catalog = catalog,
+                            card = card,
                         ),
                     )
                 } else {
@@ -418,21 +456,21 @@ internal class RelayControllerAgentInvokeComponent(private val host: AgentDomain
         }
 
         val meta = groupId?.let { g -> host.state.value.settings.groups.firstOrNull { it.groupId == g } }
-        if (meta == null && groupId == null && agentId == REMOTE_BOT_STUDIO_AGENT_ID) {
+        if (meta == null && groupId == null && agentId == REMOTE_PLUGIN_UI_AGENT_ID) {
             if (envelope.from.isEmpty() || requestedBy != envelope.from) {
                 reply(false, com.kapp.tenon.core.protocol.CodecInvoke.InvokeResultStates.DENIED, error = "sender identity mismatch")
                 return
             }
-            val studioHandler = host.onRemoteBotStudioRequest
-            if (studioHandler == null) {
-                reply(false, com.kapp.tenon.core.protocol.CodecInvoke.InvokeResultStates.NO_EXECUTOR, error = "this device does not host bot studio")
+            val uiProxy = host.onRemotePluginUiRequest
+            if (uiProxy == null) {
+                reply(false, com.kapp.tenon.core.protocol.CodecInvoke.InvokeResultStates.NO_EXECUTOR, error = "this device does not host plugin UI proxy")
                 return
             }
-            val res = runCatching { studioHandler.invoke(envelope.from, prompt) }.getOrElse { err ->
+            val res = runCatching { uiProxy.invoke(envelope.from, prompt) }.getOrElse { err ->
                 reply(
                     false,
                     com.kapp.tenon.core.protocol.CodecInvoke.InvokeResultStates.ERROR,
-                    error = (err.message ?: "studio handler failed").take(Limits.AGENT_NOTE),
+                    error = (err.message ?: "plugin UI proxy failed").take(Limits.AGENT_NOTE),
                 )
                 return
             }

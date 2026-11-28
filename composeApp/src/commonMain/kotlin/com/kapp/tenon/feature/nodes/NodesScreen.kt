@@ -201,7 +201,7 @@ fun NodesScreen(
      * 保存按钮不画 —— 而不是给一颗按了不落盘的按钮。
      */
     onSetPeerRemark: ((String, String) -> Unit)? = null,
-    remoteBotStudioActions: RemoteBotStudioActions? = null,
+    remotePluginUiActions: RemotePluginUiActions? = null,
     /**
      * Phase 4 订阅面切片（蓝图 §4.4）：本屏只读这三片。
      *
@@ -324,7 +324,7 @@ fun NodesScreen(
                 onRemovePeer = onRemovePeer,
                 // 同上直通：手动地址的「连接」就在详情页里（判重滤掉了列表里的 mDNS 行）。
                 onReconnectPeer = onReconnectPeer,
-                remoteBotStudioActions = remoteBotStudioActions,
+                remotePluginUiActions = remotePluginUiActions,
                 // 详情页的「最近」要跟着时钟走 —— 时间戳进模型、文案在渲染层算。
                 now = now,
                 modifier = Modifier.weight(1f),
