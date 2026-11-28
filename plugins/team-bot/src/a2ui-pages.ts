@@ -710,6 +710,7 @@ export function buildBoardPageSurface(params: {
   const dataModel: Record<string, unknown> = {
     newTitle: "",
     newPrompt: "",
+    newAfterNeeds: "",
     newTeamId: params.teamFilter || params.teams[0]?.teamId || "",
     newProjectId: params.projectFilter && params.projectFilter !== "__scratch__" ? params.projectFilter : "",
   };
@@ -751,12 +752,13 @@ export function buildBoardPageSurface(params: {
   components.push(
     { id: "nt_proj", component: "Select", label: "目标项目（可选）", bindingPath: "newProjectId", options: projectSelectOpts, defaultValue: dataModel.newProjectId },
     { id: "nt_title", component: "TextInput", label: "任务标题（可选）", bindingPath: "newTitle", placeholder: "例如：新增用户引导卡片与单测" },
+    { id: "nt_after", component: "TextInput", label: "前置依赖（可选，如 N-1）", bindingPath: "newAfterNeeds", placeholder: "等待前置需求完成后自动启动，多个用逗号分隔" },
     { id: "nt_prompt", component: "TextInput", label: "需求描述", bindingPath: "newPrompt", placeholder: "输入详细需求，Leader 将闭环自治调度执行…", multiline: true, minLines: 2 },
     { id: "nt_btns", component: "Row", children: ["nt_run", "nt_queue"] },
     { id: "nt_run", component: "Button", label: "立即派单执行", actionId: "create_and_run_task", tone: "primary" },
     { id: "nt_queue", component: "Button", label: "仅加入待规划", actionId: "create_backlog_task", tone: "default" },
   );
-  compChildren.push("nt_proj", "nt_title", "nt_prompt", "nt_btns");
+  compChildren.push("nt_proj", "nt_title", "nt_after", "nt_prompt", "nt_btns");
   components.push({ id: "composer_col", component: "Collapsible", title: "+ 新建任务（选团队 / 项目直接派单）", defaultExpanded: false, children: compChildren });
   rootChildren.push("composer_col");
 
@@ -788,13 +790,34 @@ export function buildBoardPageSurface(params: {
         const ownerRole = roleById.get(t.roleId);
         const cardKids: string[] = [];
         const metaKids: string[] = [`${pfx}_b`];
-        const badgeText = t.verdict === "READY_TO_MERGE" ? "待人工合并" : t.verdict || `@${t.roleId}`;
+        const badgeText =
+          t.verdict === "READY_TO_MERGE"
+            ? "待人工合并"
+            : t.verdict === "WAITING_DEP"
+              ? "等待前置"
+              : t.verdict === "STALLED"
+                ? "已停滞"
+                : t.verdict === "INTERRUPTED"
+                  ? "重启中断"
+                  : t.verdict || `@${t.roleId}`;
         const badgeTone =
-          t.verdict === "READY_TO_MERGE" ? "warning"
-          : t.verdict === "PASS" || t.verdict === "MERGED" || t.verdict === "DONE" ? "success"
-          : t.verdict?.includes("FAIL") || t.verdict?.includes("HALT") ? "danger"
-          : "muted";
+          t.verdict === "READY_TO_MERGE" || t.verdict === "STALLED" || t.verdict === "INTERRUPTED"
+            ? "warning"
+            : t.verdict === "WAITING_DEP"
+              ? "primary"
+              : t.verdict === "PASS" || t.verdict === "MERGED" || t.verdict === "DONE"
+                ? "success"
+                : t.verdict?.includes("FAIL") || t.verdict?.includes("HALT")
+                  ? "danger"
+                  : "muted";
         components.push({ id: `${pfx}_b`, component: "Badge", label: badgeText, tone: badgeTone });
+        if (t.needCode) {
+          components.push({ id: `${pfx}_nd`, component: "Badge", label: `#${t.needCode}`, tone: "muted" });
+          metaKids.push(`${pfx}_nd`);
+        } else if (t.ticketCode) {
+          components.push({ id: `${pfx}_tk`, component: "Badge", label: `#${t.ticketCode}`, tone: "muted" });
+          metaKids.push(`${pfx}_tk`);
+        }
         if (t.projectName) {
           components.push({ id: `${pfx}_pr`, component: "Badge", label: t.projectName.slice(0, 12), tone: "primary" });
           metaKids.push(`${pfx}_pr`);

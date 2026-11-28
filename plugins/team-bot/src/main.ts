@@ -7,6 +7,7 @@ import { createTeamBotServer, HttpBotSender } from "./bot-server.ts";
 import { HttpMcpClient, type McpConfigFile } from "./mcp-client.ts";
 import { TeamOrchestrator, type TeamConfig } from "./orchestrator.ts";
 import { TeamStateStore } from "./state-store.ts";
+import { DEFAULT_RETRY_DELAYS_MS, DEFAULT_STALL_MINUTES, DEFAULT_SWEEP_INTERVAL_MS } from "./watchdog.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const baseDir = resolve(here, "..");
@@ -19,6 +20,7 @@ const promptsPath = process.env.TEAM_BOT_PROMPTS_FILE ?? join(dataDir, "team-pro
 const projectsPath = process.env.TEAM_BOT_PROJECTS_FILE ?? join(dataDir, "team-projects.json");
 const rosterPath = process.env.TEAM_BOT_ROSTER_FILE ?? join(dataDir, "team-roster.json");
 const avatarsDir = join(dataDir, "avatars");
+const memoryDir = process.env.TEAM_BOT_MEMORY_DIR ?? join(dataDir, "memory");
 const host = process.env.TENON_PLUGIN_HOST ?? process.env.TEAM_BOT_HOST ?? "127.0.0.1";
 const port = Number(process.env.TENON_BOT_PORT ?? process.env.TENON_PLUGIN_PORT ?? process.env.TEAM_BOT_PORT ?? "41301");
 const tenonControlUrl = process.env.TENON_CONTROL_URL ?? "http://127.0.0.1:41100";
@@ -58,6 +60,7 @@ const orchestrator = new TeamOrchestrator({
   startEmptyIfMissing: !process.env.TEAM_BOT_ROLES_FILE,
   promptsFilePath: promptsPath,
   projectsFilePath: projectsPath,
+  memoryDir,
   runners,
   store,
   sender,
@@ -65,18 +68,28 @@ const orchestrator = new TeamOrchestrator({
   reviewSchema,
   generateRoleSchema,
   generateTeamSchema,
+  asyncDispatch: process.env.TEAM_BOT_ASYNC_DISPATCH !== "0",
+  maxConcurrentTickets: Math.max(1, Number(process.env.TEAM_BOT_MAX_CONCURRENT ?? "4") || 4),
+  watchdog: {
+    retryDelaysMs: DEFAULT_RETRY_DELAYS_MS,
+    stallMinutes: DEFAULT_STALL_MINUTES,
+    sweepIntervalMs: DEFAULT_SWEEP_INTERVAL_MS,
+  },
 });
 
 const server = createTeamBotServer(orchestrator, { uiToken: tenonUiToken });
 server.listen(port, host, () => {
   console.log(
-    `[team-bot] listening on http://${host}:${port}/bot/event -> Tenon ${tenonControlUrl} (runners=${runners.listServerIds().join(",")}, roles=${orchestrator.getRosterStore().listCustomRoles().length})`,
+    `[team-bot] listening on http://${host}:${port}/bot/event -> Tenon ${tenonControlUrl} (runners=${runners.listServerIds().join(",")}, roles=${orchestrator.getRosterStore().listCustomRoles().length}, asyncDispatch=${process.env.TEAM_BOT_ASYNC_DISPATCH !== "0"})`,
   );
+  orchestrator.startWatchdog();
   void orchestrator.refreshRunnerCatalog(true);
   void orchestrator.syncBotsToHost();
+  void orchestrator.recoverOnStartup();
 });
 
 const shutdown = () => {
+  orchestrator.stopWatchdog();
   server.close(() => {
     store.close();
     process.exit(0);

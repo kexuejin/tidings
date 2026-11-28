@@ -108,7 +108,7 @@ export class HttpBotSender implements BotSender {
     this.pluginToken = pluginToken;
   }
 
-  async send(message: BotOutboundMessage): Promise<void> {
+  async send(message: BotOutboundMessage): Promise<{ messageId?: string }> {
     const headers: Record<string, string> = { "Content-Type": "application/json" };
     if (this.pluginToken) headers.Authorization = `Bearer ${this.pluginToken}`;
     const response = await fetch(`${this.hostBaseUrl}/v1/bot/send`, {
@@ -119,6 +119,14 @@ export class HttpBotSender implements BotSender {
     if (!response.ok) {
       const detail = await response.text().catch(() => "");
       throw new Error(`POST /v1/bot/send failed (${response.status}): ${detail || response.statusText}`);
+    }
+    try {
+      const ack = (await response.json()) as { messageId?: string };
+      return typeof ack.messageId === "string" && ack.messageId.trim()
+        ? { messageId: ack.messageId.trim() }
+        : {};
+    } catch {
+      return {};
     }
   }
 

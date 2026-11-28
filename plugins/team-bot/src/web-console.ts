@@ -453,6 +453,7 @@ pre.diff .d-hunk{color:var(--pri);font-weight:600}
         <button class="active" data-tab="studio" onclick="switchTab('studio')">智能体与团队</button>
         <button data-tab="board" onclick="switchTab('board')">任务看板</button>
         <button data-tab="projects" onclick="switchTab('projects')">项目</button>
+        <button data-tab="memory" onclick="switchTab('memory')">长期记忆</button>
       </div>
     </div>
     <div class="row">
@@ -465,6 +466,7 @@ pre.diff .d-hunk{color:var(--pri);font-weight:600}
     <div id="view-studio"></div>
     <div id="view-board" class="hidden"></div>
     <div id="view-projects" class="hidden"></div>
+    <div id="view-memory" class="hidden"></div>
   </div>
 </div>
 <div id="overlay-root"></div>
@@ -474,7 +476,7 @@ pre.diff .d-hunk{color:var(--pri);font-weight:600}
 let S = null;
 let lastStateSig = '';
 const initParams = new URLSearchParams(location.search);
-let activeTab = ['studio','board','projects'].includes(initParams.get('tab')) ? initParams.get('tab') : 'studio';
+let activeTab = ['studio','board','projects','memory'].includes(initParams.get('tab')) ? initParams.get('tab') : 'studio';
 let subView = 'home'; // home | create | templates | edit_role | edit_team
 let createKind = 'role'; // role | team
 let popOpen = false;
@@ -496,8 +498,9 @@ let etDraft = { name: '', desc: '', leaderId: '', members: [], maxSteps: 8, maxR
 // Template gallery state
 let tplCat = 'all', tplQuery = '', selTpl = 'dev-delivery';
 
-// Board filters & overlays
+// Board & Memory filters & overlays
 let boardTeamFilter = '', boardProjectFilter = '';
+let memScopeFilter = 'all', memSearchQuery = '';
 let activeTaskDrawerId = '';
 let activeModal = null;
 // activeModal shapes:
@@ -522,7 +525,7 @@ window.__tenonApplyTheme = function(isDark){
   document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
 };
 window.__tenonSetTab = function(tab){
-  if(['studio','board','projects'].includes(tab)) switchTab(tab);
+  if(['studio','board','projects','memory'].includes(tab)) switchTab(tab);
 };
 
 function fmtTime(ts){
@@ -898,6 +901,7 @@ function computeStateSig(data){
     r: (data.roles || []).map(x => [x.roleId, x.displayName, x.avatar, x.avatarUrl, Boolean(x.activeJob)]),
     tm: (data.teams || []).map(x => [x.teamId, x.name, x.maxSteps, (x.memberRoleIds || []).length]),
     pr: (data.projects || []).map(x => [x.id, x.name, x.baseBranch, x.updatedAt]),
+    mem: data.memory ? [data.memory.botNotes, data.memory.teamNotes, data.memory.projectNotes, data.memory.journalEntries, data.memoryDetail?.lastDreamDate || ''] : [],
   });
 }
 
@@ -919,10 +923,11 @@ function render(){
   const scroller = document.getElementById('main-scroll');
   scroller.classList.toggle('split-mode', activeTab === 'studio' && subView === 'templates');
   document.querySelectorAll('.seg button[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === activeTab));
-  ['studio','board','projects'].forEach(k => document.getElementById('view-' + k).classList.toggle('hidden', k !== activeTab));
+  ['studio','board','projects','memory'].forEach(k => document.getElementById('view-' + k).classList.toggle('hidden', k !== activeTab));
   if(activeTab === 'studio') renderStudio();
   else if(activeTab === 'board') renderBoard();
-  else renderProjects();
+  else if(activeTab === 'projects') renderProjects();
+  else renderMemory();
 }
 
 function renderStudio(){
@@ -1393,6 +1398,9 @@ function verdictPillHtml(verdict){
     DONE: ['ok', '已完成'],
     REJECT: ['err', '审查退回'],
     WAITING_HUMAN: ['warn', '待人工确认'],
+    WAITING_DEP: ['info', '等待前置'],
+    STALLED: ['warn', '已停滞'],
+    INTERRUPTED: ['warn', '重启中断'],
     CANCELLED: ['err', '已中止'],
     FAILED: ['err', '执行异常'],
     BUDGET_REACHED: ['warn', '已达步数上限'],
@@ -1464,6 +1472,13 @@ function renderBoard(){
       (activeRunIds.size > 0
         ? '<span class="pill ok"><span class="pulse"></span> ' + activeRunIds.size + ' 个运行中</span>'
         : '<span class="pill">共 ' + filtered.length + ' 项任务</span>') +
+      (S.scheduler
+        ? '<span class="pill">槽位 ' + esc(S.scheduler.activeNormal || 0) + '/' + esc(S.scheduler.maxConcurrent || 4) +
+          ((S.scheduler.activeHuman || 0) > 0 ? ' + 追问专槽' : '') + '</span>'
+        : '') +
+      (S.memory
+        ? '<span class="pill">记忆 ' + esc((S.memory.botNotes || 0) + (S.memory.teamNotes || 0) + (S.memory.projectNotes || 0)) + ' 条</span>'
+        : '') +
     '</div>' +
     '<div class="row">' +
       (doneCount > 0 ? '<button class="btn ghost sm" '+(busy?'disabled':'')+' onclick="confirmClearDoneTasks()">清理已完成 (' + doneCount + ')</button>' : '') +
@@ -1489,6 +1504,8 @@ function renderBoard(){
               '</div>' +
               '<div class="row">' +
                 (isActive ? '<span class="pill ok"><span class="pulse"></span> 执行中</span>' : '') +
+                (t.needCode ? '<span class="pill mono">#' + esc(t.needCode) + '</span>' : '') +
+                (t.ticketCode ? '<span class="pill mono">#' + esc(t.ticketCode) + '</span>' : '') +
                 verdictPillHtml(t.verdict) +
                 (t.projectName ? '<span class="pill info">' + esc(t.projectName) + '</span>' : '') +
                 (t.branch ? '<span class="pill mono">' + esc(t.branch) + '</span>' : '') +
@@ -1572,6 +1589,136 @@ function renderProjects(){
   '</div>';
 }
 
+function openMemoryModal(){
+  activeModal = { kind: 'memory_form', scope: 'team' };
+  renderOverlays();
+  setTimeout(() => { document.getElementById('mf-text')?.focus(); }, 30);
+}
+
+function confirmDeleteMemory(noteId, preview){
+  openConfirm({
+    title: '删除这条长期记忆？',
+    desc: preview,
+    confirmLabel: '确认删除',
+    danger: true,
+    onConfirm: () => { activeModal = null; doAction('team-bot-board', 'memory_del:' + noteId); },
+  });
+}
+
+function renderMemory(){
+  const el = document.getElementById('view-memory');
+  const detail = S.memoryDetail || { counts: {}, bots: {}, teams: {}, projects: {}, journal: [], latestDigest: null, lastDreamDate: null };
+  const q = memSearchQuery.trim().toLowerCase();
+  const matchQ = (str) => !q || String(str || '').toLowerCase().includes(q);
+  const roleMap = Object.fromEntries((S.roles || []).map(r => [r.roleId, r.displayName || r.roleId]));
+  const teamMap = Object.fromEntries((S.teams || []).map(t => [t.teamId, t.name || t.teamId]));
+  const projMap = Object.fromEntries((S.projects || []).map(p => [p.id, p.name || p.id]));
+
+  const renderTier = (scope, label, bucketObj, nameFn) => {
+    const entries = [];
+    for (const [k, list] of Object.entries(bucketObj || {})) {
+      const targetName = nameFn(k);
+      for (const n of (list || [])) {
+        if (matchQ(n.text + ' ' + n.kind + ' ' + targetName + ' ' + k)) {
+          entries.push({ key: k, targetName, note: n });
+        }
+      }
+    }
+    return '<div class="card" style="margin-bottom:14px">' +
+      '<div class="between"><div class="card-title">' + esc(label) + '</div><span class="pill">' + entries.length + ' 条</span></div>' +
+      (entries.length === 0
+        ? '<div style="font-size:12px;color:var(--sub);padding:10px 0">暂无匹配记忆</div>'
+        : entries.map(e =>
+            '<div class="between" style="border-top:1px solid var(--border);padding:8px 0;gap:10px;align-items:flex-start">' +
+              '<div style="flex:1;min-width:0">' +
+                '<div style="font-size:13px;line-height:1.45">' + esc(e.note.text) + '</div>' +
+                '<div class="row" style="margin-top:4px">' +
+                  '<span class="pill info">' + esc(e.targetName) + '</span>' +
+                  '<span class="pill">' + esc(e.note.kind) + '</span>' +
+                  (e.note.pinned ? '<span class="pill pri">置顶保护</span>' : '') +
+                  (e.note.until ? '<span class="pill warn">至 ' + esc(e.note.until) + '</span>' : '') +
+                  '<span class="pill mono">' + esc(e.note.id) + '</span>' +
+                '</div>' +
+              '</div>' +
+              '<div class="row">' +
+                '<button class="btn ghost xs" '+(busy?'disabled':'')+' onclick="doAction(\\'team-bot-board\\',\\'' + (e.note.pinned ? 'memory_unpin:' : 'memory_pin:') + esc(e.note.id) + '\\')">' + (e.note.pinned ? '取消置顶' : '置顶') + '</button>' +
+                '<button class="btn ghost xs" '+(busy?'disabled':'')+' onclick="confirmDeleteMemory(\\'' + esc(e.note.id) + '\\',\\'' + esc(e.note.text.slice(0, 80)) + '\\')">删除</button>' +
+              '</div>' +
+            '</div>'
+          ).join('')) +
+    '</div>';
+  };
+
+  const digestHtml = detail.latestDigest
+    ? '<div class="card" style="margin-bottom:14px">' +
+        '<div class="between"><div class="card-title">✨ 最新团队整理日报（' + esc(detail.latestDigest.date) + '）</div>' +
+        '<span class="pill ok">清理过期 ' + esc(detail.latestDigest.prunedExpired) + ' · 合并重复 ' + esc(detail.latestDigest.mergedDuplicates) + '</span></div>' +
+        '<pre style="margin:6px 0 0;white-space:pre-wrap;font-family:inherit;font-size:12.5px;line-height:1.5;color:var(--fg)">' + esc(detail.latestDigest.summary) + '</pre>' +
+      '</div>'
+    : '';
+
+  const journalItems = (detail.journal || []).filter(j => matchQ(j.title + ' ' + j.summary + ' ' + j.botId + ' ' + j.outcome));
+  const journalHtml = '<div class="card">' +
+    '<div class="between"><div class="card-title">近期任务复盘日志</div><span class="pill">' + journalItems.length + ' 条</span></div>' +
+    (journalItems.length === 0
+      ? '<div style="font-size:12px;color:var(--sub);padding:10px 0">暂无复盘记录（任务完成后自动写入）</div>'
+      : journalItems.slice(0, 20).map(j =>
+          '<div style="border-top:1px solid var(--border);padding:7px 0;font-size:12px">' +
+            '<div class="row"><span class="pill mono">@' + esc(j.botId) + '</span>' +
+              (j.ticketId ? '<span class="pill mono">#' + esc(j.ticketId) + '</span>' : '') +
+              verdictPillHtml(j.outcome) +
+              '<span style="color:var(--sub);margin-left:auto">' + esc(fmtTime(j.at)) + '</span></div>' +
+            '<div style="margin-top:4px;font-weight:500">' + esc(j.title) + '</div>' +
+            '<div style="color:var(--sub);margin-top:2px">' + esc(j.summary) + '</div>' +
+          '</div>'
+        ).join('')) +
+  '</div>';
+
+  el.innerHTML = '<div class="container">' +
+    '<div class="summary-bar">' +
+      '<div class="row">' +
+        '<select class="filter-sel" onchange="memScopeFilter=this.value;renderMemory()">' +
+          '<option value="all" '+(memScopeFilter==='all'?'selected':'')+'>全部作用域</option>' +
+          '<option value="bot" '+(memScopeFilter==='bot'?'selected':'')+'>角色个人记忆</option>' +
+          '<option value="team" '+(memScopeFilter==='team'?'selected':'')+'>团队共享记忆</option>' +
+          '<option value="project" '+(memScopeFilter==='project'?'selected':'')+'>项目记忆</option>' +
+          '<option value="journal" '+(memScopeFilter==='journal'?'selected':'')+'>复盘日志</option>' +
+        '</select>' +
+        '<input class="filter-sel" style="max-width:220px" value="' + esc(memSearchQuery) + '" placeholder="搜索记忆或日志…" oninput="memSearchQuery=this.value;renderMemory()"/>' +
+        (detail.lastDreamDate ? '<span class="pill">上次整理 ' + esc(detail.lastDreamDate) + '</span>' : '') +
+      '</div>' +
+      '<div class="row">' +
+        '<button class="btn sm" '+(busy?'disabled':'')+' onclick="doAction(\\'team-bot-board\\',\\'memory_dream\\')">✨ 立即整理记忆</button>' +
+        '<button class="btn pri sm" onclick="openMemoryModal()">+ 新增记忆</button>' +
+      '</div>' +
+    '</div>' +
+    digestHtml +
+    (memScopeFilter === 'all' || memScopeFilter === 'team' ? renderTier('team', '团队共享记忆（Team）', detail.teams, k => k === 'global' ? '全局团队' : (teamMap[k] || k)) : '') +
+    (memScopeFilter === 'all' || memScopeFilter === 'project' ? renderTier('project', '项目记忆（Project）', detail.projects, k => projMap[k] || k) : '') +
+    (memScopeFilter === 'all' || memScopeFilter === 'bot' ? renderTier('bot', '角色个人记忆（Bot）', detail.bots, k => '@' + k + (roleMap[k] ? ' · ' + roleMap[k] : '')) : '') +
+    (memScopeFilter === 'all' || memScopeFilter === 'journal' ? journalHtml : '') +
+  '</div>';
+}
+
+function submitMemoryForm(){
+  const scope = document.getElementById('mf-scope')?.value || 'team';
+  const scopeKey = document.getElementById('mf-key')?.value || '';
+  const kind = document.getElementById('mf-kind')?.value || 'fact';
+  const until = (document.getElementById('mf-until')?.value || '').trim();
+  const pinned = Boolean(document.getElementById('mf-pin')?.checked);
+  const text = (document.getElementById('mf-text')?.value || '').trim();
+  if(!text){ showToast('请填写记忆内容', 'err'); return; }
+  activeModal = null;
+  doAction('team-bot-board', 'memory_add', {
+    memScope: scope,
+    memScopeKey: scopeKey,
+    memKind: kind,
+    memUntil: until,
+    memPinned: pinned,
+    memText: text,
+  });
+}
+
 function submitCreateTask(dispatchNow){
   const title = (document.getElementById('nt-title')?.value || '').trim();
   const prompt = (document.getElementById('nt-prompt')?.value || '').trim();
@@ -1579,12 +1726,14 @@ function submitCreateTask(dispatchNow){
   const teamId = document.getElementById('nt-team')?.value || '';
   const projectId = document.getElementById('nt-proj')?.value || '';
   const convId = document.getElementById('nt-conv')?.value || '';
+  const afterNeeds = (document.getElementById('nt-after')?.value || '').trim();
   doAction('team-bot-board', dispatchNow ? 'create_and_dispatch_task' : 'create_backlog_task', {
     newTitle: title,
     newPrompt: prompt,
     newTeamId: teamId,
     newProjectId: projectId,
     new_task_conversation: convId,
+    newAfterNeeds: afterNeeds,
   });
 }
 
@@ -1722,6 +1871,7 @@ function renderOverlays(){
               ? groups.map(g => '<option value="group:'+esc(g.groupId)+'">'+esc(g.name)+'</option>').join('')
               : '<option value="group:team-board">看板默认会话</option>') +
           '</select></div>' +
+          '<div class="field"><label>前置依赖（可选，如 N-1, N-2）</label><input id="nt-after" class="field-input" placeholder="等待前置需求全部完成后自动解锁启动"/></div>' +
           '<div class="row" style="justify-content:flex-end;margin-top:4px">' +
             '<button class="btn sm" onclick="activeModal=null;renderOverlays()">取消</button>' +
             '<button class="btn sm" '+(busy?'disabled':'')+' onclick="submitCreateTask(false)">加入待规划</button>' +
@@ -1738,6 +1888,40 @@ function renderOverlays(){
           '<div class="row" style="justify-content:flex-end">' +
             '<button class="btn sm" onclick="activeModal=null;renderOverlays()">取消</button>' +
             '<button class="btn pri sm" '+(busy?'disabled':'')+' onclick="submitReworkTask()">派发返工 <span class="kbd">⌘↩</span></button>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+    } else if(activeModal.kind === 'memory_form'){
+      const scope = activeModal.scope || 'team';
+      const keyOpts = scope === 'bot'
+        ? (S?.roles || []).map(r => '<option value="'+esc(r.roleId)+'">@'+esc(r.roleId)+' ('+esc(r.displayName)+')</option>').join('')
+        : scope === 'project'
+          ? (S?.projects || []).map(p => '<option value="'+esc(p.id)+'">'+esc(p.name)+'</option>').join('')
+          : '<option value="global">全局团队共享</option>' + (S?.teams || []).map(t => '<option value="'+esc(t.teamId)+'">'+esc(t.name)+'</option>').join('');
+      html += '<div class="overlay" onclick="if(event.target===this){activeModal=null;renderOverlays();}">' +
+        '<div class="dialog-box wide" onkeydown="if((event.metaKey||event.ctrlKey)&&event.key===\\'Enter\\'){event.preventDefault();submitMemoryForm();}">' +
+          '<div class="between"><h3>新增长期记忆</h3><button class="btn ghost sm" onclick="activeModal=null;renderOverlays()">✕</button></div>' +
+          '<div class="field-grid">' +
+            '<div class="field"><label>作用域</label><select id="mf-scope" class="field-select" onchange="activeModal.scope=this.value;renderOverlays()">' +
+              '<option value="team" '+(scope==='team'?'selected':'')+'>团队共享（Team）</option>' +
+              '<option value="project" '+(scope==='project'?'selected':'')+'>项目记忆（Project）</option>' +
+              '<option value="bot" '+(scope==='bot'?'selected':'')+'>角色个人（Bot）</option>' +
+            '</select></div>' +
+            '<div class="field"><label>所属对象</label><select id="mf-key" class="field-select">' + (keyOpts || '<option value="">无可选对象</option>') + '</select></div>' +
+          '</div>' +
+          '<div class="field-grid">' +
+            '<div class="field"><label>分类</label><select id="mf-kind" class="field-select">' +
+              '<option value="fact">fact（事实）</option><option value="preference">preference（偏好）</option>' +
+              '<option value="procedure">procedure（流程/命令）</option><option value="lesson">lesson（经验教训）</option>' +
+              '<option value="project">project（项目）</option><option value="person">person（人物）</option>' +
+            '</select></div>' +
+            '<div class="field"><label>有效期（可选 YYYY-MM-DD）</label><input id="mf-until" class="field-input" placeholder="留空表示长期有效"/></div>' +
+          '</div>' +
+          '<div class="field"><label>记忆内容（系统自动拦截密钥/Token/密码）</label><textarea id="mf-text" class="brief-box" style="min-height:80px;margin:0" placeholder="一句自包含的长期事实、规范或经验（≤240字）…"></textarea></div>' +
+          '<label class="row" style="font-size:12.5px;cursor:pointer"><input id="mf-pin" type="checkbox"/> 置顶保护（免受上限淘汰与自动删除）</label>' +
+          '<div class="row" style="justify-content:flex-end;margin-top:6px">' +
+            '<button class="btn sm" onclick="activeModal=null;renderOverlays()">取消</button>' +
+            '<button class="btn pri sm" '+(busy?'disabled':'')+' onclick="submitMemoryForm()">保存记忆 <span class="kbd">⌘↩</span></button>' +
           '</div>' +
         '</div>' +
       '</div>';

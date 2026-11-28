@@ -24,9 +24,33 @@ import {
   normalizeProposedTeam,
 } from "./ai-builder.ts";
 import type { RunnerClient } from "./mcp-client.ts";
+import {
+  extractInlineMemoryHints,
+  TeamMemoryStore,
+  type MemoryKind,
+  type MemoryScope,
+} from "./memory-store.ts";
+import {
+  deriveNeedStatus,
+  findReadyDependentNeeds,
+  parseAfterRefs,
+  wouldCreateNeedCycle,
+  type DerivedNeedState,
+  type NeedRecord,
+} from "./needs.ts";
 import { TeamProjectStore, type ProjectConfig } from "./project-store.ts";
 import { TeamPromptStore } from "./prompt-store.ts";
-import type { TaskLane, TeamStateStore } from "./state-store.ts";
+import type { TaskLane, TeamStateStore, TicketRecord } from "./state-store.ts";
+import { extractTicketPrefix, SlotScheduler, type SlotSchedulerStats } from "./ticket-queue.ts";
+import {
+  checkTicketsForWatchdog,
+  classifyBootTickets,
+  DEFAULT_STALL_MINUTES,
+  DEFAULT_SWEEP_INTERVAL_MS,
+  isTransientError,
+  retryDelayMs,
+  type WatchdogAction,
+} from "./watchdog.ts";
 import {
   AVATAR_ANIMALS,
   AVATAR_COLORS,
@@ -105,7 +129,7 @@ export interface UiActionPayload {
 }
 
 export interface BotSender {
-  send(message: BotOutboundMessage): Promise<void>;
+  send(message: BotOutboundMessage): Promise<{ messageId?: string } | void>;
   syncBots?(bots: BotSyncSpec[]): Promise<void>;
   listGroups?(): Promise<HostGroupSummary[]>;
   seatBotsInGroup?(groupId: string, botIds: string[], action?: "add" | "remove"): Promise<{ ok: boolean; count: number }>;
@@ -148,6 +172,14 @@ export interface TeamConfig {
   turnTimeoutMs: number;
   coordinatorBotId: string;
   roles: Record<string, RoleDefinition>;
+  asyncDispatch?: boolean;
+  maxConcurrentTickets?: number;
+}
+
+export interface WatchdogOptions {
+  retryDelaysMs?: readonly number[];
+  stallMinutes?: number;
+  sweepIntervalMs?: number;
 }
 
 interface ActiveJobRef {
@@ -156,6 +188,7 @@ interface ActiveJobRef {
   runnerServerId: string;
   jobId: string;
   runId?: string;
+  ticketId?: string;
   startedAt: number;
 }
 
@@ -405,6 +438,7 @@ export class TeamOrchestrator {
   private readonly rosterStore: TeamRosterStore;
   private readonly promptStore: TeamPromptStore;
   private readonly projectStore: TeamProjectStore;
+  private readonly memoryStore: TeamMemoryStore;
   private readonly runners: RunnerClient;
   private readonly store: TeamStateStore;
   private readonly sender: BotSender;
@@ -413,8 +447,15 @@ export class TeamOrchestrator {
   private readonly generateRoleSchema?: Record<string, unknown>;
   private readonly generateTeamSchema?: Record<string, unknown>;
   private readonly defaultAgent: DefaultAgentEnv;
+  private readonly asyncDispatch: boolean;
+  private readonly scheduler: SlotScheduler;
+  private readonly ticketRetryDelaysMs: readonly number[];
+  private readonly stallMinutes: number;
+  private readonly sweepIntervalMs: number;
+  private watchdogTimer: ReturnType<typeof setInterval> | null = null;
   private readonly activeJobs = new Map<string, ActiveJobRef[]>();
   private readonly cancelledConversations = new Set<string>();
+  private readonly cancelledTickets = new Set<string>();
   private readonly runnerTargetsCache = new Map<string, DiscoveredRunnerTarget[]>();
   private readonly runnerDefaultSelectionCache = new Map<string, { provider?: string; model?: string }>();
   private hostGroupsCache: HostGroupSummary[] = [];
@@ -439,6 +480,7 @@ export class TeamOrchestrator {
     startEmptyIfMissing?: boolean;
     promptsFilePath?: string;
     projectsFilePath?: string;
+    memoryDir?: string;
     runners: RunnerClient;
     store: TeamStateStore;
     sender: BotSender;
@@ -447,6 +489,9 @@ export class TeamOrchestrator {
     generateRoleSchema?: Record<string, unknown>;
     generateTeamSchema?: Record<string, unknown>;
     defaultAgent?: DefaultAgentEnv;
+    asyncDispatch?: boolean;
+    maxConcurrentTickets?: number;
+    watchdog?: WatchdogOptions;
   }) {
     this.config = params.config;
     this.baseDir = params.baseDir;
@@ -464,6 +509,7 @@ export class TeamOrchestrator {
       storeFilePath: params.promptsFilePath,
     });
     this.projectStore = new TeamProjectStore(params.projectsFilePath);
+    this.memoryStore = new TeamMemoryStore(params.memoryDir ? { dir: params.memoryDir } : {});
     this.runners = params.runners;
     this.store = params.store;
     this.sender = params.sender;
@@ -476,10 +522,198 @@ export class TeamOrchestrator {
       provider: params.defaultAgent?.provider?.trim() || process.env.TENON_DEFAULT_PROVIDER?.trim() || undefined,
       model: params.defaultAgent?.model?.trim() || process.env.TENON_DEFAULT_MODEL?.trim() || undefined,
     };
+    this.asyncDispatch = params.asyncDispatch ?? params.config.asyncDispatch ?? false;
+    this.scheduler = new SlotScheduler({
+      maxConcurrent: params.maxConcurrentTickets ?? params.config.maxConcurrentTickets ?? 4,
+    });
+    this.ticketRetryDelaysMs = params.watchdog?.retryDelaysMs ?? [];
+    this.stallMinutes = params.watchdog?.stallMinutes ?? DEFAULT_STALL_MINUTES;
+    this.sweepIntervalMs = params.watchdog?.sweepIntervalMs ?? DEFAULT_SWEEP_INTERVAL_MS;
     const firstRole = this.rosterStore.listCustomRoles()[0];
     if (firstRole) this.studioSelectedRoleId = firstRole.roleId;
     const firstTeam = this.rosterStore.listTeams()[0];
     if (firstTeam) this.studioSelectedTeamId = firstTeam.teamId;
+  }
+
+  /** Wait until all scheduled background tickets have finished (useful for graceful shutdown and tests). */
+  async waitForIdle(): Promise<void> {
+    await this.scheduler.waitForIdle();
+  }
+
+  getSchedulerStats(): SlotSchedulerStats {
+    return this.scheduler.getStats();
+  }
+
+  startWatchdog(): void {
+    if (this.watchdogTimer) return;
+    const interval = Math.max(1_000, this.sweepIntervalMs);
+    this.watchdogTimer = setInterval(() => {
+      void this.runWatchdogSweep().catch((err) => {
+        console.error("[team-bot] watchdog sweep error:", err instanceof Error ? err.message : String(err));
+      });
+    }, interval);
+    this.watchdogTimer.unref?.();
+  }
+
+  stopWatchdog(): void {
+    if (!this.watchdogTimer) return;
+    clearInterval(this.watchdogTimer);
+    this.watchdogTimer = null;
+  }
+
+  /** Deterministic watchdog sweep: nudges quiet working tickets once, marks stalled on second quiet window. */
+  async runWatchdogSweep(now = Date.now()): Promise<WatchdogAction[]> {
+    const working = this.store.listTickets({ stages: ["working"], limit: 100 });
+    const liveTicketIds = new Set<string>();
+    for (const jobs of this.activeJobs.values()) {
+      for (const j of jobs) {
+        if (j.ticketId) liveTicketIds.add(j.ticketId);
+      }
+    }
+    const actions = checkTicketsForWatchdog(
+      working.map((t) => ({
+        ticketId: t.ticketId,
+        stage: t.stage,
+        hasLiveJob: liveTicketIds.has(t.ticketId),
+        createdAt: t.createdAt,
+        startedAt: t.startedAt,
+        lastEventAt: t.lastEventAt,
+        lastHumanAt: t.lastHumanAt,
+        nudgedAt: t.nudgedAt,
+        stalledAt: t.stalledAt,
+        endedAt: t.endedAt,
+      })),
+      { stallMinutes: this.stallMinutes },
+      now,
+    );
+
+    for (const action of actions) {
+      const ticket = this.store.getTicket(action.ticketId);
+      if (!ticket) continue;
+      if (action.kind === "nudge") {
+        this.store.updateTicket(ticket.ticketId, { nudgedAt: now });
+        this.store.updateTaskRun(
+          ticket.runId,
+          { summary: `#${ticket.ticketId} 已静默 ${action.quietMinutes} 分钟，看门狗已标记催办。` },
+          { at: now, actor: "watchdog", summary: `静默 ${action.quietMinutes} 分钟，触发催办提醒` },
+        );
+        await this.emit(
+          ticket.requesterBotId === "user" ? ticket.workerBotId : ticket.requesterBotId,
+          ticket.conversationId,
+          `⏰ 任务 \`#${ticket.ticketId}\`（\`@${ticket.workerBotId}\` · ${ticket.title}）已静默 ${action.quietMinutes} 分钟。可引用此消息或发送 \`${ticket.ticketId} 继续\` 追问，或发送 \`/stop ${ticket.ticketId}\` 中止。`,
+          ticket.replyToMessageId,
+          `watchdog-nudge:${ticket.ticketId}:${now}`,
+          { ticketId: ticket.ticketId, runId: ticket.runId },
+        );
+      } else if (action.kind === "stall") {
+        this.store.updateTicket(ticket.ticketId, {
+          stage: "stalled",
+          stalledAt: now,
+          summary: `静默超时（${action.quietMinutes} 分钟未响应），已标记为停滞。`,
+        });
+        this.store.updateTaskRun(
+          ticket.runId,
+          {
+            lane: "review",
+            verdict: "STALLED",
+            summary: `#${ticket.ticketId} 静默超时，已标记停滞，等待人工处理。`,
+          },
+          { at: now, actor: "watchdog", summary: `催办后仍静默 ${action.quietMinutes} 分钟，标记 STALLED` },
+        );
+        await this.emit(
+          ticket.requesterBotId === "user" ? ticket.workerBotId : ticket.requesterBotId,
+          ticket.conversationId,
+          `⚠️ 任务 \`#${ticket.ticketId}\`（\`@${ticket.workerBotId}\` · ${ticket.title}）催办后仍超过 ${action.quietMinutes} 分钟无响应，已标记为 **STALLED**。回复 \`${ticket.ticketId} 继续\` 可直接恢复，或发送 \`/stop ${ticket.ticketId}\` 关闭。`,
+          ticket.replyToMessageId,
+          `watchdog-stall:${ticket.ticketId}:${now}`,
+          { ticketId: ticket.ticketId, runId: ticket.runId },
+        );
+      }
+    }
+    if (this.memoryStore.shouldRunDailyDream(now)) {
+      this.memoryStore.consolidateDaily({ now });
+    }
+    return actions;
+  }
+
+  /**
+   * Startup crash/restart recovery:
+   * - Tickets still in `queued` are re-enqueued into the SlotScheduler automatically.
+   * - Tickets left in `working` before restart are marked `stalled` (INTERRUPTED) with a
+   *   clear recovery prompt so users can reply `#T-N 继续` to resume in the same session.
+   */
+  async recoverOnStartup(): Promise<{ requeued: string[]; interrupted: string[] }> {
+    const open = this.store.listTickets({ stages: ["queued", "working"], limit: 100 });
+    const plan = classifyBootTickets(open);
+    const now = Date.now();
+
+    for (const tid of plan.interruptedIds) {
+      const ticket = this.store.getTicket(tid);
+      if (!ticket) continue;
+      this.store.updateTicket(tid, {
+        stage: "stalled",
+        stalledAt: now,
+        summary: "服务重启时任务正在执行中，已暂停并保留上下文。",
+      });
+      this.store.updateTaskRun(
+        ticket.runId,
+        {
+          lane: "review",
+          verdict: "INTERRUPTED",
+          summary: `#${tid} 因服务重启中断，回复 \`${tid} 继续\` 可恢复执行。`,
+        },
+        { at: now, actor: "watchdog", summary: "服务重启恢复：标记中断并保留会话上下文" },
+      );
+      await this.emit(
+        ticket.requesterBotId === "user" ? ticket.workerBotId : ticket.requesterBotId,
+        ticket.conversationId,
+        `🔄 检测到服务重启前有在途任务 \`#${tid}\`（\`@${ticket.workerBotId}\` · ${ticket.title}）已暂停。回复 \`${tid} 继续\` 可在原会话/分支上接着执行，或 \`/stop ${tid}\` 关闭。`,
+        ticket.replyToMessageId,
+        `boot-recover:${tid}:${now}`,
+        { ticketId: tid, runId: ticket.runId },
+      ).catch(() => {});
+    }
+
+    for (const tid of plan.requeueIds) {
+      const ticket = this.store.getTicket(tid);
+      if (!ticket) continue;
+      const worker = this.rosterStore.getRole(ticket.workerBotId);
+      if (!worker) {
+        this.store.updateTicket(tid, {
+          stage: "failed",
+          endedAt: now,
+          lastError: `Role @${ticket.workerBotId} no longer exists after restart`,
+        });
+        continue;
+      }
+      const proj = ticket.projectId
+        ? this.projectStore.getById(ticket.projectId)
+        : ticket.projectPath
+          ? this.projectStore.getByPath(ticket.projectPath)
+          : null;
+      const target = this.toProjectTarget(proj, ticket.projectPath);
+      this.store.updateTaskRun(
+        ticket.runId,
+        { lane: "developing", summary: `#${tid} 重启后自动重新排队执行…` },
+        { at: now, actor: "watchdog", summary: "服务重启恢复：自动重新入队执行" },
+      );
+      void this.scheduler.schedule(
+        tid,
+        async () => {
+          await this.runDirectTicketExecution({
+            ticket,
+            worker,
+            target,
+            promptText: ticket.prompt,
+            replyToMessageId: ticket.replyToMessageId,
+            keySeed: `boot-requeue:${tid}`,
+          });
+        },
+        "normal",
+      );
+    }
+
+    return { requeued: plan.requeueIds, interrupted: plan.interruptedIds };
   }
 
   getRosterStore(): TeamRosterStore {
@@ -488,6 +722,10 @@ export class TeamOrchestrator {
 
   getProjectStore(): TeamProjectStore {
     return this.projectStore;
+  }
+
+  getMemoryStore(): TeamMemoryStore {
+    return this.memoryStore;
   }
 
   /** Pushes current live bot roster (@guide + all custom roles with avatars) to Tenon BotGateway. */
@@ -500,6 +738,8 @@ export class TeamOrchestrator {
       { name: "bots", description: "查看角色与模型状态" },
       { name: "projects", description: "查看可用项目与别名" },
       { name: "status", description: "查看运行中任务" },
+      { name: "need", description: "管理需求卡与前置依赖" },
+      { name: "memory", description: "查看或管理 3 层长期记忆" },
       { name: "new", description: "重置当前会话线程" },
       { name: "stop", description: "中断当前运行任务" },
     ];
@@ -816,6 +1056,11 @@ export class TeamOrchestrator {
       runners: this.runners.listServerIds(),
       agentCatalog: this.getUnifiedAgentCatalog(),
       activeJobs: runningJobs,
+      scheduler: this.scheduler.getStats(),
+      tickets: this.store.listTickets({ limit: 40 }),
+      needs: this.listNeedsWithStatus(),
+      memory: this.memoryStore.getSummaryCounts(),
+      memoryDetail: this.memoryStore.getFullSnapshot(),
       avatarAnimals: AVATAR_ANIMALS,
       avatarColors: AVATAR_COLORS,
       templates: TEAM_TEMPLATES.map((t) => ({
@@ -1821,17 +2066,41 @@ export class TeamOrchestrator {
       const conversationId = String(data.new_task_conversation ?? "").trim() || knownConvs[0] || "group:team-board";
       const rawProjId = String(data.newProjectId ?? data.new_task_project ?? "").trim();
       const chosenProject = rawProjId ? this.projectStore.matchReference(rawProjId) : null;
+      const rawAfter = String(data.newAfterNeeds ?? data.afterNeeds ?? "").trim();
+      const afterResolved = this.resolveAfterNeedRefs(parseAfterRefs(rawAfter));
+      if (!afterResolved.ok) {
+        this.lastUiNotice = afterResolved.error;
+        return { ok: false, notice: this.lastUiNotice, a2ui: this.getUiSurface("board") };
+      }
+
       const resolved = this.resolveRoleExecution(roleProfile);
       const runId = `task-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
       const autoDispatch = actionId === "create_and_dispatch_task" || actionId === "create_and_run_task" || data.autoStart === true;
 
+      const need = this.store.createNeed({
+        conversationId,
+        title: title || summarizeTitle(fullPrompt),
+        description: fullPrompt,
+        teamId: team?.teamId ?? null,
+        projectId: chosenProject?.id ?? null,
+        projectName: chosenProject?.name ?? null,
+        projectPath: chosenProject?.path ?? null,
+        startWithRoleId: roleProfile.roleId,
+        afterNeedIds: afterResolved.needIds,
+        runIds: [runId],
+        autoStart: autoDispatch || afterResolved.needIds.length > 0,
+      });
+      const derived = this.deriveSingleNeedStatus(need);
+      const isBlockedByDeps = derived.status === "blocked";
+
       this.store.createTaskRun({
         runId,
+        needCode: need.cardKey,
         conversationId,
         title: title || summarizeTitle(fullPrompt),
         prompt: fullPrompt,
         roleId: roleProfile.roleId,
-        lane: autoDispatch ? "developing" : "backlog",
+        lane: autoDispatch && !isBlockedByDeps ? "developing" : "backlog",
         maxHops: this.config.maxHops,
         modelLabel: resolved.displayLabel,
         teamId: team?.teamId ?? null,
@@ -1839,16 +2108,23 @@ export class TeamOrchestrator {
         projectId: chosenProject?.id ?? null,
         projectName: chosenProject?.name ?? null,
         projectPath: chosenProject?.path ?? null,
-        summary: autoDispatch
-          ? `已从看板派单给 @${roleProfile.roleId}${chosenProject ? `（项目：${chosenProject.name}）` : ""}，正在启动…`
-          : `已录入待规划队列，等待 @${roleProfile.roleId} 拆解派单。`,
+        summary: isBlockedByDeps
+          ? `等待前置需求 ${derived.waitingOnNeedIds.map((id) => `#${id}`).join(", ")} 完成后自动启动。`
+          : autoDispatch
+            ? `已从看板派单给 @${roleProfile.roleId}${chosenProject ? `（项目：${chosenProject.name}）` : ""}，正在启动…`
+            : `已录入待规划队列，等待 @${roleProfile.roleId} 拆解派单。`,
       });
+      if (isBlockedByDeps) {
+        this.store.updateTaskRun(runId, { verdict: "WAITING_DEP" });
+      }
 
-      if (autoDispatch) {
+      if (isBlockedByDeps) {
+        this.lastUiNotice = `已创建依赖需求 #${need.cardKey}，等待 ${derived.waitingOnNeedIds.map((id) => `#${id}`).join(", ")} 完成后自动启动`;
+      } else if (autoDispatch) {
         void this.launchKanbanTask(runId);
-        this.lastUiNotice = `已新建并派单：${title || summarizeTitle(fullPrompt)}`;
+        this.lastUiNotice = `已新建并派单（#${need.cardKey}）：${title || summarizeTitle(fullPrompt)}`;
       } else {
-        this.lastUiNotice = `已加入待规划队列：${title || summarizeTitle(fullPrompt)}`;
+        this.lastUiNotice = `已加入待规划队列（#${need.cardKey}）：${title || summarizeTitle(fullPrompt)}`;
       }
       return { ok: true, notice: this.lastUiNotice, a2ui: this.getUiSurface("board") };
     }
@@ -1888,6 +2164,11 @@ export class TeamOrchestrator {
         { lane: "done", verdict: "APPROVED", finishedAt: Date.now(), summary: "人工确认并归档（未自动合并主分支）。" },
         { at: Date.now(), actor: "人工", summary: "确认通过并归档" },
       );
+      const linkedNeed = this.store.findNeedByRunId(runId);
+      if (linkedNeed && !linkedNeed.closedOutcome) {
+        this.store.updateNeed(linkedNeed.needId, { closedOutcome: "done" });
+      }
+      await this.triggerUnblockedDependentNeeds();
       this.lastUiNotice = `已确认归档：${task.title}`;
       return { ok: true, notice: this.lastUiNotice, a2ui: this.getUiSurface("board") };
     }
@@ -1918,11 +2199,27 @@ export class TeamOrchestrator {
       const runId = actionId.includes(":") ? actionId.slice("stop_task:".length).trim() : String(data.runId ?? "").trim();
       const task = this.store.getTaskRun(runId);
       if (!task) return { ok: false, notice: "未找到对应任务", a2ui: this.getUiSurface("board") };
-      this.cancelledConversations.add(task.conversationId);
-      for (const j of [...(this.activeJobs.get(task.conversationId) ?? [])]) {
+      const ticket = this.store.findTicketByRunId(runId);
+      if (ticket) {
+        this.cancelledTickets.add(ticket.ticketId);
+        this.scheduler.cancelQueued(ticket.ticketId);
+        this.store.updateTicket(ticket.ticketId, {
+          stage: "stopped",
+          endedAt: Date.now(),
+          summary: "已在看板手动中止。",
+        });
+      }
+      const convJobs = this.activeJobs.get(task.conversationId) ?? [];
+      const matching = convJobs.filter(
+        (j) => j.runId === runId || (ticket && j.ticketId === ticket.ticketId),
+      );
+      for (const j of matching) {
         await this.runners.callTool(j.runnerServerId, "runner_cancel_job", { jobId: j.jobId }, 5000).catch(() => {});
       }
-      this.activeJobs.delete(task.conversationId);
+      const remaining = convJobs.filter((j) => !matching.includes(j));
+      if (remaining.length === 0) this.activeJobs.delete(task.conversationId);
+      else this.activeJobs.set(task.conversationId, remaining);
+
       this.store.updateTaskRun(
         runId,
         { lane: "done", verdict: "CANCELLED", finishedAt: Date.now(), summary: "已在看板手动中止。" },
@@ -1935,6 +2232,68 @@ export class TeamOrchestrator {
     if (actionId === "clear_done_tasks") {
       const cleared = this.store.clearDoneTaskRuns();
       this.lastUiNotice = cleared > 0 ? `已清理 ${cleared} 条已完成任务` : "没有可清理的已完成任务";
+      return { ok: true, notice: this.lastUiNotice, a2ui: this.getUiSurface("board") };
+    }
+
+    // --- P3 Visual Memory Tab UI Actions ---
+    if (actionId === "memory_add") {
+      const rawScope = String(data.memScope ?? "team").trim().toLowerCase();
+      const scope: MemoryScope =
+        rawScope === "bot" || rawScope === "project" ? rawScope : "team";
+      const scopeKey = String(data.memScopeKey ?? "").trim() ||
+        (scope === "bot"
+          ? this.rosterStore.listCustomRoles()[0]?.roleId || GUIDE_BOT_ID
+          : scope === "team"
+            ? this.rosterStore.listTeams()[0]?.teamId || "global"
+            : this.projectStore.listProjects()[0]?.id || "");
+      const text = String(data.memText ?? "").trim();
+      const kind = String(data.memKind ?? "fact").trim() as MemoryKind;
+      const until = String(data.memUntil ?? "").trim() || null;
+      const pinned = data.memPinned === true;
+      if (!scopeKey) {
+        this.lastUiNotice = "请先选择记忆所属对象（角色 / 团队 / 项目）";
+        return { ok: false, notice: this.lastUiNotice, a2ui: this.getUiSurface("board") };
+      }
+      const added = this.memoryStore.addNote(scope, scopeKey, {
+        text,
+        kind,
+        until,
+        pinned,
+        source: "manual",
+      });
+      if (!added.ok) {
+        this.lastUiNotice =
+          added.reason === "secret_detected"
+            ? "已拦截：检测到疑似密钥/Token/密码，长期记忆禁止保存敏感凭据"
+            : added.reason === "duplicate"
+              ? "该条记忆已存在，无需重复保存"
+              : "记忆内容不能为空";
+        return { ok: false, notice: this.lastUiNotice, a2ui: this.getUiSurface("board") };
+      }
+      this.lastUiNotice = `已写入 ${scope} 记忆（${added.note.id}）`;
+      return { ok: true, notice: this.lastUiNotice, a2ui: this.getUiSurface("board") };
+    }
+
+    if (actionId.startsWith("memory_pin:") || actionId.startsWith("memory_unpin:")) {
+      const isPin = actionId.startsWith("memory_pin:");
+      const noteId = actionId.slice(isPin ? "memory_pin:".length : "memory_unpin:".length).trim();
+      const updated = this.memoryStore.setPinned(noteId, isPin);
+      this.lastUiNotice = updated
+        ? (isPin ? `已置顶保护记忆 ${noteId}` : `已取消置顶记忆 ${noteId}`)
+        : `未找到记忆 ${noteId}`;
+      return { ok: Boolean(updated), notice: this.lastUiNotice, a2ui: this.getUiSurface("board") };
+    }
+
+    if (actionId.startsWith("memory_del:")) {
+      const noteId = actionId.slice("memory_del:".length).trim();
+      const removed = this.memoryStore.removeNoteById(noteId, { force: true });
+      this.lastUiNotice = removed.ok ? `已删除记忆 ${noteId}` : `未找到记忆 ${noteId}`;
+      return { ok: removed.ok, notice: this.lastUiNotice, a2ui: this.getUiSurface("board") };
+    }
+
+    if (actionId === "memory_dream") {
+      const report = this.memoryStore.consolidateDaily({ force: true });
+      this.lastUiNotice = `记忆整理完成（${report.date}）：清理过期 ${report.prunedExpired} 条 · 合并重复 ${report.mergedDuplicates} 条`;
       return { ok: true, notice: this.lastUiNotice, a2ui: this.getUiSurface("board") };
     }
 
@@ -1968,7 +2327,22 @@ export class TeamOrchestrator {
       { at: Date.now(), actor: "人工", summary: merged.detail },
     );
     const speaker = task.teamId ? (this.rosterStore.getTeam(task.teamId)?.leaderRoleId ?? GUIDE_BOT_ID) : this.defaultSpeakerId();
+    this.recordPostTaskReflection({
+      botId: speaker,
+      teamId: task.teamId,
+      projectId: task.projectId,
+      ticketId: task.ticketCode,
+      runId,
+      title: task.title,
+      summary: merged.detail,
+      outcome: "MERGED",
+    });
     await this.emit(speaker, task.conversationId, `人工验收通过，${merged.detail}（任务：${task.title}）。`, null, `merge:${runId}:${Date.now()}`).catch(() => {});
+    const linkedNeed = this.store.findNeedByRunId(runId);
+    if (linkedNeed && !linkedNeed.closedOutcome) {
+      this.store.updateNeed(linkedNeed.needId, { closedOutcome: "done" });
+    }
+    await this.triggerUnblockedDependentNeeds();
     return { ok: true, notice: merged.detail };
   }
 
@@ -2068,10 +2442,34 @@ export class TeamOrchestrator {
     let explicitProject: ProjectConfig | null = hashHit?.project ?? null;
     const effectiveText = hashHit ? hashHit.cleanedText : text;
 
+    // P1: Direct Ticket routing — check explicit leading "#T-12 ..." / "T-12 ..." or quoted message anchor.
+    const ticketPrefix = extractTicketPrefix(effectiveText);
+    let anchoredTicket: TicketRecord | null = null;
+    let followUpText = effectiveText;
+    if (ticketPrefix) {
+      const candidate = this.store.getTicket(ticketPrefix.ticketId);
+      if (candidate && candidate.conversationId === event.conversationId) {
+        anchoredTicket = candidate;
+        followUpText = ticketPrefix.rest || effectiveText;
+      }
+    }
+    if (!anchoredTicket && event.replyToMessageId) {
+      const anchor = this.store.findAnchorByMessageId(event.replyToMessageId);
+      if (anchor?.ticketId && anchor.conversationId === event.conversationId) {
+        anchoredTicket = this.store.getTicket(anchor.ticketId);
+      } else if (anchor?.runId && anchor.conversationId === event.conversationId) {
+        anchoredTicket = this.store.findTicketByRunId(anchor.runId);
+      }
+    }
+
     if (!explicitProject && event.replyToMessageId) {
       const replied = this.store.findTurnByMessageId(event.replyToMessageId);
       if (replied?.projectId) explicitProject = this.projectStore.getById(replied.projectId);
       else if (replied?.projectPath) explicitProject = this.projectStore.getByPath(replied.projectPath);
+      if (!anchoredTicket && replied?.taskRunId) {
+        const byRun = this.store.findTicketByRunId(replied.taskRunId);
+        if (byRun && byRun.conversationId === event.conversationId) anchoredTicket = byRun;
+      }
     }
 
     this.store.recordConversationTurn({
@@ -2079,9 +2477,10 @@ export class TeamOrchestrator {
       messageId: event.messageId,
       sender: "user",
       text,
-      projectId: explicitProject?.id ?? null,
-      projectName: explicitProject?.name ?? null,
-      projectPath: explicitProject?.path ?? null,
+      projectId: explicitProject?.id ?? anchoredTicket?.projectId ?? null,
+      projectName: explicitProject?.name ?? anchoredTicket?.projectName ?? null,
+      projectPath: explicitProject?.path ?? anchoredTicket?.projectPath ?? null,
+      taskRunId: anchoredTicket?.runId ?? null,
     });
 
     const ledTeam = this.rosterStore.findTeamByLeader(role.roleId);
@@ -2107,6 +2506,19 @@ export class TeamOrchestrator {
         return;
       }
     }
+
+    // Route follow-up replies directly into the referenced Ticket's isolated worker session (bypasses Leader).
+    const canRouteToAnchoredTicket =
+      anchoredTicket !== null &&
+      !role.isBuiltinGuide &&
+      (Boolean(ticketPrefix) ||
+        role.roleId === anchoredTicket.workerBotId ||
+        role.roleId === anchoredTicket.requesterBotId);
+    if (canRouteToAnchoredTicket && anchoredTicket) {
+      await this.handleTicketFollowUp(event, anchoredTicket, followUpText, explicitProject);
+      return;
+    }
+
     if (role.isBuiltinGuide || ledTeam) {
       await this.runLeaderOrGuideFlow(event, role, ledTeam, effectiveText, undefined, explicitProject);
     } else {
@@ -2359,17 +2771,81 @@ export class TeamOrchestrator {
 
       case "status": {
         const active = this.activeJobs.get(event.conversationId) ?? [];
+        const stats = this.scheduler.getStats();
+        const openTickets = this.store.listTickets({
+          conversationId: event.conversationId,
+          stages: ["queued", "working", "question", "stalled"],
+          limit: 10,
+        });
         const lines = [
           `**Team Bot 状态**`,
           `- 团队数：${this.rosterStore.listTeams().length} · 自定义角色数：${this.rosterStore.listCustomRoles().length}`,
-          `- 运行中任务：${active.length > 0 ? active.map((j) => `@${j.botId}(${j.jobId})`).join(", ") : "无"}`,
+          `- 并发槽位：普通 ${stats.activeNormal}/${stats.maxConcurrent}（排队 ${stats.queuedNormal}）· 人类追问专槽 ${stats.activeHuman}/1（排队 ${stats.queuedHuman}）`,
+          `- 运行中任务：${active.length > 0 ? active.map((j) => `${j.ticketId ? `#${j.ticketId} ` : ""}@${j.botId}(${j.jobId})`).join(", ") : "无"}`,
+          ...(openTickets.length > 0
+            ? [
+                `- 进行中工单：`,
+                ...openTickets.map(
+                  (t) => `  - \`#${t.ticketId}\` [${t.stage}] \`@${t.workerBotId}\` · ${t.title}`,
+                ),
+              ]
+            : []),
         ];
         await this.emit(replyBot, event.conversationId, lines.join("\n"), event.messageId, `${event.eventId}:status`);
         return;
       }
 
       case "stop": {
+        const targetTicketArg = args[0]?.trim().replace(/^#/, "").toUpperCase() ?? "";
+        if (/^T-\d+$/.test(targetTicketArg)) {
+          const targetTicket = this.store.getTicket(targetTicketArg);
+          if (!targetTicket || targetTicket.conversationId !== event.conversationId) {
+            await this.emit(replyBot, event.conversationId, `未找到本会话的工单 \`#${targetTicketArg}\`。`, event.messageId, `${event.eventId}:stop-missing`);
+            return;
+          }
+          this.cancelledTickets.add(targetTicket.ticketId);
+          this.scheduler.cancelQueued(targetTicket.ticketId);
+          const convJobs = this.activeJobs.get(event.conversationId) ?? [];
+          const matching = convJobs.filter((j) => j.ticketId === targetTicket.ticketId || j.runId === targetTicket.runId);
+          for (const job of matching) {
+            await this.runners.callTool(job.runnerServerId, "runner_cancel_job", { jobId: job.jobId }, 5000).catch(() => {});
+          }
+          const remaining = convJobs.filter((j) => !matching.includes(j));
+          if (remaining.length === 0) this.activeJobs.delete(event.conversationId);
+          else this.activeJobs.set(event.conversationId, remaining);
+
+          this.store.updateTicket(targetTicket.ticketId, {
+            stage: "stopped",
+            endedAt: Date.now(),
+            summary: "已通过 /stop 定向中止。",
+          });
+          this.store.updateTaskRun(
+            targetTicket.runId,
+            { lane: "done", verdict: "CANCELLED", finishedAt: Date.now(), summary: `#${targetTicket.ticketId} 已定向中止。` },
+            { at: Date.now(), actor: "人工", summary: `/stop ${targetTicket.ticketId} 中止工单` },
+          );
+          await this.emit(replyBot, event.conversationId, `已中止工单 \`#${targetTicket.ticketId}\`（不影响其他并发工单）。`, event.messageId, `${event.eventId}:stop-one`, {
+            ticketId: targetTicket.ticketId,
+            runId: targetTicket.runId,
+          });
+          return;
+        }
+
         this.cancelledConversations.add(event.conversationId);
+        const openTickets = this.store.listTickets({
+          conversationId: event.conversationId,
+          stages: ["queued", "working", "question", "stalled"],
+          limit: 50,
+        });
+        for (const t of openTickets) {
+          this.cancelledTickets.add(t.ticketId);
+          this.scheduler.cancelQueued(t.ticketId);
+          this.store.updateTicket(t.ticketId, {
+            stage: "stopped",
+            endedAt: Date.now(),
+            summary: "已在聊天中断。",
+          });
+        }
         const active = [...(this.activeJobs.get(event.conversationId) ?? [])];
         for (const job of active) {
           await this.runners.callTool(job.runnerServerId, "runner_cancel_job", { jobId: job.jobId }, 5000).catch(() => {});
@@ -2378,13 +2854,279 @@ export class TeamOrchestrator {
           }
         }
         this.activeJobs.delete(event.conversationId);
-        await this.emit(replyBot, event.conversationId, active.length > 0 ? `已中断 ${active.length} 个运行中任务。` : "当前没有运行中任务。", event.messageId, `${event.eventId}:stop`);
+        const totalStopped = Math.max(active.length, openTickets.length);
+        await this.emit(replyBot, event.conversationId, totalStopped > 0 ? `已中断 ${totalStopped} 个运行中任务。` : "当前没有运行中任务。", event.messageId, `${event.eventId}:stop`);
+        return;
+      }
+
+      case "need": {
+        await this.handleNeedCommand(event, replyBot, args);
+        return;
+      }
+
+      case "memory": {
+        await this.handleMemoryCommand(event, replyBot, args);
         return;
       }
 
       default:
-        await this.emit(replyBot, event.conversationId, `未知命令 \`/${cmd}\`。可用命令：\`/teams\` \`/bots\` \`/projects\` \`/status\` \`/new\` \`/stop\``, event.messageId, `${event.eventId}:cmd-unknown`);
+        await this.emit(replyBot, event.conversationId, `未知命令 \`/${cmd}\`。可用命令：\`/teams\` \`/bots\` \`/projects\` \`/status\` \`/need\` \`/memory\` \`/new\` \`/stop\``, event.messageId, `${event.eventId}:cmd-unknown`);
     }
+  }
+
+  private isCancelled(conversationId: string, ticketId?: string): boolean {
+    if (this.cancelledConversations.has(conversationId)) return true;
+    if (ticketId && this.cancelledTickets.has(ticketId)) return true;
+    return false;
+  }
+
+  /**
+   * P1: Direct human follow-up routed straight to an existing Ticket's worker session
+   * (triggered by quoting any message anchored to the ticket, or starting a message with `#T-N ...`).
+   * Scheduled with `priority: "human"` so it uses the +1 reserved human slot and never starves
+   * behind background queued tickets.
+   */
+  private async handleTicketFollowUp(
+    event: BotInboundEvent,
+    ticket: TicketRecord,
+    userText: string,
+    explicitProject?: ProjectConfig | null,
+  ): Promise<void> {
+    this.cancelledConversations.delete(event.conversationId);
+    this.cancelledTickets.delete(ticket.ticketId);
+    const worker =
+      this.rosterStore.getRole(ticket.workerBotId) ??
+      this.rosterStore.getRole(event.botId);
+    if (!worker) {
+      await this.emit(
+        this.defaultSpeakerId(),
+        event.conversationId,
+        `工单 \`#${ticket.ticketId}\` 对应的角色 \`@${ticket.workerBotId}\` 已不存在。`,
+        event.messageId,
+        `${event.eventId}:ticket-missing-role`,
+        { ticketId: ticket.ticketId, runId: ticket.runId },
+      );
+      return;
+    }
+
+    const proj =
+      explicitProject ??
+      (ticket.projectId ? this.projectStore.getById(ticket.projectId) : null) ??
+      (ticket.projectPath ? this.projectStore.getByPath(ticket.projectPath) : null);
+    const target = this.toProjectTarget(proj, ticket.projectPath);
+    const now = Date.now();
+    this.store.saveMessageAnchor({
+      messageId: event.messageId,
+      conversationId: event.conversationId,
+      botId: worker.roleId,
+      ticketId: ticket.ticketId,
+      runId: ticket.runId,
+    });
+    const currentlyRunning = this.scheduler.isTicketActive(ticket.ticketId);
+    this.store.updateTicket(ticket.ticketId, {
+      stage: currentlyRunning ? "working" : "queued",
+      lastHumanAt: now,
+      lastEventAt: now,
+      nudgedAt: null,
+      stalledAt: null,
+      endedAt: null,
+      summary: currentlyRunning
+        ? `已收到人工追问，当前步骤完成后立即优先处理…`
+        : `收到人工追问，正直达 @${worker.roleId} 处理…`,
+    });
+    if (currentlyRunning && this.asyncDispatch) {
+      await this.emit(
+        worker.roleId,
+        event.conversationId,
+        `[\`#${ticket.ticketId}\`] 已收到补充，当前步骤完成后立即优先处理。`,
+        event.messageId,
+        `${event.eventId}:ticket-followup-queued`,
+        { ticketId: ticket.ticketId, runId: ticket.runId },
+      );
+    }
+    this.store.updateTaskRun(
+      ticket.runId,
+      {
+        roleId: worker.roleId,
+        lane: "developing",
+        verdict: null,
+        finishedAt: null,
+        summary: `#${ticket.ticketId} 收到追问：${userText.slice(0, 140)}`,
+      },
+      { at: now, actor: "人工", summary: `直达 #${ticket.ticketId} 追问 @${worker.roleId}` },
+    );
+
+    const followUpPrompt = [
+      `Follow-up from user on ticket #${ticket.ticketId} ("${ticket.title}"):`,
+      userText,
+      ticket.worktreePath
+        ? `Continue in active worktree: ${ticket.worktreePath}${ticket.branch ? ` (branch: ${ticket.branch})` : ""}`
+        : "",
+      ticket.summary ? `Prior ticket status summary: ${ticket.summary}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+
+    const runPromise = this.scheduler.schedule(
+      ticket.ticketId,
+      async () => {
+        await this.runDirectTicketExecution({
+          ticket: this.store.getTicket(ticket.ticketId) ?? ticket,
+          worker,
+          target,
+          promptText: followUpPrompt,
+          replyToMessageId: event.messageId,
+          keySeed: `${event.eventId}:ticket-followup`,
+        });
+      },
+      "human",
+    );
+
+    if (!this.asyncDispatch) {
+      await runPromise;
+    }
+  }
+
+  private async runDirectTicketExecution(params: {
+    ticket: TicketRecord;
+    worker: RoleProfile;
+    target: ResolvedProjectTarget;
+    promptText: string;
+    replyToMessageId: string | null;
+    keySeed: string;
+  }): Promise<void> {
+    const { ticket, worker, target, promptText, replyToMessageId, keySeed } = params;
+    if (this.isCancelled(ticket.conversationId, ticket.ticketId)) return;
+
+    const startedAt = Date.now();
+    this.store.updateTicket(ticket.ticketId, {
+      stage: "working",
+      startedAt: ticket.startedAt ?? startedAt,
+      lastEventAt: startedAt,
+      nudgedAt: null,
+      stalledAt: null,
+    });
+
+    const outcome = await this.executeRoleTurn({
+      conversationId: ticket.conversationId,
+      sessionScope: ticket.sessionScope,
+      role: worker,
+      project: target,
+      runId: ticket.runId,
+      ticketId: ticket.ticketId,
+      prompt: await this.composeRolePromptAsync(worker, promptText, target),
+    });
+    if (this.isCancelled(ticket.conversationId, ticket.ticketId)) return;
+
+    const now = Date.now();
+    const resolvedBranch = outcome.branch ?? ticket.branch ?? outcome.worktreePath ?? null;
+    const resolvedWorktree = outcome.worktreePath ?? ticket.worktreePath ?? null;
+    let readyToMerge = false;
+    let diffSummary: string | null = null;
+    if (outcome.status === "done" && target.path && resolvedBranch && resolvedBranch !== target.baseBranch) {
+      diffSummary = await computeGitDiffSummaryAsync(target.path, target.baseBranch, resolvedBranch, resolvedWorktree);
+      if (diffSummary !== null) readyToMerge = true;
+    }
+
+    const nextStage =
+      outcome.status === "waiting_human"
+        ? "question"
+        : outcome.status === "done"
+          ? "done"
+          : outcome.status === "cancelled"
+            ? "stopped"
+            : "failed";
+    const nextLane: TaskLane =
+      outcome.status === "waiting_human" || readyToMerge ? "review" : "done";
+    const verdict = readyToMerge
+      ? "READY_TO_MERGE"
+      : outcome.status === "done"
+        ? "DONE"
+        : outcome.status.toUpperCase();
+    const summaryText =
+      outcome.error || outcome.question || (outcome.text || "执行完成").slice(0, 220);
+
+    this.store.updateTicket(ticket.ticketId, {
+      stage: nextStage,
+      worktreePath: resolvedWorktree,
+      branch: resolvedBranch,
+      externalRef: outcome.externalRef ?? ticket.externalRef,
+      lastEventAt: now,
+      summary: summaryText,
+      lastError: outcome.status === "failed" ? (outcome.error ?? "unknown error") : null,
+      endedAt: nextStage === "question" ? null : now,
+    });
+
+    this.store.updateTaskRun(
+      ticket.runId,
+      {
+        lane: nextLane,
+        verdict,
+        hops: Math.max(1, (this.store.getTaskRun(ticket.runId)?.hops ?? 0) + 1),
+        worktreePath: resolvedWorktree,
+        branch: resolvedBranch,
+        externalRef: outcome.externalRef ?? ticket.externalRef,
+        diffSummary: diffSummary ?? undefined,
+        summary: summaryText,
+        finishedAt: nextLane === "done" ? now : null,
+      },
+      { at: now, actor: `@${worker.roleId}`, summary: `#${ticket.ticketId} 回合结束（${verdict}）` },
+    );
+
+    this.recordPostTaskReflection({
+      botId: worker.roleId,
+      teamId: ticket.teamId,
+      projectId: target.id,
+      ticketId: ticket.ticketId,
+      runId: ticket.runId,
+      title: ticket.title,
+      summary: summaryText,
+      outcome: verdict,
+      rawText: outcome.text,
+    });
+
+    if (readyToMerge) {
+      const surfId = ticket.surfaceId ?? `tk-merge-${ticket.ticketId}`;
+      const rev = ticket.surfaceRev + 1;
+      this.store.updateTicket(ticket.ticketId, { surfaceId: surfId, surfaceRev: rev });
+      await this.emit(
+        worker.roleId,
+        ticket.conversationId,
+        `[\`#${ticket.ticketId}\`] ${outcome.text}\n\n改动位于分支 \`${resolvedBranch}\`，请查看 Diff 后决定是否合并到 \`${target.baseBranch}\`。`,
+        replyToMessageId,
+        `${keySeed}:merge-gate`,
+        {
+          ticketId: ticket.ticketId,
+          runId: ticket.runId,
+          a2ui: buildPipelineProgressA2ui({
+            surfaceId: surfId,
+            phase: "等待人工验收合并",
+            progress: 90,
+            tone: "warning",
+            summary: outcome.text.slice(0, 420),
+            projectName: target.name,
+            branch: resolvedBranch,
+            diffSummary,
+            readyToMergeRunId: ticket.runId,
+            baseBranch: target.baseBranch,
+          }),
+          surfaceUpdate: { surfaceId: surfId, rev },
+        },
+      );
+      if (nextStage === "done") await this.triggerUnblockedDependentNeeds();
+      return;
+    }
+
+    await this.reportOutcome(
+      worker.roleId,
+      ticket.conversationId,
+      replyToMessageId,
+      keySeed,
+      outcome,
+      target,
+      { ticketId: ticket.ticketId, runId: ticket.runId },
+    );
+    if (nextStage === "done") await this.triggerUnblockedDependentNeeds();
   }
 
   private async runSingleRoleFlow(
@@ -2420,32 +3162,52 @@ export class TeamOrchestrator {
       });
     }
 
-    const outcome = await this.executeRoleTurn({
+    const ticket = this.store.createTicket({
+      runId,
       conversationId: event.conversationId,
-      role,
-      project: target,
-      runId,
-      prompt: await this.composeRolePromptAsync(role, userText, target),
+      replyToMessageId: event.messageId,
+      requesterBotId: "user",
+      workerBotId: role.roleId,
+      teamId: team?.teamId ?? null,
+      projectId: target.id,
+      projectName: target.name,
+      projectPath: target.path,
+      baseBranch: target.baseBranch,
+      title: summarizeTitle(userText),
+      prompt: userText,
+      stage: "queued",
+      reportTo: "direct",
+      // Direct @role chat preserves per-conversation+project continuity across turns.
+      sessionScope: event.conversationId,
+      summary: `@${role.roleId} 已受理…`,
     });
-    if (this.cancelledConversations.has(event.conversationId)) return;
-
-    const nextLane: TaskLane = outcome.status === "waiting_human" ? "review" : "done";
-    const verdict = outcome.status === "done" ? "DONE" : outcome.status.toUpperCase();
-    this.store.updateTaskRun(
+    this.ensureNeedForTicket(ticket, runId);
+    this.store.saveMessageAnchor({
+      messageId: event.messageId,
+      conversationId: event.conversationId,
+      botId: role.roleId,
+      ticketId: ticket.ticketId,
       runId,
-      {
-        lane: nextLane,
-        verdict,
-        hops: 1,
-        worktreePath: outcome.worktreePath,
-        branch: outcome.branch ?? outcome.worktreePath ?? null,
-        externalRef: outcome.externalRef,
-        summary: outcome.error || outcome.question || (outcome.text || "执行完成").slice(0, 220),
-        finishedAt: nextLane === "done" ? Date.now() : null,
+    });
+
+    const runPromise = this.scheduler.schedule(
+      ticket.ticketId,
+      async () => {
+        await this.runDirectTicketExecution({
+          ticket,
+          worker: role,
+          target,
+          promptText: userText,
+          replyToMessageId: event.messageId,
+          keySeed: `${event.eventId}:single`,
+        });
       },
-      { at: Date.now(), actor: `@${role.roleId}`, summary: `回合结束（${verdict}）` },
+      "normal",
     );
-    await this.reportOutcome(role.roleId, event.conversationId, event.messageId, `${event.eventId}:single`, outcome, target);
+
+    if (!this.asyncDispatch) {
+      await runPromise;
+    }
   }
 
   private buildSupervisorProtocolBlock(params: {
@@ -2525,12 +3287,13 @@ export class TeamOrchestrator {
     originalGoal: string;
     target: ResolvedProjectTarget;
     runId: string;
+    ticketId?: string;
     ledger: SupervisorLedgerEntry[];
     lastWorktreePath: string | null;
     lastBranch: string | null;
     sessionScope?: string;
   }): Promise<SupervisorLedgerEntry> {
-    const { event, worker, step, keySuffix, taskBrief, originalGoal, target, runId, ledger, lastWorktreePath, lastBranch, sessionScope } = params;
+    const { event, worker, step, keySuffix, taskBrief, originalGoal, target, runId, ticketId, ledger, lastWorktreePath, lastBranch, sessionScope } = params;
     const prompt = await this.buildIsolatedWorkerPromptAsync({
       worker,
       taskBrief,
@@ -2546,11 +3309,12 @@ export class TeamOrchestrator {
       role: worker,
       project: target,
       runId,
+      ticketId,
       prompt,
       ...(worker.reviewGate ? { outputSchema: this.reviewSchema } : {}),
     });
 
-    if (this.cancelledConversations.has(event.conversationId) || outcome.status === "cancelled") {
+    if (this.isCancelled(event.conversationId, ticketId) || outcome.status === "cancelled") {
       return {
         step,
         roleId: worker.roleId,
@@ -2580,6 +3344,7 @@ export class TeamOrchestrator {
         [`**审查结论：${verdict}**`, summary, ...(issues.length > 0 ? ["问题清单：", ...issues.map((i) => `- ${i}`)] : [])].join("\n"),
         event.messageId,
         `${event.eventId}:${keySuffix}`,
+        { ticketId, runId },
       );
       return {
         step,
@@ -2596,7 +3361,15 @@ export class TeamOrchestrator {
       };
     }
 
-    await this.reportOutcome(worker.roleId, event.conversationId, event.messageId, `${event.eventId}:${keySuffix}`, outcome, target);
+    await this.reportOutcome(
+      worker.roleId,
+      event.conversationId,
+      event.messageId,
+      `${event.eventId}:${keySuffix}`,
+      outcome,
+      target,
+      { ticketId, runId },
+    );
     return {
       step,
       roleId: worker.roleId,
@@ -2615,6 +3388,7 @@ export class TeamOrchestrator {
     leader: RoleProfile;
     team: TeamProfile | null;
     runId: string;
+    ticketId?: string;
     target: ResolvedProjectTarget;
     ledger: SupervisorLedgerEntry[];
     finalReply: string;
@@ -2623,7 +3397,7 @@ export class TeamOrchestrator {
     surfaceRev: number;
     exhaustedBudget?: boolean;
   }): Promise<void> {
-    const { event, leader, team, runId, target, ledger, finalReply, surfaceId, surfaceOpened, exhaustedBudget } = params;
+    const { event, leader, team, runId, ticketId, target, ledger, finalReply, surfaceId, surfaceOpened, exhaustedBudget } = params;
     let { surfaceRev } = params;
     const hops = Math.max(1, ledger.length);
     const lastWorktreeEntry = [...ledger]
@@ -2657,11 +3431,25 @@ export class TeamOrchestrator {
           ? "PASS"
           : "DONE";
 
+    const ticketTag = ticketId && this.asyncDispatch ? `[\`#${ticketId}\`] ` : "";
     const closingText = readyToMerge
-      ? `${finalReply}\n\n改动位于分支 \`${lastBranch}\`，请查看 Diff 后决定是否合并到 \`${target.baseBranch}\`。`
+      ? `${ticketTag}${finalReply}\n\n改动位于分支 \`${lastBranch}\`，请查看 Diff 后决定是否合并到 \`${target.baseBranch}\`。`
       : exhaustedBudget
-        ? `已达自治调度步数上限（${ledger.length} 步），自动收口汇报当前进展：\n${finalReply}`
-        : finalReply;
+        ? `${ticketTag}已达自治调度步数上限（${ledger.length} 步），自动收口汇报当前进展：\n${finalReply}`
+        : `${ticketTag}${finalReply}`;
+
+    const now = Date.now();
+    if (ticketId) {
+      this.store.updateTicket(ticketId, {
+        stage: "done",
+        worktreePath: lastWorktreePath,
+        branch: lastBranch ?? lastWorktreePath,
+        externalRef: lastExternalRef,
+        lastEventAt: now,
+        summary: closingText.slice(0, 220),
+        endedAt: now,
+      });
+    }
 
     this.store.updateTaskRun(
       runId,
@@ -2675,10 +3463,10 @@ export class TeamOrchestrator {
         externalRef: lastExternalRef,
         diffSummary,
         summary: closingText.slice(0, 220),
-        finishedAt: readyToMerge ? null : Date.now(),
+        finishedAt: readyToMerge ? null : now,
       },
       {
-        at: Date.now(),
+        at: now,
         actor: `@${leader.roleId}`,
         summary: readyToMerge
           ? `闭环完成 · 待人工确认合并到 ${target.baseBranch}`
@@ -2688,9 +3476,23 @@ export class TeamOrchestrator {
       },
     );
 
+    this.recordPostTaskReflection({
+      botId: leader.roleId,
+      teamId: team?.teamId ?? null,
+      projectId: target.id,
+      ticketId: ticketId ?? null,
+      runId,
+      title: this.store.getTaskRun(runId)?.title ?? summarizeTitle(finalReply),
+      summary: closingText.slice(0, 220),
+      outcome: finalVerdict,
+      rawText: [finalReply, ...ledger.map((e) => e.summary)].join("\n"),
+    });
+
     if (surfaceOpened || readyToMerge) {
       surfaceRev += 1;
       await this.emit(leader.roleId, event.conversationId, closingText, event.messageId, `${event.eventId}:sup-close`, {
+        ticketId,
+        runId,
         a2ui: buildPipelineProgressA2ui({
           surfaceId,
           phase: readyToMerge ? "等待人工验收合并" : exhaustedBudget ? "已达步数上限自动收口" : "已完成",
@@ -2707,7 +3509,13 @@ export class TeamOrchestrator {
         surfaceUpdate: { surfaceId, rev: surfaceRev },
       });
     } else {
-      await this.emit(leader.roleId, event.conversationId, closingText, event.messageId, `${event.eventId}:direct`);
+      await this.emit(leader.roleId, event.conversationId, closingText, event.messageId, `${event.eventId}:direct`, {
+        ticketId,
+        runId,
+      });
+    }
+    if (ticketId) {
+      await this.triggerUnblockedDependentNeeds();
     }
   }
 
@@ -2974,13 +3782,353 @@ export class TeamOrchestrator {
       // --- L3 Gate: Genuine Blocker Question ---
       if (action === "ask_user") {
         const q = typeof plan?.question === "string" && plan.question.trim() ? plan.question.trim() : leaderReply;
+        const ticket = this.store.createTicket({
+          runId,
+          conversationId: event.conversationId,
+          replyToMessageId: event.messageId,
+          requesterBotId: leader.roleId,
+          workerBotId: leader.roleId,
+          teamId: team?.teamId ?? null,
+          projectId: target.id,
+          projectName: target.name,
+          projectPath: target.path,
+          baseBranch: target.baseBranch,
+          title: summarizeTitle(userText),
+          prompt: userText,
+          stage: "question",
+          reportTo: "direct",
+          sessionScope: this.asyncDispatch ? undefined : sessionScope,
+          summary: `等待确认：${q.slice(0, 180)}`,
+        });
+        this.store.saveMessageAnchor({
+          messageId: event.messageId,
+          conversationId: event.conversationId,
+          botId: leader.roleId,
+          ticketId: ticket.ticketId,
+          runId,
+        });
         this.store.updateTaskRun(
           runId,
           { lane: "review", verdict: "WAITING_HUMAN", hops: Math.max(1, ledger.length), summary: `等待确认：${q.slice(0, 180)}` },
           { at: Date.now(), actor: `@${leader.roleId}`, summary: "触发 L3 门禁：等待人工补充确认" },
         );
-        await this.emit(leader.roleId, event.conversationId, `需要你确认：\n${q}`, event.messageId, `${event.eventId}:ask-${step}`);
+        await this.emit(leader.roleId, event.conversationId, `[\`#${ticket.ticketId}\`] 需要你确认：\n${q}`, event.messageId, `${event.eventId}:ask-${step}`, {
+          ticketId: ticket.ticketId,
+          runId,
+        });
         return;
+      }
+
+      // P0 Non-Blocking Router handoff on Step 1:
+      // Leader finished planning in 1 fast turn -> create a persisted Ticket (#T-N), emit immediate
+      // ack with #T-N when asyncDispatch=true, and hand off all worker execution to SlotScheduler.
+      const taskPrompt = typeof plan?.task_prompt === "string" && plan.task_prompt.trim() ? plan.task_prompt.trim() : userText;
+      const primaryWorkerId = (() => {
+        if (action === "pipeline") {
+          const req = Array.isArray(plan?.pipeline_roles)
+            ? (plan!.pipeline_roles as unknown[]).map((x) => (typeof x === "string" ? sanitizeRoleId(x) : "")).find((id) => Boolean(id && id !== leader.roleId && this.rosterStore.getRole(id)))
+            : undefined;
+          return req ?? team?.pipelineOrder.find((id) => id !== leader.roleId) ?? memberProfiles[0]?.roleId ?? leader.roleId;
+        }
+        if (action === "parallel_delegate") {
+          const raw = Array.isArray(plan?.parallel_tasks) ? (plan!.parallel_tasks as Array<Record<string, unknown>>) : [];
+          const firstRid = raw.map((r) => (typeof r?.role === "string" ? sanitizeRoleId(r.role) : "")).find((id) => Boolean(id && id !== leader.roleId && this.rosterStore.getRole(id)));
+          return firstRid ?? memberProfiles[0]?.roleId ?? leader.roleId;
+        }
+        const reqRole = typeof plan?.target_role === "string" ? sanitizeRoleId(plan.target_role) : "";
+        return (
+          memberProfiles.find((m) => m.roleId === reqRole)?.roleId ??
+          (reqRole && this.rosterStore.getRole(reqRole)?.roleId) ??
+          memberProfiles[0]?.roleId ??
+          leader.roleId
+        );
+      })();
+
+      const ticket = this.store.createTicket({
+        runId,
+        conversationId: event.conversationId,
+        replyToMessageId: event.messageId,
+        requesterBotId: leader.roleId,
+        workerBotId: primaryWorkerId,
+        teamId: team?.teamId ?? null,
+        projectId: target.id,
+        projectName: target.name,
+        projectPath: target.path,
+        baseBranch: target.baseBranch,
+        title: summarizeTitle(userText),
+        prompt: taskPrompt,
+        stage: "queued",
+        reportTo: action === "dispatch" ? "direct" : "leader",
+        surfaceId,
+        sessionScope: this.asyncDispatch ? undefined : sessionScope,
+        summary: `已派单给 @${primaryWorkerId}，等待后台槽位执行…`,
+      });
+      this.ensureNeedForTicket(ticket, runId);
+      this.store.saveMessageAnchor({
+        messageId: event.messageId,
+        conversationId: event.conversationId,
+        botId: leader.roleId,
+        ticketId: ticket.ticketId,
+        runId,
+      });
+
+      const projectEcho = target.name ? `目标项目：\`${target.name}\`` : "无项目（纯对话）";
+      const assumptionNote = assumption ? `\n（默认假设：${assumption}）` : "";
+      let asyncAckSent = false;
+      if (this.asyncDispatch) {
+        surfaceRev += 1;
+        surfaceOpened = true;
+        asyncAckSent = true;
+        await this.emit(
+          leader.roleId,
+          event.conversationId,
+          `${leaderReply}${assumptionNote}\n→ \`#${ticket.ticketId}\` · ${projectEcho} · 已派单给 \`@${primaryWorkerId}\` 后台执行（可继续发新需求，引用本消息或发送 \`${ticket.ticketId} ...\` 可直接追问）`,
+          event.messageId,
+          `${event.eventId}:async-ack`,
+          {
+            ticketId: ticket.ticketId,
+            runId,
+            a2ui: buildPipelineProgressA2ui({
+              surfaceId,
+              phase: `#${ticket.ticketId} 后台执行中 @${primaryWorkerId}`,
+              progress: 15,
+              tone: "primary",
+              summary: `${leaderReply}${assumptionNote}`,
+              teamName: team?.name,
+              projectName: target.name,
+              running: true,
+            }),
+            surfaceUpdate: { surfaceId, rev: surfaceRev },
+          },
+        );
+        this.store.updateTicket(ticket.ticketId, { surfaceId, surfaceRev });
+      }
+
+      const bgPromise = this.scheduler.schedule(
+        ticket.ticketId,
+        async () => {
+          await this.runSupervisorTicketBackground({
+            event,
+            leader,
+            team,
+            memberProfiles,
+            existingAllIds,
+            projectsListBlock,
+            recentContextBlock,
+            rosterLines,
+            userText,
+            runId,
+            ticket,
+            target,
+            maxSteps,
+            maxRework,
+            initialPlan: plan,
+            initialAction: action,
+            initialLeaderReply: leaderReply,
+            initialAssumption: assumption,
+            surfaceId,
+            surfaceOpened,
+            surfaceRev,
+            ackAlreadySent: asyncAckSent,
+          });
+        },
+        "normal",
+      );
+
+      if (!this.asyncDispatch) {
+        await bgPromise;
+      }
+      return;
+    }
+  }
+
+  private async runSupervisorTicketBackground(params: {
+    event: BotInboundEvent;
+    leader: RoleProfile;
+    team: TeamProfile | null;
+    memberProfiles: RoleProfile[];
+    existingAllIds: string[];
+    projectsListBlock: string;
+    recentContextBlock: string;
+    rosterLines: string;
+    userText: string;
+    runId: string;
+    ticket: TicketRecord;
+    target: ResolvedProjectTarget;
+    maxSteps: number;
+    maxRework: number;
+    initialPlan: Record<string, unknown> | null;
+    initialAction: string;
+    initialLeaderReply: string;
+    initialAssumption: string;
+    surfaceId: string;
+    surfaceOpened: boolean;
+    surfaceRev: number;
+    ackAlreadySent: boolean;
+  }): Promise<void> {
+    const {
+      event,
+      leader,
+      team,
+      memberProfiles,
+      existingAllIds,
+      projectsListBlock,
+      rosterLines,
+      userText,
+      runId,
+      ticket,
+      target,
+      maxSteps,
+      maxRework,
+      surfaceId,
+    } = params;
+    let { surfaceOpened, surfaceRev } = params;
+    const sessionScope = ticket.sessionScope;
+    const ledger: SupervisorLedgerEntry[] = [];
+    let reworkCount = 0;
+    let lastLeaderReply = params.initialLeaderReply;
+
+    if (this.isCancelled(event.conversationId, ticket.ticketId)) return;
+    const startedAt = Date.now();
+    this.store.updateTicket(ticket.ticketId, {
+      stage: "working",
+      startedAt,
+      lastEventAt: startedAt,
+      nudgedAt: null,
+      stalledAt: null,
+    });
+
+    for (let step = 1; step <= maxSteps; step += 1) {
+      if (this.isCancelled(event.conversationId, ticket.ticketId)) return;
+
+      let plan = step === 1 ? params.initialPlan : null;
+      let action = step === 1 ? params.initialAction : "finish";
+      let leaderReply = step === 1 ? params.initialLeaderReply : "";
+      let assumption = step === 1 ? params.initialAssumption : "";
+
+      if (step > 1) {
+        const ledgerBlock =
+          ledger.length > 0
+            ? ledger
+                .map((e) => {
+                  const vTag = e.verdict ? ` verdict=${e.verdict}` : "";
+                  const bTag = e.branch ? ` branch=${e.branch}` : "";
+                  const iTag = e.issues && e.issues.length > 0 ? ` issues=[${e.issues.join("; ")}]` : "";
+                  return `- Step ${e.step} @${e.roleId}(${e.displayName}) status=${e.status}${vTag}${bTag}: ${e.summary.slice(0, 360)}${iTag}`;
+                })
+                .join("\n")
+            : "(none yet)";
+
+        const routingPrompt = [
+          await this.composeRolePromptAsync(leader, "", target),
+          this.buildSupervisorProtocolBlock({
+            leader,
+            team,
+            members: memberProfiles,
+            step,
+            maxSteps,
+            reworkCount,
+            maxRework,
+          }),
+          team ? `Current Team: "${team.name}" (teamId="${team.teamId}", default pipeline=[${team.pipelineOrder.join(" -> ")}])` : `Mode: Built-in Onboarding Guide (@${GUIDE_BOT_ID})`,
+          `Available specialist roles: ${memberProfiles.map((m) => m.roleId).join(", ") || "(none)"}\n${rosterLines}`,
+          `Already occupied role IDs (do not reuse when proposing new roles): ${existingAllIds.join(", ")}`,
+          `Available projects:\n${projectsListBlock}`,
+          target.path
+            ? `Active project for this run: id="${target.id ?? "ad-hoc"}" name="${target.name}" baseBranch="${target.baseBranch}" path="${target.path}"`
+            : `Active project for this run: None (non-code scratch conversation)`,
+          `Completed Step Ledger (${ledger.length} entries):\n${ledgerBlock}`,
+          `User request:\n${userText}`,
+          `IMPORTANT: Return ONLY your next Supervisor decision matching the JSON schema.`,
+        ]
+          .filter(Boolean)
+          .join("\n\n");
+
+        const planOutcome = await this.executeRoleTurn({
+          conversationId: event.conversationId,
+          sessionScope,
+          role: leader,
+          project: target.path ? target : this.toProjectTarget(null),
+          runId,
+          ticketId: ticket.ticketId,
+          prompt: routingPrompt,
+          outputSchema: this.chiefSchema,
+        });
+        if (this.isCancelled(event.conversationId, ticket.ticketId)) return;
+
+        if (planOutcome.status !== "done") {
+          const now = Date.now();
+          this.store.updateTicket(ticket.ticketId, {
+            stage: planOutcome.status === "waiting_human" ? "question" : "failed",
+            lastEventAt: now,
+            lastError: planOutcome.error,
+            summary: planOutcome.error || planOutcome.question || "统筹规划失败",
+            endedAt: planOutcome.status === "waiting_human" ? null : now,
+          });
+          this.store.updateTaskRun(
+            runId,
+            {
+              lane: planOutcome.status === "waiting_human" ? "review" : "done",
+              verdict: planOutcome.status.toUpperCase(),
+              externalRef: planOutcome.externalRef,
+              summary: planOutcome.error || planOutcome.question || "统筹规划失败",
+              finishedAt: planOutcome.status === "waiting_human" ? null : now,
+            },
+            { at: now, actor: `@${leader.roleId}`, summary: `第 ${step} 步决策中止（${planOutcome.status}）` },
+          );
+          await this.reportOutcome(leader.roleId, event.conversationId, event.messageId, `${event.eventId}:plan-err-${step}`, planOutcome, target, {
+            ticketId: ticket.ticketId,
+            runId,
+          });
+          return;
+        }
+
+        plan =
+          planOutcome.structuredOutput && typeof planOutcome.structuredOutput === "object"
+            ? (planOutcome.structuredOutput as Record<string, unknown>)
+            : null;
+        action = typeof plan?.action === "string" ? plan.action : "finish";
+        leaderReply = typeof plan?.reply === "string" && plan.reply.trim() ? plan.reply.trim() : planOutcome.text;
+        assumption = typeof plan?.assumption === "string" && plan.assumption.trim() ? plan.assumption.trim() : "";
+        lastLeaderReply = leaderReply;
+
+        if (action === "direct_reply" || action === "finish") {
+          await this.finalizeSupervisorRun({
+            event,
+            leader,
+            team,
+            runId,
+            ticketId: ticket.ticketId,
+            target,
+            ledger,
+            finalReply: leaderReply,
+            surfaceId,
+            surfaceOpened,
+            surfaceRev,
+          });
+          return;
+        }
+
+        if (action === "ask_user") {
+          const q = typeof plan?.question === "string" && plan.question.trim() ? plan.question.trim() : leaderReply;
+          const now = Date.now();
+          this.store.updateTicket(ticket.ticketId, {
+            stage: "question",
+            lastEventAt: now,
+            summary: `等待确认：${q.slice(0, 180)}`,
+            endedAt: null,
+          });
+          this.store.updateTaskRun(
+            runId,
+            { lane: "review", verdict: "WAITING_HUMAN", hops: Math.max(1, ledger.length), summary: `等待确认：${q.slice(0, 180)}` },
+            { at: now, actor: `@${leader.roleId}`, summary: "触发 L3 门禁：等待人工补充确认" },
+          );
+          await this.emit(leader.roleId, event.conversationId, `[\`#${ticket.ticketId}\`] 需要你确认：\n${q}`, event.messageId, `${event.eventId}:ask-${step}`, {
+            ticketId: ticket.ticketId,
+            runId,
+          });
+          return;
+        }
       }
 
       const taskPrompt = typeof plan?.task_prompt === "string" && plan.task_prompt.trim() ? plan.task_prompt.trim() : userText;
@@ -3005,6 +4153,7 @@ export class TeamOrchestrator {
             leader,
             team,
             runId,
+            ticketId: ticket.ticketId,
             target,
             ledger,
             finalReply: leaderReply,
@@ -3020,10 +4169,14 @@ export class TeamOrchestrator {
           team,
           stages,
           runId,
+          ticketId: ticket.ticketId,
+          sessionScope,
           target,
           userText,
           taskPrompt,
           leaderReply,
+          skipInitialAck: step === 1 && params.ackAlreadySent,
+          initialSurfaceRev: surfaceRev,
         });
         return;
       }
@@ -3052,6 +4205,7 @@ export class TeamOrchestrator {
             leader,
             team,
             runId,
+            ticketId: ticket.ticketId,
             target,
             ledger,
             finalReply: leaderReply,
@@ -3065,8 +4219,11 @@ export class TeamOrchestrator {
         const parallelLabels = resolvedTasks.map((t) => `@${t.worker.roleId}`).join(" + ");
         const progressPct = Math.min(85, Math.round((step / maxSteps) * 80) + 10);
         const assumptionNote = assumption ? `\n（默认假设：${assumption}）` : "";
-        surfaceRev += 1;
-        surfaceOpened = true;
+        this.store.updateTicket(ticket.ticketId, {
+          workerBotId: resolvedTasks[0].worker.roleId,
+          lastEventAt: Date.now(),
+          summary: `第 ${step} 步并行调度：${parallelLabels}…`,
+        });
         this.store.updateTaskRun(
           runId,
           {
@@ -3077,26 +4234,32 @@ export class TeamOrchestrator {
           },
           { at: Date.now(), actor: `@${leader.roleId}`, summary: `并行派单 ${parallelLabels}` },
         );
-        await this.emit(
-          leader.roleId,
-          event.conversationId,
-          `${leaderReply}${assumptionNote}\n→ ${projectEcho} · 并行调度 ${resolvedTasks.map((t) => `\`@${t.worker.roleId}\``).join(" + ")}…`,
-          event.messageId,
-          `${event.eventId}:par-${step}`,
-          {
-            a2ui: buildPipelineProgressA2ui({
-              surfaceId,
-              phase: `并行执行 ${parallelLabels}`,
-              progress: progressPct,
-              tone: "primary",
-              summary: `${leaderReply}${assumptionNote}`,
-              teamName: team?.name,
-              projectName: target.name,
-              running: true,
-            }),
-            surfaceUpdate: { surfaceId, rev: surfaceRev },
-          },
-        );
+        if (!(step === 1 && params.ackAlreadySent)) {
+          surfaceRev += 1;
+          surfaceOpened = true;
+          await this.emit(
+            leader.roleId,
+            event.conversationId,
+            `${leaderReply}${assumptionNote}\n→ ${projectEcho} · 并行调度 ${resolvedTasks.map((t) => `\`@${t.worker.roleId}\``).join(" + ")}…`,
+            event.messageId,
+            `${event.eventId}:par-${step}`,
+            {
+              ticketId: ticket.ticketId,
+              runId,
+              a2ui: buildPipelineProgressA2ui({
+                surfaceId,
+                phase: `并行执行 ${parallelLabels}`,
+                progress: progressPct,
+                tone: "primary",
+                summary: `${leaderReply}${assumptionNote}`,
+                teamName: team?.name,
+                projectName: target.name,
+                running: true,
+              }),
+              surfaceUpdate: { surfaceId, rev: surfaceRev },
+            },
+          );
+        }
 
         const prevWorktree = [...ledger].reverse().find((e) => e.worktreePath)?.worktreePath ?? null;
         const prevBranch = [...ledger].reverse().find((e) => e.branch)?.branch ?? null;
@@ -3111,6 +4274,7 @@ export class TeamOrchestrator {
               originalGoal: userText,
               target,
               runId,
+              ticketId: ticket.ticketId,
               ledger,
               lastWorktreePath: prevWorktree,
               lastBranch: prevBranch,
@@ -3118,11 +4282,18 @@ export class TeamOrchestrator {
             }),
           ),
         );
-        if (this.cancelledConversations.has(event.conversationId)) return;
+        if (this.isCancelled(event.conversationId, ticket.ticketId)) return;
         const hadProducerBeforePar = ledger.some((e) => e.verdict == null && e.status === "done");
         ledger.push(...outcomes);
         for (const entry of outcomes) {
           if (entry.verdict === "REJECT" && hadProducerBeforePar) reworkCount += 1;
+          this.store.updateTicket(ticket.ticketId, {
+            worktreePath: entry.worktreePath ?? undefined,
+            branch: entry.branch ?? undefined,
+            externalRef: entry.externalRef ?? undefined,
+            lastEventAt: Date.now(),
+            summary: `@${entry.roleId} 完成：${entry.summary.slice(0, 140)}`,
+          });
           this.store.updateTaskRun(
             runId,
             {
@@ -3149,6 +4320,7 @@ export class TeamOrchestrator {
           leader,
           team,
           runId,
+          ticketId: ticket.ticketId,
           target,
           ledger,
           finalReply: leaderReply,
@@ -3163,6 +4335,11 @@ export class TeamOrchestrator {
       const progressPct = Math.min(85, Math.round((step / maxSteps) * 80) + 10);
       const assumptionNote = assumption ? `\n（默认假设：${assumption}）` : "";
       const nextLane: TaskLane = worker.reviewGate ? "review" : "developing";
+      this.store.updateTicket(ticket.ticketId, {
+        workerBotId: worker.roleId,
+        lastEventAt: Date.now(),
+        summary: `第 ${step} 步 · @${worker.roleId}（${worker.displayName}）执行中…`,
+      });
       this.store.updateTaskRun(
         runId,
         {
@@ -3175,38 +4352,43 @@ export class TeamOrchestrator {
         { at: Date.now(), actor: `@${leader.roleId}`, summary: `第 ${step} 步派单给 @${worker.roleId}（${projectEcho}）` },
       );
 
-      if (action === "delegate") {
-        surfaceRev += 1;
-        surfaceOpened = true;
-        await this.emit(
-          leader.roleId,
-          event.conversationId,
-          `${leaderReply}${assumptionNote}\n→ ${projectEcho} · 交由 \`@${worker.roleId}\`（${worker.displayName}）执行…`,
-          event.messageId,
-          `${event.eventId}:del-${step}`,
-          {
-            a2ui: buildPipelineProgressA2ui({
-              surfaceId,
-              phase: `第 ${step} 步 · @${worker.roleId}`,
-              progress: progressPct,
-              tone: "primary",
-              summary: `${leaderReply}${assumptionNote}`,
-              teamName: team?.name,
-              projectName: target.name,
-              branch: [...ledger].reverse().find((e) => e.branch)?.branch ?? null,
-              running: true,
-            }),
-            surfaceUpdate: { surfaceId, rev: surfaceRev },
-          },
-        );
-      } else {
-        await this.emit(
-          leader.roleId,
-          event.conversationId,
-          `${leaderReply}${assumptionNote}\n→ ${projectEcho} · 派单给 \`@${worker.roleId}\`（${worker.displayName}）执行中…`,
-          event.messageId,
-          `${event.eventId}:dispatch-ack-${step}`,
-        );
+      if (!(step === 1 && params.ackAlreadySent)) {
+        if (action === "delegate") {
+          surfaceRev += 1;
+          surfaceOpened = true;
+          await this.emit(
+            leader.roleId,
+            event.conversationId,
+            `${leaderReply}${assumptionNote}\n→ ${projectEcho} · 交由 \`@${worker.roleId}\`（${worker.displayName}）执行…`,
+            event.messageId,
+            `${event.eventId}:del-${step}`,
+            {
+              ticketId: ticket.ticketId,
+              runId,
+              a2ui: buildPipelineProgressA2ui({
+                surfaceId,
+                phase: `第 ${step} 步 · @${worker.roleId}`,
+                progress: progressPct,
+                tone: "primary",
+                summary: `${leaderReply}${assumptionNote}`,
+                teamName: team?.name,
+                projectName: target.name,
+                branch: [...ledger].reverse().find((e) => e.branch)?.branch ?? null,
+                running: true,
+              }),
+              surfaceUpdate: { surfaceId, rev: surfaceRev },
+            },
+          );
+        } else {
+          await this.emit(
+            leader.roleId,
+            event.conversationId,
+            `${leaderReply}${assumptionNote}\n→ ${projectEcho} · 派单给 \`@${worker.roleId}\`（${worker.displayName}）执行中…`,
+            event.messageId,
+            `${event.eventId}:dispatch-ack-${step}`,
+            { ticketId: ticket.ticketId, runId },
+          );
+        }
       }
 
       const prevWorktree = [...ledger].reverse().find((e) => Boolean(e.worktreePath))?.worktreePath ?? null;
@@ -3223,18 +4405,26 @@ export class TeamOrchestrator {
         originalGoal: userText,
         target,
         runId,
+        ticketId: ticket.ticketId,
         ledger,
         lastWorktreePath: prevWorktree,
         lastBranch: prevBranch,
         sessionScope,
       });
-      if (this.cancelledConversations.has(event.conversationId)) return;
+      if (this.isCancelled(event.conversationId, ticket.ticketId)) return;
 
       const hadProducerBefore = ledger.some((e) => e.verdict == null && e.status === "done");
       ledger.push(entry);
       if (entry.verdict === "REJECT" && hadProducerBefore) reworkCount += 1;
       const resolvedEntryBranch =
         entry.branch && entry.branch !== target.baseBranch ? entry.branch : prevBranch;
+      this.store.updateTicket(ticket.ticketId, {
+        worktreePath: entry.worktreePath ?? prevWorktree,
+        branch: resolvedEntryBranch,
+        externalRef: entry.externalRef ?? undefined,
+        lastEventAt: Date.now(),
+        summary: `@${worker.roleId}：${entry.summary.slice(0, 180)}`,
+      });
       this.store.updateTaskRun(
         runId,
         {
@@ -3246,9 +4436,10 @@ export class TeamOrchestrator {
         { at: Date.now(), actor: `@${worker.roleId}`, summary: `第 ${step} 步完成（${entry.verdict ?? entry.status}）` },
       );
 
-      // Legacy 1-hop `dispatch` finishes immediately (with auto diff merge check if a branch was modified)
+      // Direct 1-hop `dispatch` finishes immediately without waking Leader again (direct worker-to-user delivery!)
       if (action === "dispatch" && step === 1) {
         if (entry.status === "waiting_human") {
+          this.store.updateTicket(ticket.ticketId, { stage: "question", endedAt: null, summary: entry.summary.slice(0, 220) });
           this.store.updateTaskRun(runId, { lane: "review", verdict: "WAITING_HUMAN", finishedAt: null });
           return;
         }
@@ -3258,6 +4449,7 @@ export class TeamOrchestrator {
             leader,
             team,
             runId,
+            ticketId: ticket.ticketId,
             target,
             ledger,
             finalReply: `@${worker.roleId} 已完成任务。`,
@@ -3266,13 +4458,22 @@ export class TeamOrchestrator {
             surfaceRev,
           });
         } else {
+          const now = Date.now();
           const verdict = entry.status === "done" ? "DONE" : entry.status.toUpperCase();
+          this.store.updateTicket(ticket.ticketId, {
+            stage: entry.status === "done" ? "done" : "failed",
+            endedAt: now,
+            summary: entry.summary.slice(0, 220),
+          });
           this.store.updateTaskRun(runId, {
             lane: "done",
             verdict,
-            finishedAt: Date.now(),
+            finishedAt: now,
             summary: entry.summary.slice(0, 220),
           });
+          if (entry.status === "done") {
+            await this.triggerUnblockedDependentNeeds();
+          }
         }
         return;
       }
@@ -3284,6 +4485,7 @@ export class TeamOrchestrator {
           leader,
           team,
           runId,
+          ticketId: ticket.ticketId,
           target,
           ledger,
           finalReply: `内部审查返工已达上限（${maxRework} 轮），最后一次审查意见：${entry.summary}`,
@@ -3308,6 +4510,7 @@ export class TeamOrchestrator {
       leader,
       team,
       runId,
+      ticketId: ticket.ticketId,
       target,
       ledger,
       finalReply: fallbackSummary,
@@ -3331,12 +4534,16 @@ export class TeamOrchestrator {
     team: TeamProfile | null;
     stages: RoleProfile[];
     runId: string;
+    ticketId?: string;
+    sessionScope?: string;
     target: ResolvedProjectTarget;
     userText: string;
     taskPrompt: string;
     leaderReply: string;
+    skipInitialAck?: boolean;
+    initialSurfaceRev?: number;
   }): Promise<void> {
-    const { event, leader, team, stages, runId, target, userText, taskPrompt, leaderReply } = params;
+    const { event, leader, team, stages, runId, ticketId, sessionScope, target, userText, taskPrompt, leaderReply } = params;
     const projectEcho = target.name ? `目标项目：\`${target.name}\`` : "无项目（纯对话）";
     const routeChain = stages.map((s) => `\`@${s.roleId}\``).join(" → ");
     const firstEff = this.resolveRoleExecution(stages[0]);
@@ -3353,27 +4560,32 @@ export class TeamOrchestrator {
     );
 
     const pipelineSurfaceId = `pipe-${event.eventId}`;
-    let pipelineRev = 1;
-    await this.emit(
-      leader.roleId,
-      event.conversationId,
-      `${leaderReply}\n→ ${projectEcho} · 启动协作流水线：${routeChain}（上限 ${this.config.maxHops} 棒）`,
-      event.messageId,
-      `${event.eventId}:pipe-ack`,
-      {
-        a2ui: buildPipelineProgressA2ui({
-          surfaceId: pipelineSurfaceId,
-          phase: `执行中 @${stages[0].roleId}`,
-          progress: 20,
-          tone: "primary",
-          summary: leaderReply,
-          teamName: team?.name,
-          projectName: target.name,
-          running: true,
-        }),
-        surfaceUpdate: { surfaceId: pipelineSurfaceId, rev: pipelineRev },
-      },
-    );
+    let pipelineRev = params.initialSurfaceRev ?? 0;
+    if (!params.skipInitialAck) {
+      pipelineRev += 1;
+      await this.emit(
+        leader.roleId,
+        event.conversationId,
+        `${leaderReply}\n→ ${projectEcho} · 启动协作流水线：${routeChain}（上限 ${this.config.maxHops} 棒）`,
+        event.messageId,
+        `${event.eventId}:pipe-ack`,
+        {
+          ticketId,
+          runId,
+          a2ui: buildPipelineProgressA2ui({
+            surfaceId: pipelineSurfaceId,
+            phase: `执行中 @${stages[0].roleId}`,
+            progress: 20,
+            tone: "primary",
+            summary: leaderReply,
+            teamName: team?.name,
+            projectName: target.name,
+            running: true,
+          }),
+          surfaceUpdate: { surfaceId: pipelineSurfaceId, rev: pipelineRev },
+        },
+      );
+    }
 
     let hops = 0;
     let stageIdx = 0;
@@ -3387,12 +4599,19 @@ export class TeamOrchestrator {
     let diffSummary: string | null = null;
 
     while (stageIdx < stages.length && hops < this.config.maxHops) {
-      if (this.cancelledConversations.has(event.conversationId)) return;
+      if (this.isCancelled(event.conversationId, ticketId)) return;
       const stage = stages[stageIdx];
       hops += 1;
       const eff = this.resolveRoleExecution(stage);
       const isReviewer = Boolean(stage.reviewGate);
 
+      if (ticketId) {
+        this.store.updateTicket(ticketId, {
+          workerBotId: stage.roleId,
+          lastEventAt: Date.now(),
+          summary: `@${stage.roleId}（${stage.displayName}）第 ${hops}/${this.config.maxHops} 棒执行中…`,
+        });
+      }
       this.store.updateTaskRun(
         runId,
         {
@@ -3414,17 +4633,22 @@ export class TeamOrchestrator {
         ].join("\n\n");
         const reviewOutcome = await this.executeRoleTurn({
           conversationId: event.conversationId,
+          sessionScope,
           role: stage,
           project: target,
           runId,
+          ticketId,
           prompt: await this.composeRolePromptAsync(stage, reviewPrompt, target),
           outputSchema: this.reviewSchema,
         });
-        if (this.cancelledConversations.has(event.conversationId)) return;
+        if (this.isCancelled(event.conversationId, ticketId)) return;
 
         lastExternalRef = reviewOutcome.externalRef ?? lastExternalRef;
         if (reviewOutcome.status !== "done") {
-          await this.reportOutcome(stage.roleId, event.conversationId, event.messageId, `${event.eventId}:hop-${hops}-rev-err`, reviewOutcome, target);
+          await this.reportOutcome(stage.roleId, event.conversationId, event.messageId, `${event.eventId}:hop-${hops}-rev-err`, reviewOutcome, target, {
+            ticketId,
+            runId,
+          });
           finalVerdict = `REVIEW_ERROR (${reviewOutcome.status})`;
           break;
         }
@@ -3443,6 +4667,7 @@ export class TeamOrchestrator {
           [`**审查结论：${verdict}**`, summary, ...(issues.length > 0 ? ["问题清单：", ...issues.map((i) => `- ${i}`)] : [])].join("\n"),
           event.messageId,
           `${event.eventId}:hop-${hops}-rev`,
+          { ticketId, runId },
         );
 
         if (verdict === "PASS") {
@@ -3494,20 +4719,36 @@ export class TeamOrchestrator {
       // Normal producing stage
       const outcome = await this.executeRoleTurn({
         conversationId: event.conversationId,
+        sessionScope,
         role: stage,
         project: target,
         runId,
+        ticketId,
         prompt: await this.composeRolePromptAsync(stage, carryInput, target),
       });
-      if (this.cancelledConversations.has(event.conversationId)) return;
+      if (this.isCancelled(event.conversationId, ticketId)) return;
 
       lastExternalRef = outcome.externalRef ?? lastExternalRef;
       lastWorktreePath = outcome.worktreePath ?? lastWorktreePath;
       lastBranch = outcome.branch ?? lastBranch;
-      await this.reportOutcome(stage.roleId, event.conversationId, event.messageId, `${event.eventId}:hop-${hops}-${stage.roleId}`, outcome, target);
+      await this.reportOutcome(stage.roleId, event.conversationId, event.messageId, `${event.eventId}:hop-${hops}-${stage.roleId}`, outcome, target, {
+        ticketId,
+        runId,
+      });
 
       if (outcome.status !== "done") {
         finalVerdict = `STOPPED (${outcome.status})`;
+        if (ticketId) {
+          this.store.updateTicket(ticketId, {
+            stage: outcome.status === "waiting_human" ? "question" : "failed",
+            worktreePath: lastWorktreePath,
+            branch: lastBranch ?? lastWorktreePath,
+            externalRef: lastExternalRef,
+            lastEventAt: Date.now(),
+            endedAt: outcome.status === "waiting_human" ? null : Date.now(),
+            summary: (outcome.error || outcome.question || "阶段执行中止").slice(0, 220),
+          });
+        }
         this.store.updateTaskRun(
           runId,
           {
@@ -3526,6 +4767,15 @@ export class TeamOrchestrator {
       }
 
       lastProducerSummary = outcome.text;
+      if (ticketId) {
+        this.store.updateTicket(ticketId, {
+          worktreePath: lastWorktreePath,
+          branch: lastBranch ?? lastWorktreePath,
+          externalRef: lastExternalRef,
+          lastEventAt: Date.now(),
+          summary: lastProducerSummary.slice(0, 220),
+        });
+      }
       this.store.updateTaskRun(
         runId,
         {
@@ -3545,7 +4795,7 @@ export class TeamOrchestrator {
       }
     }
 
-    if (this.cancelledConversations.has(event.conversationId)) return;
+    if (this.isCancelled(event.conversationId, ticketId)) return;
 
     // General Git Diff-to-Merge gate: applies to ANY pipeline length that produced a real branch change!
     if ((finalVerdict === "PASS" || finalVerdict === "DONE") && target.path && lastBranch) {
@@ -3588,14 +4838,45 @@ export class TeamOrchestrator {
       );
     }
 
+    if (ticketId) {
+      const currentTk = this.store.getTicket(ticketId);
+      if (currentTk && currentTk.stage !== "question" && currentTk.stage !== "stopped") {
+        const now = Date.now();
+        this.store.updateTicket(ticketId, {
+          stage: finalVerdict.startsWith("REVIEW_ERROR") || finalVerdict.startsWith("STOPPED") ? "failed" : "done",
+          worktreePath: lastWorktreePath,
+          branch: lastBranch ?? lastWorktreePath,
+          externalRef: lastExternalRef,
+          lastEventAt: now,
+          endedAt: now,
+          summary: lastProducerSummary.slice(0, 220) || `协作结束（${finalVerdict}）`,
+        });
+      }
+    }
+
+    this.recordPostTaskReflection({
+      botId: leader.roleId,
+      teamId: team?.teamId ?? null,
+      projectId: target.id,
+      ticketId: ticketId ?? null,
+      runId,
+      title: summarizeTitle(userText),
+      summary: lastProducerSummary.slice(0, 220) || `协作结束（${finalVerdict}）`,
+      outcome: finalVerdict,
+      rawText: lastProducerSummary,
+    });
+
+    const ticketTag = ticketId && this.asyncDispatch ? `[\`#${ticketId}\`] ` : "";
     const closing = readyToMerge
-      ? `协作已通过（共 ${hops} 棒），改动位于分支 \`${lastBranch}\`，请查看 Diff 后决定是否合并到 \`${target.baseBranch}\`。`
+      ? `${ticketTag}协作已通过（共 ${hops} 棒），改动位于分支 \`${lastBranch}\`，请查看 Diff 后决定是否合并到 \`${target.baseBranch}\`。`
       : finalVerdict === "HALTED_MAX_HOPS"
-        ? `协作已达最大交棒上限（${this.config.maxHops} 棒）自动熔断。`
-        : `协作结束（状态：\`${finalVerdict}\`，共 ${hops} 棒）。`;
+        ? `${ticketTag}协作已达最大交棒上限（${this.config.maxHops} 棒）自动熔断。`
+        : `${ticketTag}协作结束（状态：\`${finalVerdict}\`，共 ${hops} 棒）。`;
 
     pipelineRev += 1;
     await this.emit(leader.roleId, event.conversationId, closing, event.messageId, `${event.eventId}:pipe-close`, {
+      ticketId,
+      runId,
       a2ui: buildPipelineProgressA2ui({
         surfaceId: pipelineSurfaceId,
         phase: readyToMerge ? "等待人工验收合并" : finalVerdict,
@@ -3611,6 +4892,9 @@ export class TeamOrchestrator {
       }),
       surfaceUpdate: { surfaceId: pipelineSurfaceId, rev: pipelineRev },
     });
+    if (ticketId && (finalVerdict === "PASS" || finalVerdict === "DONE")) {
+      await this.triggerUnblockedDependentNeeds();
+    }
   }
 
   private async executeRoleTurn(params: {
@@ -3619,118 +4903,187 @@ export class TeamOrchestrator {
     role: RoleProfile;
     project: ResolvedProjectTarget;
     runId?: string;
+    ticketId?: string;
     prompt: string;
     outputSchema?: Record<string, unknown>;
   }): Promise<TurnOutcome> {
     const resolved = this.resolveRoleExecution(params.role);
     const projectPath = params.project.path;
     const scopeKey = params.sessionScope ?? params.conversationId;
-    let binding = this.store.getRoleSession(scopeKey, params.role.roleId, projectPath);
-    if (binding && binding.runnerServerId !== resolved.runner) binding = null;
 
-    try {
-      if (!binding) {
-        const useWorktree = Boolean(projectPath) && params.role.isolation === "worktree";
-        const opened = await this.runners.callTool(resolved.runner, "runner_open_session", {
-          ...(projectPath ? { project: projectPath } : {}),
-          target: params.role.target,
-          provider: resolved.provider,
-          model: resolved.model,
-          options: params.role.options,
-          title: `${params.role.roleId}${params.project.name ? ` · ${params.project.name}` : ""} · ${params.conversationId}`,
-          isolation: useWorktree
-            ? { mode: "worktree", baseRef: params.project.baseBranch || params.role.baseRef || "main" }
-            : { mode: "none" },
-        });
-        const sessionId = String(opened.sessionId ?? "");
-        if (!sessionId) throw new Error(`runner "${resolved.runner}" returned empty sessionId`);
-        this.store.saveRoleSession(scopeKey, params.role.roleId, resolved.runner, sessionId, projectPath);
-        binding = this.store.getRoleSession(scopeKey, params.role.roleId, projectPath)!;
-      }
+    const runAttempt = async (): Promise<TurnOutcome> => {
+      let binding = this.store.getRoleSession(scopeKey, params.role.roleId, projectPath);
+      if (binding && binding.runnerServerId !== resolved.runner) binding = null;
 
-      const started = await this.runners.callTool(resolved.runner, "runner_start_turn", {
-        sessionId: binding.sessionId,
-        prompt: params.prompt,
-        ...(params.outputSchema ? { outputSchema: params.outputSchema } : {}),
-      });
-      const jobId = String(started.jobId ?? "");
-      if (!jobId) throw new Error(`runner "${resolved.runner}" returned empty jobId`);
-
-      const jobRef: ActiveJobRef = {
-        conversationId: params.conversationId,
-        botId: params.role.roleId,
-        runnerServerId: resolved.runner,
-        jobId,
-        runId: params.runId,
-        startedAt: Date.now(),
-      };
-      this.trackActiveJob(jobRef);
-
-      const deadline = Date.now() + this.config.turnTimeoutMs;
       try {
-        while (Date.now() < deadline) {
-          if (this.cancelledConversations.has(params.conversationId)) {
-            return { status: "cancelled", text: "", structuredOutput: null, question: null, externalRef: null, worktreePath: null, branch: null, error: null };
-          }
-          const polled = await this.runners.callTool(resolved.runner, "runner_poll_job", { jobId });
-          const status = String(polled.status ?? "failed");
-          if (status !== "running") {
-            return {
-              status: status === "done" || status === "waiting_human" || status === "cancelled" ? status : "failed",
-              text: typeof polled.text === "string" ? polled.text : "",
-              structuredOutput: polled.structuredOutput ?? null,
-              question: typeof polled.question === "string" ? polled.question : null,
-              externalRef: typeof polled.externalRef === "string" ? polled.externalRef : null,
-              worktreePath: typeof polled.worktreePath === "string" ? polled.worktreePath : null,
-              branch: typeof polled.branch === "string" ? polled.branch : null,
-              error: typeof polled.error === "string" ? polled.error : null,
-            };
-          }
-          await new Promise((r) => setTimeout(r, this.config.pollIntervalMs));
+        if (!binding) {
+          const useWorktree = Boolean(projectPath) && params.role.isolation === "worktree";
+          const opened = await this.runners.callTool(resolved.runner, "runner_open_session", {
+            ...(projectPath ? { project: projectPath } : {}),
+            target: params.role.target,
+            provider: resolved.provider,
+            model: resolved.model,
+            options: params.role.options,
+            title: `${params.role.roleId}${params.project.name ? ` · ${params.project.name}` : ""} · ${params.conversationId}`,
+            isolation: useWorktree
+              ? { mode: "worktree", baseRef: params.project.baseBranch || params.role.baseRef || "main" }
+              : { mode: "none" },
+          });
+          const sessionId = String(opened.sessionId ?? "");
+          if (!sessionId) throw new Error(`runner "${resolved.runner}" returned empty sessionId`);
+          this.store.saveRoleSession(scopeKey, params.role.roleId, resolved.runner, sessionId, projectPath);
+          binding = this.store.getRoleSession(scopeKey, params.role.roleId, projectPath)!;
         }
-        await this.runners.callTool(resolved.runner, "runner_cancel_job", { jobId }).catch(() => {});
-        return { status: "failed", text: "", structuredOutput: null, question: null, externalRef: null, worktreePath: null, branch: null, error: `turn timed out after ${this.config.turnTimeoutMs}ms` };
-      } finally {
-        this.untrackActiveJob(jobRef);
+
+        const started = await this.runners.callTool(resolved.runner, "runner_start_turn", {
+          sessionId: binding.sessionId,
+          prompt: params.prompt,
+          ...(params.outputSchema ? { outputSchema: params.outputSchema } : {}),
+        });
+        const jobId = String(started.jobId ?? "");
+        if (!jobId) throw new Error(`runner "${resolved.runner}" returned empty jobId`);
+
+        const jobRef: ActiveJobRef = {
+          conversationId: params.conversationId,
+          botId: params.role.roleId,
+          runnerServerId: resolved.runner,
+          jobId,
+          runId: params.runId,
+          ticketId: params.ticketId,
+          startedAt: Date.now(),
+        };
+        this.trackActiveJob(jobRef);
+
+        const deadline = Date.now() + this.config.turnTimeoutMs;
+        let lastHeartbeat = Date.now();
+        try {
+          while (Date.now() < deadline) {
+            if (this.isCancelled(params.conversationId, params.ticketId)) {
+              await this.runners.callTool(resolved.runner, "runner_cancel_job", { jobId }).catch(() => {});
+              return { status: "cancelled", text: "", structuredOutput: null, question: null, externalRef: null, worktreePath: null, branch: null, error: null };
+            }
+            const polled = await this.runners.callTool(resolved.runner, "runner_poll_job", { jobId });
+            const status = String(polled.status ?? "failed");
+            if (params.ticketId && Date.now() - lastHeartbeat >= 10_000) {
+              lastHeartbeat = Date.now();
+              this.store.updateTicket(params.ticketId, { lastEventAt: lastHeartbeat });
+            }
+            if (status !== "running") {
+              if (params.ticketId) {
+                this.store.updateTicket(params.ticketId, { lastEventAt: Date.now() });
+              }
+              return {
+                status: status === "done" || status === "waiting_human" || status === "cancelled" ? status : "failed",
+                text: typeof polled.text === "string" ? polled.text : "",
+                structuredOutput: polled.structuredOutput ?? null,
+                question: typeof polled.question === "string" ? polled.question : null,
+                externalRef: typeof polled.externalRef === "string" ? polled.externalRef : null,
+                worktreePath: typeof polled.worktreePath === "string" ? polled.worktreePath : null,
+                branch: typeof polled.branch === "string" ? polled.branch : null,
+                error: typeof polled.error === "string" ? polled.error : null,
+              };
+            }
+            await new Promise((r) => setTimeout(r, this.config.pollIntervalMs));
+          }
+          await this.runners.callTool(resolved.runner, "runner_cancel_job", { jobId }).catch(() => {});
+          return { status: "failed", text: "", structuredOutput: null, question: null, externalRef: null, worktreePath: null, branch: null, error: `turn timed out after ${this.config.turnTimeoutMs}ms` };
+        } finally {
+          this.untrackActiveJob(jobRef);
+        }
+      } catch (err) {
+        return {
+          status: "failed",
+          text: "",
+          structuredOutput: null,
+          question: null,
+          externalRef: null,
+          worktreePath: null,
+          branch: null,
+          error: `runner "${resolved.runner}" error: ${err instanceof Error ? err.message : String(err)}`,
+        };
       }
-    } catch (err) {
-      return {
-        status: "failed",
-        text: "",
-        structuredOutput: null,
-        question: null,
-        externalRef: null,
-        worktreePath: null,
-        branch: null,
-        error: `runner "${resolved.runner}" error: ${err instanceof Error ? err.message : String(err)}`,
-      };
+    };
+
+    // Deterministic Watchdog transient retry with bounded backoff (15s -> 30s -> 60s in production).
+    let attempt = 0;
+    while (true) {
+      const outcome = await runAttempt();
+      if (outcome.status !== "failed" || this.isCancelled(params.conversationId, params.ticketId)) {
+        return outcome;
+      }
+      if (!isTransientError(outcome.error)) {
+        return outcome;
+      }
+      const delay = retryDelayMs(attempt, this.ticketRetryDelaysMs);
+      if (delay === undefined) {
+        return outcome;
+      }
+      attempt += 1;
+      if (params.ticketId) {
+        this.store.updateTicket(params.ticketId, {
+          retries: attempt,
+          lastEventAt: Date.now(),
+          lastError: outcome.error,
+          summary: `检测到临时错误，${Math.round(delay / 1000)}s 后自动第 ${attempt} 次重试…`,
+        });
+      }
+      if (params.runId) {
+        this.store.updateTaskRun(
+          params.runId,
+          { summary: `遇到临时网络/限流错误，自动第 ${attempt} 次退避重试…` },
+          { at: Date.now(), actor: "watchdog", summary: `瞬态错误自动第 ${attempt} 次重试（等待 ${delay}ms）` },
+        );
+      }
+      await new Promise((r) => setTimeout(r, delay));
+      if (this.isCancelled(params.conversationId, params.ticketId)) {
+        return { status: "cancelled", text: "", structuredOutput: null, question: null, externalRef: null, worktreePath: null, branch: null, error: null };
+      }
     }
   }
 
   private async reportOutcome(
     botId: string,
     conversationId: string,
-    replyToMessageId: string,
+    replyToMessageId: string | null,
     keyBase: string,
     outcome: TurnOutcome,
     project?: ResolvedProjectTarget,
+    anchor?: { ticketId?: string | null; runId?: string | null; showTicketTag?: boolean },
   ): Promise<void> {
     if (outcome.status === "cancelled") return;
+    const tag = anchor?.ticketId && (this.asyncDispatch || anchor.showTicketTag) ? `[\`#${anchor.ticketId}\`] ` : "";
     if (outcome.status === "waiting_human") {
       const linkLine = outcome.externalRef ? `\n线程链接：${outcome.externalRef}` : "";
-      await this.emit(botId, conversationId, `任务正在等待人工响应：${outcome.question ?? ""}${linkLine}`, replyToMessageId, `${keyBase}:wait`);
+      await this.emit(
+        botId,
+        conversationId,
+        `${tag}任务正在等待人工响应：${outcome.question ?? ""}${linkLine}`,
+        replyToMessageId,
+        `${keyBase}:wait`,
+        anchor,
+      );
       return;
     }
     if (outcome.status === "failed") {
-      await this.emit(botId, conversationId, `执行失败：${outcome.error ?? "unknown error"}`, replyToMessageId, `${keyBase}:fail`);
+      await this.emit(
+        botId,
+        conversationId,
+        `${tag}执行失败：${outcome.error ?? "unknown error"}`,
+        replyToMessageId,
+        `${keyBase}:fail`,
+        anchor,
+      );
       return;
     }
     const suffixParts: string[] = [];
     if (project?.name) suffixParts.push(`project: \`${project.name}\``);
     if (outcome.branch) suffixParts.push(`branch: \`${outcome.branch}\``);
     if (outcome.externalRef) suffixParts.push(`thread: ${outcome.externalRef}`);
-    const body = suffixParts.length > 0 ? `${outcome.text}\n\n_${suffixParts.join(" · ")}_` : outcome.text || "（完成，无文本输出）";
-    await this.emit(botId, conversationId, body, replyToMessageId, `${keyBase}:ok`);
+    const body =
+      suffixParts.length > 0
+        ? `${tag}${outcome.text}\n\n_${suffixParts.join(" · ")}_`
+        : `${tag}${outcome.text || "（完成，无文本输出）"}`;
+    await this.emit(botId, conversationId, body, replyToMessageId, `${keyBase}:ok`, anchor);
   }
 
   private async emit(
@@ -3743,17 +5096,20 @@ export class TeamOrchestrator {
       a2ui?: unknown[];
       surfaceUpdate?: { surfaceId: string; rev: number };
       inlineControls?: Array<{ kind: "button"; label: string; callbackData: string }>;
+      ticketId?: string | null;
+      runId?: string | null;
     },
-  ): Promise<void> {
+  ): Promise<string | null> {
     const budget = conversationId.startsWith("group:") ? GROUP_CHUNK_BYTES : DM_CHUNK_BYTES;
     const chunks = chunkTextByBytes(text, budget);
+    let firstMessageId: string | null = null;
     for (let i = 0; i < chunks.length; i++) {
       const partText = chunks.length > 1 ? `[${i + 1}/${chunks.length}]\n${chunks[i]}` : chunks[i];
       const idempotencyKey = createHash("sha256")
         .update(`${keySeed}|${botId}|${conversationId}|${i}`)
         .digest("hex")
         .slice(0, 32);
-      await this.sender.send({
+      const ack = await this.sender.send({
         schemaVersion: 1,
         botId,
         conversationId,
@@ -3764,10 +5120,733 @@ export class TeamOrchestrator {
         ...(i === 0 && extras?.inlineControls ? { inlineControls: extras.inlineControls } : {}),
         idempotencyKey,
       });
+      const sentMsgId = ack && typeof ack === "object" && typeof ack.messageId === "string" ? ack.messageId : null;
+      if (i === 0) firstMessageId = sentMsgId;
+      if (sentMsgId && (extras?.ticketId || extras?.runId)) {
+        this.store.saveMessageAnchor({
+          messageId: sentMsgId,
+          conversationId,
+          botId,
+          ticketId: extras.ticketId ?? null,
+          runId: extras.runId ?? null,
+        });
+      }
+    }
+    return firstMessageId;
+  }
+
+  // ---------------------------------------------------------------------------
+  // P4: Need/Ticket Layer + Predecessor (`after`) Dependency Trigger Engine
+  // ---------------------------------------------------------------------------
+
+  private buildNeedMaps(): {
+    allNeeds: NeedRecord[];
+    needsById: Map<string, NeedRecord>;
+    ticketsById: Map<string, TicketRecord>;
+  } {
+    const allNeeds = this.store.listNeeds({ includeArchived: true, limit: 200 });
+    const needsById = new Map<string, NeedRecord>(allNeeds.map((n) => [n.needId, n]));
+    const tickets = this.store.listTickets({ limit: 200 });
+    const ticketsById = new Map<string, TicketRecord>(tickets.map((t) => [t.ticketId, t]));
+    return { allNeeds, needsById, ticketsById };
+  }
+
+  private deriveSingleNeedStatus(need: NeedRecord): DerivedNeedState {
+    const { needsById, ticketsById } = this.buildNeedMaps();
+    needsById.set(need.needId, need);
+    return deriveNeedStatus(need, ticketsById, needsById);
+  }
+
+  listNeedsWithStatus(conversationId?: string): Array<NeedRecord & { derived: DerivedNeedState }> {
+    const { needsById, ticketsById } = this.buildNeedMaps();
+    const list = this.store.listNeeds({ conversationId, includeArchived: false, limit: 80 });
+    return list.map((n) => ({
+      ...n,
+      derived: deriveNeedStatus(n, ticketsById, needsById),
+    }));
+  }
+
+  private resolveAfterNeedRefs(
+    rawRefs: string[],
+    candidateNeedId?: string,
+  ): { ok: true; needIds: string[] } | { ok: false; error: string } {
+    if (rawRefs.length === 0) return { ok: true, needIds: [] };
+    const resolvedIds: string[] = [];
+    for (const ref of rawRefs) {
+      const hit = this.store.getNeed(ref);
+      if (!hit) {
+        return { ok: false, error: `未找到前置需求 \`#${ref}\`，请先用 \`/need\` 查看已有需求编号。` };
+      }
+      if (!resolvedIds.includes(hit.needId)) resolvedIds.push(hit.needId);
+    }
+    if (candidateNeedId) {
+      const { needsById } = this.buildNeedMaps();
+      if (wouldCreateNeedCycle(needsById, candidateNeedId, resolvedIds)) {
+        return { ok: false, error: `依赖关系存在循环（${candidateNeedId} -> ${resolvedIds.join(", ")}），已拒绝。` };
+      }
+    }
+    return { ok: true, needIds: resolvedIds };
+  }
+
+  private ensureNeedForTicket(ticket: TicketRecord, runId: string): NeedRecord {
+    const existingByRun = this.store.findNeedByRunId(runId);
+    if (existingByRun) {
+      return this.store.attachTicketToNeed(existingByRun.needId, ticket.ticketId, runId) ?? existingByRun;
+    }
+    const existingByTicket = this.store.findNeedByTicketId(ticket.ticketId);
+    if (existingByTicket) return existingByTicket;
+    return this.store.createNeed({
+      conversationId: ticket.conversationId,
+      title: ticket.title,
+      description: ticket.prompt,
+      teamId: ticket.teamId,
+      projectId: ticket.projectId,
+      projectName: ticket.projectName,
+      projectPath: ticket.projectPath,
+      startWithRoleId: ticket.requesterBotId === "user" ? ticket.workerBotId : ticket.requesterBotId,
+      ticketIds: [ticket.ticketId],
+      runIds: [runId],
+      autoStart: true,
+    });
+  }
+
+  private readonly launchingNeedIds = new Set<string>();
+
+  /**
+   * Scans all unstarted Needs with `afterNeedIds` and automatically launches any Need
+   * whose predecessors are now 100% `done`.
+   */
+  async triggerUnblockedDependentNeeds(): Promise<string[]> {
+    const { allNeeds, ticketsById } = this.buildNeedMaps();
+    const ready = findReadyDependentNeeds(allNeeds, ticketsById);
+    const launched: string[] = [];
+
+    for (const need of ready) {
+      if (this.launchingNeedIds.has(need.needId)) continue;
+      this.launchingNeedIds.add(need.needId);
+      try {
+        await this.launchNeed(need, { autoTriggered: true });
+        launched.push(need.needId);
+      } finally {
+        this.launchingNeedIds.delete(need.needId);
+      }
+    }
+    return launched;
+  }
+
+  private async launchNeed(
+    need: NeedRecord,
+    options: { autoTriggered?: boolean } = {},
+  ): Promise<void> {
+    const role =
+      this.rosterStore.getRole(need.startWithRoleId) ??
+      this.rosterStore.getRole(this.defaultSpeakerId()) ??
+      this.rosterStore.getGuideRole();
+    const team = need.teamId
+      ? this.rosterStore.getTeam(need.teamId)
+      : this.rosterStore.findTeamByLeader(role.roleId) ??
+        this.rosterStore.findTeamsContainingRole(role.roleId)[0] ??
+        null;
+    const explicitProject = need.projectId
+      ? this.projectStore.getById(need.projectId)
+      : need.projectPath
+        ? this.projectStore.getByPath(need.projectPath)
+        : null;
+
+    // Collect concise deliverables from completed predecessor Needs so the downstream Need has context.
+    const depNotes: string[] = [];
+    for (const depId of need.afterNeedIds) {
+      const dep = this.store.getNeed(depId);
+      if (!dep) continue;
+      const latestTicket = dep.ticketIds.length > 0 ? this.store.getTicket(dep.ticketIds[dep.ticketIds.length - 1]) : null;
+      depNotes.push(
+        `- #${dep.cardKey} (${dep.title})${latestTicket?.summary ? `: ${latestTicket.summary.slice(0, 160)}` : " [done]"}`,
+      );
+    }
+
+    const enrichedPrompt =
+      depNotes.length > 0
+        ? `${need.description}\n\nCompleted prerequisite needs:\n${depNotes.join("\n")}`
+        : need.description;
+
+    const existingRunId = need.runIds[0];
+    const runId = existingRunId ?? `need-run-${need.needId.toLowerCase()}-${Date.now().toString(36)}`;
+    if (existingRunId && this.store.getTaskRun(existingRunId)) {
+      this.store.updateTaskRun(
+        existingRunId,
+        {
+          lane: "developing",
+          verdict: null,
+          finishedAt: null,
+          summary: options.autoTriggered
+            ? `前置需求已全部完成，自动启动 #${need.cardKey} → @${role.roleId}…`
+            : `已手动启动 #${need.cardKey} → @${role.roleId}…`,
+        },
+        {
+          at: Date.now(),
+          actor: options.autoTriggered ? "need-dag" : "人工",
+          summary: options.autoTriggered ? "前置依赖已满足，自动解锁启动" : "手动启动需求",
+        },
+      );
+    } else {
+      const eff = this.resolveRoleExecution(role);
+      this.store.createTaskRun({
+        runId,
+        needCode: need.cardKey,
+        conversationId: need.conversationId,
+        title: need.title,
+        prompt: need.description,
+        roleId: role.roleId,
+        lane: "developing",
+        maxHops: this.config.maxHops,
+        modelLabel: eff.displayLabel,
+        teamId: team?.teamId ?? null,
+        teamName: team?.name ?? null,
+        projectId: explicitProject?.id ?? need.projectId,
+        projectName: explicitProject?.name ?? need.projectName,
+        projectPath: explicitProject?.path ?? need.projectPath,
+        summary: options.autoTriggered
+          ? `前置需求已全部完成，自动启动 #${need.cardKey} → @${role.roleId}…`
+          : `已启动 #${need.cardKey} → @${role.roleId}…`,
+      });
+      this.store.updateNeed(need.needId, { runIds: [...new Set([...need.runIds, runId])] });
+    }
+
+    if (options.autoTriggered) {
+      const depList = need.afterNeedIds.map((id) => `\`#${id}\``).join(" + ");
+      await this.emit(
+        role.roleId,
+        need.conversationId,
+        `🔗 前置需求 ${depList} 已全部完成，自动解锁并启动 \`#${need.cardKey}\`（${need.title}）→ \`@${role.roleId}\`…`,
+        null,
+        `need-auto-start:${need.needId}:${Date.now()}`,
+        { runId },
+      );
+    }
+
+    const syntheticEvent: BotInboundEvent = {
+      schemaVersion: 1,
+      eventId: `need-${need.needId.toLowerCase()}-${Date.now().toString(36)}`,
+      type: "message",
+      botId: role.roleId,
+      conversationId: need.conversationId,
+      messageId: `need-msg-${need.needId.toLowerCase()}`,
+      senderId: "need-scheduler",
+      senderIsOwner: true,
+      text: enrichedPrompt,
+      ts: Date.now(),
+    };
+
+    const ledTeam = this.rosterStore.findTeamByLeader(role.roleId);
+    if (role.isBuiltinGuide || ledTeam) {
+      await this.runLeaderOrGuideFlow(syntheticEvent, role, ledTeam, enrichedPrompt, runId, explicitProject);
+    } else {
+      await this.runSingleRoleFlow(syntheticEvent, role, enrichedPrompt, runId, explicitProject, team);
     }
   }
 
+  private async handleNeedCommand(
+    event: BotInboundEvent,
+    replyBot: string,
+    args: string[],
+  ): Promise<void> {
+    const sub = (args[0] ?? "list").trim().toLowerCase();
+    const convPath = this.store.getConversationSettings(event.conversationId).projectPath;
+    const convProject = convPath ? this.projectStore.getByPath(convPath) : null;
+
+    if (sub === "add") {
+      let rawAfter = "";
+      let roleArg = "";
+      let todoOnly = false;
+      let explicitProject: ProjectConfig | null = convProject;
+      const textParts: string[] = [];
+
+      for (let i = 1; i < args.length; i += 1) {
+        const tok = args[i];
+        if (tok === "--after" && args[i + 1]) {
+          rawAfter = args[i + 1];
+          i += 1;
+        } else if (tok === "--with" && args[i + 1]) {
+          roleArg = args[i + 1].replace(/^@/, "").trim();
+          i += 1;
+        } else if (tok === "--todo") {
+          todoOnly = true;
+        } else if (tok.startsWith("#") && !explicitProject) {
+          const hit = this.projectStore.matchReference(tok.slice(1));
+          if (hit) explicitProject = hit;
+          else textParts.push(tok);
+        } else {
+          textParts.push(tok);
+        }
+      }
+
+      const description = textParts.join(" ").trim();
+      if (!description) {
+        await this.emit(
+          replyBot,
+          event.conversationId,
+          "用法：`/need add [--after N-1,N-2] [--with @角色] [--todo] <需求描述>`",
+          event.messageId,
+          `${event.eventId}:need-add-usage`,
+        );
+        return;
+      }
+
+      const afterResolved = this.resolveAfterNeedRefs(parseAfterRefs(rawAfter));
+      if (!afterResolved.ok) {
+        await this.emit(replyBot, event.conversationId, afterResolved.error, event.messageId, `${event.eventId}:need-after-err`);
+        return;
+      }
+
+      const chosenRole =
+        (roleArg ? this.rosterStore.getRole(roleArg) : null) ??
+        this.rosterStore.getRole(replyBot) ??
+        this.rosterStore.getRole(this.defaultSpeakerId()) ??
+        this.rosterStore.getGuideRole();
+      const team =
+        this.rosterStore.findTeamByLeader(chosenRole.roleId) ??
+        this.rosterStore.findTeamsContainingRole(chosenRole.roleId)[0] ??
+        null;
+
+      const need = this.store.createNeed({
+        conversationId: event.conversationId,
+        title: summarizeTitle(description),
+        description,
+        teamId: team?.teamId ?? null,
+        projectId: explicitProject?.id ?? null,
+        projectName: explicitProject?.name ?? null,
+        projectPath: explicitProject?.path ?? null,
+        startWithRoleId: chosenRole.roleId,
+        afterNeedIds: afterResolved.needIds,
+        autoStart: !todoOnly,
+      });
+
+      const derived = this.deriveSingleNeedStatus(need);
+      if (derived.status === "blocked") {
+        const eff = this.resolveRoleExecution(chosenRole);
+        const runId = `need-run-${need.needId.toLowerCase()}`;
+        this.store.createTaskRun({
+          runId,
+          needCode: need.cardKey,
+          conversationId: event.conversationId,
+          title: need.title,
+          prompt: need.description,
+          roleId: chosenRole.roleId,
+          lane: "backlog",
+          maxHops: this.config.maxHops,
+          modelLabel: eff.displayLabel,
+          teamId: team?.teamId ?? null,
+          teamName: team?.name ?? null,
+          projectId: explicitProject?.id ?? null,
+          projectName: explicitProject?.name ?? null,
+          projectPath: explicitProject?.path ?? null,
+          summary: `等待前置需求 ${derived.waitingOnNeedIds.map((id) => `#${id}`).join(", ")} 完成后自动启动。`,
+        });
+        this.store.updateTaskRun(runId, { verdict: "WAITING_DEP" });
+        this.store.updateNeed(need.needId, { runIds: [runId] });
+        await this.emit(
+          replyBot,
+          event.conversationId,
+          `已创建依赖需求 \`#${need.cardKey}\`（${need.title}），当前状态：**blocked**（等待 ${derived.waitingOnNeedIds.map((id) => `\`#${id}\``).join(" + ")} 完成后自动交由 \`@${chosenRole.roleId}\` 启动）。`,
+          event.messageId,
+          `${event.eventId}:need-blocked`,
+        );
+        return;
+      }
+
+      if (todoOnly) {
+        await this.emit(
+          replyBot,
+          event.conversationId,
+          `已录入待办需求 \`#${need.cardKey}\`（${need.title} · 负责 \`@${chosenRole.roleId}\`）。发送 \`/need start ${need.needId}\` 可随时启动。`,
+          event.messageId,
+          `${event.eventId}:need-todo`,
+        );
+        return;
+      }
+
+      await this.emit(
+        replyBot,
+        event.conversationId,
+        `已创建需求 \`#${need.cardKey}\`（${need.title}），立即交由 \`@${chosenRole.roleId}\` 启动…`,
+        event.messageId,
+        `${event.eventId}:need-start-ack`,
+      );
+      await this.launchNeed(need);
+      return;
+    }
+
+    if (sub === "start") {
+      const ref = (args[1] ?? "").trim();
+      const force = args.includes("--force");
+      const need = ref ? this.store.getNeed(ref) : null;
+      if (!need) {
+        await this.emit(replyBot, event.conversationId, `未找到需求 \`${ref || "(空)"}\`。`, event.messageId, `${event.eventId}:need-start-miss`);
+        return;
+      }
+      const derived = this.deriveSingleNeedStatus(need);
+      if (derived.status === "blocked" && !force) {
+        await this.emit(
+          replyBot,
+          event.conversationId,
+          `需求 \`#${need.cardKey}\` 仍在等待前置需求 ${derived.waitingOnNeedIds.map((id) => `\`#${id}\``).join(" + ")} 完成（加 \`--force\` 可强制提前启动）。`,
+          event.messageId,
+          `${event.eventId}:need-start-blocked`,
+        );
+        return;
+      }
+      await this.launchNeed(need);
+      return;
+    }
+
+    if (sub === "done" || sub === "drop" || sub === "archive") {
+      const ref = (args[1] ?? "").trim();
+      const need = ref ? this.store.getNeed(ref) : null;
+      if (!need) {
+        await this.emit(replyBot, event.conversationId, `未找到需求 \`${ref || "(空)"}\`。`, event.messageId, `${event.eventId}:need-close-miss`);
+        return;
+      }
+      if (sub === "archive") {
+        this.store.updateNeed(need.needId, { archivedAt: Date.now() });
+        await this.emit(replyBot, event.conversationId, `已归档需求 \`#${need.cardKey}\`。`, event.messageId, `${event.eventId}:need-archived`);
+        return;
+      }
+      this.store.updateNeed(need.needId, { closedOutcome: sub === "done" ? "done" : "dropped" });
+      await this.emit(
+        replyBot,
+        event.conversationId,
+        sub === "done" ? `已标记需求 \`#${need.cardKey}\` 为完成。` : `已放弃需求 \`#${need.cardKey}\`。`,
+        event.messageId,
+        `${event.eventId}:need-closed`,
+      );
+      if (sub === "done") {
+        await this.triggerUnblockedDependentNeeds();
+      }
+      return;
+    }
+
+    if (sub === "after") {
+      const ref = (args[1] ?? "").trim();
+      const rawDeps = args.slice(2).join(" ");
+      const need = ref ? this.store.getNeed(ref) : null;
+      if (!need) {
+        await this.emit(replyBot, event.conversationId, "用法：`/need after <N-id> <前置N-id,...>`", event.messageId, `${event.eventId}:need-after-usage`);
+        return;
+      }
+      const resolved = this.resolveAfterNeedRefs(parseAfterRefs(rawDeps), need.needId);
+      if (!resolved.ok) {
+        await this.emit(replyBot, event.conversationId, resolved.error, event.messageId, `${event.eventId}:need-cycle`);
+        return;
+      }
+      this.store.updateNeed(need.needId, { afterNeedIds: resolved.needIds, autoStart: true });
+      await this.emit(
+        replyBot,
+        event.conversationId,
+        resolved.needIds.length > 0
+          ? `已更新 \`#${need.cardKey}\` 的前置依赖：${resolved.needIds.map((id) => `\`#${id}\``).join(" + ")}`
+          : `已清空 \`#${need.cardKey}\` 的前置依赖。`,
+        event.messageId,
+        `${event.eventId}:need-after-ok`,
+      );
+      await this.triggerUnblockedDependentNeeds();
+      return;
+    }
+
+    // Default: `/need` or `/need list`
+    const items = this.listNeedsWithStatus(event.conversationId);
+    if (items.length === 0) {
+      await this.emit(
+        replyBot,
+        event.conversationId,
+        "当前会话暂无需求卡。用法：`/need add [--after N-1] [--with @角色] <需求描述>`",
+        event.messageId,
+        `${event.eventId}:need-empty`,
+      );
+      return;
+    }
+    const lines = ["**需求卡列表（Need / Ticket 分层）**"];
+    for (const n of items.slice(0, 15)) {
+      const depTag = n.afterNeedIds.length > 0 ? ` · after: ${n.afterNeedIds.map((id) => `#${id}`).join(",")}` : "";
+      const tkTag = n.ticketIds.length > 0 ? ` · 工单: ${n.ticketIds.map((t) => `#${t}`).join(",")}` : "";
+      lines.push(`- \`#${n.cardKey}\` (${n.needId}) [${n.derived.status}] **${n.title}** · \`@${n.startWithRoleId}\`${depTag}${tkTag}`);
+    }
+    lines.push("操作：`/need add [--after N-1] <描述>` · `/need start <N-id>` · `/need done <N-id>`");
+    await this.emit(replyBot, event.conversationId, lines.join("\n"), event.messageId, `${event.eventId}:need-list`);
+  }
+
+  private recordPostTaskReflection(params: {
+    botId: string;
+    teamId?: string | null;
+    projectId?: string | null;
+    ticketId?: string | null;
+    runId?: string | null;
+    title: string;
+    summary: string;
+    outcome: string;
+    rawText?: string;
+  }): void {
+    this.memoryStore.appendJournal({
+      botId: params.botId,
+      teamId: params.teamId ?? null,
+      projectId: params.projectId ?? null,
+      ticketId: params.ticketId ?? null,
+      runId: params.runId ?? null,
+      title: params.title,
+      summary: params.summary,
+      outcome: params.outcome,
+    });
+
+    if (params.rawText) {
+      const hints = extractInlineMemoryHints(params.rawText);
+      for (const h of hints) {
+        const scopeKey =
+          h.scope === "bot"
+            ? params.botId
+            : h.scope === "team"
+              ? params.teamId?.trim() || "global"
+              : params.projectId?.trim() || "";
+        if (!scopeKey) continue;
+        this.memoryStore.addNote(h.scope, scopeKey, {
+          text: h.text,
+          kind: h.kind,
+          until: h.until,
+          source: "reflection",
+        });
+      }
+    }
+  }
+
+  private async handleMemoryCommand(
+    event: BotInboundEvent,
+    replyBot: string,
+    args: string[],
+  ): Promise<void> {
+    const sub = (args[0] ?? "list").trim().toLowerCase();
+    const role = this.rosterStore.getRole(replyBot);
+    const team = role
+      ? this.rosterStore.findTeamByLeader(role.roleId) ??
+        this.rosterStore.findTeamsContainingRole(role.roleId)[0] ??
+        null
+      : null;
+    const convPath = this.store.getConversationSettings(event.conversationId).projectPath;
+    const convProject = convPath ? this.projectStore.getByPath(convPath) : null;
+
+    if (sub === "add") {
+      if (!this.isOwnerEvent(event)) {
+        await this.emit(
+          replyBot,
+          event.conversationId,
+          "仅当前宿主设备拥有者（及已信任的自有设备）可写入长期记忆。",
+          event.messageId,
+          `${event.eventId}:mem-owner`,
+        );
+        return;
+      }
+      const rawScope = (args[1] ?? "").trim().toLowerCase();
+      const scope: MemoryScope | null =
+        rawScope === "bot" || rawScope === "team" || rawScope === "project" ? rawScope : null;
+      if (!scope) {
+        await this.emit(
+          replyBot,
+          event.conversationId,
+          "用法：`/memory add <bot|team|project> [--pin] [--until YYYY-MM-DD] [--kind fact|preference|procedure|lesson] <记忆内容>`",
+          event.messageId,
+          `${event.eventId}:mem-add-usage`,
+        );
+        return;
+      }
+      let pinned = false;
+      let until: string | null = null;
+      let kind: MemoryKind = "fact";
+      let projectTarget: ProjectConfig | null = convProject;
+      const textParts: string[] = [];
+      for (let i = 2; i < args.length; i += 1) {
+        const tok = args[i];
+        if (tok === "--pin") {
+          pinned = true;
+        } else if (tok === "--until" && args[i + 1]) {
+          until = args[i + 1];
+          i += 1;
+        } else if (tok === "--kind" && args[i + 1]) {
+          kind = args[i + 1] as MemoryKind;
+          i += 1;
+        } else if (scope === "project" && tok.startsWith("#") && !projectTarget) {
+          projectTarget = this.projectStore.matchReference(tok.slice(1));
+          if (!projectTarget) textParts.push(tok);
+        } else {
+          textParts.push(tok);
+        }
+      }
+      const content = textParts.join(" ").trim();
+      const scopeKey =
+        scope === "bot"
+          ? replyBot
+          : scope === "team"
+            ? team?.teamId || "global"
+            : projectTarget?.id || this.projectStore.listProjects()[0]?.id || "";
+      if (!scopeKey) {
+        await this.emit(
+          replyBot,
+          event.conversationId,
+          "写入 `project` 记忆需要先关联项目（`/use <目录>` 或在内容前带 `#项目名`）。",
+          event.messageId,
+          `${event.eventId}:mem-no-proj`,
+        );
+        return;
+      }
+      const added = this.memoryStore.addNote(scope, scopeKey, {
+        text: content,
+        kind,
+        until,
+        pinned,
+        source: "manual",
+      });
+      if (!added.ok) {
+        const reasonText =
+          added.reason === "secret_detected"
+            ? "已拦截：检测到疑似密钥/Token/密码，长期记忆禁止保存敏感凭据。"
+            : added.reason === "duplicate"
+              ? "该条记忆已存在，无需重复保存。"
+              : "记忆内容不能为空。";
+        await this.emit(replyBot, event.conversationId, reasonText, event.messageId, `${event.eventId}:mem-add-err`);
+        return;
+      }
+      await this.emit(
+        replyBot,
+        event.conversationId,
+        `已写入 \`${scope}\` 记忆 \`${added.note.id}\`${added.note.pinned ? " [pinned]" : ""}${added.note.until ? ` (有效期至 ${added.note.until})` : ""}：${added.note.text}`,
+        event.messageId,
+        `${event.eventId}:mem-add-ok`,
+      );
+      return;
+    }
+
+    if (sub === "pin" || sub === "unpin") {
+      if (!this.isOwnerEvent(event)) {
+        await this.emit(replyBot, event.conversationId, "仅当前宿主设备拥有者可修改记忆置顶状态。", event.messageId, `${event.eventId}:mem-pin-owner`);
+        return;
+      }
+      const id = (args[1] ?? "").trim();
+      const updated = id ? this.memoryStore.setPinned(id, sub === "pin") : null;
+      await this.emit(
+        replyBot,
+        event.conversationId,
+        updated
+          ? `已${sub === "pin" ? "置顶保护" : "取消置顶"}记忆 \`${updated.id}\`：${updated.text}`
+          : `未找到记忆 ID \`${id || "(空)"}\`。`,
+        event.messageId,
+        `${event.eventId}:mem-pin`,
+      );
+      return;
+    }
+
+    if (sub === "del" || sub === "rm" || sub === "remove") {
+      if (!this.isOwnerEvent(event)) {
+        await this.emit(replyBot, event.conversationId, "仅当前宿主设备拥有者可删除长期记忆。", event.messageId, `${event.eventId}:mem-del-owner`);
+        return;
+      }
+      const id = (args[1] ?? "").trim();
+      const removed = id ? this.memoryStore.removeNoteById(id, { force: true }) : { ok: false, reason: "not_found" as const };
+      await this.emit(
+        replyBot,
+        event.conversationId,
+        removed.ok ? `已删除记忆 \`${id}\`。` : `未找到记忆 ID \`${id || "(空)"}\`。`,
+        event.messageId,
+        `${event.eventId}:mem-del`,
+      );
+      return;
+    }
+
+    if (sub === "dream" || sub === "consolidate") {
+      if (!this.isOwnerEvent(event)) {
+        await this.emit(replyBot, event.conversationId, "仅当前宿主设备拥有者可执行记忆整理。", event.messageId, `${event.eventId}:mem-dream-owner`);
+        return;
+      }
+      const report = this.memoryStore.consolidateDaily({ force: true });
+      const lines = [
+        `**每日记忆整理完成（${report.date}）**`,
+        `- 清理过期：${report.prunedExpired} 条 · 合并重复：${report.mergedDuplicates} 条`,
+        ...(report.digest ? ["", report.digest.summary] : []),
+      ];
+      await this.emit(replyBot, event.conversationId, lines.join("\n"), event.messageId, `${event.eventId}:mem-dream`);
+      return;
+    }
+
+    if (sub === "search") {
+      const query = args.slice(1).join(" ").trim();
+      if (!query) {
+        await this.emit(replyBot, event.conversationId, "用法：`/memory search <关键词>`", event.messageId, `${event.eventId}:mem-search-usage`);
+        return;
+      }
+      const found = this.memoryStore.search(query);
+      if (found.notes.length === 0 && found.journal.length === 0) {
+        await this.emit(replyBot, event.conversationId, `未检索到包含「${query}」的长期记忆或复盘日志。`, event.messageId, `${event.eventId}:mem-search-empty`);
+        return;
+      }
+      const lines = [`**长期记忆检索：${query}**`];
+      for (const hit of found.notes) {
+        lines.push(`- \`${hit.note.id}\` [${hit.scope}:${hit.scopeKey}${hit.note.pinned ? " · pinned" : ""}] ${hit.note.text}`);
+      }
+      for (const j of found.journal.slice(0, 5)) {
+        lines.push(`- [journal @${j.botId} · ${j.outcome}] ${j.title}：${j.summary}`);
+      }
+      await this.emit(replyBot, event.conversationId, lines.join("\n"), event.messageId, `${event.eventId}:mem-search`);
+      return;
+    }
+
+    // Default: `/memory` or `/memory list [bot|team|project]`
+    const filterScope = (sub === "list" ? args[1] : sub)?.trim().toLowerCase();
+    const botNotes = this.memoryStore.listNotes("bot", replyBot);
+    const teamKey = team?.teamId || "global";
+    const teamNotes = [
+      ...(teamKey !== "global" ? this.memoryStore.listNotes("team", "global") : []),
+      ...this.memoryStore.listNotes("team", teamKey),
+    ];
+    const projectNotes = convProject ? this.memoryStore.listNotes("project", convProject.id) : [];
+    const journal = this.memoryStore.listJournal({ botId: replyBot, limit: 5 });
+
+    const lines = [`**3 层长期记忆（@${replyBot}）**`];
+    const fmt = (n: { id: string; kind: string; pinned: boolean; until: string | null; text: string }) =>
+      `  - \`${n.id}\` [${n.kind}${n.pinned ? " · pinned" : ""}${n.until ? ` · until:${n.until}` : ""}] ${n.text}`;
+
+    if (!filterScope || filterScope === "list" || filterScope === "bot") {
+      lines.push(`- **角色个人记忆**（${botNotes.length}）`);
+      if (botNotes.length === 0) lines.push("  - （暂无）");
+      else lines.push(...botNotes.slice(-10).map(fmt));
+    }
+    if (!filterScope || filterScope === "list" || filterScope === "team") {
+      lines.push(`- **团队共享记忆**（${teamNotes.length}）`);
+      if (teamNotes.length === 0) lines.push("  - （暂无）");
+      else lines.push(...teamNotes.slice(-10).map(fmt));
+    }
+    if (!filterScope || filterScope === "list" || filterScope === "project") {
+      lines.push(`- **项目记忆${convProject ? ` · ${convProject.name}` : ""}**（${projectNotes.length}）`);
+      if (projectNotes.length === 0) lines.push("  - （暂无）");
+      else lines.push(...projectNotes.slice(-10).map(fmt));
+    }
+    if (journal.length > 0 && (!filterScope || filterScope === "list")) {
+      lines.push(`- **近期复盘日志**（最近 ${journal.length} 条）`);
+      for (const j of journal) {
+        lines.push(`  - ${j.ticketId ? `#${j.ticketId} ` : ""}[${j.outcome}] ${j.title}：${j.summary.slice(0, 100)}`);
+      }
+    }
+    lines.push("用法：`/memory add <bot|team|project> [--pin] [--until YYYY-MM-DD] <内容>` · `/memory search <词>` · `/memory del <id>`");
+    await this.emit(replyBot, event.conversationId, lines.join("\n"), event.messageId, `${event.eventId}:mem-list`);
+  }
+
   private async composeRolePromptAsync(role: RoleProfile, body: string, target?: ResolvedProjectTarget): Promise<string> {
+    const team =
+      this.rosterStore.findTeamByLeader(role.roleId) ??
+      this.rosterStore.findTeamsContainingRole(role.roleId)[0] ??
+      null;
+    const memoryBlock = this.memoryStore.buildPromptMemorySection({
+      botId: role.roleId,
+      teamId: team?.teamId ?? null,
+      teamName: team?.name ?? null,
+      projectId: target?.id ?? null,
+      projectName: target?.name ?? null,
+    });
+    const effectiveBody = memoryBlock ? `${memoryBlock}\n\n${body}` : body;
     const base = role.basePrompt.trim() || this.promptStore.getDefaultRolePrompt(role.skill);
     const composed = await this.promptStore.composePromptAsync({
       roleId: role.roleId,
@@ -3775,7 +5854,7 @@ export class TeamOrchestrator {
       projectPath: target?.path ?? null,
       projectInstructions: target?.instructions ?? null,
       autoReadAgentsMdOverride: target?.autoReadAgentsMd,
-      body,
+      body: effectiveBody,
     });
     if (base && !composed.includes(base)) {
       return `${base}\n\n${composed}`;
@@ -3784,6 +5863,18 @@ export class TeamOrchestrator {
   }
 
   private composeRolePrompt(role: RoleProfile, body: string, target?: ResolvedProjectTarget): string {
+    const team =
+      this.rosterStore.findTeamByLeader(role.roleId) ??
+      this.rosterStore.findTeamsContainingRole(role.roleId)[0] ??
+      null;
+    const memoryBlock = this.memoryStore.buildPromptMemorySection({
+      botId: role.roleId,
+      teamId: team?.teamId ?? null,
+      teamName: team?.name ?? null,
+      projectId: target?.id ?? null,
+      projectName: target?.name ?? null,
+    });
+    const effectiveBody = memoryBlock ? `${memoryBlock}\n\n${body}` : body;
     const base = role.basePrompt.trim() || this.promptStore.getDefaultRolePrompt(role.skill);
     // Sync role's effective prompt & skills into promptStore composition so AGENTS.md / CLAUDE.md
     // auto-reading and custom skill injection stay 100% unified.
@@ -3793,7 +5884,7 @@ export class TeamOrchestrator {
       projectPath: target?.path ?? null,
       projectInstructions: target?.instructions ?? null,
       autoReadAgentsMdOverride: target?.autoReadAgentsMd,
-      body,
+      body: effectiveBody,
     });
     if (base && !composed.includes(base)) {
       return `${base}\n\n${composed}`;
