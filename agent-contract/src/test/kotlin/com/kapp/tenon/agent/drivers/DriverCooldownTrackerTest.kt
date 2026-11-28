@@ -71,6 +71,12 @@ class DriverCooldownTrackerTest {
     }
 
     @Test
+    fun cliSuffixedAliasSharesTheBareAliasSlot() {
+        tracker.markRateLimited("antigravity-cli")
+        assertFalse(tracker.isAvailable("agy"), "别名与后缀叠加的写法必须与 agy 同槽")
+    }
+
+    @Test
     fun blankKeysAndNonPositiveDurationsFailClosed() {
         assertFalse(tracker.markRateLimited("  "), "空键不许写通配槽")
         assertFalse(tracker.markRateLimited("claude", 0L), "非正时长不许锁死")

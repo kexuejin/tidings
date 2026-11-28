@@ -79,15 +79,14 @@ object DriverModelFlags {
     }
 
     private fun builderOf(rawKey: String?): ((String) -> List<String>)? {
-        val key = DriverKeys.canonicalKey(rawKey) ?: return null
-        // `canonicalKey` 只做别名归一（`antigravity → agy`），不解 `-cli` 后缀；
-        // 档案键是不带后缀的那个，所以两层都试一次（与 `BotProfiles.normalizeKey` 同序）。
-        return flagsByProfileKey[key] ?: flagsByProfileKey[DriverKeys.stripCliSuffix(key)]
+        // 统一走 `DriverKeys.profileKey`：别名与 `-cli` 后缀一次归一，调用点不再各自排序。
+        val key = DriverKeys.profileKey(rawKey) ?: return null
+        return flagsByProfileKey[key]
     }
 
-    /** 档案键 → 身份卡（别名与 `-cli` 后缀两层都试，与 [builderOf] 同序）。 */
+    /** 档案键 → 身份卡（同样统一走 `DriverKeys.profileKey`）。 */
     private fun specOf(rawKey: String?): CliDriverSpecs.Spec? {
-        val key = DriverKeys.canonicalKey(rawKey) ?: return null
-        return CliDriverSpecs.byKey[key] ?: CliDriverSpecs.byKey[DriverKeys.stripCliSuffix(key)]
+        val key = DriverKeys.profileKey(rawKey) ?: return null
+        return CliDriverSpecs.byKey[key]
     }
 }
