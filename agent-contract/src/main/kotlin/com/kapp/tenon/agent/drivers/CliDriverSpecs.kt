@@ -238,7 +238,7 @@ object CliDriverSpecs {
      * （`codex-cli`），这里用 [DriverKeys.profileKey] 归一 —— 别名与后缀的叠加写法
      * （`antigravity-cli`）也能落到 `agy`，不再静默 miss。
      */
-    private fun bareKey(idOrKey: String): String = DriverKeys.profileKey(idOrKey) ?: idOrKey
+    private fun bareKey(idOrKey: String): String = DriverKeys.profileKey(idOrKey) ?: idOrKey.trim().lowercase()
 
     /** 该 driver 的子进程凭证白名单（变量名，永不含值）；认不出 = 空集（不猜）。 */
     fun envKeysOf(driverId: String): List<String> = DriverSpecRuntime.envKeysByKey[bareKey(driverId)].orEmpty()

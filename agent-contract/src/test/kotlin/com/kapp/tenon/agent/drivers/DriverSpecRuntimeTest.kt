@@ -46,6 +46,20 @@ class DriverSpecRuntimeTest {
     }
 
     @Test
+    fun suffixedAliasReadsTheSameDeclarationsAsTheBareKey() {
+        // 运行期表按档案键索引：别名 + `-cli` 的写法必须与裸键读到同一份声明，
+        // 否则 DriverModelFlags 认得出、行为面却落空（同模块两套结论）。
+        val bareArgv = CliDriverSpecs.argvOf("agy")
+        assertNotNull(bareArgv, "agy 的 argv 声明不能为空，否则这条是空对空")
+        assertEquals(bareArgv, CliDriverSpecs.argvOf("agy-cli"))
+        assertEquals(bareArgv, CliDriverSpecs.argvOf("antigravity-cli"))
+
+        val codexEnv = CliDriverSpecs.envKeysOf("codex")
+        assertTrue(codexEnv.isNotEmpty(), "codex 的凭证白名单不能为空，否则这条是空对空")
+        assertEquals(codexEnv, CliDriverSpecs.envKeysOf("codex-cli"))
+    }
+
+    @Test
     fun authProbeSpecsAreReadFromTheSameSingleSource() {
         val codexAuth = CliDriverSpecs.authProbeOf("codex")
         assertNotNull(codexAuth)

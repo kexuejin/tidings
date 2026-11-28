@@ -23,7 +23,7 @@ package com.kapp.tenon.agent.drivers
  *
  * - **注册**：`cliDriverRegistrations` 与各驱动的 `driverId`（[cliDriverId]）；
  * - **解析 / 在位**：`ControlPlane.resolveCliDriver`（[driverIdAliases]）；
- * - **档案**：`BotProfiles.normalizeKey`（[profileKey]）。
+ * - **档案**：`BotProfiles.normalizeKey`（[profileKey]：别名 + 去 `-cli` 后缀一次归一）；
  *
  * ## 取值域（逐条对齐既有实现，行为零变更）
  *
@@ -86,7 +86,7 @@ object DriverKeys {
 
     /**
      * 一个 agent 键可能对应的**驱动 id 集合**，按既有匹配规则展开：
-     * `key` / `key + "-cli"` / `去后缀再加后缀`，外加 `antigravity → agy-cli`。
+     * `key` / `key + "-cli"` / `去后缀再加后缀`，外加档案键对应的 `<profile>-cli`。
      *
      * 返回集合（而不是逐个 if）：调用方用 `driverId in aliases` 做一次成员判定，
      * 规则增删只改这一处。空键返回空集 —— 调用方据此提前返回 null。
@@ -95,7 +95,10 @@ object DriverKeys {
         val key = rawKey?.trim()?.lowercase().orEmpty()
         if (key.isEmpty()) return emptySet()
         val aliases = linkedSetOf(key, key + CLI_SUFFIX, stripCliSuffix(key) + CLI_SUFFIX)
-        if (key == ANTIGRAVITY) aliases += AGY + CLI_SUFFIX
+        // 别名与 `-cli` 叠加的写法（`antigravity-cli`）也要能匹配到注册 id `agy-cli`，
+        // 与 [cliDriverId] 保持同一口径；裸 profile 键不入集合（会改变既有匹配语义）。
+        val profile = profileKey(key)
+        if (profile != null && stripCliSuffix(key) != profile) aliases += profile + CLI_SUFFIX
         return aliases
     }
 
@@ -109,7 +112,7 @@ object DriverKeys {
      */
     fun cliDriverId(rawKey: String): String {
         val key = profileKey(rawKey) ?: rawKey.trim().lowercase()
-        return key + CLI_SUFFIX
+        return stripCliSuffix(key) + CLI_SUFFIX
     }
 
     /**

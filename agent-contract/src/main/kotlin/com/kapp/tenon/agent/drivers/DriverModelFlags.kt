@@ -79,6 +79,7 @@ object DriverModelFlags {
     }
 
     private fun builderOf(rawKey: String?): ((String) -> List<String>)? {
+        // 统一走 `DriverKeys.profileKey`：别名与 `-cli` 后缀一次归一，调用点不再各自排序。
         val key = DriverKeys.profileKey(rawKey) ?: return null
         return flagsByProfileKey[key]
     }

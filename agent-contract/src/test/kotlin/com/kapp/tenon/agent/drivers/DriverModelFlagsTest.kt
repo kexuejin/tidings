@@ -139,6 +139,16 @@ class DriverModelFlagsTest {
     }
 
     @Test
+    fun cliSuffixedAliasResolvesLikeTheBareAlias() {
+        // 两条归一规则叠加的消费面回归：别名 + `-cli` 曾绕过别名表，查不到旗标。
+        val expected = DriverModelFlags.flagsFor("agy", "claude-opus-4-1")
+        assertTrue(expected.isNotEmpty(), "agy 是受支持的旗标驱动，基准不能为空")
+        assertEquals(expected, DriverModelFlags.flagsFor("antigravity-cli", "claude-opus-4-1"))
+        assertEquals(expected, DriverModelFlags.flagsFor(" Antigravity-CLI ", "claude-opus-4-1"))
+        assertTrue(DriverModelFlags.supports("antigravity-cli"), "带后缀的别名写法也要认成同一个驱动")
+    }
+
+    @Test
     fun unsupportedDriverGetsNoFlagsSoCallersMustCheckFirst() {
         // flagsFor 对不支持的驱动返回空表 —— 这**不是**降级，而是逼调用方先问 unsupportedReason。
         assertTrue(

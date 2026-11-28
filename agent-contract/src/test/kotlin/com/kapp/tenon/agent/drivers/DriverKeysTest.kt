@@ -87,6 +87,54 @@ class DriverKeysTest {
     }
 
     @Test
+    fun profileKeyFoldsAliasAndSuffixInEitherOrder() {
+        // 两条规则叠加：带 `-cli` 的别名写法必须与裸别名落到同一个档案键。
+        assertEquals("agy", DriverKeys.profileKey("antigravity"))
+        assertEquals("agy", DriverKeys.profileKey("  Antigravity  "))
+        assertEquals("agy", DriverKeys.profileKey("antigravity-cli"))
+        assertEquals("agy", DriverKeys.profileKey(" Antigravity-CLI "))
+        assertEquals("agy", DriverKeys.profileKey("agy-cli"))
+        assertEquals("agy", DriverKeys.profileKey("agy"))
+        assertEquals("codex", DriverKeys.profileKey("codex-cli"))
+        assertEquals("codex", DriverKeys.profileKey(" CODEX "))
+        assertNull(DriverKeys.profileKey(null))
+        assertNull(DriverKeys.profileKey(""))
+        assertNull(DriverKeys.profileKey("   "))
+    }
+
+    @Test
+    fun profileKeyIsIdempotent() {
+        listOf("antigravity", "antigravity-cli", "agy", "agy-cli", "codex-cli", "claude").forEach { raw ->
+            val once = DriverKeys.profileKey(raw)
+            assertEquals(once, DriverKeys.profileKey(once), "档案键再归一一次必须不变：$raw")
+        }
+    }
+
+    @Test
+    fun cliDriverIdNormalizesTheAliasBeforeAppendingTheSuffix() {
+        assertEquals("agy-cli", DriverKeys.cliDriverId("antigravity-cli"))
+        assertEquals("agy-cli", DriverKeys.cliDriverId(" Antigravity-cli "))
+        assertEquals("agy-cli", DriverKeys.cliDriverId("agy"))
+        assertEquals("codex-cli", DriverKeys.cliDriverId("codex-cli"))
+        assertEquals("codex-cli", DriverKeys.cliDriverId("codex"))
+    }
+
+    @Test
+    fun registeredDriverIdIsAlwaysAddressableByTheSameRawKey() {
+        // 「两种写法必须是同一个驱动」的可执行判据：注册 id 与可寻址集合不许可自相矛盾。
+        listOf(
+            "antigravity", "antigravity-cli", "agy", "agy-cli",
+            "codex", "codex-cli", "claude", "claude-cli",
+        ).forEach { raw ->
+            assertTrue(
+                DriverKeys.driverIdAliases(raw).contains(DriverKeys.cliDriverId(raw)),
+                "注册 id 不在可寻址集合里：$raw → ${DriverKeys.cliDriverId(raw)}",
+            )
+        }
+        assertTrue(DriverKeys.matchesDriverId("antigravity-cli", "agy-cli"))
+    }
+
+    @Test
     fun matchesDriverIdUsesTheAliasSetOnly() {
         assertTrue(DriverKeys.matchesDriverId("codex", "codex"))
         assertTrue(DriverKeys.matchesDriverId("codex", "codex-cli"))
