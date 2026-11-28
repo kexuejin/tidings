@@ -33,6 +33,22 @@ public class BotGrantPolicy(
         trustedOwnerNodes += clean
     }
 
+    public fun removeTrustedOwnerNode(nodeId: String): Boolean = lock.write {
+        trustedOwnerNodes.remove(nodeId.trim())
+    }
+
+    public fun replaceTrustedOwnerNodes(nodeIds: Collection<String>) = lock.write {
+        trustedOwnerNodes.clear()
+        for (raw in nodeIds) {
+            val clean = raw.trim()
+            if (clean.isNotEmpty()) trustedOwnerNodes += clean
+        }
+    }
+
+    public fun isTrustedOwner(senderNodeId: String): Boolean = lock.read {
+        senderNodeId.trim() in trustedOwnerNodes
+    }
+
     public fun grantPeerForBot(botId: String, peerNodeId: String) = lock.write {
         grantedPeersByBot.getOrPut(botId.trim()) { HashSet() }.add(peerNodeId.trim())
     }

@@ -84,6 +84,7 @@ public class ManagedPluginSupervisor(
         val manifest: PluginManifestV2,
         val port: Int,
         val process: Process,
+        val pidFile: Path,
         val mcpServerId: String?,
         val registeredBotIds: List<String>,
         val logRing: ArrayDeque<String>,
@@ -92,6 +93,49 @@ public class ManagedPluginSupervisor(
     )
 
     private val running = ConcurrentHashMap<String, RunningPlugin>()
+
+    /**
+     * Scans `dataRootDir/<pluginId>/process.pid` from previous crashes or ungraceful exits,
+     * verifies start timestamps against live OS processes to avoid killing reused PIDs,
+     * terminates surviving process trees, and removes stale PID files.
+     */
+    public fun cleanupOrphans(): Int {
+        if (!Files.isDirectory(dataRootDir)) return 0
+        val activePids = running.values
+            .filter { it.process.isAlive }
+            .mapNotNull { runCatching { it.process.pid() }.getOrNull() }
+            .toSet()
+        var cleaned = 0
+        val children = runCatching {
+            Files.list(dataRootDir).use { it.toList() }
+        }.getOrDefault(emptyList())
+        for (dir in children) {
+            if (!Files.isDirectory(dir)) continue
+            val pidFile = dir.resolve(PID_FILE_NAME)
+            if (!Files.isRegularFile(pidFile)) continue
+            val parsed = parsePidFile(pidFile)
+            if (parsed == null) {
+                runCatching { Files.deleteIfExists(pidFile) }
+                continue
+            }
+            val (pid, expectedStartMs) = parsed
+            if (pid in activePids) continue
+            val handleOpt = runCatching { ProcessHandle.of(pid) }.getOrNull()
+            val handle = if (handleOpt != null && handleOpt.isPresent) handleOpt.get() else null
+            if (handle != null && handle.isAlive) {
+                val actualStartMs = handle.info().startInstant().map { it.toEpochMilli() }.orElse(-1L)
+                val startMatches = expectedStartMs == null ||
+                    actualStartMs < 0L ||
+                    kotlin.math.abs(actualStartMs - expectedStartMs) <= PID_START_TOLERANCE_MS
+                if (startMatches) {
+                    terminateProcessTree(handle, null)
+                    cleaned++
+                }
+            }
+            runCatching { Files.deleteIfExists(pidFile) }
+        }
+        return cleaned
+    }
 
     public fun loadManifest(pluginDir: Path): PluginManifestV2 {
         val manifestFile = pluginDir.resolve("manifest.json")
@@ -167,17 +211,20 @@ public class ManagedPluginSupervisor(
         }
 
         if (manifest.ui != null) {
+            val uiToken = mintSecret("tui")
+            env["TENON_UI_TOKEN"] = uiToken
             mcpHost.registerUiEndpoint(
                 pluginId = pluginId,
                 baseUrl = "http://127.0.0.1:$port",
                 pages = manifest.ui.pages,
                 webPath = manifest.ui.effectiveWebPath(),
+                uiToken = uiToken,
             )
         }
 
-        // Apply caller overrides last (cannot override pluginId or loopback host).
+        // Apply caller overrides last (cannot override pluginId, loopback host, or minted UI token).
         for ((k, v) in options.extraEnv) {
-            if (k != "TENON_PLUGIN_ID" && k != "TENON_PLUGIN_HOST") {
+            if (k != "TENON_PLUGIN_ID" && k != "TENON_PLUGIN_HOST" && k != "TENON_UI_TOKEN") {
                 env[k] = v
             }
         }
@@ -200,6 +247,8 @@ public class ManagedPluginSupervisor(
         pb.command(finalArgv)
 
         val process = pb.start()
+        val pidFile = pluginDataDir.resolve(PID_FILE_NAME)
+        writePidFile(pidFile, process.toHandle())
         val logRing = ArrayDeque<String>(64)
         val logThread = Thread({
             process.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
@@ -220,6 +269,7 @@ public class ManagedPluginSupervisor(
             manifest = manifest,
             port = port,
             process = process,
+            pidFile = pidFile,
             mcpServerId = registeredServerId,
             registeredBotIds = registeredBotIds,
             logRing = logRing,
@@ -264,11 +314,8 @@ public class ManagedPluginSupervisor(
         if (entry.manifest.ui != null) {
             mcpHost.unregisterUiEndpoint(entry.pluginId)
         }
-        entry.process.destroy()
-        if (!entry.process.waitFor(3, TimeUnit.SECONDS)) {
-            entry.process.destroyForcibly()
-            entry.process.waitFor(3, TimeUnit.SECONDS)
-        }
+        terminateProcessTree(entry.process.toHandle(), entry.process)
+        runCatching { Files.deleteIfExists(entry.pidFile) }
         entry.logThread.join(500)
         entry.state = ManagedPluginState.STOPPED
         return true
@@ -388,5 +435,65 @@ public class ManagedPluginSupervisor(
         runCatching { Files.setPosixFilePermissions(tmp, PosixFilePermissions.fromString("rw-------")) }
         Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
         runCatching { Files.setPosixFilePermissions(target, PosixFilePermissions.fromString("rw-------")) }
+    }
+
+    private fun writePidFile(target: Path, handle: ProcessHandle) {
+        val startMs = handle.info().startInstant().map { it.toEpochMilli() }.orElse(-1L)
+        val body = if (startMs >= 0L) "${handle.pid()}\n$startMs\n" else "${handle.pid()}\n"
+        runCatching { writeOwnerOnlyFile(target, body) }
+    }
+
+    private fun parsePidFile(pidFile: Path): Pair<Long, Long?>? {
+        val lines = runCatching { Files.readAllLines(pidFile, Charsets.UTF_8) }.getOrNull() ?: return null
+        val pid = lines.firstOrNull()?.trim()?.toLongOrNull() ?: return null
+        if (pid <= 1L) return null
+        val startMs = lines.getOrNull(1)?.trim()?.toLongOrNull()
+        return pid to startMs
+    }
+
+    private fun terminateProcessTree(root: ProcessHandle, process: Process?) {
+        val descendants = runCatching { root.descendants().toList() }.getOrDefault(emptyList())
+        for (child in descendants.asReversed()) {
+            runCatching { child.destroy() }
+        }
+        if (process != null) {
+            runCatching { process.destroy() }
+        } else {
+            runCatching { root.destroy() }
+        }
+        val exited = if (process != null) {
+            runCatching { process.waitFor(3, TimeUnit.SECONDS) }.getOrDefault(false)
+        } else {
+            waitForHandleExit(root, 1_500L)
+        }
+        if (!exited) {
+            for (child in descendants.asReversed()) {
+                if (child.isAlive) runCatching { child.destroyForcibly() }
+            }
+            if (process != null) {
+                runCatching { process.destroyForcibly() }
+                runCatching { process.waitFor(3, TimeUnit.SECONDS) }
+            } else {
+                runCatching { root.destroyForcibly() }
+                waitForHandleExit(root, 1_500L)
+            }
+        } else {
+            for (child in descendants.asReversed()) {
+                if (child.isAlive) runCatching { child.destroyForcibly() }
+            }
+        }
+    }
+
+    private fun waitForHandleExit(handle: ProcessHandle, timeoutMs: Long): Boolean {
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
+        while (handle.isAlive && System.nanoTime() < deadline) {
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(30))
+        }
+        return !handle.isAlive
+    }
+
+    public companion object {
+        public const val PID_FILE_NAME: String = "process.pid"
+        private const val PID_START_TOLERANCE_MS: Long = 2_000L
     }
 }

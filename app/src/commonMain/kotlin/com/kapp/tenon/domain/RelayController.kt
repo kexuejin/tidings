@@ -738,6 +738,8 @@ class RelayController(
         replyToMessageId: String?,
         replyToSenderId: String?,
         groupBotIds: Set<String>,
+        mentions: List<String>,
+        groupBotHostsByBotId: Map<String, Set<String>>,
     ) -> Unit)? = null
 
     private val remoteBotDmPeers = HashMap<String, MutableSet<String>>()

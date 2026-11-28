@@ -160,3 +160,58 @@ test("agent-cli-mcp exposes valid web config page, Runner MCP 5 tools, and confi
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("agent-cli-mcp enforces uiToken and loopback Origin on /ui endpoints", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "tenon-agent-cli-ui-auth-"));
+  try {
+    const service = new AgentCliRunnerService({
+      dbPath: ":memory:",
+      configPath: join(dir, "config.json"),
+    });
+    const server = createAgentCliMcpServer(service, {
+      token: "mcp-secret",
+      uiToken: "tui_test_secret_123",
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const port = (server.address() as AddressInfo).port;
+    const base = `http://127.0.0.1:${port}`;
+    try {
+      assert.equal((await fetch(`${base}/healthz`)).status, 200);
+      assert.equal((await fetch(`${base}/ui`)).status, 401);
+      assert.equal((await fetch(`${base}/ui/api/state`)).status, 401);
+
+      const pageRes = await fetch(`${base}/ui?uiToken=tui_test_secret_123`);
+      assert.equal(pageRes.status, 200);
+      const setCookie = pageRes.headers.get("set-cookie") ?? "";
+      assert.ok(setCookie.includes("tenon_ui_token=tui_test_secret_123"));
+      assert.ok(setCookie.includes("HttpOnly"));
+      assert.ok(setCookie.includes("SameSite=Strict"));
+
+      const withHeader = await fetch(`${base}/ui/api/state`, {
+        headers: { "X-Tenon-UI-Token": "tui_test_secret_123" },
+      });
+      assert.equal(withHeader.status, 200);
+
+      const withCookie = await fetch(`${base}/ui/api/state`, {
+        headers: { Cookie: "tenon_ui_token=tui_test_secret_123" },
+      });
+      assert.equal(withCookie.status, 200);
+
+      const crossOrigin = await fetch(`${base}/ui/action`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Tenon-UI-Token": "tui_test_secret_123",
+          Origin: "https://evil.example",
+        },
+        body: JSON.stringify({ actionId: "rescan_drivers" }),
+      });
+      assert.equal(crossOrigin.status, 403);
+    } finally {
+      await new Promise<void>((r) => server.close(() => r()));
+      service.close();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

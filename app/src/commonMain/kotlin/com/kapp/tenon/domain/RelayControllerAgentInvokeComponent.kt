@@ -316,6 +316,8 @@ internal class RelayControllerAgentInvokeComponent(private val host: AgentDomain
                 null,
                 null,
                 emptySet(),
+                emptyList(),
+                emptyMap(),
             )
             reply(true, com.kapp.tenon.core.protocol.CodecInvoke.InvokeResultStates.DONE)
             return

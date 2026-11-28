@@ -285,9 +285,13 @@ class DesktopMinimalHosting(
                 ).start()
                 newBotHost.attachToController(controller)
                 grantSyncUnsubscribe = grants.addChangeListener {
-                    grants.snapshot().grants.forEach { rec ->
-                        if (rec.isMyDevice) newBotHost.grants.addTrustedOwnerNode(rec.nodeId)
+                    val updatedOwners = buildSet {
+                        add(runtime.nodeId)
+                        grants.snapshot().grants.forEach { rec ->
+                            if (rec.isMyDevice) add(rec.nodeId)
+                        }
                     }
+                    newBotHost.grants.replaceTrustedOwnerNodes(updatedOwners)
                 }
                 botHostBridge = newBotHost
                 println(

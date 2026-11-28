@@ -166,6 +166,8 @@ fun handleSend(peerId: String, text: String) {
                 null,
                 null,
                 emptySet(),
+                emptyList(),
+                emptyMap(),
             )
             return
         }
@@ -856,16 +858,24 @@ fun handleOnInbound(envelope: Envelope) {
                 ?: host.messageStore.findMessageById(rid)?.senderId
         }
         val selfId = host.state.value.selfNodeId
-        val localGroupBots = if (groupId != null) {
+        val groupVirtualAgents = if (groupId != null) {
             host.state.value.settings.groups
                 .firstOrNull { it.groupId == groupId }
                 ?.virtualAgents.orEmpty()
-                .filter { it.hostNodeId == selfId }
-                .map { it.agentId }
-                .toSet()
         } else {
-            emptySet()
+            emptyList()
         }
+        val localGroupBots = groupVirtualAgents
+            .filter { it.hostNodeId == selfId }
+            .map { it.agentId }
+            .toSet()
+        val groupBotHostsByBotId = groupVirtualAgents
+            .groupBy({ it.agentId }, { it.hostNodeId })
+            .mapValues { (_, hosts) -> hosts.toSet() }
+        val inboundMentions = payload?.get("mentions")?.let { raw ->
+            (raw as? kotlinx.serialization.json.JsonArray)
+                ?.mapNotNull { item -> (item as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull }
+        }.orEmpty()
         host.onBotInboundMessage?.invoke(
             convId,
             envelope.from,
@@ -874,6 +884,8 @@ fun handleOnInbound(envelope: Envelope) {
             inboundReplyToId,
             inboundReplyToSender,
             localGroupBots,
+            inboundMentions,
+            groupBotHostsByBotId,
         )
     }
     // **打断判定必须在路由之前**（测试方案 §6.1 真机 FAIL 的根因）。

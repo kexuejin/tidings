@@ -60,10 +60,31 @@ public data class RegisteredUiPluginPages(
                     null
                 }
             }
-        return when {
+        val resolved = when {
             customPath != null && origin != null -> "$origin$customPath"
             else -> webUrl?.trim()?.takeIf { it.isNotEmpty() }
+        } ?: return null
+        val inheritedToken = extractQueryParam(webUrl, "uiToken")
+        return if (!inheritedToken.isNullOrBlank() && !resolved.contains("uiToken=")) {
+            val sep = if (resolved.contains('?')) '&' else '?'
+            "$resolved${sep}uiToken=$inheritedToken"
+        } else {
+            resolved
         }
+    }
+
+    private fun extractQueryParam(url: String?, key: String): String? {
+        if (url.isNullOrBlank()) return null
+        val qIdx = url.indexOf('?')
+        if (qIdx < 0) return null
+        val query = url.substring(qIdx + 1).substringBefore('#')
+        for (pair in query.split('&')) {
+            val eq = pair.indexOf('=')
+            if (eq > 0 && pair.substring(0, eq) == key) {
+                return pair.substring(eq + 1).takeIf { it.isNotEmpty() }
+            }
+        }
+        return null
     }
 }
 
@@ -79,6 +100,7 @@ public class McpHostManager {
     private val bindingsByConsumer = HashMap<String, MutableSet<String>>()
     private val uiSurfaceBaseUrlByPlugin = HashMap<String, String>()
     private val uiWebPathByPlugin = HashMap<String, String>()
+    private val uiTokenByPlugin = HashMap<String, String>()
     private val uiPagesByPlugin = LinkedHashMap<String, List<ManifestUiPageSpec>>()
 
     public fun registerServer(registration: McpServerRegistration) = lock.write {
@@ -161,6 +183,7 @@ public class McpHostManager {
         baseUrl: String,
         pages: List<ManifestUiPageSpec> = emptyList(),
         webPath: String? = null,
+        uiToken: String? = null,
     ) = lock.write {
         val cleanId = pluginId.trim()
         val cleanUrl = baseUrl.trim().trimEnd('/')
@@ -180,6 +203,12 @@ public class McpHostManager {
         } else {
             uiWebPathByPlugin.remove(cleanId)
         }
+        val cleanToken = uiToken?.trim()?.takeIf { it.isNotEmpty() }
+        if (cleanToken != null) {
+            uiTokenByPlugin[cleanId] = cleanToken
+        } else {
+            uiTokenByPlugin.remove(cleanId)
+        }
     }
 
     public fun unregisterUiEndpoint(pluginId: String) = lock.write {
@@ -187,17 +216,31 @@ public class McpHostManager {
         uiSurfaceBaseUrlByPlugin.remove(cleanId)
         uiPagesByPlugin.remove(cleanId)
         uiWebPathByPlugin.remove(cleanId)
+        uiTokenByPlugin.remove(cleanId)
     }
 
     public fun resolveUiEndpoint(pluginId: String): String? = lock.read {
         uiSurfaceBaseUrlByPlugin[pluginId.trim()]
     }
 
+    public fun resolveUiToken(pluginId: String): String? = lock.read {
+        uiTokenByPlugin[pluginId.trim()]
+    }
+
     public fun listUiPages(): List<RegisteredUiPluginPages> = lock.read {
         uiPagesByPlugin.map { (pluginId, pages) ->
             val base = uiSurfaceBaseUrlByPlugin[pluginId]
+            val token = uiTokenByPlugin[pluginId]
             val resolvedWebUrl = uiWebPathByPlugin[pluginId]?.let { path ->
-                base?.let { "$it$path" }
+                base?.let { origin ->
+                    val raw = "$origin$path"
+                    if (!token.isNullOrBlank()) {
+                        val sep = if (raw.contains('?')) '&' else '?'
+                        "$raw${sep}uiToken=$token"
+                    } else {
+                        raw
+                    }
+                }
             }
             RegisteredUiPluginPages(
                 pluginId = pluginId,

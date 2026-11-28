@@ -264,6 +264,81 @@ class BotRouterAndNonAgentTouchstoneTest {
         assertEquals("请修一下登录按钮", updates[0].event.text)
     }
 
+    @Test
+    fun structuredMentionsRouteExactHostAndBareAmbiguousMentionRefusesDualHostCollision() {
+        val registry = BotRegistry(hostNodeId = "mac-a")
+        registry.registerBot(
+            rawBotId = "dev",
+            displayName = "开发助手",
+            privacyMode = BotPrivacyMode.MENTION_ONLY,
+            deliveryMode = BotDeliveryMode.LONG_POLL,
+        )
+        val grants = BotGrantPolicy(initialOwnerNodeIds = setOf("owner-phone"))
+        val bus = BotDeliveryBus(registry, grants, BotMessageSink { })
+        val router = BotMessageRouter(registry, bus)
+        val multiHosts = mapOf("dev" to setOf("mac-a", "mac-b"))
+
+        // 1. Structured mention targeting mac-b must NOT wake mac-a's same-named bot.
+        val otherHostRouted = router.route(
+            IncomingChatMessage(
+                conversationId = "group:eng",
+                messageId = "m-other",
+                senderNodeId = "owner-phone",
+                text = "@dev check status",
+                groupBotIds = setOf("dev"),
+                mentions = listOf("bot:mac-b:dev"),
+                groupBotHostsByBotId = multiHosts,
+                ts = 200L,
+            ),
+        )
+        assertTrue(otherHostRouted.isEmpty(), "mac-a must stay silent when structured mention targets mac-b")
+
+        // 2. Structured mention targeting mac-a routes cleanly to mac-a's dev.
+        val exactHostRouted = router.route(
+            IncomingChatMessage(
+                conversationId = "group:eng",
+                messageId = "m-exact",
+                senderNodeId = "owner-phone",
+                text = "@dev check status",
+                groupBotIds = setOf("dev"),
+                mentions = listOf("bot:mac-a:dev"),
+                groupBotHostsByBotId = multiHosts,
+                ts = 201L,
+            ),
+        )
+        assertEquals(listOf("dev"), exactHostRouted.map { it.botId })
+
+        // 3. Bare @dev with no structured mentions in a multi-host colliding group refuses to run.
+        val ambiguousBare = router.route(
+            IncomingChatMessage(
+                conversationId = "group:eng",
+                messageId = "m-ambig",
+                senderNodeId = "owner-phone",
+                text = "@dev check status",
+                groupBotIds = setOf("dev"),
+                mentions = emptyList(),
+                groupBotHostsByBotId = multiHosts,
+                ts = 202L,
+            ),
+        )
+        assertTrue(ambiguousBare.isEmpty(), "ambiguous bare @dev across multiple hosts must not collide")
+
+        // 4. Bare @dev when only one host owns dev in the group still works normally.
+        val uniqueBare = router.route(
+            IncomingChatMessage(
+                conversationId = "group:eng",
+                messageId = "m-uniq",
+                senderNodeId = "owner-phone",
+                text = "@dev check status",
+                groupBotIds = setOf("dev"),
+                mentions = emptyList(),
+                groupBotHostsByBotId = mapOf("dev" to setOf("mac-a")),
+                ts = 203L,
+            ),
+        )
+        assertEquals(listOf("dev"), uniqueBare.map { it.botId })
+    }
+
     private fun findRepoRoot(): File {
         var cur = File(System.getProperty("user.dir")).absoluteFile
         while (cur.parentFile != null) {

@@ -203,6 +203,7 @@ public class DesktopBotHostBridge private constructor(
 
     public fun start(restoreEnabled: Boolean = true): DesktopBotHostBridge {
         gateway.start()
+        runCatching { supervisor.cleanupOrphans() }
         if (restoreEnabled) {
             runCatching { catalog.restoreEnabledPlugins() }
         }
@@ -214,7 +215,7 @@ public class DesktopBotHostBridge private constructor(
     /** Wires [RelayController] inbound chat messages & A2UI card actions into this bridge. */
     public fun attachToController(controller: RelayController) {
         attachedController = controller
-        controller.onBotInboundMessage = { convId, senderNodeId, messageId, text, replyToId, replyToSenderId, groupBotIds ->
+        controller.onBotInboundMessage = { convId, senderNodeId, messageId, text, replyToId, replyToSenderId, groupBotIds, mentions, groupBotHostsByBotId ->
             routeChatMessage(
                 conversationId = convId,
                 messageId = messageId,
@@ -223,6 +224,8 @@ public class DesktopBotHostBridge private constructor(
                 replyToMessageId = replyToId,
                 replyToSenderId = replyToSenderId,
                 groupBotIds = groupBotIds,
+                mentions = mentions,
+                groupBotHostsByBotId = groupBotHostsByBotId,
             )
         }
         controller.onBotCardAction = { botId, convId, actorNodeId, messageId, surfaceId, actionId, dataModel ->
@@ -291,6 +294,8 @@ public class DesktopBotHostBridge private constructor(
         replyToMessageId: String? = null,
         replyToSenderId: String? = null,
         groupBotIds: Set<String> = emptySet(),
+        mentions: List<String> = emptyList(),
+        groupBotHostsByBotId: Map<String, Set<String>> = emptyMap(),
     ): List<RoutedBotDispatch> = router.route(
         IncomingChatMessage(
             conversationId = conversationId,
@@ -300,6 +305,8 @@ public class DesktopBotHostBridge private constructor(
             replyToMessageId = replyToMessageId,
             replyToSenderId = replyToSenderId,
             groupBotIds = groupBotIds,
+            mentions = mentions,
+            groupBotHostsByBotId = groupBotHostsByBotId,
             ts = clock(),
         ),
     )

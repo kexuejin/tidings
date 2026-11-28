@@ -212,6 +212,8 @@ internal interface ConversationDomainHost {
         replyToMessageId: String?,
         replyToSenderId: String?,
         groupBotIds: Set<String>,
+        mentions: List<String>,
+        groupBotHostsByBotId: Map<String, Set<String>>,
     ) -> Unit)?
         get() = null
 
@@ -420,6 +422,8 @@ internal class ConversationDomainService(
         replyToMessageId: String?,
         replyToSenderId: String?,
         groupBotIds: Set<String>,
+        mentions: List<String>,
+        groupBotHostsByBotId: Map<String, Set<String>>,
     ) -> Unit)?
         get() = host.onBotInboundMessage
 }

@@ -119,7 +119,11 @@ public class BotDeliveryBus(
             return InboundDispatchResult.DeniedByGrant(grant.reason)
         }
 
-        val normalizedEvent = event.copy(botId = bot.botId)
+        val normalizedEvent = event.copy(
+            botId = bot.botId,
+            senderIsOwner = grantPolicy.isTrustedOwner(event.senderId),
+            hostNodeId = registry.hostNodeId,
+        )
         return when (bot.deliveryMode) {
             BotDeliveryMode.LONG_POLL -> {
                 val offset = offsetSeq.incrementAndGet()

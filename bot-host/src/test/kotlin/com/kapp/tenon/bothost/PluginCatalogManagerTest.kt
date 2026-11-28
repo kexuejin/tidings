@@ -63,10 +63,10 @@ class PluginCatalogManagerTest {
         )
 
         try {
-            // 1. Scan real plugins/ folder: finds t3code-mcp, llm-api-mcp, team-bot, rss-bot (skips mock-tenon-host).
+            // 1. Scan real plugins/ folder: finds t3code-mcp, llm-api-mcp, agent-cli-mcp, team-bot, rss-bot (skips mock-tenon-host).
             val initial = cat1.scanCatalog()
             val ids = initial.map { it.pluginId }.toSet()
-            assertEquals(setOf("t3code-mcp", "llm-api-mcp", "team-bot", "rss-bot"), ids)
+            assertEquals(setOf("t3code-mcp", "llm-api-mcp", "agent-cli-mcp", "team-bot", "rss-bot"), ids)
             assertTrue(initial.all { !it.enabled && it.state == ManagedPluginState.STOPPED })
 
             // 2. Configure alias & enable llm-api-mcp, then bind & enable team-bot.

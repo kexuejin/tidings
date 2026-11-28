@@ -1363,3 +1363,163 @@ test("web console polish: valid JS, zero window.confirm, D10 palette, and edit r
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("host sovereignty: @guide is 1:1 DM owner-only, non-owner blocked on proposals & /use, and bot-server enforces uiToken + Origin", async () => {
+  const { createTeamBotServer } = await import("../src/bot-server.ts");
+  const dir = mkdtempSync(join(tmpdir(), "tenon-team-sovereignty-"));
+  try {
+    const runners = new FakeMultiRunnerClient(["t3code"]);
+    let turnCalls = 0;
+    runners.turnHandler = () => {
+      turnCalls += 1;
+      return {
+        status: "done",
+        text: "proposing",
+        structuredOutput: {
+          action: "propose_role",
+          reply: "为你设计了新角色",
+          proposed_role: {
+            role_id: "qa",
+            display_name: "测试专家",
+            title: "QA",
+            description: "自动化测试",
+            avatar: 20,
+            isolation: "none",
+            base_prompt: "你是 QA。",
+          },
+        },
+      };
+    };
+
+    const sender = new RecordingSender();
+    const store = new TeamStateStore(":memory:");
+    const orch = new TeamOrchestrator({
+      config: makeConfig({ coordinatorBotId: "guide", roles: {} }),
+      baseDir,
+      rosterFilePath: join(dir, "roster.json"),
+      startEmptyIfMissing: true,
+      runners,
+      store,
+      sender,
+      chiefSchema,
+      reviewSchema,
+    });
+
+    // 1. @guide in group chat is blocked even for owner (1:1 DM only).
+    await orch.handleEvent({
+      ...msgEvent({ botId: "guide", conversationId: "group:eng", text: "帮我建一个 QA 角色" }),
+      senderIsOwner: true,
+      hostNodeId: "mac-studio-01",
+    });
+    assert.equal(turnCalls, 0);
+    assert.ok(sender.messages.at(-1)?.text.includes("1:1 私聊"));
+
+    // 2. @guide in 1:1 DM is blocked for non-owner (senderIsOwner: false).
+    await orch.handleEvent({
+      ...msgEvent({ botId: "guide", conversationId: "bot:mac-studio-01:guide", text: "帮我建一个 QA 角色" }),
+      senderIsOwner: false,
+      hostNodeId: "mac-studio-01",
+    });
+    assert.equal(turnCalls, 0);
+    assert.ok(sender.messages.at(-1)?.text.includes("拥有者"));
+
+    // 3. @guide in 1:1 DM as owner creates a pending proposal.
+    await orch.handleEvent({
+      ...msgEvent({ botId: "guide", conversationId: "bot:mac-studio-01:guide", text: "帮我建一个 QA 角色" }),
+      senderIsOwner: true,
+      hostNodeId: "mac-studio-01",
+    });
+    assert.equal(turnCalls, 1);
+    const pending = orch.getRosterStore().listPendingProposals();
+    assert.equal(pending.length, 1);
+
+    // 4. Non-owner clicking confirm_proposal or dismiss_proposal is rejected and proposal stays pending.
+    await orch.handleEvent({
+      schemaVersion: 1,
+      eventId: "cb-non-owner-confirm",
+      type: "callback",
+      botId: "guide",
+      conversationId: "bot:mac-studio-01:guide",
+      messageId: "m-cb-1",
+      senderId: "teammate-bob",
+      senderIsOwner: false,
+      hostNodeId: "mac-studio-01",
+      surfaceId: pending[0].surfaceId,
+      actionId: `confirm_proposal:${pending[0].proposalId}`,
+      ts: Date.now(),
+    });
+    assert.equal(orch.getRosterStore().listCustomRoles().length, 0);
+    assert.equal(orch.getRosterStore().listPendingProposals().length, 1);
+
+    // 5. Owner clicking confirm_proposal succeeds and stamps host tag.
+    await orch.handleEvent({
+      schemaVersion: 1,
+      eventId: "cb-owner-confirm",
+      type: "callback",
+      botId: "guide",
+      conversationId: "bot:mac-studio-01:guide",
+      messageId: "m-cb-2",
+      senderId: "owner-phone",
+      senderIsOwner: true,
+      hostNodeId: "mac-studio-01",
+      surfaceId: pending[0].surfaceId,
+      actionId: `confirm_proposal:${pending[0].proposalId}`,
+      ts: Date.now(),
+    });
+    assert.equal(orch.getRosterStore().listCustomRoles().length, 1);
+    assert.ok(sender.messages.at(-1)?.text.includes("mac-stud"));
+
+    // 6. Non-owner /use workspace mutation is rejected.
+    await orch.handleEvent({
+      schemaVersion: 1,
+      eventId: "cmd-non-owner-use",
+      type: "command",
+      botId: "guide",
+      conversationId: "group:eng",
+      messageId: "m-use-1",
+      senderId: "teammate-bob",
+      senderIsOwner: false,
+      command: "use",
+      args: ["/tmp/should-not-bind"],
+      ts: Date.now(),
+    });
+    assert.equal(store.getConversationSettings("group:eng").projectPath, null);
+    assert.ok(sender.messages.at(-1)?.text.includes("拥有者"));
+
+    // 7. team-bot HTTP server enforces uiToken and loopback Origin.
+    const server = createTeamBotServer(orch, { uiToken: "tui_team_secret_99" });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const addr = server.address();
+    const port = typeof addr === "object" && addr ? addr.port : 0;
+    const base = `http://127.0.0.1:${port}`;
+    try {
+      assert.equal((await fetch(`${base}/healthz`)).status, 200);
+      assert.equal((await fetch(`${base}/ui/api/state`)).status, 401);
+      const htmlRes = await fetch(`${base}/ui?uiToken=tui_team_secret_99`);
+      assert.equal(htmlRes.status, 200);
+      const setCookie = htmlRes.headers.get("set-cookie") ?? "";
+      assert.ok(setCookie.includes("tenon_ui_token=tui_team_secret_99"));
+      assert.ok(setCookie.includes("HttpOnly"));
+      const stateRes = await fetch(`${base}/ui/api/state`, {
+        headers: { Cookie: "tenon_ui_token=tui_team_secret_99" },
+      });
+      assert.equal(stateRes.status, 200);
+      const evilOrigin = await fetch(`${base}/ui/action`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Tenon-UI-Token": "tui_team_secret_99",
+          Origin: "https://evil.example",
+        },
+        body: JSON.stringify({ actionId: "refresh" }),
+      });
+      assert.equal(evilOrigin.status, 403);
+    } finally {
+      await new Promise<void>((r) => server.close(() => r()));
+    }
+
+    store.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

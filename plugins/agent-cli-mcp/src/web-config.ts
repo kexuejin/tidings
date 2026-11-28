@@ -347,6 +347,22 @@ function detailStatusClass(d){
   return 'warn';
 }
 
+const UI_TOKEN = (() => {
+  try {
+    const u = new URL(location.href);
+    const tok = u.searchParams.get('uiToken') || '';
+    if (tok) {
+      u.searchParams.delete('uiToken');
+      history.replaceState(null, '', u.pathname + u.search + u.hash);
+    }
+    return tok;
+  } catch { return ''; }
+})();
+
+function uiHeaders(extra = {}){
+  return UI_TOKEN ? Object.assign({ 'X-Tenon-UI-Token': UI_TOKEN }, extra) : Object.assign({}, extra);
+}
+
 async function callAction(actionId, dataModel = {}, silent = false){
   if(busy) return;
   busy = true;
@@ -354,7 +370,7 @@ async function callAction(actionId, dataModel = {}, silent = false){
   try {
     const r = await fetch('/ui/action', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: uiHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ actionId, dataModel }),
     });
     const j = await r.json();
@@ -370,7 +386,7 @@ async function callAction(actionId, dataModel = {}, silent = false){
 }
 
 async function loadInitial(){
-  const r = await fetch('/ui/api/state');
+  const r = await fetch('/ui/api/state', { headers: uiHeaders() });
   S = await r.json();
   const list = S?.drivers || [];
   const preferred = list.find(d => d.driverId === S?.config?.defaultDriverId) || list.find(d => d.installed) || list[0];
@@ -632,7 +648,7 @@ async function closeLoginModal(cancelRunning){
     try {
       await fetch('/ui/action', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: uiHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ actionId: 'cancel_login:' + loginModal.session.loginId, dataModel: {} }),
       });
     } catch {}
@@ -656,7 +672,7 @@ async function triggerLoginStart(){
   try {
     const r = await fetch('/ui/action', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: uiHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         actionId: 'start_login:' + loginModal.driverId,
         dataModel: { methodId: method.id, ...(apiKey ? { apiKey } : {}) },
@@ -699,7 +715,7 @@ function startLoginPoll(loginId){
     try {
       const r = await fetch('/ui/action', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: uiHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ actionId: 'poll_login:' + loginId, dataModel: {} }),
       });
       const j = await r.json();

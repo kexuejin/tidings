@@ -237,6 +237,81 @@ class ManagedPluginSupervisorTest {
         }
     }
 
+    @Test
+    fun supervisorWritesPidFileCleansUpOrphansAndProtectsPluginUiWithToken() {
+        val repoRoot = findRepoRoot()
+        val agentCliDir = File(repoRoot, "plugins/agent-cli-mcp").toPath()
+        val dataRoot = Files.createTempDirectory("tenon-sup-hardening-")
+
+        val registry = BotRegistry(hostNodeId = "desk-sec")
+        val grants = BotGrantPolicy(setOf("owner-1"))
+        val mcpHost = McpHostManager()
+        val bus = BotDeliveryBus(registry, grants, BotMessageSink { })
+        val gateway = BotGatewayServer(registry, bus, mcpHost).start()
+        val supervisor = ManagedPluginSupervisor(registry, mcpHost, dataRoot, { gateway.baseUrl })
+        val http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build()
+
+        var orphan: Process? = null
+        try {
+            // 1. Seed a real orphaned child process + process.pid and verify cleanupOrphans() kills it.
+            orphan = ProcessBuilder("sleep", "30").start()
+            val orphanDir = dataRoot.resolve("stale-orphan")
+            Files.createDirectories(orphanDir)
+            val startMs = orphan.toHandle().info().startInstant().map { it.toEpochMilli() }.orElse(-1L)
+            val pidBody = if (startMs >= 0L) "${orphan.pid()}\n$startMs\n" else "${orphan.pid()}\n"
+            Files.writeString(orphanDir.resolve(ManagedPluginSupervisor.PID_FILE_NAME), pidBody, Charsets.UTF_8)
+
+            val cleaned = supervisor.cleanupOrphans()
+            assertEquals(1, cleaned, "expected 1 orphan process to be cleaned up")
+            assertTrue(!orphan.isAlive, "orphan process must be terminated")
+            assertTrue(!Files.exists(orphanDir.resolve(ManagedPluginSupervisor.PID_FILE_NAME)))
+
+            // 2. Start agent-cli-mcp -> verify process.pid created, direct unauthenticated /ui/api/state is 401,
+            //    and minted uiToken + gateway proxy both succeed.
+            val handle = supervisor.startPlugin(PluginLaunchOptions(pluginDir = agentCliDir))
+            val pidFile = dataRoot.resolve("agent-cli-mcp").resolve(ManagedPluginSupervisor.PID_FILE_NAME)
+            assertTrue(Files.isRegularFile(pidFile), "running plugin must have process.pid")
+
+            val uiToken = mcpHost.resolveUiToken("agent-cli-mcp")
+            assertTrue(!uiToken.isNullOrBlank(), "supervisor must mint TENON_UI_TOKEN for UI plugins")
+
+            val unauth = http.send(
+                HttpRequest.newBuilder().uri(URI.create("http://127.0.0.1:${handle.port}/ui/api/state")).GET().build(),
+                HttpResponse.BodyHandlers.ofString(Charsets.UTF_8),
+            )
+            assertEquals(401, unauth.statusCode(), "direct unauthenticated /ui/api/state must be rejected")
+
+            val authed = http.send(
+                HttpRequest.newBuilder()
+                    .uri(URI.create("http://127.0.0.1:${handle.port}/ui/api/state"))
+                    .header("X-Tenon-UI-Token", uiToken)
+                    .GET()
+                    .build(),
+                HttpResponse.BodyHandlers.ofString(Charsets.UTF_8),
+            )
+            assertEquals(200, authed.statusCode(), "authenticated /ui/api/state must succeed")
+
+            val viaGateway = http.send(
+                HttpRequest.newBuilder()
+                    .uri(URI.create("${gateway.baseUrl}/v1/ui/surface?pluginId=agent-cli-mcp&page=config"))
+                    .GET()
+                    .build(),
+                HttpResponse.BodyHandlers.ofString(Charsets.UTF_8),
+            )
+            assertEquals(200, viaGateway.statusCode(), "gateway /v1/ui/surface proxy must forward X-Tenon-UI-Token")
+
+            // 3. Stopping plugin removes process.pid and unregisters uiToken.
+            assertTrue(supervisor.stopPlugin("agent-cli-mcp"))
+            assertTrue(!Files.exists(pidFile), "stopPlugin must remove process.pid")
+            assertNull(mcpHost.resolveUiToken("agent-cli-mcp"))
+        } finally {
+            runCatching { orphan?.destroyForcibly() }
+            supervisor.close()
+            gateway.close()
+            dataRoot.toFile().deleteRecursively()
+        }
+    }
+
     private fun findRepoRoot(): File {
         var cur = File(System.getProperty("user.dir")).absoluteFile
         while (cur.parentFile != null) {

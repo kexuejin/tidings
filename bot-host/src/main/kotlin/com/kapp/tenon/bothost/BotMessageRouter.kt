@@ -18,6 +18,13 @@ public data class IncomingChatMessage(
     val replyToSenderId: String? = null,
     /** Registered bots that are members of this group conversation (ignored for 1:1 bot DMs). */
     val groupBotIds: Set<String> = emptySet(),
+    /** Structured wire mentions (e.g. `bot:<hostNodeId>:<botId>`) sent by the client. */
+    val mentions: List<String> = emptyList(),
+    /**
+     * Map of `botId -> set of hostNodeIds` seated in this group across all hosts.
+     * Used to reject ambiguous bare `@botId` text mentions when multiple hosts own the same `botId`.
+     */
+    val groupBotHostsByBotId: Map<String, Set<String>> = emptyMap(),
     val ts: Long,
 )
 
@@ -79,7 +86,19 @@ public class BotMessageRouter(
             .associateBy { it.botId }
         if (memberBots.isEmpty()) return emptyList()
 
-        val mentionedIds = extractMentionedMemberIds(trimmed, memberBots)
+        val structuredBotMentions = message.mentions.mapNotNull { BotSenderId.parse(it) }
+        val mentionedIds = if (structuredBotMentions.isNotEmpty()) {
+            // Structured bot mentions carry explicit host addressing (`bot:<hostNodeId>:<botId>`).
+            // Never fall back to bare text matching when structured bot mentions exist, so a mention
+            // targeting another host's bot never wakes a same-named bot on this host.
+            structuredBotMentions
+                .filter { (h, id) -> (h == null || h == registry.hostNodeId) && id in memberBots }
+                .map { it.second }
+                .distinct()
+        } else {
+            extractMentionedMemberIds(trimmed, memberBots)
+                .filter { botId -> !isMultiHostAmbiguous(botId, message.groupBotHostsByBotId) }
+        }
         val repliedBotId = BotSenderId.parse(message.replyToSenderId)
             ?.takeIf { (h, id) -> (h == null || h == registry.hostNodeId) && id in memberBots }
             ?.second
@@ -88,18 +107,24 @@ public class BotMessageRouter(
 
         val directTargets = LinkedHashSet<String>()
         directTargets.addAll(mentionedIds)
-        if (directTargets.isEmpty() && repliedBotId != null) {
+        if (directTargets.isEmpty() && structuredBotMentions.isEmpty() && repliedBotId != null) {
             directTargets += repliedBotId
         }
-        if (directTargets.isEmpty() && parsedCommand != null) {
-            // Find group member bots that explicitly declare this slash command.
+        if (directTargets.isEmpty() && structuredBotMentions.isEmpty() && parsedCommand != null) {
+            // Find group member bots that explicitly declare this slash command (skip multi-host ambiguous bots).
             val cmdOwners = memberBots.values
-                .filter { bot -> bot.commands.any { it.name.equals(parsedCommand.first, ignoreCase = true) } }
+                .filter { bot ->
+                    !isMultiHostAmbiguous(bot.botId, message.groupBotHostsByBotId) &&
+                        bot.commands.any { it.name.equals(parsedCommand.first, ignoreCase = true) }
+                }
                 .map { it.botId }
             if (cmdOwners.isNotEmpty()) {
                 directTargets.addAll(cmdOwners)
             } else if (memberBots.size == 1) {
-                directTargets += memberBots.keys.first()
+                val sole = memberBots.keys.first()
+                if (!isMultiHostAmbiguous(sole, message.groupBotHostsByBotId)) {
+                    directTargets += sole
+                }
             }
         }
 
@@ -127,6 +152,14 @@ public class BotMessageRouter(
             }
         }
         return dispatches
+    }
+
+    private fun isMultiHostAmbiguous(
+        botId: String,
+        groupBotHostsByBotId: Map<String, Set<String>>,
+    ): Boolean {
+        val hosts = groupBotHostsByBotId[botId] ?: return false
+        return hosts.size > 1
     }
 
     private fun buildEvent(

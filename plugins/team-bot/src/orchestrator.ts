@@ -64,6 +64,10 @@ export interface BotInboundEvent {
   surfaceId?: string | null;
   actionId?: string | null;
   dataModel?: Record<string, unknown> | null;
+  /** Authoritatively stamped by the host BotDeliveryBus from BotGrantPolicy.isTrustedOwner. */
+  senderIsOwner?: boolean;
+  /** Authoritatively stamped by the host BotDeliveryBus from BotRegistry.hostNodeId. */
+  hostNodeId?: string | null;
   ts: number;
 }
 
@@ -2005,6 +2009,15 @@ export class TeamOrchestrator {
     }
   }
 
+  private isOwnerEvent(event: BotInboundEvent): boolean {
+    return event.senderIsOwner !== false;
+  }
+
+  private formatHostTag(event: BotInboundEvent): string {
+    const id = event.hostNodeId?.trim();
+    return id ? `（宿主 \`${id.slice(0, 8)}\`）` : "";
+  }
+
   async handleEvent(event: BotInboundEvent): Promise<void> {
     if (event.senderId.startsWith("bot:")) return;
     await this.refreshRunnerCatalog(false);
@@ -2063,6 +2076,28 @@ export class TeamOrchestrator {
     });
 
     const ledTeam = this.rosterStore.findTeamByLeader(role.roleId);
+    if (role.isBuiltinGuide) {
+      if (!this.isOwnerEvent(event)) {
+        await this.emit(
+          role.roleId,
+          event.conversationId,
+          `仅当前宿主设备拥有者（及已信任的自有设备）可使用 \`@${GUIDE_BOT_ID}\` 创建或管理智能体角色。`,
+          event.messageId,
+          `${event.eventId}:guide-owner-only`,
+        );
+        return;
+      }
+      if (event.conversationId.startsWith("group:")) {
+        await this.emit(
+          role.roleId,
+          event.conversationId,
+          `为避免多设备群聊中归属混淆，\`@${GUIDE_BOT_ID}\` 仅支持在 **1:1 私聊** 中创建或管理角色与团队。请直接私聊对应宿主上的 \`@${GUIDE_BOT_ID}\`，或在桌面端「团队与角色」工作台创建后再拉入群聊。`,
+          event.messageId,
+          `${event.eventId}:guide-dm-only`,
+        );
+        return;
+      }
+    }
     if (role.isBuiltinGuide || ledTeam) {
       await this.runLeaderOrGuideFlow(event, role, ledTeam, effectiveText, undefined, explicitProject);
     } else {
@@ -2081,6 +2116,16 @@ export class TeamOrchestrator {
       return;
     }
     if (action.startsWith("confirm_proposal:")) {
+      if (!this.isOwnerEvent(event)) {
+        await this.emit(
+          replyBot,
+          event.conversationId,
+          "仅当前宿主设备拥有者（及已信任的自有设备）可确认上线新角色或团队。",
+          event.messageId,
+          `${event.eventId}:prop-owner-only`,
+        );
+        return;
+      }
       const proposalId = action.slice("confirm_proposal:".length).trim();
       const existing = this.rosterStore.getProposal(proposalId);
       try {
@@ -2099,9 +2144,10 @@ export class TeamOrchestrator {
         const mentions = confirmed.createdRoles
           .map((r) => `${decodeAvatar(r.avatar).emoji} \`@${r.roleId}\`（${r.displayName}）`)
           .join("、");
+        const hostTag = this.formatHostTag(event);
         const note = confirmed.team
-          ? `团队「${confirmed.team.name}」已正式上线！成员：${mentions}。${autoSeatedNote}现在可直接在聊天中 @ 它们协作。`
-          : `新角色已上线：${mentions}。${autoSeatedNote}现在可直接在聊天中 @ 它协作。`;
+          ? `团队「${confirmed.team.name}」${hostTag}已正式上线！成员：${mentions}。${autoSeatedNote}现在可直接在聊天中 @ 它们协作。`
+          : `新角色${hostTag}已上线：${mentions}。${autoSeatedNote}现在可直接在聊天中 @ 它协作。`;
         const surfId = event.surfaceId ?? existing?.surfaceId ?? `prop-${proposalId}`;
         await this.emit(replyBot, event.conversationId, note, event.messageId, `${event.eventId}:prop-ok`, {
           a2ui: buildProposalConfirmationA2ui({
@@ -2118,6 +2164,16 @@ export class TeamOrchestrator {
       return;
     }
     if (action.startsWith("dismiss_proposal:")) {
+      if (!this.isOwnerEvent(event)) {
+        await this.emit(
+          replyBot,
+          event.conversationId,
+          "仅当前宿主设备拥有者（及已信任的自有设备）可放弃或修改角色/团队草案。",
+          event.messageId,
+          `${event.eventId}:prop-dismiss-owner-only`,
+        );
+        return;
+      }
       const proposalId = action.slice("dismiss_proposal:".length).trim();
       const existing = this.rosterStore.getProposal(proposalId);
       this.rosterStore.dismissProposal(proposalId);
@@ -2144,6 +2200,16 @@ export class TeamOrchestrator {
       return;
     }
     if (action.startsWith("merge_task:")) {
+      if (!this.isOwnerEvent(event)) {
+        await this.emit(
+          replyBot,
+          event.conversationId,
+          "仅当前宿主设备拥有者（及已信任的自有设备）可执行代码分支合并操作。",
+          event.messageId,
+          `${event.eventId}:merge-owner-only`,
+        );
+        return;
+      }
       const runId = action.slice("merge_task:".length).trim();
       const res = await this.performHumanMerge(runId);
       if (!res.ok) {
@@ -2249,6 +2315,16 @@ export class TeamOrchestrator {
         if (!rawPath) {
           const current = this.store.getConversationSettings(event.conversationId).projectPath;
           await this.emit(replyBot, event.conversationId, current ? `当前会话兼容目录：\`${current}\`` : "当前会话未绑定目录（支持在消息里用 `#项目名` 随时指定项目）。", event.messageId, `${event.eventId}:use-show`);
+          return;
+        }
+        if (!this.isOwnerEvent(event)) {
+          await this.emit(
+            replyBot,
+            event.conversationId,
+            "仅当前宿主设备拥有者（及已信任的自有设备）可修改宿主机工作目录绑定。",
+            event.messageId,
+            `${event.eventId}:use-owner-only`,
+          );
           return;
         }
         if (rawPath.toLowerCase() === "off" || rawPath.toLowerCase() === "clear" || rawPath.toLowerCase() === "none") {

@@ -107,6 +107,8 @@ internal interface AgentDomainHost {
         replyToMessageId: String?,
         replyToSenderId: String?,
         groupBotIds: Set<String>,
+        mentions: List<String>,
+        groupBotHostsByBotId: Map<String, Set<String>>,
     ) -> Unit)?
         get() = null
 
@@ -238,6 +240,8 @@ internal class AgentDomainService(
         replyToMessageId: String?,
         replyToSenderId: String?,
         groupBotIds: Set<String>,
+        mentions: List<String>,
+        groupBotHostsByBotId: Map<String, Set<String>>,
     ) -> Unit)?
         get() = host.onBotInboundMessage
 

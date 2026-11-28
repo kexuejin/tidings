@@ -1,16 +1,97 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+import { timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { AGENT_CLI_MCP_TOOLS, type AgentCliRunnerService } from "./runner-service.ts";
 import { renderAgentCliConfigHtml } from "./web-config.ts";
 
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
 const MCP_PROTOCOL_VERSION = "2025-03-26";
+const UI_COOKIE_NAME = "tenon_ui_token";
 
 export interface AgentCliHttpOptions {
   token?: string;
+  uiToken?: string;
   serverName?: string;
   serverVersion?: string;
+}
+
+function tokensMatch(actual: string, expected: string): boolean {
+  const a = Buffer.from(actual, "utf8");
+  const b = Buffer.from(expected, "utf8");
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
+}
+
+function readCookie(cookieHeader: string | undefined, name: string): string {
+  if (!cookieHeader) return "";
+  for (const part of cookieHeader.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx < 0) continue;
+    const k = part.slice(0, idx).trim();
+    if (k === name) return decodeURIComponent(part.slice(idx + 1).trim());
+  }
+  return "";
+}
+
+function isLoopbackOriginAllowed(req: IncomingMessage): boolean {
+  const fetchSite = req.headers["sec-fetch-site"];
+  if (typeof fetchSite === "string" && fetchSite.toLowerCase() === "cross-site") {
+    return false;
+  }
+  const origin = req.headers.origin;
+  if (!origin) return true;
+  try {
+    const parsed = new URL(origin);
+    if (parsed.protocol !== "http:") return false;
+    if (parsed.hostname !== "127.0.0.1" && parsed.hostname !== "localhost" && parsed.hostname !== "[::1]") {
+      return false;
+    }
+    const hostHeader = req.headers.host?.trim();
+    if (hostHeader && parsed.host !== hostHeader) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function authorizeUiRequest(
+  req: IncomingMessage,
+  res: ServerResponse,
+  expectedUiToken: string,
+  allowQueryToken: boolean,
+): { ok: boolean; setCookie: boolean } {
+  if (!isLoopbackOriginAllowed(req)) {
+    writeJson(res, 403, { ok: false, error: "forbidden_origin", message: "Cross-origin loopback access is forbidden" });
+    return { ok: false, setCookie: false };
+  }
+  if (!expectedUiToken) {
+    return { ok: true, setCookie: false };
+  }
+  const headerVal = req.headers["x-tenon-ui-token"];
+  const headerToken = typeof headerVal === "string" ? headerVal.trim() : "";
+  if (headerToken && tokensMatch(headerToken, expectedUiToken)) {
+    return { ok: true, setCookie: false };
+  }
+  const cookieToken = readCookie(req.headers.cookie, UI_COOKIE_NAME);
+  if (cookieToken && tokensMatch(cookieToken, expectedUiToken)) {
+    return { ok: true, setCookie: false };
+  }
+  if (allowQueryToken) {
+    try {
+      const parsed = new URL(req.url ?? "/", "http://127.0.0.1");
+      const queryToken = parsed.searchParams.get("uiToken")?.trim() ?? "";
+      if (queryToken && tokensMatch(queryToken, expectedUiToken)) {
+        return { ok: true, setCookie: true };
+      }
+    } catch {
+      // ignore malformed URL
+    }
+  }
+  writeJson(res, 401, { ok: false, error: "unauthorized", message: "Missing or invalid UI token" });
+  return { ok: false, setCookie: false };
 }
 
 interface JsonRpcRequest {
@@ -29,12 +110,16 @@ function writeJson(res: ServerResponse, status: number, payload: unknown): void 
   res.end(body);
 }
 
-function writeHtml(res: ServerResponse, html: string): void {
-  res.writeHead(200, {
+function writeHtml(res: ServerResponse, html: string, setUiCookieToken?: string): void {
+  const headers: Record<string, string | number> = {
     "Content-Type": "text/html; charset=utf-8",
     "Content-Length": Buffer.byteLength(html),
     "Cache-Control": "no-store",
-  });
+  };
+  if (setUiCookieToken) {
+    headers["Set-Cookie"] = `${UI_COOKIE_NAME}=${encodeURIComponent(setUiCookieToken)}; HttpOnly; SameSite=Strict; Path=/`;
+  }
+  res.writeHead(200, headers);
   res.end(html);
 }
 
@@ -65,6 +150,7 @@ export function createAgentCliMcpServer(
   options: AgentCliHttpOptions = {},
 ): Server {
   const expectedToken = options.token?.trim() || "";
+  const expectedUiToken = options.uiToken?.trim() || "";
   const serverName = options.serverName ?? "agent-cli-mcp";
   const serverVersion = options.serverVersion ?? "0.1.0";
 
@@ -78,22 +164,27 @@ export function createAgentCliMcpServer(
     }
 
     if ((url === "/ui" || url === "/ui/" || url.startsWith("/ui?")) && method === "GET") {
-      writeHtml(res, renderAgentCliConfigHtml());
+      const auth = authorizeUiRequest(req, res, expectedUiToken, true);
+      if (!auth.ok) return;
+      writeHtml(res, renderAgentCliConfigHtml(), auth.setCookie ? expectedUiToken : undefined);
       return;
     }
 
     if (url === "/ui/api/state" && method === "GET") {
+      if (!authorizeUiRequest(req, res, expectedUiToken, false).ok) return;
       writeJson(res, 200, await service.getConsoleState(false));
       return;
     }
 
     if (url.startsWith("/ui/surface") && method === "GET") {
+      if (!authorizeUiRequest(req, res, expectedUiToken, false).ok) return;
       await service.refreshCatalog(false);
       writeJson(res, 200, service.getSettingsSurface());
       return;
     }
 
     if (url === "/ui/action" && method === "POST") {
+      if (!authorizeUiRequest(req, res, expectedUiToken, false).ok) return;
       const raw = await readBoundedBody(req, MAX_BODY_BYTES);
       if (raw === null) {
         writeJson(res, 413, { ok: false, error: "payload_too_large" });
@@ -124,7 +215,7 @@ export function createAgentCliMcpServer(
 
     if (expectedToken) {
       const auth = req.headers.authorization ?? "";
-      if (auth !== `Bearer ${expectedToken}`) {
+      if (!tokensMatch(auth, `Bearer ${expectedToken}`)) {
         writeJson(res, 401, {
           jsonrpc: "2.0",
           id: null,

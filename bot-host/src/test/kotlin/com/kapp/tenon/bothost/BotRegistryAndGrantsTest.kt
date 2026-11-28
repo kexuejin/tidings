@@ -7,6 +7,7 @@ import java.nio.file.attribute.PosixFilePermissions
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
@@ -113,5 +114,63 @@ class BotRegistryAndGrantsTest {
 
         policy.revokeConversation("group:shared")
         assertIs<GrantDecision.Denied>(policy.evaluate("coder", "group:shared", "teammate-alice"))
+    }
+
+    @Test
+    fun replaceTrustedOwnerNodesRevokesImmediatelyAndBusStampsAuthoritativeOwnerFlag() {
+        val registry = BotRegistry(hostNodeId = "mac-host-1")
+        registry.registerBot(
+            rawBotId = "guide",
+            displayName = "Guide",
+            deliveryMode = BotDeliveryMode.LONG_POLL,
+        )
+        val policy = BotGrantPolicy(initialOwnerNodeIds = setOf("mac-host-1", "phone-old"))
+        policy.grantConversationForAllBots("group:shared")
+        val bus = BotDeliveryBus(registry, policy, BotMessageSink { })
+
+        assertTrue(policy.isTrustedOwner("phone-old"))
+        // Even if caller tries to spoof senderIsOwner=true for a non-owner, bus overwrites it authoritatively.
+        assertIs<InboundDispatchResult.EnqueuedLongPoll>(
+            bus.dispatchInbound(
+                BotInboundEvent(
+                    eventId = "e-spoof",
+                    type = "message",
+                    botId = "guide",
+                    conversationId = "group:shared",
+                    messageId = "m-1",
+                    senderId = "teammate-bob",
+                    text = "hello",
+                    senderIsOwner = true,
+                    ts = 100L,
+                ),
+            ),
+        )
+        // Owner device receives senderIsOwner=true and hostNodeId="mac-host-1".
+        assertIs<InboundDispatchResult.EnqueuedLongPoll>(
+            bus.dispatchInbound(
+                BotInboundEvent(
+                    eventId = "e-owner",
+                    type = "message",
+                    botId = "guide",
+                    conversationId = "bot:mac-host-1:guide",
+                    messageId = "m-2",
+                    senderId = "phone-old",
+                    text = "hello",
+                    senderIsOwner = false,
+                    ts = 101L,
+                ),
+            ),
+        )
+        val polled = bus.pollUpdates(setOf("guide"), afterOffset = 0L, timeoutMs = 0L)
+        assertEquals(2, polled.size)
+        assertFalse(polled[0].event.senderIsOwner, "granted non-owner must have senderIsOwner=false")
+        assertEquals("mac-host-1", polled[0].event.hostNodeId)
+        assertTrue(polled[1].event.senderIsOwner, "trusted owner device must have senderIsOwner=true")
+        assertEquals("mac-host-1", polled[1].event.hostNodeId)
+
+        // Revoking phone-old via replaceTrustedOwnerNodes takes effect immediately without restart.
+        policy.replaceTrustedOwnerNodes(setOf("mac-host-1"))
+        assertFalse(policy.isTrustedOwner("phone-old"))
+        assertIs<GrantDecision.Denied>(policy.evaluate("guide", "bot:mac-host-1:guide", "phone-old"))
     }
 }

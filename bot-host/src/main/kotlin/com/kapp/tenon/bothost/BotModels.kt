@@ -106,6 +106,10 @@ public data class BotInboundEvent(
     val surfaceId: String? = null,
     val actionId: String? = null,
     val dataModel: JsonObject? = null,
+    /** Authoritatively stamped by the host [BotDeliveryBus] from [BotGrantPolicy.isTrustedOwner]. */
+    val senderIsOwner: Boolean = false,
+    /** Authoritatively stamped by the host [BotDeliveryBus] from [BotRegistry.hostNodeId]. */
+    val hostNodeId: String? = null,
     val ts: Long,
 )
 

@@ -441,11 +441,15 @@ public class BotGatewayServer(
         }
         val encodedPage = URLEncoder.encode(page, Charsets.UTF_8)
         val target = "$base/ui/surface?page=$encodedPage"
-        val req = HttpRequest.newBuilder()
+        val uiToken = mcpHost.resolveUiToken(pluginId)
+        val reqBuilder = HttpRequest.newBuilder()
             .uri(URI.create(target))
             .timeout(Duration.ofSeconds(5))
             .GET()
-            .build()
+        if (!uiToken.isNullOrBlank()) {
+            reqBuilder.header("X-Tenon-UI-Token", uiToken)
+        }
+        val req = reqBuilder.build()
         val upstream = runCatching {
             uiProxyClient.send(req, HttpResponse.BodyHandlers.ofString(Charsets.UTF_8))
         }.getOrElse { err ->
@@ -485,12 +489,16 @@ public class BotGatewayServer(
             writeError(exchange, 400, "invalid_json", "Action body must be a JSON object")
             return
         }
-        val req = HttpRequest.newBuilder()
+        val uiToken = mcpHost.resolveUiToken(pluginId)
+        val reqBuilder = HttpRequest.newBuilder()
             .uri(URI.create("$base/ui/action"))
             .timeout(Duration.ofSeconds(5))
             .header("Content-Type", "application/json; charset=utf-8")
             .POST(HttpRequest.BodyPublishers.ofString(rawBody, Charsets.UTF_8))
-            .build()
+        if (!uiToken.isNullOrBlank()) {
+            reqBuilder.header("X-Tenon-UI-Token", uiToken)
+        }
+        val req = reqBuilder.build()
         val upstream = runCatching {
             uiProxyClient.send(req, HttpResponse.BodyHandlers.ofString(Charsets.UTF_8))
         }.getOrElse { err ->

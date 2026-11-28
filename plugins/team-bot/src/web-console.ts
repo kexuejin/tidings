@@ -713,6 +713,22 @@ function closeOverlays(){
   renderOverlays();
 }
 
+const UI_TOKEN = (() => {
+  try {
+    const u = new URL(location.href);
+    const tok = u.searchParams.get('uiToken') || '';
+    if (tok) {
+      u.searchParams.delete('uiToken');
+      history.replaceState(null, '', u.pathname + u.search + u.hash);
+    }
+    return tok;
+  } catch { return ''; }
+})();
+
+function uiHeaders(extra = {}){
+  return UI_TOKEN ? Object.assign({ 'X-Tenon-UI-Token': UI_TOKEN }, extra) : Object.assign({}, extra);
+}
+
 async function doAction(surfaceId, actionId, dataModel = {}){
   if(busy) return;
   busy = true;
@@ -721,7 +737,7 @@ async function doAction(surfaceId, actionId, dataModel = {}){
   try {
     const res = await fetch('/ui/action', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: uiHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ surfaceId, actionId, dataModel }),
     });
     const j = await res.json();
@@ -857,7 +873,7 @@ async function uploadEditAvatar(roleId, file){
     try {
       const res = await fetch('/ui/api/roles/' + encodeURIComponent(roleId) + '/avatar', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: uiHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ dataUrl: reader.result }),
       });
       const j = await res.json();
@@ -886,7 +902,7 @@ function computeStateSig(data){
 }
 
 async function loadState(renderNow, onlyIfChanged = false){
-  const r = await fetch('/ui/api/state');
+  const r = await fetch('/ui/api/state', { headers: uiHeaders() });
   const next = await r.json();
   const sig = computeStateSig(next);
   S = next;

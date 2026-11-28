@@ -23,6 +23,7 @@ const host = process.env.TENON_PLUGIN_HOST ?? process.env.TEAM_BOT_HOST ?? "127.
 const port = Number(process.env.TENON_BOT_PORT ?? process.env.TENON_PLUGIN_PORT ?? process.env.TEAM_BOT_PORT ?? "41301");
 const tenonControlUrl = process.env.TENON_CONTROL_URL ?? "http://127.0.0.1:41100";
 const tenonPluginToken = process.env.TENON_PLUGIN_TOKEN ?? "";
+const tenonUiToken = process.env.TENON_UI_TOKEN ?? "";
 
 if (dbPath !== ":memory:") {
   mkdirSync(dirname(dbPath), { recursive: true });
@@ -66,7 +67,7 @@ const orchestrator = new TeamOrchestrator({
   generateTeamSchema,
 });
 
-const server = createTeamBotServer(orchestrator);
+const server = createTeamBotServer(orchestrator, { uiToken: tenonUiToken });
 server.listen(port, host, () => {
   console.log(
     `[team-bot] listening on http://${host}:${port}/bot/event -> Tenon ${tenonControlUrl} (runners=${runners.listServerIds().join(",")}, roles=${orchestrator.getRosterStore().listCustomRoles().length})`,
