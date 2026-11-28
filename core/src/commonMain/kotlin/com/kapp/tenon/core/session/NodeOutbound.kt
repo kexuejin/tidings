@@ -185,10 +185,15 @@ internal class GroupTextVariants(
 /**
  * 构造同 id 的两份群文本信封（见 [GroupTextVariants]）。
  *
- * 传进来的 [text] 必须**已经截断**（[clampGroupText]）：截断类预算只有一个执行点。
- * 唯一在这里执行的预算是**卡片的拒绝**（不是截断）：
- * 截断后的 JSON 解不了，所以卡片超限只能整单拒绝 —— 发送与重放两条路都经过本函数，
- * 「发送侧不产出注定被拒的帧」在这里成为不变量。
+ * 传进来的 [text] 必须**已经按原始字节截断**（[clampGroupText]）。本函数再执行两道预算：
+ *
+ * 1. **卡片的拒绝**（不是截断）：截断后的 JSON 解不了，所以卡片超限只能整单拒绝。
+ * 2. **按编码后帧长收缩正文**（[clampGroupTextToFrame]）：JSON 转义会让 `"` / `\` / 控制符
+ *    在帧里翻倍甚至变 6 倍，32 KiB 的原文可以编出远超 [Limits.MAX_FRAME_BYTES] 的帧。
+ *    判据只能用真编码器量，且必须同时覆盖 plain 与 attributed 两个变体。
+ *
+ * 发送（[NodeOutbound.sendGroupText]）与重放（[NodeOutbound.replayOutgoing]）都只经过本函数，
+ * 「发送侧不产出注定被拒的帧」因此是构造点上的不变量，而不是每个调用方各自记得。
  */
 internal fun groupTextVariants(
     from: String,
@@ -234,43 +239,59 @@ internal fun groupTextVariants(
     require(
         card == null || Codec.utf8ByteLength(card.toString()) <= Limits.CARD_BYTES,
     ) { "card exceeds Limits.CARD_BYTES; refuse instead of truncating (truncated JSON cannot be decoded)" }
-    val plain = makeEnvelope(
-        MsgTypes.MSG,
-        from,
-        Codec.groupTextPayload(
-            text, groupId, groupRev,
-            mentions = mentions, resend = resend, replyTo = replyTo,
-        ),
-        id = id,
-        ts = ts,
-    )
-    // **任何扩展键存在就必须走 attributed 那一份**。会话归属也是扩展键：
-    // 只加进 senderId 的判断而漏了它，带会话归属的消息就会被当成
-    // 「没有扩展键」发 plain —— 接收端仍然画不出分段线，而发送侧一切正常。
-    // agentIntent / agentState / card 三个键同理：漏判 = 键被整个裁掉，
-    // 卡片消息发出去就成了纯正文（卡片从此消失，且没有任何报错）。
     val hasExtendedKeys = senderId != null ||
         (agentSessionId != null && agentCursor != null) ||
         agentIntent != null || agentState != null || card != null
-    if (!hasExtendedKeys) return GroupTextVariants(plain, plain)
-    val attributed = makeEnvelope(
-        MsgTypes.MSG,
-        from,
-        Codec.groupTextPayload(
-            text, groupId, groupRev,
-            mentions = mentions, resend = resend, replyTo = replyTo,
-            senderId = senderId,
-            agentSessionId = agentSessionId,
-            agentCursor = agentCursor,
-            agentSessionTitle = clampGroupTitle(agentSessionTitle),
-            agentIntent = agentIntent,
-            agentState = agentState,
-            card = card,
-        ),
-        id = id,
-        ts = ts,
+
+    // 同一个 id / ts 下重建两个变体：正文收缩要反复重建，id 必须保持不变，
+    // 否则「同一条消息」在每轮候选里都换了身份。
+    fun build(candidate: String): GroupTextVariants {
+        val plain = makeEnvelope(
+            MsgTypes.MSG,
+            from,
+            Codec.groupTextPayload(
+                candidate, groupId, groupRev,
+                mentions = mentions, resend = resend, replyTo = replyTo,
+            ),
+            id = id,
+            ts = ts,
+        )
+        // **任何扩展键存在就必须走 attributed 那一份**。会话归属也是扩展键：
+        // 只加进 senderId 的判断而漏了它，带会话归属的消息就会被当成
+        // 「没有扩展键」发 plain —— 接收端仍然画不出分段线，而发送侧一切正常。
+        // agentIntent / agentState / card 三个键同理：漏判 = 键被整个裁掉，
+        // 卡片消息发出去就成了纯正文（卡片从此消失，且没有任何报错）。
+        if (!hasExtendedKeys) return GroupTextVariants(plain, plain)
+        val attributed = makeEnvelope(
+            MsgTypes.MSG,
+            from,
+            Codec.groupTextPayload(
+                candidate, groupId, groupRev,
+                mentions = mentions, resend = resend, replyTo = replyTo,
+                senderId = senderId,
+                agentSessionId = agentSessionId,
+                agentCursor = agentCursor,
+                agentSessionTitle = clampGroupTitle(agentSessionTitle),
+                agentIntent = agentIntent,
+                agentState = agentState,
+                card = card,
+            ),
+            id = id,
+            ts = ts,
+        )
+        return GroupTextVariants(plain, attributed)
+    }
+
+    /** 两个变体里更长的那个的编码帧长 —— 门禁只认真实上线编码器的读数。 */
+    fun frameBytes(variants: GroupTextVariants): Int = maxOf(
+        Codec.encodeToBytes(variants.plain).size,
+        Codec.encodeToBytes(variants.attributed).size,
     )
-    return GroupTextVariants(plain, attributed)
+
+    val initial = build(text)
+    if (frameBytes(initial) <= Limits.MAX_FRAME_BYTES) return initial
+    val fitted = clampGroupTextToFrame(text, frameBytes = { candidate -> frameBytes(build(candidate)) })
+    return build(fitted)
 }
 
 /**
@@ -1343,17 +1364,64 @@ internal class NodeOutbound(
 }
 
 /**
- * 群文本**正文**在发送前的截断（[Limits.GROUP_TEXT_TCP_LIMIT]）。
+ * 群文本**正文**在发送前的第一刀截断（[Limits.GROUP_TEXT_TCP_LIMIT]）。
  *
  * 接收侧的正文校验一旦不过就是整帧丢弃，
  * 而 4096 字节这个旧上限**真机上已经吃掉了 140 条群消息**（最大 9902 字节）。
  * 上限抬到 32 KiB 之后仍要留一道截断，是为了让「发送侧永远不产出注定被拒的帧」
  * 成为一条**不变量**，而不是「希望 agent 别写太长」。
  *
+ * 这一刀只看**原始 UTF-8 字节**，挡不住 JSON 转义膨胀 —— 真正的帧预算判据在
+ * [clampGroupTextToFrame]（[groupTextVariants] 内执行，发送与重放共用）。
+ *
  * 只在超过上限时才截；正常长度的正文原样返回（不做任何 trim —— 那会改掉用户可见内容）。
  */
 internal fun clampGroupText(text: String): String {
     return clampUtf8(text, Limits.GROUP_TEXT_TCP_LIMIT) ?: text
+}
+
+/**
+ * 群文本的**第二刀**：按编码后的整帧长度收敛（[Limits.MAX_FRAME_BYTES]）。
+ *
+ * 第一刀 [clampGroupText] 只看原始 UTF-8 字节，而 JSON 转义不守恒：`"` → `\"`、
+ * `\` → `\\`、换行 → `\n` 每个字符翻倍，控制字符 → `\u00XX` 是 6 倍。于是
+ * 「32 KiB 以内」的引号密集正文（代码、diff、CLI 日志）可以编出 65 KiB 以上的帧 ——
+ * 对端 framing 层判 `len > MAX_FRAME_BYTES` 直接按 peer-closed 拆整条链，
+ * 而发送侧拿到的仍是 `SendOutcome.SENT`，队列重放还会循环重发这条毒帧。
+ *
+ * 收缩点落在码点边界（[clampUtf8] 自带，绝不产出半个代理对），循环直到
+ * [frameBytes] 给出的帧长落进 [budget]：等比收缩负责快速逼近，按溢出量线性收缩
+ * 负责兜住「转义倍数很高 + 卡片占掉大半预算」这种尾部收敛慢的分布。极端情况下
+ * 收到 `"…"`（非空、可编解码），不会抛异常、不会产出空帧。
+ *
+ * @param frameBytes 给定正文产出这一帧的编码字节数（注入真编码器，不在本文件里
+ *   复刻 kotlinx 的转义规则 —— 复刻的那份迟早与真相脱钩）。
+ */
+internal fun clampGroupTextToFrame(
+    text: String,
+    frameBytes: (String) -> Int,
+    budget: Int = Limits.MAX_FRAME_BYTES,
+): String {
+    if (frameBytes(text) <= budget) return text
+    var cut = clampUtf8(text, Limits.GROUP_TEXT_TCP_LIMIT) ?: return text
+    var round = 0
+    while (round++ < 4) {
+        val encoded = frameBytes(cut)
+        if (encoded <= budget) return cut
+        val raw = Codec.utf8ByteLength(cut)
+        // 按「帧长超了多少」等比收缩原始字节预算。转义越密，第一轮的比值越小；
+        // 卡片占掉大半预算时比值趋近 1，靠下面的线性兜底收尾。
+        val nextBudget = (raw.toLong() * budget / encoded - 32L).coerceAtLeast(0L).toInt()
+        if (nextBudget >= raw) break
+        cut = clampUtf8(cut, nextBudget) ?: ""
+    }
+    val encoded = frameBytes(cut)
+    if (encoded <= budget) return cut
+    // 线性兜底：JSON 转义只会让字节变多，每削掉 1 个原始字节编码长度至少少 1 字节，
+    // 所以按溢出量 + 余量再砍一刀必然落进预算。极端情况下得到 `"…"` —— 非空、可编解码。
+    val raw = Codec.utf8ByteLength(cut)
+    val nextBudget = (raw.toLong() - (encoded - budget) - 16L).coerceAtLeast(0L).toInt()
+    return if (nextBudget < raw) clampUtf8(cut, nextBudget) ?: "" else cut
 }
 
 /**
