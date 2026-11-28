@@ -127,4 +127,21 @@ class CrossNetworkTransferPolicyTest {
             "对公网地址排不出明文尝试")
         assertEquals(PullAttempt("203.0.113.7", filePort, PullAttemptTransport.Tls), plan.single())
     }
+
+    @Test
+    fun `public GUA carrying a zone id is still public - TLS only, no plaintext`() {
+        // `%en0` 只是 IPv6 作用域修饰符，不改变地址类别。曾经判据「见到 % 就算局域网」，
+        // 于是这条公网 GUA 既拿到明文直连、又被从 TLS 候选里摘掉（AGENTS §2.5 fail-closed）。
+        val zoned = PeerEndpoint("2001:4860:4860::8888%en0", 17878)
+        val plan = policy().plan(
+            direct = zoned,
+            candidates = listOf(zoned),
+            tlsPort = tlsPort,
+            hasPin = true,
+            localAddresses = listOf("192.168.2.22"),
+        )
+        assertTrue(plan.none { it.transport == PullAttemptTransport.Plaintext },
+            "带 zone 的公网 GUA 不许拨明文")
+        assertEquals(PullAttempt("2001:4860:4860::8888%en0", filePort, PullAttemptTransport.Tls), plan.single())
+    }
 }
