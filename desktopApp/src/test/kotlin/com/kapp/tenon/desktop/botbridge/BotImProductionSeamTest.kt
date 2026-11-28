@@ -38,8 +38,13 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -398,6 +403,45 @@ class BotImProductionSeamTest {
         println("[bot-seam][reverse][missing-fields] " + rejected.reason)
     }
 
+    /**
+     * `response.text` 必须是**字符串**：`JsonNull` 也是 JsonPrimitive（content 为 "null"、
+     * isString 为 false），旧实现会把它当正文写进会话；对象/数组则直接把类型异常抛出来。
+     * 三条用例都要求「经接缝得到 Rejected + 一条消息都不写」，不是 assertFailsWith。
+     */
+    @Test
+    fun nullTextThroughSeamWritesNothing() {
+        deliverCard(messageCard(JsonNull))
+        assertRejectedThroughSeam("response text is empty")
+        println("[bot-seam][reverse][null-text] " + seenOutcomes.single())
+    }
+
+    @Test
+    fun objectTextThroughSeamWritesNothing() {
+        deliverCard(messageCard(buildJsonObject { put("a", 1) }))
+        assertRejectedThroughSeam("response text is empty")
+        println("[bot-seam][reverse][object-text] " + seenOutcomes.single())
+    }
+
+    @Test
+    fun blankTextThroughSeamWritesNothing() {
+        deliverCard(messageCard(JsonPrimitive("   ")))
+        assertRejectedThroughSeam("response text is empty")
+        println("[bot-seam][reverse][blank-text] " + seenOutcomes.single())
+    }
+
+    /** 同一形状的幂等键：旧实现取 `.content`，对象会抛异常而不是按契约拒绝。 */
+    @Test
+    fun nonStringIdempotencyKeyWritesNothing() {
+        deliverCard(
+            messageCard(
+                text = JsonPrimitive("seam text"),
+                idempotencyKey = buildJsonObject { put("a", 1) },
+            ),
+        )
+        assertRejectedThroughSeam("card has no idempotencyKey")
+        println("[bot-seam][reverse][object-idem] " + seenOutcomes.single())
+    }
+
     @Test
     fun unregisteredPluginDoesNotFireSeam() {
         startManagedPlugin()
@@ -475,6 +519,48 @@ class BotImProductionSeamTest {
         put("senderId", humanSenderId)
         put("text", text)
         put("ts", System.currentTimeMillis())
+    }
+
+    /**
+     * 构造一张**合法**的 bot card，只把 `response.text` 换成给定原始 JSON 值，
+     * 用于经接缝注入「类型不对」的形状。版本号取自 spec 真源，不写第二份字面量。
+     */
+    private fun messageCard(
+        text: JsonElement,
+        idempotencyKey: JsonElement = JsonPrimitive("idem-seam-" + System.nanoTime()),
+    ): String = buildJsonObject {
+        put("hostContractVersion", contractVersion())
+        put("interaction", buildJsonObject {
+            put("type", "message")
+            put("response", buildJsonObject {
+                put("interactionId", "it-seam")
+                put("status", "ok")
+                put("text", text)
+                put("inlineControls", buildJsonArray { })
+            })
+        })
+        put("payload", buildJsonObject { put("bot", BOT_KEY) })
+        put("idempotencyKey", idempotencyKey)
+    }.toString()
+
+    private fun contractVersion(): Int =
+        BotMessageBridge.loadSpecFromClasspath()["hostContractVersion"]?.jsonPrimitive?.intOrNull
+            ?: error("bot contract spec has no hostContractVersion")
+
+    /** 经生产接缝投一张 card：ControlPlane.onBotTaskEvents → 桥 → 真 IM 消息 Store。 */
+    private fun deliverCard(cardJson: String) {
+        plane.onBotTaskEvents(
+            conversationId,
+            listOf(DriverEvent.Card(cardJson), DriverEvent.Finished("stop")),
+        )
+    }
+
+    /** 断言这次注入**经桥**得到 Rejected（不是 Written、不是抛异常），且会话零消息。 */
+    private fun assertRejectedThroughSeam(reasonFragment: String) {
+        assertNothingStored()
+        val rejected = seenOutcomes.single() as? BotMessageBridge.Outcome.Rejected
+        assertNotNull(rejected, "桥必须拒绝而不是抛异常或写消息，实际=" + seenOutcomes)
+        assertTrue(rejected.reason.contains(reasonFragment), rejected.reason)
     }
 
     private fun post(path: String, body: String, timeoutMs: Int = 20_000): Pair<Int, String> {

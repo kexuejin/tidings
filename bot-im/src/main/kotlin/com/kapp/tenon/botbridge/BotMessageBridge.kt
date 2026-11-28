@@ -8,6 +8,7 @@ import com.kapp.tenon.domain.RelayController
 import com.kapp.tenon.domain.model.MessageUi
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -102,14 +103,14 @@ class BotMessageBridge(
     private fun projectCard(cardJson: String, conversationId: String): Outcome {
         val card = runCatching { json.parseToJsonElement(cardJson).jsonObject }.getOrNull()
             ?: return reject("card is not a JSON object")
-        val version = card["hostContractVersion"]?.jsonPrimitive?.intOrNull
+        val version = card.strictInt("hostContractVersion")
             ?: return reject("card has no hostContractVersion")
         if (version != expectedVersion) {
             return reject("hostContractVersion mismatch: card=" + version + " spec=" + expectedVersion)
         }
         val interaction = card["interaction"]?.jsonObject
             ?: return reject("card has no interaction object")
-        val type = interaction["type"]?.jsonPrimitive?.content
+        val type = interaction.strictString("type")
             ?: return reject("interaction has no type")
         if (type !in allowedInteractionTypes) {
             return reject("wild interaction type: " + type)
@@ -121,7 +122,7 @@ class BotMessageBridge(
         }
         val response = interaction["response"]?.jsonObject
             ?: return reject("interaction has no response object")
-        val status = response["status"]?.jsonPrimitive?.content
+        val status = response.strictString("status")
             ?: return reject("response has no status")
         if (status !in allowedStatuses) {
             return reject("wild response status: " + status)
@@ -133,18 +134,14 @@ class BotMessageBridge(
         if (missing.isNotEmpty()) {
             return reject("response is missing spec fields: " + missing.sorted())
         }
-        val text = response["text"]?.jsonPrimitive?.content?.trim()
-        if (text.isNullOrEmpty()) {
-            return reject("response text is empty")
-        }
+        val text = response.strictString("text")?.trim()
+            ?: return reject("response text is empty")
         // 幂等键四成分之一；插件缺 payload 时 envelope 会少这一段，这里按 spec 拒绝。
         if (card["payload"] == null) {
             return reject("card has no payload (idempotency key component missing)")
         }
-        val idem = card["idempotencyKey"]?.jsonPrimitive?.content
-        if (idem.isNullOrBlank()) {
-            return reject("card has no idempotencyKey")
-        }
+        val idem = card.strictString("idempotencyKey")
+            ?: return reject("card has no idempotencyKey")
         return write(conversationId, text, IDEM_PREFIX + idem)
     }
 
@@ -165,6 +162,24 @@ class BotMessageBridge(
     }
 
     private fun reject(reason: String): Outcome.Rejected = Outcome.Rejected(reason)
+
+    /**
+     * 只接受**非空白字符串**原始值。
+     *
+     * `JsonNull` 也是 [JsonPrimitive]（`content == "null"`、`isString == false`），
+     * 对象/数组则根本无法转成 [JsonPrimitive]。这两类都必须返回 null 交给 reject 分支，
+     * 既不能把 null 写成正文，也不能让类型异常穿出 [projectCard]（违反 fail-closed 契约）。
+     */
+    private fun JsonObject.strictString(key: String): String? =
+        (this[key] as? JsonPrimitive)
+            ?.takeIf { it.isString && it.content.isNotBlank() }
+            ?.content
+
+    /** 只接受**整数原始值**；字符串、布尔、null、对象/数组一律返回 null。 */
+    private fun JsonObject.strictInt(key: String): Int? =
+        (this[key] as? JsonPrimitive)
+            ?.takeIf { !it.isString }
+            ?.intOrNull
 
     private fun JsonObject.stringSet(vararg path: String): Set<String> {
         var node: JsonObject = this
