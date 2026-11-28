@@ -71,6 +71,17 @@ class DriverCooldownTrackerTest {
     }
 
     @Test
+    fun antigravityCliSharesTheAgySlot() {
+        // 「别名 + 后缀」叠加写法若只归一一步，会算出 `antigravity` 槽，
+        // 与 `agy` 槽分裂成两个限流台账 —— 一边冷却、另一边照派。
+        tracker.markRateLimited("antigravity-cli")
+        assertFalse(tracker.isAvailable("agy"), "antigravity-cli 与 agy 必须是同一个槽")
+        assertFalse(tracker.isAvailable("antigravity"))
+        tracker.clear("agy")
+        assertTrue(tracker.isAvailable("antigravity-cli"), "清槽也要落在同一个键上")
+    }
+
+    @Test
     fun blankKeysAndNonPositiveDurationsFailClosed() {
         assertFalse(tracker.markRateLimited("  "), "空键不许写通配槽")
         assertFalse(tracker.markRateLimited("claude", 0L), "非正时长不许锁死")

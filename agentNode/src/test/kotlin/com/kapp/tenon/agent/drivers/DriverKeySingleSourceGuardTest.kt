@@ -5,6 +5,7 @@ package com.kapp.tenon.agent.drivers
 import com.kapp.tenon.testsupport.GuardSourceScan
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -45,12 +46,12 @@ class DriverKeySingleSourceGuardTest {
         )
         val profileCode = live(profiles)
         assertTrue(
-            profileCode.contains("DriverKeys.canonicalKey("),
-            "normalizeKey 必须走 DriverKeys.canonicalKey（antigravity 归一只有一份定义）",
+            profileCode.contains("DriverKeys.profileKey("),
+            "normalizeKey 必须走 DriverKeys.profileKey（别名 + 去后缀的叠加顺序只有一份定义）",
         )
-        assertTrue(
+        assertFalse(
             profileCode.contains("DriverKeys.stripCliSuffix("),
-            "normalizeKey 的 -cli 去后缀必须走 DriverKeys.stripCliSuffix",
+            "档案层不许自己拼两段归一：先别名后剥后缀会让 antigravity-cli 停在 antigravity",
         )
     }
 
@@ -113,7 +114,7 @@ class DriverKeySingleSourceGuardTest {
     fun driverKeysActuallyCarriesTheRules() {
         // 反向：守卫如果对着一个空壳对象检查，上面几条会永远绿。这里点出关键片段。
         val keys = live(driverKeys)
-        listOf("antigravity", "-cli", "stripCliSuffix", "driverIdAliases").forEach { fragment ->
+        listOf("antigravity", "-cli", "stripCliSuffix", "profileKey", "driverIdAliases").forEach { fragment ->
             assertTrue(keys.contains(fragment), "DriverKeys 里缺关键规则片段：" + fragment)
         }
         assertTrue(

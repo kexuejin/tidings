@@ -41,6 +41,36 @@ class DriverKeysTest {
     }
 
     @Test
+    fun profileKeyStripsTheSuffixBeforeFoldingTheAlias() {
+        // 档案键的唯一出口：先剥 `-cli` 再映射别名，两条规则叠加写法才不会各停一半。
+        assertEquals("agy", DriverKeys.profileKey("antigravity-cli"))
+        assertEquals("agy", DriverKeys.profileKey(" Antigravity-CLI "))
+        assertEquals("agy", DriverKeys.profileKey("antigravity"))
+        assertEquals("agy", DriverKeys.profileKey("agy"))
+        assertEquals("agy", DriverKeys.profileKey("agy-cli"))
+        assertEquals("codex", DriverKeys.profileKey("codex-cli"))
+        assertEquals("codex", DriverKeys.profileKey(" CODEX "))
+        assertNull(DriverKeys.profileKey(null))
+        assertNull(DriverKeys.profileKey(""))
+        assertNull(DriverKeys.profileKey("   "))
+        // 幂等：已经归一过的键再走一遍不变。
+        val once = DriverKeys.profileKey("antigravity-cli")
+        assertEquals(once, DriverKeys.profileKey(once))
+    }
+
+    @Test
+    fun cliDriverIdFoldsTheAliasAfterStrippingTheSuffix() {
+        // `antigravity-cli` 是「别名 + 后缀」叠加写法：先剥后缀再归一，否则两步各做一半
+        // 会得到 `antigravity-cli`（别名没生效）或 `antigravity`（后缀没回到 agy）。
+        assertEquals("agy-cli", DriverKeys.cliDriverId("antigravity-cli"))
+        assertEquals("agy-cli", DriverKeys.cliDriverId("  Antigravity-CLI  "))
+        assertEquals("agy-cli", DriverKeys.cliDriverId("antigravity"))
+        assertEquals("agy-cli", DriverKeys.cliDriverId("agy"))
+        assertEquals("codex-cli", DriverKeys.cliDriverId("codex-cli"))
+        assertEquals("codex-cli", DriverKeys.cliDriverId("codex"))
+    }
+
+    @Test
     fun aliasesReproduceTheFourHistoricMatchRules() {
         // 规则 1/2：键本身、键 + `-cli`（去后缀再拼与前者同形时自然去重）。
         assertEquals(linkedSetOf("codex", "codex-cli"), DriverKeys.driverIdAliases("codex"))

@@ -85,6 +85,36 @@ class DriverModelFlagsTest {
     }
 
     @Test
+    fun antigravityCliSpellingSelectsTheSameModelAsAgy() {
+        // 真实现场：`antigravity` 写法能拿到旗标，`antigravity-cli` 却静默拿到空表 ——
+        // 模型选择被丢掉而保存/派单都不报错。两种写法必须逐项相等。
+        assertEquals(
+            DriverModelFlags.flagsFor("agy", "claude-opus-4-1"),
+            DriverModelFlags.flagsFor("antigravity-cli", "claude-opus-4-1"),
+            "antigravity-cli 与 agy 的模型旗标必须一致",
+        )
+        assertTrue(
+            DriverModelFlags.flagsFor("antigravity-cli", "claude-opus-4-1").isNotEmpty(),
+            "antigravity-cli 不能静默忽略模型选择（空表 = 跑默认模型）",
+        )
+        assertEquals(
+            DriverModelFlags.unsupportedReason("agy", "claude-opus-4-1"),
+            DriverModelFlags.unsupportedReason("antigravity-cli", "claude-opus-4-1"),
+            "诊断路径也要归一到同一个档案键",
+        )
+        // 行为声明面（argv / 发现 / 凭证）走同一条归一出口：两种写法查到同一张卡。
+        assertEquals(
+            CliDriverSpecs.argvOf("agy-cli"),
+            CliDriverSpecs.argvOf("antigravity-cli"),
+            "argv 模板必须落到同一张身份卡",
+        )
+        assertEquals(
+            CliDriverSpecs.discoveryOf("agy-cli"),
+            CliDriverSpecs.discoveryOf("antigravity-cli"),
+        )
+    }
+
+    @Test
     fun blankModelProducesNoFlags() {
         listOf(null, "", "  ").forEach { model ->
             assertTrue(

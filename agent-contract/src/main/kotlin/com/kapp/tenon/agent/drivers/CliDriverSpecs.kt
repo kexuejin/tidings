@@ -234,10 +234,11 @@ object CliDriverSpecs {
     // ── 行为声明面：真源同样是 driver-specs.json，运行期读取后经这里只读暴露 ──
 
     /**
-     * 行为面查表的唯一入口：生成物表按裸键 `spec.key` 索引，调用方常传 driverId
-     * （`codex-cli`），这里用 [DriverKeys.stripCliSuffix] 归一（幂等，裸键原样返回）。
+     * 行为面查表的唯一入口：表按裸档案键 `spec.key` 索引，调用方常传 driverId
+     * （`codex-cli`），这里用 [DriverKeys.profileKey] 归一 —— 别名与后缀的叠加写法
+     * （`antigravity-cli`）也能落到 `agy`，不再静默 miss。
      */
-    private fun bareKey(idOrKey: String): String = DriverKeys.stripCliSuffix(idOrKey)
+    private fun bareKey(idOrKey: String): String = DriverKeys.profileKey(idOrKey) ?: idOrKey
 
     /** 该 driver 的子进程凭证白名单（变量名，永不含值）；认不出 = 空集（不猜）。 */
     fun envKeysOf(driverId: String): List<String> = DriverSpecRuntime.envKeysByKey[bareKey(driverId)].orEmpty()

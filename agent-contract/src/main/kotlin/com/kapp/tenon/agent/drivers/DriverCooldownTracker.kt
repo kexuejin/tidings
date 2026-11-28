@@ -49,10 +49,8 @@ class DriverCooldownTracker(private val now: () -> Long = System::currentTimeMil
         slotOf(driverKey)?.let { untilByKey.remove(it) }
     }
 
-    private fun slotOf(rawKey: String): String? {
-        val canonical = DriverKeys.canonicalKey(rawKey) ?: return null
-        return DriverKeys.stripCliSuffix(canonical).takeIf { it.isNotBlank() }
-    }
+    private fun slotOf(rawKey: String): String? =
+        DriverKeys.profileKey(rawKey)?.takeIf { it.isNotBlank() }
 
     companion object {
         const val DEFAULT_COOLDOWN_MS: Long = 300_000L
