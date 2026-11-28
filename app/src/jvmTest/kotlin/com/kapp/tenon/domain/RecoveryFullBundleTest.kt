@@ -17,8 +17,10 @@ import com.kapp.tenon.domain.recovery.RecoveryImportResult
 import com.kapp.tenon.domain.recovery.exportRecoveryBundle
 import com.kapp.tenon.domain.recovery.importRecoveryBundle
 import com.kapp.tenon.domain.recovery.writeIdentityKeyMaterial
+import com.kapp.tenon.platform.DataDirectoryProvider
 import com.kapp.tenon.platform.InMemoryAppPlatform
 import java.io.File
+import java.nio.file.Files
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
@@ -41,10 +43,18 @@ import kotlin.test.assertTrue
  */
 class RecoveryFullBundleTest {
 
-    private val dataDir = "/tmp/relay-preview"
+    private val tempDir: File = Files.createTempDirectory("recovery-full-bundle-").toFile()
+    private val dataDir: String = tempDir.absolutePath
     private val password = "correct horse battery staple"
     private val scopeA = CoroutineScope(Job())
     private val scopeB = CoroutineScope(Job())
+
+    private fun isolatedPlatform(): InMemoryAppPlatform = InMemoryAppPlatform(
+        dataDirectory = object : DataDirectoryProvider {
+            override fun dataDirectory(): String = dataDir
+            override fun cacheDirectory(): String = pathJoin(dataDir, "cache")
+        },
+    )
 
     private fun message(id: String, mine: Boolean, at: Long) = MessageUi(
         id = id,
@@ -53,6 +63,11 @@ class RecoveryFullBundleTest {
         text = "text-$id",
         at = at,
     )
+
+    private fun cleanupAll(fileName: String?) {
+        for (path in cleanupPaths(fileName)) deleteFile(path)
+        tempDir.deleteRecursively()
+    }
 
     private fun cleanupPaths(fileName: String?): MutableList<String> = mutableListOf(
         pathJoin(dataDir, "link-identity", "link-key.pk8"),
@@ -80,7 +95,7 @@ class RecoveryFullBundleTest {
             ),
         )
 
-        val a = RelayController(platform = InMemoryAppPlatform(), store = InMemorySettingsStore(), scope = scopeA)
+        val a = RelayController(platform = isolatedPlatform(), store = InMemorySettingsStore(), scope = scopeA)
         val exportedNodeId = a.state.value.settings.nodeId
         a.appendMessage(message("m-1", mine = false, at = 100L))
         a.appendMessage(message("m-2", mine = true, at = 200L))
@@ -91,7 +106,7 @@ class RecoveryFullBundleTest {
         try {
             val bytes = readFileBytes(backupPathInPath(dataDir, fileName))!!
 
-            val b = RelayController(platform = InMemoryAppPlatform(), store = InMemorySettingsStore(), scope = scopeB)
+            val b = RelayController(platform = isolatedPlatform(), store = InMemorySettingsStore(), scope = scopeB)
             // B 在导入前有自己的身份与一条本地消息 —— 导入后身份换成包里的，
             // 本地已有的消息按 id 幂等保留（不同 id 的合入）。
             b.appendMessage(message("m-local", mine = true, at = 50L))
@@ -115,7 +130,7 @@ class RecoveryFullBundleTest {
         } finally {
             scopeA.cancel()
             scopeB.cancel()
-            for (path in cleanupPaths(fileName)) deleteFile(path)
+            cleanupAll(fileName)
         }
     }
 
@@ -137,7 +152,7 @@ class RecoveryFullBundleTest {
             salt = ByteArray(16),
             nonce = ByteArray(12),
         )
-        val a = RelayController(platform = InMemoryAppPlatform(), store = InMemorySettingsStore(), scope = scopeA)
+        val a = RelayController(platform = isolatedPlatform(), store = InMemorySettingsStore(), scope = scopeA)
         try {
             val result = a.importRecoveryBundle(bytes, password)
             check(result is RecoveryImportResult.Failed && result.reason == com.kapp.tenon.domain.recovery.RecoveryActionFailure.ManifestMismatch) {
@@ -145,7 +160,7 @@ class RecoveryFullBundleTest {
             }
         } finally {
             scopeA.cancel()
-            for (path in cleanupPaths(null)) deleteFile(path)
+            cleanupAll(null)
         }
     }
 
@@ -156,7 +171,7 @@ class RecoveryFullBundleTest {
         writeIdentityKeyMaterial(pathJoin(dataDir, "link-identity"), scalar, spki)
         PersistStores.under(dataDir).peerPins.save(mapOf("peer-l2" to "sha256:" + "11".repeat(32)))
 
-        val a = RelayController(platform = InMemoryAppPlatform(), store = InMemorySettingsStore(), scope = scopeA)
+        val a = RelayController(platform = isolatedPlatform(), store = InMemorySettingsStore(), scope = scopeA)
         val payload = a.recovery.currentPayload(a.state.value.settings.nodeId)!!
         val bytes = RecoveryBundle.sealBundle(
             manifest = RecoveryManifest(
@@ -171,7 +186,7 @@ class RecoveryFullBundleTest {
             nonce = ByteArray(12),
         )
         try {
-            val b = RelayController(platform = InMemoryAppPlatform(), store = InMemorySettingsStore(), scope = scopeB)
+            val b = RelayController(platform = isolatedPlatform(), store = InMemorySettingsStore(), scope = scopeB)
             val result = b.importRecoveryBundle(bytes, password)
             check(result is RecoveryImportResult.Imported) { "identity 导入必须成功：$result" }
             assertEquals(0L, result.messageCount, "identity 包不带历史")
@@ -180,7 +195,7 @@ class RecoveryFullBundleTest {
         } finally {
             scopeA.cancel()
             scopeB.cancel()
-            for (path in cleanupPaths(null)) deleteFile(path)
+            cleanupAll(null)
         }
     }
 
@@ -205,7 +220,7 @@ class RecoveryFullBundleTest {
         writeIdentityKeyMaterial(pathJoin(dataDir, "link-identity"), scalar, spki)
 
         val actions = RecordingFileActions(publicSaveName = { File(it).name })
-        val platform = object : com.kapp.tenon.platform.AppPlatform by InMemoryAppPlatform() {
+        val platform = object : com.kapp.tenon.platform.AppPlatform by isolatedPlatform() {
             override val receivedFileActions = actions
         }
         val a = RelayController(platform = platform, store = InMemorySettingsStore(), scope = scopeA)
@@ -223,7 +238,7 @@ class RecoveryFullBundleTest {
             assertTrue(actions.savedToPublic.size <= 1, "公共保存失败也不许重试刷屏")
         } finally {
             scopeA.cancel()
-            for (path in cleanupPaths(fileName)) deleteFile(path)
+            cleanupAll(fileName)
         }
     }
 
@@ -235,7 +250,7 @@ class RecoveryFullBundleTest {
 
         // 平台不给公共保存出口（iOS/桌面默认路径）：publicName 必须是 null，
         // 界面据此只能说「文件在应用下载目录」，不得谎称已保存。
-        val a = RelayController(platform = InMemoryAppPlatform(), store = InMemorySettingsStore(), scope = scopeA)
+        val a = RelayController(platform = isolatedPlatform(), store = InMemorySettingsStore(), scope = scopeA)
         var fileName: String? = null
         try {
             val export = a.exportRecoveryBundle(password)
@@ -245,7 +260,7 @@ class RecoveryFullBundleTest {
             assertEquals(false, export.shared, "InMemoryAppPlatform 没有 receivedFileActions，分享出口也不存在")
         } finally {
             scopeA.cancel()
-            for (path in cleanupPaths(fileName)) deleteFile(path)
+            cleanupAll(fileName)
         }
     }
 

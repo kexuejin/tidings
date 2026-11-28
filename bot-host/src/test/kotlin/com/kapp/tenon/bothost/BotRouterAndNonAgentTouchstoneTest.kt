@@ -340,7 +340,7 @@ class BotRouterAndNonAgentTouchstoneTest {
     }
 
     private fun findRepoRoot(): File {
-        var cur = File(System.getProperty("user.dir")).absoluteFile
+        var cur = File(".").canonicalFile
         while (cur.parentFile != null) {
             if (File(cur, "settings.gradle.kts").isFile && File(cur, "plugins/rss-bot").isDirectory) {
                 return cur

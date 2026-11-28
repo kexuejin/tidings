@@ -123,8 +123,8 @@ class ManagedPluginSupervisorTest {
             assertEquals(ManagedPluginState.RUNNING, teamHandle.state)
             assertEquals(setOf("guide"), teamHandle.registeredBotIds.toSet())
             // Wait for team-bot startup POST /v1/plugin/bots/sync to dynamically register seeded roles.
-            val syncDeadline = System.currentTimeMillis() + 5_000L
-            while (System.currentTimeMillis() < syncDeadline && registry.getBot("coder") == null) {
+            val syncDeadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (System.nanoTime() < syncDeadlineNanos && registry.getBot("coder") == null) {
                 Thread.sleep(50)
             }
             assertEquals(
