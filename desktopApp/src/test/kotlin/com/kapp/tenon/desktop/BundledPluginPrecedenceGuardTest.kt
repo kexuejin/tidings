@@ -43,6 +43,19 @@ class BundledPluginPrecedenceGuardTest {
     }
 
     @Test
+    fun buildCopiesSharedPackagesPluginsDependOn() {
+        assertTrue(
+            "Contents/app/packages" in buildScript,
+            "agent-cli-mcp 以相对路径引用 packages/agent-cli-sdk，构建脚本必须把仓库 packages/ " +
+                "复制进 Contents/app/packages，否则内置插件启动即 ERR_MODULE_NOT_FOUND",
+        )
+        assertTrue(
+            "dir(\"packages\")" in buildScript,
+            "共享包的复制源必须是仓库根 packages/",
+        )
+    }
+
+    @Test
     fun bundledPluginsPrecedeDataDirectoryAtRuntime() {
         // 锚定到实际 add 语句，而不是变量名首次出现的位置 —— 否则调换 add 顺序后
         // 守卫仍绿，就成了永远为真的假守卫。

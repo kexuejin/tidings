@@ -559,6 +559,22 @@ tasks.matching { it.name == "createDistributable" }.configureEach {
                 }
             }
         }
+
+        // 插件依赖的共享包（agent-cli-sdk）也要随包：agent-cli-mcp 的 runner-service.ts
+        // 以相对路径 ../../packages/agent-cli-sdk/src/index.ts 引用它。只复制 plugins/ 会
+        // 让内置 agent-cli-mcp 启动即 ERR_MODULE_NOT_FOUND（2026-11-29 真机实测）。
+        val bundledPackages = File(appBundle, "Contents/app/packages")
+        val sourcePackages = rootProject.layout.projectDirectory.dir("packages").asFile
+        if (sourcePackages.isDirectory) {
+            sourcePackages.listFiles { f -> f.isDirectory }?.forEach { dir ->
+                val target = File(bundledPackages, dir.name)
+                dir.walkTopDown().maxDepth(4).forEach { f ->
+                    val rel = f.relativeTo(dir).path
+                    if (rel == "node_modules" || rel.startsWith("node_modules/")) return@forEach
+                    if (f.isFile) f.copyTo(File(target, rel), overwrite = true)
+                }
+            }
+        }
     }
 }
 
