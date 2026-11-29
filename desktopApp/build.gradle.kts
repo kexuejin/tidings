@@ -541,6 +541,24 @@ tasks.matching { it.name == "createDistributable" }.configureEach {
                     "—— luciola 信道会整条不可用（[transport] unavailable reason=luciola-unavailable）。",
             )
         }
+
+        // 内置插件脚本必须随包发布。2026-11-29 真机事故：宿主重建后 bot-host 只从
+        // 数据目录 plugins/ 找到 08:37 的旧副本，仓库里已修的 TeamBot 代码没生效，
+        // 而界面上仍显示插件 online —— 等于在用旧代码验新修复。
+        // 把仓库根 plugins/ 复制进 Contents/app/plugins，运行时优先于数据目录。
+        val bundledPlugins = File(appBundle, "Contents/app/plugins")
+        val sourcePlugins = rootProject.layout.projectDirectory.dir("plugins").asFile
+        if (sourcePlugins.isDirectory) {
+            sourcePlugins.listFiles { f -> f.isDirectory }?.forEach { dir ->
+                // 只复制运行期需要的文件，跳过 .data / node_modules 等本机状态与依赖产物。
+                val target = File(bundledPlugins, dir.name)
+                dir.walkTopDown().maxDepth(3).forEach { f ->
+                    val rel = f.relativeTo(dir).path
+                    if (rel.startsWith(".data") || rel == "node_modules" || rel.startsWith("node_modules/")) return@forEach
+                    if (f.isFile) f.copyTo(File(target, rel), overwrite = true)
+                }
+            }
+        }
     }
 }
 

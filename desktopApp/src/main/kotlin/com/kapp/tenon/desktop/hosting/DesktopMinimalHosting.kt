@@ -256,7 +256,14 @@ class DesktopMinimalHosting(
             // 新一代纯 Bot 底座回环网关（独立随机回环端口，不与旧 8788 控制面冲突）。
             runCatching {
                 val botHostDataDir = File(dataDir, "bot-host").toPath()
+                // 内置插件目录（随 .app 打包）必须优先于数据目录里的旧副本：
+                // discoverManifests 是「先遇到的赢」，把数据目录放前面会让宿主重建后
+                // 仍拉起上一版脚本，界面却显示 online，等于用旧代码验新构建。
+                val bundledPlugins = System.getProperty("compose.application.resources.dir")
+                    ?.let { File(it).parentFile?.resolve("plugins") }
+                    ?.takeIf { it.isDirectory }
                 val searchDirs = buildList {
+                    if (bundledPlugins != null) add(bundledPlugins.toPath())
                     add(pluginsDir.toPath())
                     add(botHostDataDir.resolve("plugins"))
                     System.getenv("TENON_PLUGINS_DIR")?.trim()?.takeIf { it.isNotEmpty() }?.let { envDir ->
