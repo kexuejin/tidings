@@ -604,6 +604,7 @@ public class DesktopBotHostBridge private constructor(
 
     override fun close() {
         runCatching { scheduler.close() }
+        runCatching { catalog.close() }
         runCatching { supervisor.close() }
         runCatching { gateway.close() }
     }

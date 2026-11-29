@@ -408,6 +408,9 @@ export class RealT3CliExecutor implements T3CliExecutor {
     child.stdout?.on("data", (chunk: Buffer) => stdoutChunks.push(chunk));
     child.stderr?.on("data", (chunk: Buffer) => stderrChunks.push(chunk));
 
+    child.stdin?.on("error", () => {
+      // Ignore EPIPE when the child exits before consuming stdin.
+    });
     child.stdin?.write(input.prompt, "utf8");
     child.stdin?.end();
 

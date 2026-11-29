@@ -122,6 +122,7 @@ class PluginCatalogManagerTest {
                 assertEquals("rw-------", PosixFilePermissions.toString(perms))
             }
         } finally {
+            cat1.close()
             sup1.close()
             gw1.close()
         }
@@ -160,8 +161,105 @@ class PluginCatalogManagerTest {
             assertEquals(ManagedPluginState.STOPPED, afterDisable["team-bot"]!!.state)
             assertEquals(setOf("llm-api-mcp"), mcp2.listUiPages().map { it.pluginId }.toSet())
         } finally {
+            cat2.close()
             sup2.close()
             gw2.close()
+            dataRoot.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun autoRestartsCrashedMcpServerRefreshesConsumerAndPersistsPluginLog() {
+        val repoRoot = findRepoRoot()
+        val pluginsRoot = File(repoRoot, "plugins").toPath()
+        val dataRoot = Files.createTempDirectory("tenon-catalog-crash-")
+        val catalogState = dataRoot.resolve("bot-host-plugins.json")
+        val rolesFile = dataRoot.resolve("roles.json")
+        Files.writeString(
+            rolesFile,
+            """{
+                "maxHops": 4,
+                "pollIntervalMs": 20,
+                "turnTimeoutMs": 10000,
+                "coordinatorBotId": "chief",
+                "roles": {
+                    "chief": { "displayName": "Chief", "runner": "fast-llm", "isolation": "none" }
+                }
+            }""",
+            Charsets.UTF_8,
+        )
+
+        val reg = BotRegistry(hostNodeId = "desk-crash-1")
+        val mcp = McpHostManager()
+        val bus = BotDeliveryBus(reg, BotGrantPolicy(setOf("owner")), BotMessageSink {})
+        val gw = BotGatewayServer(reg, bus, mcp).start()
+        val managedDir = dataRoot.resolve("managed")
+        val sup = ManagedPluginSupervisor(reg, mcp, managedDir, { gw.baseUrl })
+        val cat = PluginCatalogManager(
+            searchDirs = listOf(pluginsRoot),
+            supervisor = sup,
+            mcpHost = mcp,
+            stateFile = catalogState,
+            extraEnvProvider = { id ->
+                if (id == "team-bot") mapOf("TEAM_BOT_ROLES_FILE" to rolesFile.toAbsolutePath().toString())
+                else emptyMap()
+            },
+            autoRestartOnCrash = true,
+            crashRestartDelayMs = 150L,
+        )
+
+        try {
+            cat.setMcpServerAlias("llm-api-mcp", "fast-llm")
+            val firstLlm = cat.enablePlugin("llm-api-mcp")
+            val firstTeam = cat.enablePlugin("team-bot", boundMcpServerIds = listOf("fast-llm"))
+            assertEquals(ManagedPluginState.RUNNING, firstLlm.state)
+            assertEquals(ManagedPluginState.RUNNING, firstTeam.state)
+
+            val llmPidFile = managedDir.resolve("llm-api-mcp").resolve(ManagedPluginSupervisor.PID_FILE_NAME)
+            val originalPid = Files.readAllLines(llmPidFile, Charsets.UTF_8).first().trim().toLong()
+            val handle = ProcessHandle.of(originalPid).orElseThrow()
+            handle.destroyForcibly()
+
+            val deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(15)
+            var restartedLlm: ManagedPluginHandle? = null
+            var restartedTeam: ManagedPluginHandle? = null
+            while (System.nanoTime() < deadline) {
+                val curLlm = sup.status("llm-api-mcp")
+                val curTeam = sup.status("team-bot")
+                if (
+                    curLlm != null &&
+                    curLlm.state == ManagedPluginState.RUNNING &&
+                    curLlm.port != firstLlm.port &&
+                    curTeam != null &&
+                    curTeam.state == ManagedPluginState.RUNNING &&
+                    curTeam.port != firstTeam.port
+                ) {
+                    restartedLlm = curLlm
+                    restartedTeam = curTeam
+                    break
+                }
+                Thread.sleep(50)
+            }
+            assertTrue(restartedLlm != null, "expected llm-api-mcp to auto-restart on a new port")
+            assertTrue(restartedTeam != null, "expected bound consumer team-bot to restart with refreshed MCP config")
+
+            val mcpConfigText = Files.readString(
+                managedDir.resolve("team-bot").resolve("mcp-servers.json"),
+                Charsets.UTF_8,
+            )
+            assertTrue(
+                mcpConfigText.contains("127.0.0.1:${restartedLlm.port}/mcp"),
+                "expected refreshed mcp-servers.json to point to new port ${restartedLlm.port}, got: $mcpConfigText",
+            )
+
+            val logFile = managedDir.resolve("llm-api-mcp").resolve(ManagedPluginSupervisor.LOG_FILE_NAME)
+            assertTrue(Files.isRegularFile(logFile), "expected plugin.log to be persisted on disk")
+            val logContent = Files.readString(logFile, Charsets.UTF_8)
+            assertTrue(logContent.contains("[supervisor] exited plugin=llm-api-mcp"), "expected exit line in plugin.log")
+        } finally {
+            cat.close()
+            sup.close()
+            gw.close()
             dataRoot.toFile().deleteRecursively()
         }
     }

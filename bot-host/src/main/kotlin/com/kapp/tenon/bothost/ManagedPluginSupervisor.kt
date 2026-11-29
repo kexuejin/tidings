@@ -13,11 +13,14 @@ import java.net.http.HttpResponse
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import java.nio.file.StandardOpenOption
 import java.nio.file.attribute.PosixFilePermissions
 import java.security.SecureRandom
 import java.time.Duration
+import java.time.Instant
 import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.LockSupport
 
@@ -85,14 +88,22 @@ public class ManagedPluginSupervisor(
         val port: Int,
         val process: Process,
         val pidFile: Path,
+        val logFile: Path,
         val mcpServerId: String?,
         val registeredBotIds: List<String>,
         val logRing: ArrayDeque<String>,
         val logThread: Thread,
         @Volatile var state: ManagedPluginState,
+        @Volatile var intentionalStop: Boolean = false,
     )
 
     private val running = ConcurrentHashMap<String, RunningPlugin>()
+    private val unexpectedExitListeners = CopyOnWriteArrayList<(String, Int) -> Unit>()
+
+    public fun addUnexpectedExitListener(listener: (pluginId: String, exitCode: Int) -> Unit): AutoCloseable {
+        unexpectedExitListeners += listener
+        return AutoCloseable { unexpectedExitListeners.remove(listener) }
+    }
 
     /**
      * Scans `dataRootDir/<pluginId>/process.pid` from previous crashes or ungraceful exits,
@@ -249,27 +260,46 @@ public class ManagedPluginSupervisor(
         val process = pb.start()
         val pidFile = pluginDataDir.resolve(PID_FILE_NAME)
         writePidFile(pidFile, process.toHandle())
+        val logFile = pluginDataDir.resolve(LOG_FILE_NAME)
+        rotateLogFileIfOversized(logFile)
+        appendLogLine(logFile, "[${Instant.now()}] [supervisor] started plugin=$pluginId pid=${runCatching { process.pid() }.getOrDefault(-1L)} port=$port")
         val logRing = ArrayDeque<String>(64)
+        lateinit var entry: RunningPlugin
         val logThread = Thread({
-            process.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
-                reader.lineSequence().forEach { line ->
-                    synchronized(logRing) {
-                        if (logRing.size >= 64) logRing.removeFirst()
-                        logRing.addLast(line)
+            runCatching {
+                process.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
+                    reader.lineSequence().forEach { line ->
+                        synchronized(logRing) {
+                            if (logRing.size >= 64) logRing.removeFirst()
+                            logRing.addLast(line)
+                        }
+                        appendLogLine(logFile, line)
                     }
+                }
+            }
+            val exited = runCatching { process.waitFor(2, TimeUnit.SECONDS) }.getOrDefault(false)
+            val exitCode = if (exited || !process.isAlive) runCatching { process.exitValue() }.getOrDefault(-1) else -1
+            appendLogLine(
+                logFile,
+                "[${Instant.now()}] [supervisor] exited plugin=$pluginId code=$exitCode intentional=${entry.intentionalStop}",
+            )
+            if (!entry.intentionalStop && running[pluginId] === entry && entry.state == ManagedPluginState.RUNNING) {
+                entry.state = ManagedPluginState.FAILED
+                for (listener in unexpectedExitListeners) {
+                    runCatching { listener(pluginId, exitCode) }
                 }
             }
         }, "tenon-plugin-log-$pluginId").apply {
             isDaemon = true
-            start()
         }
 
-        val entry = RunningPlugin(
+        entry = RunningPlugin(
             pluginId = pluginId,
             manifest = manifest,
             port = port,
             process = process,
             pidFile = pidFile,
+            logFile = logFile,
             mcpServerId = registeredServerId,
             registeredBotIds = registeredBotIds,
             logRing = logRing,
@@ -277,6 +307,7 @@ public class ManagedPluginSupervisor(
             state = ManagedPluginState.STARTING,
         )
         running[pluginId] = entry
+        logThread.start()
 
         val healthy = waitForHealthz("http://127.0.0.1:$port/healthz", process, options.startupTimeoutMs)
         if (!healthy) {
@@ -308,6 +339,7 @@ public class ManagedPluginSupervisor(
 
     public fun stopPlugin(pluginId: String): Boolean {
         val entry = running.remove(pluginId.trim()) ?: return false
+        entry.intentionalStop = true
         if (entry.mcpServerId != null) {
             mcpHost.unregisterServer(entry.mcpServerId)
         }
@@ -492,8 +524,32 @@ public class ManagedPluginSupervisor(
         return !handle.isAlive
     }
 
+    private fun rotateLogFileIfOversized(logFile: Path) {
+        runCatching {
+            if (Files.isRegularFile(logFile) && Files.size(logFile) >= MAX_LOG_FILE_BYTES) {
+                val backup = logFile.resolveSibling("${logFile.fileName}.1")
+                Files.move(logFile, backup, StandardCopyOption.REPLACE_EXISTING)
+            }
+        }
+    }
+
+    private fun appendLogLine(logFile: Path, line: String) {
+        runCatching {
+            Files.writeString(
+                logFile,
+                "$line\n",
+                Charsets.UTF_8,
+                StandardOpenOption.CREATE,
+                StandardOpenOption.WRITE,
+                StandardOpenOption.APPEND,
+            )
+        }
+    }
+
     public companion object {
         public const val PID_FILE_NAME: String = "process.pid"
+        public const val LOG_FILE_NAME: String = "plugin.log"
+        private const val MAX_LOG_FILE_BYTES: Long = 2L * 1024L * 1024L
         private const val PID_START_TOLERANCE_MS: Long = 2_000L
     }
 }

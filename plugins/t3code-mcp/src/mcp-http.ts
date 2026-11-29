@@ -60,7 +60,31 @@ export function createMcpHttpServer(
   const serverName = options.serverName ?? "t3code-mcp";
   const serverVersion = options.serverVersion ?? "0.1.0";
 
-  return createServer(async (req, res) => {
+  return createServer((req, res) => {
+    void handleRequest(req, res).catch((err) => {
+      const message = err instanceof Error ? (err.stack ?? err.message) : String(err);
+      console.error(`[t3code-mcp] unhandled HTTP error: ${message}`);
+      if (!res.headersSent) {
+        try {
+          writeJson(res, 500, {
+            jsonrpc: "2.0",
+            id: null,
+            error: { code: -32603, message: "Internal server error" },
+          });
+        } catch {
+          // Ignore write failures on already-closed sockets.
+        }
+      } else if (!res.writableEnded) {
+        try {
+          res.end();
+        } catch {
+          // Ignore end failures on already-closed sockets.
+        }
+      }
+    });
+  });
+
+  async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const url = req.url ?? "/";
     const method = req.method ?? "GET";
 
@@ -235,5 +259,5 @@ export function createMcpHttpServer(
       id,
       error: { code: -32601, message: `Method not found: ${rpc.method ?? "<missing>"}` },
     });
-  });
+  }
 }

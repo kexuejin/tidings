@@ -38,6 +38,15 @@ server.listen(port, host, () => {
   console.log(`[t3code-mcp] listening on http://${host}:${port}/mcp (db=${dbPath})`);
 });
 
+process.on("unhandledRejection", (reason) => {
+  const detail = reason instanceof Error ? (reason.stack ?? reason.message) : String(reason);
+  console.error(`[t3code-mcp] unhandledRejection: ${detail}`);
+});
+
+process.on("uncaughtException", (err) => {
+  console.error(`[t3code-mcp] uncaughtException: ${err.stack ?? err.message}`);
+});
+
 const shutdown = () => {
   server.close(() => {
     service.close();

@@ -381,6 +381,16 @@ export class RunnerService {
           job.status = "failed";
           job.error = res.error || res.stderr || `t3 turn failed (exit=${res.exitCode})`;
         }
+      }).catch((err) => {
+        this.activeHandles.delete(jobId);
+        if (this.closed) return;
+        const message = err instanceof Error ? err.message : String(err);
+        console.error(`[t3code-mcp] job ${jobId} post-processing failed: ${message}`);
+        if (job.status === "running") {
+          job.status = "failed";
+          job.error = message;
+          job.finishedAt = Date.now();
+        }
       });
     };
 

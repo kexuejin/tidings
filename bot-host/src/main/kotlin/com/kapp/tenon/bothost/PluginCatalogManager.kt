@@ -9,6 +9,9 @@ import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.PosixFilePermissions
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantReadWriteLock
 import kotlin.concurrent.read
 import kotlin.concurrent.write
@@ -72,7 +75,11 @@ public class PluginCatalogManager(
     private val mcpHost: McpHostManager,
     private val stateFile: Path? = null,
     private val extraEnvProvider: (String) -> Map<String, String> = { emptyMap() },
-) {
+    private val autoRestartOnCrash: Boolean = true,
+    private val crashRestartDelayMs: Long = 1_000L,
+    private val maxCrashRestartsPerWindow: Int = 5,
+    private val crashWindowMs: Long = 60_000L,
+) : AutoCloseable {
     private val lock = ReentrantReadWriteLock()
     private val json = Json { prettyPrint = true; encodeDefaults = true; ignoreUnknownKeys = true }
 
@@ -84,9 +91,33 @@ public class PluginCatalogManager(
     private val unpinnedNavPlugins = LinkedHashSet<String>()
     private val lastErrorByPlugin = HashMap<String, String>()
     private val changeListeners = CopyOnWriteArrayList<() -> Unit>()
+    private val crashTimestampsByPlugin = HashMap<String, ArrayDeque<Long>>()
+    private val recoveryScheduler: ScheduledExecutorService? = if (autoRestartOnCrash) {
+        Executors.newSingleThreadScheduledExecutor { runnable ->
+            Thread(runnable, "tenon-plugin-recovery").apply { isDaemon = true }
+        }
+    } else {
+        null
+    }
+    @Volatile
+    private var closed: Boolean = false
+    private val unexpectedExitHandle: AutoCloseable?
 
     init {
         loadStateIfPresent()
+        unexpectedExitHandle = if (autoRestartOnCrash) {
+            supervisor.addUnexpectedExitListener { pluginId, exitCode ->
+                scheduleCrashRecovery(pluginId, exitCode)
+            }
+        } else {
+            null
+        }
+    }
+
+    override fun close() {
+        closed = true
+        runCatching { unexpectedExitHandle?.close() }
+        recoveryScheduler?.shutdownNow()
     }
 
     public fun addChangeListener(listener: () -> Unit): AutoCloseable {
@@ -371,6 +402,65 @@ public class PluginCatalogManager(
             outcomes[id] = runCatching { enablePlugin(id) }
         }
         return outcomes
+    }
+
+    private fun scheduleCrashRecovery(pluginId: String, exitCode: Int) {
+        if (closed || !autoRestartOnCrash) return
+        val scheduler = recoveryScheduler ?: return
+        val now = System.currentTimeMillis()
+        val allowed = lock.write {
+            if (pluginId !in enabledPlugins) return@write false
+            val history = crashTimestampsByPlugin.getOrPut(pluginId) { ArrayDeque() }
+            while (history.isNotEmpty() && now - history.first() > crashWindowMs) {
+                history.removeFirst()
+            }
+            if (history.size >= maxCrashRestartsPerWindow) {
+                lastErrorByPlugin[pluginId] =
+                    "plugin exited unexpectedly (code=$exitCode); auto-restart paused after $maxCrashRestartsPerWindow crashes"
+                return@write false
+            }
+            history.addLast(now)
+            lastErrorByPlugin[pluginId] = "plugin exited unexpectedly (code=$exitCode); restarting"
+            true
+        }
+        notifyChanged()
+        if (!allowed) return
+        runCatching {
+            scheduler.schedule(
+                { recoverCrashedPlugin(pluginId) },
+                crashRestartDelayMs.coerceAtLeast(50L),
+                TimeUnit.MILLISECONDS,
+            )
+        }
+    }
+
+    private fun recoverCrashedPlugin(pluginId: String) {
+        if (closed) return
+        val stillEnabled = lock.read { pluginId in enabledPlugins }
+        if (!stillEnabled) return
+        if (supervisor.status(pluginId)?.state == ManagedPluginState.RUNNING) return
+
+        val restarted = runCatching { enablePlugin(pluginId) }.getOrNull() ?: return
+        val serverId = restarted.mcpServerId ?: return
+
+        // Restart running consumer plugins bound to this MCP server so their 0600 mcp-servers.json
+        // receives the fresh loopback port and bearer token.
+        val consumersToRestart = lock.read {
+            enabledPlugins.filter { consumerId ->
+                if (consumerId == pluginId) return@filter false
+                if (supervisor.status(consumerId)?.state != ManagedPluginState.RUNNING) return@filter false
+                val explicitBindings = consumerMcpBindings[consumerId].orEmpty()
+                val agentRunner = effectiveAgentBindingFor(consumerId).runnerServerId
+                serverId in explicitBindings || agentRunner == serverId
+            }
+        }
+        for (consumerId in consumersToRestart) {
+            if (closed) return
+            runCatching {
+                supervisor.stopPlugin(consumerId)
+                enablePlugin(consumerId)
+            }
+        }
     }
 
     private fun discoverManifests(): LinkedHashMap<String, Pair<Path, PluginManifestV2>> {
