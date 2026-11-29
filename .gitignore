@@ -141,3 +141,8 @@ link-pub.spki
 
 # agent 本地 git 备份（不可逆操作前的 bundle 保护，属工作材料不入库）
 /.agents/backups/
+
+# 插件运行时数据（TeamBot 记忆流水、token、sqlite 等，随每次运行变化）
+# 与 .workbuddy / .zcode 同类产物，绝不入库；打包时也跳过（见 desktopApp/build.gradle.kts）
+plugins/*/.data/
+
