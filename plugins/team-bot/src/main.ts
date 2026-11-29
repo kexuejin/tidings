@@ -33,7 +33,11 @@ if (dbPath !== ":memory:") {
 
 const config: TeamConfig = existsSync(rolesPath)
   ? (JSON.parse(readFileSync(rolesPath, "utf8")) as TeamConfig)
-  : { maxHops: 4, pollIntervalMs: 500, turnTimeoutMs: 300000, coordinatorBotId: "guide", roles: {} };
+  : { maxHops: 4, pollIntervalMs: 500, turnTimeoutMs: 900000, coordinatorBotId: "guide", roles: {} };
+const envTurnTimeoutMs = Number(process.env.TEAM_BOT_TURN_TIMEOUT_MS);
+if (Number.isFinite(envTurnTimeoutMs) && envTurnTimeoutMs >= 60_000 && envTurnTimeoutMs <= 7_200_000) {
+  config.turnTimeoutMs = Math.round(envTurnTimeoutMs);
+}
 const mcpConfig = JSON.parse(readFileSync(mcpPath, "utf8")) as McpConfigFile;
 const chiefSchema = JSON.parse(
   readFileSync(join(baseDir, "schemas", "chief-route.schema.json"), "utf8"),
@@ -86,6 +90,15 @@ server.listen(port, host, () => {
   void orchestrator.refreshRunnerCatalog(true);
   void orchestrator.syncBotsToHost();
   void orchestrator.recoverOnStartup();
+});
+
+process.on("unhandledRejection", (reason) => {
+  const detail = reason instanceof Error ? (reason.stack ?? reason.message) : String(reason);
+  console.error(`[team-bot] unhandledRejection: ${detail}`);
+});
+
+process.on("uncaughtException", (err) => {
+  console.error(`[team-bot] uncaughtException: ${err.stack ?? err.message}`);
 });
 
 const shutdown = () => {

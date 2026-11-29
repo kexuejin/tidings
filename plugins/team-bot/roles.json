@@ -1,7 +1,7 @@
 {
   "maxHops": 4,
   "pollIntervalMs": 500,
-  "turnTimeoutMs": 300000,
+  "turnTimeoutMs": 900000,
   "coordinatorBotId": "chief",
   "roles": {
     "chief": {

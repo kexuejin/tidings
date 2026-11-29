@@ -296,6 +296,12 @@ export class TeamStateStore {
 
       CREATE INDEX IF NOT EXISTS idx_needs_conv_updated ON needs(conversation_id, updated_at DESC);
       CREATE INDEX IF NOT EXISTS idx_needs_card_key ON needs(card_key);
+
+      CREATE TABLE IF NOT EXISTS runtime_settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
     `);
 
     // Idempotent upgrade for existing SQLite databases created before Project-first / Ticket / Need columns.
@@ -1253,5 +1259,28 @@ export class TeamStateStore {
     params.push(limit);
     const rows = this.db.prepare(sql).all(...params) as Array<Record<string, unknown>>;
     return rows.map((r) => this.mapNeedRow(r));
+  }
+
+  getRuntimeSetting(key: string): string | null {
+    const clean = key.trim();
+    if (!clean) return null;
+    const row = this.db
+      .prepare(`SELECT value FROM runtime_settings WHERE key = ?`)
+      .get(clean) as { value?: unknown } | undefined;
+    return typeof row?.value === "string" ? row.value : null;
+  }
+
+  setRuntimeSetting(key: string, value: string): void {
+    const clean = key.trim();
+    if (!clean) return;
+    this.db
+      .prepare(
+        `INSERT INTO runtime_settings (key, value, updated_at)
+         VALUES (?, ?, ?)
+         ON CONFLICT(key) DO UPDATE SET
+           value = excluded.value,
+           updated_at = excluded.updated_at`,
+      )
+      .run(clean, value, Date.now());
   }
 }

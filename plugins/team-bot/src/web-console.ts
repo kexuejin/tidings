@@ -1308,6 +1308,7 @@ function renderHome(el){
           : '<span class="pill">空闲待命</span>') +
       '</div>' +
       '<div class="row">' +
+        '<button class="btn sm" onclick="openRuntimeSettingsModal()" title="配置智能体单轮执行超时时间">⏱ 超时 ' + esc(S.turnTimeoutMinutes || Math.max(1, Math.round((S.turnTimeoutMs || 900000) / 60000))) + ' 分钟</button>' +
         '<button class="btn sm" onclick="openTemplates()">⊞ 模板库 (' + totalTpls + ')</button>' +
         '<button class="btn sm" onclick="openCreate(\\'team\\')">+ 新建团队</button>' +
         '<button class="btn pri sm" onclick="openCreate(\\'role\\')">+ 新建智能体</button>' +
@@ -1947,9 +1948,43 @@ function renderOverlays(){
           '</div>' +
         '</div>' +
       '</div>';
+    } else if(activeModal.kind === 'runtime_settings'){
+      const curMin = S?.turnTimeoutMinutes || Math.max(1, Math.round((S?.turnTimeoutMs || 900000) / 60000));
+      html += '<div class="overlay" onclick="if(event.target===this){activeModal=null;renderOverlays();}">' +
+        '<div class="modal-sm">' +
+          '<h3 style="margin:0 0 8px;font-size:15px">运行超时设置</h3>' +
+          '<p style="margin:0 0 12px;font-size:12.5px;color:var(--sub);line-height:1.5">控制单个智能体每轮调用 Runner 的最大等待时长（1 ~ 120 分钟）。长任务巡检或重构建议设为 15 ~ 30 分钟。</p>' +
+          '<div class="row" style="margin-bottom:10px;gap:6px">' +
+            [5, 15, 30, 60].map(m => '<button class="btn sm ' + (curMin === m ? 'pri' : '') + '" onclick="document.getElementById(\\'rt-timeout-min\\').value=' + m + '">' + m + ' 分钟</button>').join('') +
+          '</div>' +
+          '<label style="display:block;font-size:12px;color:var(--sub);margin-bottom:4px">自定义超时（分钟）</label>' +
+          '<input id="rt-timeout-min" class="input" type="number" min="1" max="120" value="' + esc(curMin) + '" style="width:100%;margin-bottom:14px"/>' +
+          '<div class="row" style="justify-content:flex-end">' +
+            '<button class="btn sm" onclick="activeModal=null;renderOverlays()">取消</button>' +
+            '<button class="btn pri sm" '+(busy?'disabled':'')+' onclick="saveRuntimeSettings()">保存</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
     }
   }
   root.innerHTML = html;
+}
+
+function openRuntimeSettingsModal(){
+  activeModal = { kind: 'runtime_settings' };
+  renderOverlays();
+}
+
+function saveRuntimeSettings(){
+  const input = document.getElementById('rt-timeout-min');
+  const mins = Number(input ? input.value : 15);
+  if(!Number.isFinite(mins) || mins < 1 || mins > 120){
+    showToast('请输入 1 ~ 120 之间的分钟数');
+    return;
+  }
+  activeModal = null;
+  renderOverlays();
+  doAction('team-bot-studio', 'update_runtime_settings', { turnTimeoutMinutes: Math.round(mins) });
 }
 
 function runActiveConfirm(){

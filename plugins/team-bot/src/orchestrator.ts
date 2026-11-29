@@ -513,6 +513,14 @@ export class TeamOrchestrator {
     this.runners = params.runners;
     this.store = params.store;
     this.sender = params.sender;
+    const persistedTurnTimeoutMs = Number(this.store.getRuntimeSetting("turnTimeoutMs"));
+    if (
+      Number.isFinite(persistedTurnTimeoutMs) &&
+      persistedTurnTimeoutMs >= 60_000 &&
+      persistedTurnTimeoutMs <= 7_200_000
+    ) {
+      this.config.turnTimeoutMs = Math.round(persistedTurnTimeoutMs);
+    }
     this.chiefSchema = params.chiefSchema;
     this.reviewSchema = params.reviewSchema;
     this.generateRoleSchema = params.generateRoleSchema;
@@ -1060,6 +1068,8 @@ export class TeamOrchestrator {
       notice: this.lastUiNotice,
       isZeroRoleMode: this.rosterStore.isZeroRoleMode(),
       maxHops: this.config.maxHops,
+      turnTimeoutMs: this.config.turnTimeoutMs,
+      turnTimeoutMinutes: Math.max(1, Math.round(this.config.turnTimeoutMs / 60_000)),
       defaultAgent: this.defaultAgent,
       effectiveDefaultSummary: this.getEffectiveDefaultSummary(),
       runners: this.runners.listServerIds(),
@@ -1859,11 +1869,40 @@ export class TeamOrchestrator {
       return { ok, notice: this.lastUiNotice, a2ui: this.getUiSurface("studio") };
     }
 
+    if (actionId === "update_runtime_settings") {
+      const rawMinutes = Number(data.turnTimeoutMinutes);
+      const rawMs = Number(data.turnTimeoutMs);
+      let nextMs: number | null = null;
+      if (Number.isFinite(rawMinutes) && rawMinutes >= 1 && rawMinutes <= 120) {
+        nextMs = Math.round(rawMinutes) * 60_000;
+      } else if (Number.isFinite(rawMs) && rawMs >= 60_000 && rawMs <= 7_200_000) {
+        nextMs = Math.round(rawMs);
+      }
+      if (nextMs === null) {
+        this.lastUiNotice = "单轮超时范围需在 1 ~ 120 分钟之间";
+        return { ok: false, notice: this.lastUiNotice, a2ui: this.getUiSurface("studio") };
+      }
+      this.config.turnTimeoutMs = nextMs;
+      this.store.setRuntimeSetting("turnTimeoutMs", String(nextMs));
+      const mins = Math.round(nextMs / 60_000);
+      this.lastUiNotice = `单轮执行超时已更新为 ${mins} 分钟`;
+      return { ok: true, notice: this.lastUiNotice, a2ui: this.getUiSurface("studio") };
+    }
+
     // --- Legacy save_settings / save_prompts / custom skills compatibility ---
     if (actionId === "save_settings") {
       const rawMaxHops = Number(data.maxHops);
       if (Number.isInteger(rawMaxHops) && rawMaxHops >= 1 && rawMaxHops <= 12) {
         this.config.maxHops = rawMaxHops;
+      }
+      const rawTimeoutMin = Number(data.turnTimeoutMinutes);
+      const rawTimeoutMs = Number(data.turnTimeoutMs);
+      if (Number.isFinite(rawTimeoutMin) && rawTimeoutMin >= 1 && rawTimeoutMin <= 120) {
+        this.config.turnTimeoutMs = Math.round(rawTimeoutMin) * 60_000;
+        this.store.setRuntimeSetting("turnTimeoutMs", String(this.config.turnTimeoutMs));
+      } else if (Number.isFinite(rawTimeoutMs) && rawTimeoutMs >= 60_000 && rawTimeoutMs <= 7_200_000) {
+        this.config.turnTimeoutMs = Math.round(rawTimeoutMs);
+        this.store.setRuntimeSetting("turnTimeoutMs", String(this.config.turnTimeoutMs));
       }
       for (const role of this.rosterStore.listCustomRoles()) {
         const nextAgent = data[`role_${role.roleId}_agent`];
