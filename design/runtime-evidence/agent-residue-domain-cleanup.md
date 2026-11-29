@@ -1,6 +1,6 @@
 # agent 残留清理 · 批 4：app 域层死投影 / 策略（2026-11-25）
 
-> 工作树：`.agents/worktrees/refactor/ra-orch`，分支 `refactor/ra-orch`，基线 `f39f1c69`（已与 main 同点）。
+> 工作树：`.agents/worktrees/refactor/ra-orch`，分支 `refactor/ra-orch`，基线 `86dc9324`（已与 main 同点）。
 > 未新建 worktree、未合并 main、未 rebase。来源证据：`AGENT-RESIDUE-AUDIT-2026-11-25.md` 桶 A-4。
 > 硬约束遵守情况：只改 `:app` 域层、`strings.xml`（composeApp 资源）、测试与证据；
 > 唯一越到 `desktopApp` 的改动是一处 KDoc 数字订正（任务第 6 条明确要求核实该处），
@@ -12,7 +12,7 @@
 `Agent`：hub 屏、团队视图、编排 P2、自迭代、工位端口都只剩定义 + KDoc 自引 + 写路径/空回调 +
 只自证自己的测试。被 team 清理救出的 live 能力逐一核实并保留，详见 §3、§4。
 
-提交序列（一件事一条，每条独立绿；基线 `f39f1c69`）：
+提交序列（一件事一条，每条独立绿；基线 `86dc9324`）：
 `363d84fc` hub 投影族 → `e509659f` team 孤儿 → `d22e8edd` CognitiveFlow →
 `30275596` 自迭代簇 → `347f3a25` 工位端口 → `f50e048e` blocked 死枚举 →
 守卫与证据（本批末条）。未合并 main、未 rebase、未新建 worktree。

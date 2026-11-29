@@ -2,7 +2,7 @@
 
 > 审查人：`reviewer-ux`（独立界面交互 reviewer；只读，不改任何代码）。
 > 时间：2026-11-21 06:22–06:46 +08:00。
-> 被测：从当前 worktree HEAD `5976837f`（在 A3 修复 `5976837f` 之后）**现场重建**的 binary。
+> 被测：从当前 worktree HEAD `24c1e1cc`（在 A3 修复 `24c1e1cc` 之后）**现场重建**的 binary。
 > - UI：`cd desktop-native/ui && npm run build`（dist 产物 hash 与仓库内一致：`index-Df6wuuc_.js` / `index-CIfWyKME.css`，说明 dist 已含 A3 修复）。
 > - Native：`cd desktop-native && CARGO_TARGET_DIR=/private/tmp/ux-review-target cargo build`（BUILD_EXIT=0，34s；未清理/复用任何他人 target）。
 > - binary：`/private/tmp/ux-review-target/debug/tenon-desktop-native`，44,050,344 B。

@@ -1,6 +1,6 @@
 # 深度 Code Review 第三轮（2026-11-25C）
 
-> 用户"继续对代码做深度review"。基线 main @ f39f1c69（315 提交，刚做完 agent→bot 五批 + team 全清三批 + agent 残留清理五批 + review 修复六批）。四路并行（自动化底座 / 大换血悬空断链 / agentNode 控制面安全并发 / 测试替身与量具健康）+ 主 agent 亲自核实关键项。只读，未改任何文件。
+> 用户"继续对代码做深度review"。基线 main @ 86dc9324（315 提交，刚做完 agent→bot 五批 + team 全清三批 + agent 残留清理五批 + review 修复六批）。四路并行（自动化底座 / 大换血悬空断链 / agentNode 控制面安全并发 / 测试替身与量具健康）+ 主 agent 亲自核实关键项。只读，未改任何文件。
 > 不复述之前已修的问题。本轮重点：大换血后新引入的接缝 + 之前没深审的自动化底座/控制面安全/量具健康。
 
 ## 0. 结论速览
@@ -24,7 +24,7 @@
 ### P0-2【量具】designScreenDiffGate ratchet 忽略"键消失"，覆盖率可静默丢失
 - `tools/design-screen-diff.py:1595-1608` ratchet 只遍历 `current.items()`，基线有、当前消失的键不参与判定；`:2082-2111` 不校验 rowCount/键数下限。
 - 台账 `docs/plans/2026-10-10-relay-screen-pairing-ledger.md` 被 `.gitignore:3` 排除，改错/删行无 diff 可审。
-- **已发生**：`1eb6e971` 自述"补三屏后覆盖 70→73，之前 gate 一直绿但那 3 屏没被测到"——门禁绿 ≠ 测到了。反向操作（标已撤/删行）同样不会被判红，且不需 `--baseline --reason`（reason 纪律对"少测"失效）。
+- **已发生**：`dc96def8` 自述"补三屏后覆盖 70→73，之前 gate 一直绿但那 3 屏没被测到"——门禁绿 ≠ 测到了。反向操作（标已撤/删行）同样不会被判红，且不需 `--baseline --reason`（reason 纪律对"少测"失效）。
 
 ## 2. P0 结构性量具失效（当前未爆发）
 
@@ -61,7 +61,7 @@
 - P1-6 Rust 控制面 `crates/control-plane/src/lib.rs:142-144` ROUTES 仍列三条已删 `/v1/bot/tools*`；TeamToolRemovedGuardTest 不扫 crates，断言绿。
 
 ### 量具健康（agent-192）
-- P1-1 重投影证据失真：`d02a8c6a` commit 声称"0 added"，实测 +9 键（automation 两屏被借 team-folder 那次重投影吸收，没在理由里说）——新键是新覆盖非放宽，但按 commit message 复核会得错误结论。其余三次重投影逐键诚实。
+- P1-1 重投影证据失真：`e416f453` commit 声称"0 added"，实测 +9 键（automation 两屏被借 team-folder 那次重投影吸收，没在理由里说）——新键是新覆盖非放宽，但按 commit message 复核会得错误结论。其余三次重投影逐键诚实。
 - P1-2 UnusedImportsGateGuardTest 只查工具源码里有没有那几个字符串（文本钉），不剥注释、无注入未用 import 要求判红的行为探针、无扫描数下限。
 - P1-3 固定文件清单守卫覆盖缺口（TeamFolderRemovedUiGuardTest 15 文件、CliDriverCoverageGuardTest 4 文件）——当前无残留，新文件长出符号抓不到。
 - P1-4 两处判据落在编解码半路：ExternalAgentChatGuardTest 直接 Envelope→handleOnInbound 不过 decodeTcp；AgentInvokeBuilderGuardTest ACTION 合法帧无线级证据。

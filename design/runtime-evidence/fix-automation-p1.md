@@ -1,7 +1,7 @@
 # 第三轮 review 批5·自动化其它 P1 修复证据（fix-automation-p1）
 
 来源：`design/runtime-evidence/DEEP-REVIEW-2026-11-25C.md` §3「自动化底座（agent-189）」P1-1/2/3/4/5/6/7。
-工作树：复用 `refactor/ra-orch`，基线 `41649ca2`（与 main 同步）；不新建 worktree、不合并 main。
+工作树：复用 `refactor/ra-orch`，基线 `d25cc725`（与 main 同步）；不新建 worktree、不合并 main。
 每件独立绿提交，逐项把旧行为放回去做反向钉，红后恢复；不造假绿、不放宽断言。
 
 ## 提交清单

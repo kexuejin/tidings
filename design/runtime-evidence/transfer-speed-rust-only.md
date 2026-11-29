@@ -9,7 +9,7 @@
 
 | 项 | 读数 |
 |---|---|
-| 工作树 | `refactor/ra-orch` @ `e5cc12d3`（复用，未新建 worktree；本轮改动未提交） |
+| 工作树 | `refactor/ra-orch` @ `4564f69f`（复用，未新建 worktree；本轮改动未提交） |
 | 工具链 | rustc/cargo `1.100.0`、rust-anything `2.1.0`、kotlinc `2.4.21` |
 | rust-anything 副本仓 | `/private/tmp/transfer-speed-probe`（最小干净副本，只放目标纯函数 + class/常量原样副本 + 无损 carrier） |
 | cargo target | `CARGO_TARGET_DIR=/private/tmp/ra-transfer-speed-target`（host）、`/private/tmp/tenon-jni-target-tt`（JNI）、`/private/tmp/tt-cabi-target`（iOS，复用上一轮 sim target） |

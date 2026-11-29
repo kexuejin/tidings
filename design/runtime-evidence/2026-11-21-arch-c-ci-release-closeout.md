@@ -4,7 +4,7 @@
 > 已在 3c-2 完整剥离中整体退役（native 库与 bridge 均已从 HEAD 移除）。本文作为
 > **历史读数**保留，叙述的事实不改写；当前口径见 `rust-strip-step3b-remaining-crates.md` §8。
 
-> task-56，worktree `refactor/arch-c-ci`（基于 `5976837f`）。用户裁决：Tauri 扶正为唯一桌面、
+> task-56，worktree `refactor/arch-c-ci`（基于 `24c1e1cc`）。用户裁决：Tauri 扶正为唯一桌面、
 > 旧 Compose `desktopApp` 退役（源码保留不删）、移动端不动。
 > 计划依据 `ARCH-CLOSEOUT-PLAN.md §1④⑤`。口径：**未验到 ≠ 通过**。
 

@@ -200,7 +200,7 @@ teahouse-mobile 协同群）。注册阶段两道 fail-closed 门**如期咬合*
   （源码守卫）；反向验证 = stash 修复 → **两条新守卫红**，复原绿。
 - 真机闭环：原型待选期追问 → 方向卡 → 派为新任务 →
   `direction-ask resolved: dispatch-pending` → **`task t-2-12ee70be starts from
-  merged base 7ca4c9d4`**（派发成功）；全程 `no git workspace bound` 零命中。
+  merged base a405000a`**（派发成功）；全程 `no git workspace bound` 零命中。
 
 ### O6 无 patch 重试的话术诱发编造
 - 根因：重试 prompt 无条件喊「fix all issues and ensure npm test passes」；

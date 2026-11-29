@@ -1,6 +1,6 @@
 # agent→bot 全范围收敛 · 批 B：会话键前缀硬切（2026-11-24）
 
-> 工作树：`refactor/ra-orch`（起点 HEAD `5833c23b`，与 main 同步），未新建 worktree、未合并 main。
+> 工作树：`refactor/ra-orch`（起点 HEAD `e9610a8b`，与 main 同步），未新建 worktree、未合并 main。
 > 用户裁决：**会话键 `ConvId.AGENT_PREFIX` 一起改成 `bot:`，接受历史会话键失效**。
 > 影响面来自 agent-153 的精确定位报告（只读产出）与批 A 证据
 > `design/runtime-evidence/agent-to-bot-batch-a-identity.md §4`（明确把会话键前缀留给批 B）。

@@ -5,7 +5,7 @@
 > `nativeShadowClearGate` / `native-shadow-dualrun.py` 等），生产入口改为纯 Kotlin 权威。
 > 本文作为**历史读数**保留，叙述的事实不改写；当前口径见 `rust-strip-step3b-remaining-crates.md` §8。
 
-> 分支 `refactor/s2-protocol`，基于含 S0/S8/S-base/S1 的主线 `edb28368`。
+> 分支 `refactor/s2-protocol`，基于含 S0/S8/S-base/S1 的主线 `00757822`。
 > 依据：`FINAL-PLAN §4 S2`、AGENTS §2.2 协议白名单/帧预算、§3 静默丢失清单、
 > `2026-11-20-stage-gates.md`、task-15 rev2。证据口径：文字入库、截图不入库。
 

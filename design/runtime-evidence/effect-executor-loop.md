@@ -1,8 +1,8 @@
 # 阶段 2 EffectExecutor 最小闭环真实读数：reducer → Rust 执行 → ui.db → receipt → 重放恰好一次
 
-工作树：`.agents/worktrees/refactor/ra-orch`（分支 `refactor/ra-orch`，基线 HEAD `55450a9d`，全程未新建 worktree）。
+工作树：`.agents/worktrees/refactor/ra-orch`（分支 `refactor/ra-orch`，基线 HEAD `fbc021cb`，全程未新建 worktree）。
 新增 crate：`crates/effect-executor/`（package `effect-executor`），已注册 workspace members 并更新 `crates/Cargo.lock`。
-前置：`55450a9d` 已落地的 `crates/effect-store/` 地基（outbox + 四阶段提交 + 崩溃恢复 + 幂等 + receipt + 0600），本轮不改它的行为，只加一个具名 claim 接缝。
+前置：`fbc021cb` 已落地的 `crates/effect-store/` 地基（outbox + 四阶段提交 + 崩溃恢复 + 幂等 + receipt + 0600），本轮不改它的行为，只加一个具名 claim 接缝。
 
 设计依据：任务给出的 §3.1/§3.2 算法与顺序不变量，以及本仓的
 `docs/plans/STATE-COORDINATION-REFACTOR-DESIGN.md §3.2`（该文档被 `.gitignore` 排除，

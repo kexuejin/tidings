@@ -1,6 +1,6 @@
 # 原型 bot 化收口 · 批1 证据（2026-11-25）
 
-> 工作树 `refactor/ra-orch`，HEAD 1eb6e971（与 main 同步，未新建 worktree、未合并 main）。
+> 工作树 `refactor/ra-orch`，HEAD dc96def8（与 main 同步，未新建 worktree、未合并 main）。
 > 只改 `prototype/relay.html` 与本证据；未改 Kotlin / Rust / 判据层 / 门禁断言 / 基线 / 配对台账。
 
 ## 1. 前提核实（动手前）

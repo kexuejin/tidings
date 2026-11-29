@@ -9,7 +9,7 @@
 
 | 项 | 读数 |
 |---|---|
-| 工作树 | `refactor/ra-orch` @ `e5cc12d3`（复用，未新建 worktree） |
+| 工作树 | `refactor/ra-orch` @ `4564f69f`（复用，未新建 worktree） |
 | cargo target | `CARGO_TARGET_DIR=/private/tmp/tenon-jni-target-tt`（源码盘 2.7 GiB 空闲，未新建任何 `crates/**/target`） |
 | iOS 验证 | 复用 `/private/tmp/tt-cabi-target` 已有的 `aarch64-apple-ios-sim/release/libtruncate_table_text.a`，**未重编 iOS target** |
 | 产物 | 新 dylib 3219536 B，sha256 `650c687f745c524ab197840cefb33fe04539e02511e9f0ff9a26d98d13baa529`；只放回本机预置目录与 `desktopApp/resources/common/native`（该目录 `.gitignore` 排除），**不入仓** |

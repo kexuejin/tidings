@@ -1,6 +1,6 @@
 # N2 · 传输层接 luciola Rust crate（真实两进程流量）· 2026-11-20
 
-> 分支 `refactor/n2-transport`，基于含 N1 的主线 `4f6986d3`。task-30 rev2。
+> 分支 `refactor/n2-transport`，基于含 N1 的主线 `98bf4de4`。task-30 rev2。
 > 依据 `DESKTOP-NATIVE-PLAN.md v2` N2、审查"传输 stub"发现、S3 的 luciola 版本边界。
 > 证据口径：文字入库、截图不入库；读数见 `design/runtime-evidence/n2-e2e-readings.txt`。
 

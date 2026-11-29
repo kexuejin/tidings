@@ -4,13 +4,13 @@
 > `refactor/ra-orch` 工作树中的任何文件（所有源码读取与门检查均在该工作树以只读方式
 > 进行）、未合并 main、未做 B1 删除。只提交这一份 md。
 >
-> **基准**：HEAD `f48c4acb`（`git rev-parse HEAD` 实测），位于主检出 `main` 与工作树
+> **基准**：HEAD `1b6a2785`（`git rev-parse HEAD` 实测），位于主检出 `main` 与工作树
 > `refactor/ra-orch`（后者 `git status --short` 为空，HEAD 同一提交）。备份
 > `.agents/backups/before-b1.bundle` 已在库外建好。任务书「222 提交」与实测
-> `git rev-list --count HEAD` = **268** 口径不同（旧分析在 `f48c4acb` 记为 259，
+> `git rev-list --count HEAD` = **268** 口径不同（旧分析在 `1b6a2785` 记为 259，
 > 其后 9 个提交到本 HEAD），**以 HEAD 哈希为准**，不影响下面 file:line 结论。
-> 旧分析 `remove-noncore-analysis.md:7` 的基准是 `f48c4acb`；本 HEAD 在其后 9 提交，
-> 其中 `f48c4acb`（bot 生产接线）、`f48c4acb`（A1 删 9 屏）、`f48c4acb`（A1 设计债清理）
+> 旧分析 `remove-noncore-analysis.md:7` 的基准是 `1b6a2785`；本 HEAD 在其后 9 提交，
+> 其中 `1b6a2785`（bot 生产接线）、`1b6a2785`（A1 删 9 屏）、`1b6a2785`（A1 设计债清理）
 > 改变了旧分析的部分前提，本文按当前磁盘源码重新核实。
 >
 > 所有 file:line 均为 `refactor/ra-orch` 工作树当前磁盘实测；四道门与 cutover 门的
@@ -26,7 +26,7 @@
 （§5）；而是因为 **bot→IM 生产桥本身住在编排模块里**，且桌面壳的总装配、UI 读取面、
 42 个桌面测试 + 2 个 CLI 测试都直接依赖它（§1）。旧分析说「bot 通道替代未就位」
 （`remove-noncore-analysis.md:29-33`）这一条**已经失效**：替代已接生产
-（`f48c4acb`），但它的**宿主是编排**，所以「删编排」从「没有替代」变成了
+（`1b6a2785`），但它的**宿主是编排**，所以「删编排」从「没有替代」变成了
 「替代要搬家」。这是与旧分析相反的新障碍，必须如实报。
 
 可以退役的：4 道 shadow parity 门（使命已完成，§3）。必须与删除同批处理但不能
@@ -87,7 +87,7 @@
 | 装配项 | file:line | 删编排后的后果 |
 |---|---|---|
 | ControlPlane 挂载与跟随 | `DesktopExtension.kt:360,493`（`syncOnce()` 与 `ControlPlane(...)` 构造） | 没有控制面：8788 无响应，插件派单 `/v1/plugin/task` 不存在，设置页插件目录读到「无控制面」 |
-| **bot→IM 生产桥** | `DesktopExtension.kt:531-540`（`BotMessageBridge(...)`、`created.botTaskPluginIds`、`created.onBotTaskEvents`）；`orchestration/src/main/kotlin/com/kapp/tenon/orchestration/botbridge/BotMessageBridge.kt:1-197`（类本体）；`agentNode/.../ControlPlane.kt:214,217`（注入口）、`ControlPlanePluginGateway.kt:466-468`（触发点） | **bot 任务输出不再投影成 IM 消息**。桥的落点理由是依赖可见性（提交 `f48c4acb`、证据 `design/runtime-evidence/bot-im-production-seam.md:72-80`「只有 orchestration 同时可见 DriverEvent / RelayController / core 身份」）——删编排必须先把桥搬到可同时看到三者的模块 |
+| **bot→IM 生产桥** | `DesktopExtension.kt:531-540`（`BotMessageBridge(...)`、`created.botTaskPluginIds`、`created.onBotTaskEvents`）；`orchestration/src/main/kotlin/com/kapp/tenon/orchestration/botbridge/BotMessageBridge.kt:1-197`（类本体）；`agentNode/.../ControlPlane.kt:214,217`（注入口）、`ControlPlanePluginGateway.kt:466-468`（触发点） | **bot 任务输出不再投影成 IM 消息**。桥的落点理由是依赖可见性（提交 `1b6a2785`、证据 `design/runtime-evidence/bot-im-production-seam.md:72-80`「只有 orchestration 同时可见 DriverEvent / RelayController / core 身份」）——删编排必须先把桥搬到可同时看到三者的模块 |
 | 三个域层端口注入 | `DesktopExtension.kt:646,649,677` → `RelayController.kt:1420,1431,1471` | 端口静默变 null（有 null 降级语义，非崩溃），对应 UI 不画 |
 | 授信设备授权帧 | `DesktopExtension.kt:303-317`（`sendGrantReply`）；`DesktopTrustedDevicesPanel.kt:59,64,92,137,165,176,181,260` | 「设为我的设备」按钮无出口；旧分析记过「手机侧状态纹丝不动」的真机缺陷（`remove-noncore-analysis.md:209`）会回归 |
 | webhook 持久出口 | `DesktopExtension.kt:1001`（`created.sourceWebhooks.durableSink`）；`agentNode/.../SourceWebhookRoute.kt:418-426` | 无 sink 时 webhook 回 503 `no-consumer`（fail-closed，不静默丢，但功能停用） |
@@ -389,4 +389,4 @@ app/core 不依赖编排，删编排后照常编译。
   `ScreenHistoryRecordTest.kt:228`；`SchemaSelfHeal.kt:39`；`SchemaSelfHealTest.kt:18-19,54-61`
 - 旧分析与新证据：`design/runtime-evidence/remove-noncore-analysis.md:7,29-33,209,270-304,344-361`；
   `design/runtime-evidence/bot-im-production-seam.md:72-80`（桥落点理由）；
-  提交 `f48c4acb`（桥接生产）、`f48c4acb`（A1）、`f48c4acb`（A1 设计债）。
+  提交 `1b6a2785`（桥接生产）、`1b6a2785`（A1）、`1b6a2785`（A1 设计债）。

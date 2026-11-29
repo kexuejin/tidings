@@ -2,7 +2,7 @@
 
 ## 结论
 
-在 `ra-orch`（基线 `7a5a13b5`，前几轮 `d24ddd1a` → `9789d4b5` → `2a73d86b`，本轮增量在其上）
+在 `ra-orch`（基线 `c97c9c79`，前几轮 `d24ddd1a` → `9789d4b5` → `2a73d86b`，本轮增量在其上）
 继续把 `validate_payload` 的 `_ => true` 兜底收敛：**43 个 `KNOWN_TYPES` 全部有显式 arm**，
 无 `_ => true`，兜底 `_ => false`。本轮按"不为省事一律拒绝该拒绝的"，逐条读 Kotlin 源码后
 把 `recovery-data` / `share` / `screen` 三类从显式拒绝档改为**逐字段镜像**：

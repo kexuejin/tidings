@@ -1,6 +1,6 @@
 # agent 残留清理批 1：strings.xml 孤儿文案键（2026-11-25）
 
-> 工作树：`.agents/worktrees/refactor/ra-orch`，分支 `refactor/ra-orch`，基线 HEAD `f39f1c69`（与 main 同 HEAD，未新建 worktree、未合并 main）。
+> 工作树：`.agents/worktrees/refactor/ra-orch`，分支 `refactor/ra-orch`，基线 HEAD `86dc9324`（与 main 同 HEAD，未新建 worktree、未合并 main）。
 > 范围：**只删**中英 `composeResources/*/strings.xml` 里死簇中零消费方的 `<string>` 键；不改任何 Kotlin、原型、门禁基线或其它资源。
 
 ## 0. 结论

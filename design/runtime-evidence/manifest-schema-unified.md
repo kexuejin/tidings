@@ -4,7 +4,7 @@
 > 一致性 + 反向守卫；没有动编排大脑、协议/Rust 迁移、QuickJS crates/plugins，
 > 也**还没有真正的 LLM 插件**（见末尾「诚实边界」）。
 
-工作树：`refactor/ra-orch`，HEAD `7a5a13b5`。
+工作树：`refactor/ra-orch`，HEAD `c97c9c79`。
 
 ## 1. 裁决：保留 `provider.driver`，对齐 Kotlin 运行时（不删）
 

@@ -1,6 +1,6 @@
 # bot 插件输出 → IM 消息流投影桥 · 真跑证据
 
-> 工作树 `refactor/ra-orch`（起点 HEAD `f48c4acb`；复用 ra-orch，未新建 worktree、未合并 main、
+> 工作树 `refactor/ra-orch`（起点 HEAD `1b6a2785`；复用 ra-orch，未新建 worktree、未合并 main、
 > 未下线原路径、未开生产开关）。任务：让一个简单 bot（ping-bot）经 `/v1/plugin/task` 派单产出
 > 的结果，作为**一条普通 IM 消息**出现在会话里（bot 是群成员身份、走通用消息通道，不是 agent
 > 专用卡片）。这是插件地基被产品消费的最小验证，也是后续安全移除编排（B1）的前置。

@@ -1,6 +1,6 @@
 # 状态协调层函数式重构：阶段 0 + 阶段 1 真实读数
 
-工作树：`.agents/worktrees/refactor/ra-orch`（分支 `refactor/ra-orch`，基线内容等同 `28177bb2`）。
+工作树：`.agents/worktrees/refactor/ra-orch`（分支 `refactor/ra-orch`，基线内容等同 `049130ca`）。
 设计稿：`docs/plans/STATE-COORDINATION-REFACTOR-DESIGN.md`（工作材料，不入库）。
 本文只记事实与边界；判据位置用符号名引用，不写行号。
 

@@ -1,6 +1,6 @@
 # N1 · 控制面真裁决（按能力边界裁剪）· 2026-11-20
 
-> 分支 `refactor/n1-control-decide`，基于含 N0 的主线 `4f6986d3`。task-29 rev2。
+> 分支 `refactor/n1-control-decide`，基于含 N0 的主线 `98bf4de4`。task-29 rev2。
 > 依据 `DESKTOP-NATIVE-PLAN.md v2`、能力边界裁决、B2 调用矩阵、S4 控制面 parity。
 > 证据口径：文字入库、截图不入库；采集的 Kotlin 读数已脱敏（去掉 nodeId/IP/正文/时间戳）。
 

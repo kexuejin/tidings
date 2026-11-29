@@ -1,6 +1,6 @@
 # agentNode 定位核实 + 大脑残留发现（2026-11-24）
 
-> 用户追问"agentNode 的定位"。只读核实，未改代码。HEAD de17a581（5ff847b0 直接子，仅多一份审计文档，agentNode 代码一致）。
+> 用户追问"agentNode 的定位"。只读核实，未改代码。HEAD 47ed16c2（9e5d9a5d 直接子，仅多一份审计文档，agentNode 代码一致）。
 
 ## 1. agentNode 的定位（结论：底座，但里面藏着大脑残留）
 

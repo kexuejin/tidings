@@ -1,6 +1,6 @@
 # 组件复用漂移修复证据 —— @ 候选菜单 / 空态（review 批次 4）
 
-> 工作树 `refactor/ra-orch` @ `5ff847b0`（与 main 同 HEAD，未合并）。
+> 工作树 `refactor/ra-orch` @ `9e5d9a5d`（与 main 同 HEAD，未合并）。
 > 依据 `design/runtime-evidence/CORE-CODE-REVIEW-2026-11-24.md` §2 composeApp P1-1 / P1-2。
 > 只修这两项；bot 桥 / agent-contract / 判据层 Rust / Tauri 栈 / 大脑已清路由均未触碰。
 

@@ -1,6 +1,6 @@
 # N0 · luciola 版本统一（公开 0.11.0）+ 构建可复现性修复 · 2026-11-20
 
-> 分支 `refactor/n0-version-unify`，基于主线 `4f6986d3`。task-28 rev2。
+> 分支 `refactor/n0-version-unify`，基于主线 `98bf4de4`。task-28 rev2。
 > 依据 `DESKTOP-NATIVE-PLAN.md §3`（审查证伪 v1：local.3 与公开 0.11.0 是同一份源码，
 > N0 是零成本前提，不是阻塞）。证据口径：文字入库、截图不入库。
 

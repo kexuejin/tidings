@@ -1,6 +1,6 @@
 # P3-FOUNDATION port-invoke 宿主路由 + 端口注册表 + 代理面 · 真跑证据 · 2026-11-23
 
-> 工作树 `refactor/ra-orch` @ `d375a00a`（复用 ra-orch，未新建 worktree、未动 main、未下线原路径）。
+> 工作树 `refactor/ra-orch` @ `22923933`（复用 ra-orch，未新建 worktree、未动 main、未下线原路径）。
 > 任务：把上一轮已入库的 port-invoke 契约落成**宿主代理面**——`POST /v1/plugin/port-invoke`
 > 路由、端口注册表、fail-closed 矩阵、callId 关联、Rust 清单同步。**只注册测试端口，生产端口
 > 一律不注册；默认关闭（路由存在但不接任何生产任务流）。**
@@ -91,7 +91,7 @@
 | `./gradlew :agentNode:test --tests ...PortInvokeHostRouteTest` | **16 tests / 0 failed** |
 | `./gradlew :agentNode:test --tests ...ControlPlaneRouteSplitTest` | 绿（800 行门禁 + 令牌门/分发器在装配文件 + 路由文件无状态，三条都在） |
 | `./gradlew :agentNode:test --continue` | 824 tests / **1 failed / 1 skipped**；唯一红是 `AgyAuthProbeTest.missingAgyFallsBackToBareNameAndStartFailureIsUnknown`，`expected UNKNOWN but was AUTHENTICATED` |
-| 上面那条在**干净基线** worktree（同为 `d375a00a`，无本次改动）单跑 | **同样红，同样读数**；`which agy` 在本机返回了一个已登录态的可执行文件（该测试假设没装 agy）→ **pre-existing 环境依赖红，非本次回退**；未放宽断言、未改该用例 |
+| 上面那条在**干净基线** worktree（同为 `22923933`，无本次改动）单跑 | **同样红，同样读数**；`which agy` 在本机返回了一个已登录态的可执行文件（该测试假设没装 agy）→ **pre-existing 环境依赖红，非本次回退**；未放宽断言、未改该用例 |
 | `./gradlew :pluginPortInvokeGate :pluginPortInvokeGateSelfTest :cjkLiteralGate :constructionTraceGate :staleCommentRefGate :envDependentTestGate --continue` | `BUILD SUCCESSFUL`（6/6 绿；CJK 90=90 持平，注释门禁 0 命中，环境依赖测试 A/B 类 0） |
 | `python3 tools/unused-imports.py --check` | OK，无未使用 import |
 | `bash tools/plugin-port-invoke-apply.sh` | `BUILD SUCCESSFUL`（gate + self-test + `:agent-contract:test`） |

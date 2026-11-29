@@ -1,6 +1,6 @@
 # bot 化减法落地：Agent 表全删 + agent 状态改内存态
 
-> 工作树：`refactor/ra-orch`，起点 HEAD `e5cc12d3`。性质：**生产代码真删**，不是方案。
+> 工作树：`refactor/ra-orch`，起点 HEAD `4564f69f`。性质：**生产代码真删**，不是方案。
 > 用户口径：全新项目不考虑迁移兼容；bot 化后 agent 大脑表不需要；按判断执行。
 > 判断依据：[bot-era-sqldelight-schema-trim.md](bot-era-sqldelight-schema-trim.md)（逐表裁定、
 > bot 身份在 `GroupMeta.virtualAgents` 的核实、存活依赖清单）。

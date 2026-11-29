@@ -1,6 +1,6 @@
 # agent→bot 全范围收敛 · 批 A：协议身份前缀硬切（2026-11-24）
 
-> 工作树：`refactor/ra-orch`（HEAD `de17a581`，与 main 同步），未新建 worktree、未合并 main。
+> 工作树：`refactor/ra-orch`（HEAD `47ed16c2`，与 main 同步），未新建 worktree、未合并 main。
 > 用户裁决：**协议身份硬切 `bot:`、无兼容层、接受真机老 `agent:` 消息按旧端处理**。
 > 影响面来自 agent-153 的精确定位报告（只读产出）；本文只记本次改动、读数与边界。
 

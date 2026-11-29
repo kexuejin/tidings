@@ -5,7 +5,7 @@
 > `nativeShadowClearGate` / `native-shadow-dualrun.py` 等），生产入口改为纯 Kotlin 权威。
 > 本文作为**历史读数**保留，叙述的事实不改写；当前口径见 `rust-strip-step3b-remaining-crates.md` §8。
 
-> 工作树：`refactor/ra-orch`，本批起点 HEAD `f963cc56`（status 干净），两条独立提交落点 `382f135e`（session）/ `2d49e6f1`（persist）。用户批准持续切权威（前面已切 crypto 4 批 + protocol）。
+> 工作树：`refactor/ra-orch`，本批起点 HEAD `01a2b572`（status 干净），两条独立提交落点 `382f135e`（session）/ `2d49e6f1`（persist）。用户批准持续切权威（前面已切 crypto 4 批 + protocol）。
 > 本文是**真跑读数 + 源码证据 + 反向验证**，不是设计意图。诚实边界见文末。
 > 证据口径：文字入库、截图不入库。
 
@@ -157,7 +157,7 @@ $ cd crates && cargo test --workspace --offline     -> 147 passed, 0 failed, 1 i
 $ ./gradlew :core:jvmTest -Dtenon.rust.lib=$PWD/crates/target/release/libtenon_jni.dylib \
     --continue --max-workers=1
 本批：1175 tests completed, 14 failed, 34 skipped
-基线（git checkout --detach f963cc56，同一命令）：1169 tests completed, 14 failed, 34 skipped
+基线（git checkout --detach 01a2b572，同一命令）：1169 tests completed, 14 failed, 34 skipped
 差值：+6 tests = 2 个新增 AuthorityTest 各 3 条；失败数 14 不变。
 逐条 diff 两次失败集合：**完全相同**（10 条 luciola native 环境性失败 +
 4 条 JNI 状态串味，均非本批引入）。

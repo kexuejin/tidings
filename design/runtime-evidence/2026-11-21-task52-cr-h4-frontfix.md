@@ -1,6 +1,6 @@
 # task-52：CR-H4 门禁假绿 + H5 假成功 + 前端中优先级修复（2026-11-21）
 
-> worktree `refactor/cr-h4`（基于主线 5976837f，基线干净）。对应
+> worktree `refactor/cr-h4`（基于主线 24c1e1cc，基线干净）。对应
 > `design/runtime-evidence/independent-code-review.md` 的 H4 / H5 / M8 / M9 与前端三条中优先级。
 > **只读验证 + 有限写作用域**：只改 `tools/platform-boundary-gate.py`、
 > `tools/verify-luciola-native.py`、`desktop-native/ui/src/*`、本证据，以及新增一个前端源码守卫

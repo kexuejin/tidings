@@ -2,7 +2,7 @@
 
 > 用户已授权「完整剥离」。本步**只做接线剥离**：改开关默认值为 false + 生产 install hook 去激活。
 > **不删任何文件 / crate / oracle / 门禁 / 用例**，那一步留给 3c 统一处理。
-> 工作树复用 `ra-orch`（起点 HEAD `6d5d59b9`，即 3a 恢复四函数 Kotlin 算法之后的提交），未新建 worktree。
+> 工作树复用 `ra-orch`（起点 HEAD `7af34c9a`，即 3a 恢复四函数 Kotlin 算法之后的提交），未新建 worktree。
 
 ## 1. 改了什么
 

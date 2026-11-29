@@ -1,6 +1,6 @@
 # P0-2 修复证据：`agent-session` 的 `gitBranch` / `segmentId` 全链路断在发送侧
 
-> 日期：2026-11-24。基线：`refactor/ra-orch` @ `5ff847b0`（与 `main` 同步，未合 main、未新建 worktree）。
+> 日期：2026-11-24。基线：`refactor/ra-orch` @ `9e5d9a5d`（与 `main` 同步，未合 main、未新建 worktree）。
 > 任务来源：`design/runtime-evidence/CORE-CODE-REVIEW-2026-11-24.md` §1 P0-2。
 > 范围：只修这一条断链；未动 bot 桥 / chain 路由 / 编排残留 / 判据层 Rust。
 
@@ -13,7 +13,7 @@
 
 **重要核实修正**：review 文档对截断点的描述有一处不准 —— 它写「`Codec.kt:151-163` 的
 `agentSessionPayload(...)` 参数列表止于 `origin`，无 gitBranch/segmentId」，但当前 HEAD（以及
-review 自己的基线 `5ff847b0`）的 `Codec.kt:165-166` / `CodecAgent.kt:434-453` **早就带这两参并把它们
+review 自己的基线 `9e5d9a5d`）的 `Codec.kt:165-166` / `CodecAgent.kt:434-453` **早就带这两参并把它们
 写进 payload**（`git log -S gitBranch` 显示从初始骨架 `8df483e8` 就有）。真正的断链在
 `NodeOutbound.sendAgentSession` 及其所有上游：它们止于 `blank` / `wsPath`，从不把这两个值传给 codec。
 本次因此**没有改 codec 的两个 builder 签名**（它们已正确），只补白名单/校验/投递链/测试。

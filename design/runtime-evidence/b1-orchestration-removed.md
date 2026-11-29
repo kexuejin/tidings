@@ -5,9 +5,9 @@
 > Agent DDL / 判据层 Rust / 生产 decider 灰度开关 / `bot-im` 桥 / 插件地基契约。
 > **`orchestratorCutoverGate` 没有退役、没有改指向、没有切灰度** —— 见 §3，**需用户签字**决定后续。
 >
-> **基准**：工作树 `refactor/ra-orch`，动手前 HEAD `5ff847b0`（`git rev-parse HEAD` 实测），
-> `git status --short` 为空；B0 证据 HEAD `f48c4acb`，其后仅 `f48c4acb`（B0）与
-> `5ff847b0`（忽略备份 bundle 的 .gitignore）两提交。备份 bundle 动手前用
+> **基准**：工作树 `refactor/ra-orch`，动手前 HEAD `9e5d9a5d`（`git rev-parse HEAD` 实测），
+> `git status --short` 为空；B0 证据 HEAD `1b6a2785`，其后仅 `1b6a2785`（B0）与
+> `9e5d9a5d`（忽略备份 bundle 的 .gitignore）两提交。备份 bundle 动手前用
 > `git bundle verify` 实测 **The bundle records a complete history**。
 >
 > **规模**：294 files changed, 110 insertions(+), 48341 deletions(-)：
@@ -154,7 +154,7 @@ BUILD SUCCESSFUL
 
 全量测试（`--continue --max-workers=1`）与 B0 基线对照：
 
-| 任务 | B0 基线（f48c4acb） | B1 实测（本批） | 判定 |
+| 任务 | B0 基线（1b6a2785） | B1 实测（本批） | 判定 |
 |---|---|---|---|
 | `:core:jvmTest` | 1127，**10 failed**（luciola dylib 缺失，`UnsatisfiedLinkError`） | 1127，**10 failed**，34 skipped，同类 `UnsatisfiedLinkError` / `NoClassDefFoundError` | 环境存量债，非本批 |
 | `:app:jvmTest` | 1310 / 0 failed | 1310 / 0 failed | 一致 |

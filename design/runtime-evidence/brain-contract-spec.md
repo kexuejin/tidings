@@ -1,6 +1,6 @@
 # 大脑 ↔ 宿主 typed 契约单一源地基（brain contract）· 2026-11-22
 
-> worktree `refactor/ra-orch` @ `6a97b43c`。bot 化第三步地基：把已确认的设计
+> worktree `refactor/ra-orch` @ `f47b641a`。bot 化第三步地基：把已确认的设计
 > `ORCHESTRATOR-PLUGIN-DESIGN.md` v2 §3 / §5 / §7 的 typed 契约落成**单一机器可读真源 + gate**，
 > 不重新设计、不预设实现语言。**零生产代码改动**：新增的只有 spec / typed 语义文档 /
 > gate 工具 / gradle 注册 / 三处门禁清单。新增两道门：`:brainContractGate` /

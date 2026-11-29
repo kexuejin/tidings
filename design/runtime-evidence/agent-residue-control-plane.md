@@ -1,6 +1,6 @@
 # agent 残留清理 · 批 5：agentNode 控制面 + 收尾（2026-11-25）
 
-> 工作树：`.agents/worktrees/refactor/ra-orch`，分支 `refactor/ra-orch`，基线 `f39f1c69`（与 main 同点）。
+> 工作树：`.agents/worktrees/refactor/ra-orch`，分支 `refactor/ra-orch`，基线 `86dc9324`（与 main 同点）。
 > 未新建 worktree、未合并 main、未 rebase。来源证据：`AGENT-RESIDUE-AUDIT-2026-11-25.md` 桶 A-5 + 桶 C 裁决。
 > 硬约束遵守情况：fail-closed 不造假绿、不刷无关基线；未动 wire key / 取值域 / bot 身份 /
 > workspace / 员工 / driver / team-task-board / inboxWorkspaceUnits / Subagent 层级；
@@ -12,7 +12,7 @@
 A-5 三条全部完成，外加批 4 遗留的裸 KDoc 与 README_EN 收尾。桶 C 按用户倾向只标注不改代码。
 判定标准始终是「**生产活代码有没有真实消费者**」，不看名字里有没有 `Agent`。
 
-基线 `f39f1c69` 起，一件事一条（每条独立可评审）：
+基线 `86dc9324` 起，一件事一条（每条独立可评审）：
 
 | commit | 内容 |
 |---|---|

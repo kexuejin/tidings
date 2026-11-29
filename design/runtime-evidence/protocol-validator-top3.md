@@ -2,7 +2,7 @@
 
 ## 结论
 
-在 `ra-orch`（HEAD `7a5a13b5`）上修复全量对账里最高风险且相对独立的 3 条差异：
+在 `ra-orch`（HEAD `c97c9c79`）上修复全量对账里最高风险且相对独立的 3 条差异：
 D1 profile 全量校验、D2 agent-ack 残缺、D12 stream-chunk 字节界。Rust 逐字段对齐
 Kotlin 生产 Codec；为三类各建合法帧（生产 Codec 真跑导出）与逐判据负例，接进
 `protocolParityGate`；单一源守卫覆盖新增常量/取值域/键集，反向注入逐条报红。

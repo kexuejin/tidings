@@ -5,7 +5,7 @@
 
 ## 1. 环境与配置
 
-- 主机：macOS，`main @ 74227b4b`（含 `dsh` CLI 审核退路），Debug 桌面宿主 `./gradlew :desktopApp:run -Ptenon.flavor=debug`，`LUCIOLA_LOCAL=1`。
+- 主机：macOS，`main @ f1d8b248`（含 `dsh` CLI 审核退路），Debug 桌面宿主 `./gradlew :desktopApp:run -Ptenon.flavor=debug`，`LUCIOLA_LOCAL=1`。
 - 手机：Pixel 6（`com.kapp.tenon.debug`，nodeId `0f915cac…`），已配对，全程在线。
 - 临时工作仓：`/Volumes/Work/tmp/selfiteration-e2e-ws`（独立 git 仓，初始提交 `5f69de2`，README.md 一份）。
 - 注入的发现事实：`~/.tenon/blindspot/2026-11.jsonl` 同一簇 3 条 `kind=blocked` 记录。
@@ -26,7 +26,7 @@
 [sandbox] harvest t-1-a29576a4: +1 -0 in 1 file(s), patch=136 B
 [RELAY-QUEST] auto-merge decision: gate=true approved=true patch=true
 ```
-第二轮 fire 同样得到 `harvest +1 -0 in 1 file(s)`、`gate=true approved=true patch=true`。审核两轮由已登录 dsh CLI 完成（直连 API 无 `DEEPSEEK_API_KEY`，走 `74227b4b` 的退路）。
+第二轮 fire 同样得到 `harvest +1 -0 in 1 file(s)`、`gate=true approved=true patch=true`。审核两轮由已登录 dsh CLI 完成（直连 API 无 `DEEPSEEK_API_KEY`，走 `f1d8b248` 的退路）。
 
 ## 4. 落盘证据
 

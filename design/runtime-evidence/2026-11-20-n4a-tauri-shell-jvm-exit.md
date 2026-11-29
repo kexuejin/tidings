@@ -1,6 +1,6 @@
 # N4a · Tauri 桌面壳骨架 + JVM 退场验证（带 UI）· 2026-11-20
 
-> 分支 `refactor/n4a-shell`，基于含 N3 的主线 `4f6986d3`。task-32 rev2。
+> 分支 `refactor/n4a-shell`，基于含 N3 的主线 `98bf4de4`。task-32 rev2。
 > 依据 `DESKTOP-NATIVE-PLAN.md v2` N4、架构审查"headless 判据失真"、S5 Tauri 装配边界、
 > AGENTS §2.9 flavor 双轨。原始读数：`design/runtime-evidence/n4a-jvm-exit-readings.txt`。
 

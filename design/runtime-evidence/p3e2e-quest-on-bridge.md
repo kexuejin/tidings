@@ -1,6 +1,6 @@
 # P3-E2E 真编排体 QuestRunner 经 port-invoke 双向桥跑通生命周期 · 真跑证据
 
-> 工作树 `refactor/ra-orch`（起点 HEAD `d375a00a`，复用 ra-orch；未新建 worktree、未动 main、
+> 工作树 `refactor/ra-orch`（起点 HEAD `22923933`，复用 ra-orch；未新建 worktree、未动 main、
 > 未合并、未开生产开关、未下线原路径）。任务：让**真的有状态编排体** QuestRunner 经
 > port-invoke 双向桥跑通 Quest 生命周期，且默认关、零生产代码改动。
 

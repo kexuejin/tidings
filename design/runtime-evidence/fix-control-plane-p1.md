@@ -1,7 +1,7 @@
 # 第三轮 review 批4·控制面 P1 修复证据（fix-control-plane-p1）
 
 来源：`design/runtime-evidence/DEEP-REVIEW-2026-11-25C.md` §3「agentNode 控制面（agent-191）」P1-1/2/3/5/6。
-工作树：复用 `refactor/ra-orch`，基线 `e64bd226`（与 main 同步）；不新建 worktree、不合并 main。
+工作树：复用 `refactor/ra-orch`，基线 `46dd5979`（与 main 同步）；不新建 worktree、不合并 main。
 每件独立绿提交，逐项反向钉（把旧行为放回去，新测试变红再恢复）。
 
 ## 提交清单

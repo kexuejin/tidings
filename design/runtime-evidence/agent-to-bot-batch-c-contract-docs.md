@@ -1,7 +1,7 @@
 # agent→bot 全范围收敛 · 批 C：协议事实文档措辞同步（2026-11-24）
 
-> 工作树：`refactor/ra-orch`（起点 HEAD `5833c23b`，与 main 同步），未新建 worktree、未合并 main。
-> 上游：批 A `5833c23b`（身份前缀 `agent:` → `bot:`、MAX_AGENT_ID 21 → 23）与批 B `5833c23b`
+> 工作树：`refactor/ra-orch`（起点 HEAD `e9610a8b`，与 main 同步），未新建 worktree、未合并 main。
+> 上游：批 A `e9610a8b`（身份前缀 `agent:` → `bot:`、MAX_AGENT_ID 21 → 23）与批 B `e9610a8b`
 > （会话键前缀）已落。影响面来自 agent-153 的精确定位报告（只读产出）与批 A/B 证据
 > `design/runtime-evidence/agent-to-bot-batch-a-identity.md`、
 > `design/runtime-evidence/agent-to-bot-batch-b-convid.md`。

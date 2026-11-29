@@ -1,6 +1,6 @@
 # P3-FOUNDATION port-invoke 契约层 · 单一源 + 真跑证据 · 2026-11-23
 
-> 工作树 `refactor/ra-orch` @ `d375a00a`（复用 ra-orch 工作树，未新建 worktree，未动 main）。
+> 工作树 `refactor/ra-orch` @ `22923933`（复用 ra-orch 工作树，未新建 worktree，未动 main）。
 > 任务：把已入库的 `design/PLUGIN-PORT-INVOKE-SPEC.md` §2 契约与 §4 第一步落成机器可读单一真源 +
 > gate + self-test。**本步只做契约层**：不实现宿主路由、不写 SDK、不开端口、不下线原路径、
 > 不合并 main。

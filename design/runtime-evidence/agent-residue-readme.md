@@ -1,7 +1,7 @@
 # agent 残留清理·批3｜README 产品口径（2026-11-25）
 
 > 来源：`design/runtime-evidence/AGENT-RESIDUE-AUDIT-2026-11-25.md` 桶 A-3。
-> 工作树：`refactor/ra-orch`（HEAD `f39f1c69`，与本地 main 同点）；未新建 worktree、未合并 main。
+> 工作树：`refactor/ra-orch`（HEAD `86dc9324`，与本地 main 同点）；未新建 worktree、未合并 main。
 > 范围：**只改 `README.md` + 本证据文件**。未改 `ARCHITECTURE.md`、其它文档、代码、原型、wire、门禁配置。
 > 依据：AGENTS §6 —— README 是产品口径，回答「现在是什么样」；不写日期/过程/已删功能；限制如实但站用户视角。
 

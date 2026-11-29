@@ -1,6 +1,6 @@
 # bot 自动化定时任务底座（第一批）证据
 
-工作树：`refactor/ra-orch`，基线 HEAD `1eb6e971`（与 main 同步）。本批只做底座：
+工作树：`refactor/ra-orch`，基线 HEAD `dc96def8`（与 main 同步）。本批只做底座：
 模型 + 存储 + 触发 + 测试 + 本文档。**不做 UI、不改原型 HTML、不动 Rust/生产 decider、
 不恢复 QuestRunner/StageChain、不合并 main。** UI 是下一批。
 

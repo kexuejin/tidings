@@ -1,6 +1,6 @@
 # 2026-11-21 修复 platform-io「假绿量具」：把本机网卡指纹从 cargo test 门禁里摘掉
 
-任务板 task-58 · 分支 `refactor/fix-platformio-fixture`（基于 5976837f）· 只改 `crates/platform-io/`。
+任务板 task-58 · 分支 `refactor/fix-platformio-fixture`（基于 24c1e1cc）· 只改 `crates/platform-io/`。
 
 ## 1. 根因
 

@@ -1,6 +1,6 @@
 # 原型 bot 化收口 · 批4 证据：73 屏覆盖对账 + 补门禁覆盖（2026-11-25）
 
-> 工作树 `refactor/ra-orch`，起点 HEAD `1eb6e971`（与 main 同步；**未新建 worktree、未合并 main**）。
+> 工作树 `refactor/ra-orch`，起点 HEAD `dc96def8`（与 main 同步；**未新建 worktree、未合并 main**）。
 > 本批改动仅三处：① gitignored 配对台账加 3 行（工作材料，不提交）；② `tools/design-screen-diff-baseline.json` 经 lead 明确授权、带 `--reason` 重投影（入库）；③ 本证据文档（入库）。
 > 未改 Kotlin / Rust / 原型 HTML / 任何门禁工具；未刷其它基线；未 force-add 任何被忽略文件；未造绿。
 

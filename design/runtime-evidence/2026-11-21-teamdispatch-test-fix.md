@@ -1,6 +1,6 @@
 # TeamDispatchTwoNodeTest 回归修复（task-49）证据
 
-> 分支 `refactor/teamdispatch-test-fix`（基于主线 `5976837f`）。
+> 分支 `refactor/teamdispatch-test-fix`（基于主线 `24c1e1cc`）。
 > 独立验收发现 3 条 FAIL（基线绿、P0 重构红），根因与用户裁决均已核实：
 > **改测试构造，废弃旧纯文本派单**，不改 P0 安全判据、不放宽断言。
 

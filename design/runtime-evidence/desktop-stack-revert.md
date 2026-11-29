@@ -5,7 +5,7 @@
 
 ## 1. 为什么换回（基于真实代码）
 
-- 原始 main（基线 `74227b4b`）本就是纯 KMP：桌面是 `desktopApp`，**没有 crates/、没有 Tauri**。212 提交期间新增了 135 Rust 文件 / 32042 行把桌面换成 Tauri 栈。
+- 原始 main（基线 `f1d8b248`）本就是纯 KMP：桌面是 `desktopApp`，**没有 crates/、没有 Tauri**。212 提交期间新增了 135 Rust 文件 / 32042 行把桌面换成 Tauri 栈。
 - 换回 desktopApp 让桌面与移动共用同一份 KMP 代码（`:core` / `:app` / `:composeApp` / `:agentNode`）——直接消除"同样逻辑 Kotlin/Rust 各写一份"，这正是用户最早的核心痛点。
 - 避免在 Rust 侧重写有状态 IM 运行时（当初停止 Rust 迁移的原因：Kotlin 协程状态机对拍难、静默丢失高危区、与 bot 化方向冲突）。
 - desktopApp 源码完整（103 文件 / 17339 行）、`:desktopApp:compileKotlin` BUILD SUCCESSFUL——不是从零重建。

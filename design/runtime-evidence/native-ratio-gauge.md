@@ -5,7 +5,7 @@
 > `nativeShadowClearGate` / `native-shadow-dualrun.py` 等），生产入口改为纯 Kotlin 权威。
 > 本文作为**历史读数**保留，叙述的事实不改写；当前口径见 `rust-strip-step3b-remaining-crates.md` §8。
 
-> 分支 `refactor/ra-orch`，工作树基线 `fdaa14ea`。
+> 分支 `refactor/ra-orch`，工作树基线 `529174a5`。
 > 依据：`CORE-CONSOLIDATION-ROADMAP.md` §5 判据 4 与其「锚点（防目标偷换）」、
 > AGENTS §2.7-3（缺输入 = 没验到）、§4（反向验证）、刚立的 `protocol-parity-gate.md`。
 > 证据口径：文字入库、截图不入库。

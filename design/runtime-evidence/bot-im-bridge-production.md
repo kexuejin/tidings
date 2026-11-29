@@ -1,6 +1,6 @@
 # bot→IM 桥接「生产接线」· 可行性核实与 BLOCKER 证据
 
-> 工作树 `refactor/ra-orch`（HEAD `f48c4acb`，未新建 worktree、未合并 main、未改任何代码）。
+> 工作树 `refactor/ra-orch`（HEAD `1b6a2785`，未新建 worktree、未合并 main、未改任何代码）。
 > 任务目标：把测试装配真跑通的 `BotMessageBridge` 接进生产任务流，经 `Main.kt` 的
 > `liveEventSink` 把 bot 输出投影成通用 IM 消息，作为安全移除编排（B1）的前置。
 >
@@ -150,7 +150,7 @@ ping-bot NDJSON stdout
 ## 6. 状态自检（在 HEAD 上执行）
 
 ```
-HEAD = f48c4acb（refactor/ra-orch，未合并 main）
+HEAD = 1b6a2785（refactor/ra-orch，未合并 main）
 git status --short → 仅 ?? app/.../PluginCatalog.kt（他人未跟踪文件，字节未变）
 tools/bot-contract-apply.sh / bot-contract-gate.py / plugin-port-invoke-apply.sh /
 plugin-port-invoke-gate.py / BotMessageBridge.kt 均 git cat-file -e HEAD:<path> 存在

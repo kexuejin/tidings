@@ -3,7 +3,7 @@
 > 依据：`ARCHITECTURE-FOLLOWUP-2026-11-24.md` §1、`IM-DEEP-REVIEW-2026-11-24B.md` §3，
 > 以及用户裁决「把上面都修复」；A8 的「需人工口径」由用户判定为可执行：
 > **纳入扫描根 + 把 benign 例外做成可执行**，属于量具修复而非产品口径变更。
-> 工作树：`refactor/ra-orch`（HEAD 起点 27261463，与 main 同步），不新建 worktree、不合并 main。
+> 工作树：`refactor/ra-orch`（HEAD 起点 8269897e，与 main 同步），不新建 worktree、不合并 main。
 > 历史证据（`design/runtime-evidence/` 旧文档）与 `ACCEPTANCE.md` 的真机读数按 AGENTS §6 不改写。
 
 ## 0. 结论速览
@@ -189,7 +189,7 @@
 - **反向钉逐条实测**：A2 死 `-P`、A5 chain 档、A7 旧 note、A8 删根 / benign 冲突
   （见各条读数）全部按预期判红，复原后绿。
 
-### 3.2 基线红（在干净 HEAD 27261463 复现，非本批引入，未掩盖）
+### 3.2 基线红（在干净 HEAD 8269897e 复现，非本批引入，未掩盖）
 
 | 用例 | 读数 | 基线核实 |
 |---|---|---|

@@ -104,7 +104,7 @@ CI 没有给本门加 `requireArtifact=true`，因为 CI 本来就不产出真�
 
 ## 5. 全量回归读数（既有失败，非本次引入）
 
-在 ra-orch（267855cb）跑 AGENTS §1 的全部九个测试任务 + 全部门禁（`--continue --max-workers=1`）：
+在 ra-orch（af238e4d）跑 AGENTS §1 的全部九个测试任务 + 全部门禁（`--continue --max-workers=1`）：
 `BUILD FAILED`，失败的三项是 `:core:jvmTest`（1198 用例，11 失败 / 34 跳过）、
 `:agentNode:test`（800 用例，1 失败）、`:desktopApp:test`（389 用例，1 失败）；
 **所有门禁任务（含本门与 14 条自检）绿或按设计 SKIP**。

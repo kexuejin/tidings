@@ -5,7 +5,7 @@
 > `nativeShadowClearGate` / `native-shadow-dualrun.py` 等），生产入口改为纯 Kotlin 权威。
 > 本文作为**历史读数**保留，叙述的事实不改写；当前口径见 `rust-strip-step3b-remaining-crates.md` §8。
 
-> 分支 `refactor/ra-orch`，基线 `fdaa14ea`（HEAD 已同步主线）。
+> 分支 `refactor/ra-orch`，基线 `529174a5`（HEAD 已同步主线）。
 > 依据：`docs/plans/CORE-CONSOLIDATION-ROADMAP.md` 阶段1 靶子2+3、task-59 对拍门禁证据
 > `protocol-parity-gate.md`、task-60 切裁决模式证据 `protocol-cutover.md`、S3/S11 录制证据
 > `2026-11-20-s3-session-persist-rust.md` / `2026-11-20-s11-kotlin-backend-exit.md`。

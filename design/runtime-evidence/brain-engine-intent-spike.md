@@ -1,6 +1,6 @@
 # brain 引擎真跑 typed Intent 连线 spike · 2026-11-22
 
-> worktree `refactor/ra-orch` @ `6a97b43c`（复用上一轮地基，未新建 worktree）。
+> worktree `refactor/ra-orch` @ `f47b641a`（复用上一轮地基，未新建 worktree）。
 > 任务：把静态 `brain-contract-spec.json` 与能跑的进程外插件连起来 —— 真插件按 spec
 > 输出 typed Intent，经现有 ExternalPluginDriver 的 NDJSON 通道落宿主台账，再由
 > 契约 gate 真校验。**零平台生产改动**：只新增一个 `examples/plugins` 示例、一个

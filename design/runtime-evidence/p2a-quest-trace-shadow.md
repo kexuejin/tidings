@@ -1,6 +1,6 @@
 # P2-A 第一个可验证切片：Quest 生命周期 trace 级影子（真跑证据）
 
-> 工作树：`refactor/ra-orch` @ `d375a00a`（HEAD 起点，未新建 worktree、未合并 main）。
+> 工作树：`refactor/ra-orch` @ `22923933`（HEAD 起点，未新建 worktree、未合并 main）。
 > 口径：用户裁 A、先不合并 main；本步在授权边界内（默认关 / fail-closed / 不接生产 / 不下线原路径）。
 > 规格来源：`design/runtime-evidence/p2a-quest-externalization-spike.md` §3.1。
 

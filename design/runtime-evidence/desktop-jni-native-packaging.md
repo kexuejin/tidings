@@ -5,7 +5,7 @@
 > 整体删除。luciola 那条链（`copyLuciolaNative` / `verifyLuciolaNative`）未动、仍为上游门。
 > 本文作为**历史读数**保留，叙述的事实不改写；当前口径见 `rust-strip-step3b-remaining-crates.md` §7。
 
-> 工作树 `refactor/ra-orch`，本批起点 HEAD `f963cc56`（`git status` 干净）。
+> 工作树 `refactor/ra-orch`，本批起点 HEAD `01a2b572`（`git status` 干净）。
 > 本文是**真跑读数 + 源码证据 + 反向验证**，不是设计意图；口径：文字入库、截图不入库。
 > 本机绝对路径一律以 `<cargo-target/release>` 等占位表示，个人路径不入库。
 
@@ -158,7 +158,7 @@ AGENTS §1 的 34 条门禁（含各 SelfTest 与 parity）一次全跑：
   未在 Linux / Windows 实跑。
 - 预存缺陷（**不是本批引入、本批未修、不放宽守卫**）：
   `:desktopApp:test` 中 `LuciolaNativeDirResolutionTest.everyCriticalFragmentIsRemovalSensitive`
-  在起点 HEAD `f963cc56` 原样失败（只 stash 本批 build.gradle.kts 后重跑同一条用例，
+  在起点 HEAD `01a2b572` 原样失败（只 stash 本批 build.gradle.kts 后重跑同一条用例，
   仍是 1/5 失败；报错指向 HEAD 第 352 行 `luciolaVersion` 里那个非关键的 resolve 调用）。
   本批没有改任何守卫、没有刷基线；389 条用例里仅此 1 条红，且红因与起点一致。
 

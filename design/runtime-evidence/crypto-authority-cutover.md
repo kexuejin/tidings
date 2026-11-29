@@ -9,7 +9,7 @@
 > 当前默认值已反转为「未设置即 true，默认采信 Rust」，测试改名为 `nativeDecideDefaultsToTrustRust`，
 > 新增显式 false 可关与 fail-closed 钉子；现行口径见 `design/runtime-evidence/rust-authority-default-on.md`。
 
-> 工作树：`ra-orch`（HEAD `55450a9d` 起）。用户已明确批准切生产权威。
+> 工作树：`ra-orch`（HEAD `fbc021cb` 起）。用户已明确批准切生产权威。
 > 本文记录的是**真跑读数**，不是设计意图。诚实边界见文末。
 
 ## 这批到底改了什么

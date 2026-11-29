@@ -1,7 +1,7 @@
 # agent 残留清理·批 2：用户可见字眼只改值（2026-11-25）
 
 > 来源：`design/runtime-evidence/AGENT-RESIDUE-AUDIT-2026-11-25.md` 桶 A-2。
-> 工作树：`refactor/ra-orch` @ `f39f1c69`（复用，未新建 worktree、未合并 main）。
+> 工作树：`refactor/ra-orch` @ `86dc9324`（复用，未新建 worktree、未合并 main）。
 > 原则：**只改中英文案字面值与原型可见文本**；string 键名、Kotlin 符号/变量名、wire key
 > （`agentIntent`/`agentState`/`agentId`/`agentKind`）、CSS 类名（`.tag.agent`）、cap 标识
 > （`CAP_AGENT`/`cap:'ag1'`）、SCREENS id、函数名、Subagent 层级专有名词一律不动。

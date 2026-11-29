@@ -1,6 +1,6 @@
 # 修复第三轮 review 批 2：两个 P0 量具失效（2026-11-25）
 
-> 基线：`refactor/ra-orch` @ `e64bd226`（与 main 同步），复用既有 worktree，未新建 worktree、未合并 main。
+> 基线：`refactor/ra-orch` @ `46dd5979`（与 main 同步），复用既有 worktree，未新建 worktree、未合并 main。
 > 来源：`design/runtime-evidence/DEEP-REVIEW-2026-11-25C.md` §2（主 agent 已逐行核实两处代码）。
 > 用户指令「继续修复」。两件事两条 commit；每处修复都做了反向注入（坏输入 → 红，恢复 → 绿）。
 
@@ -47,7 +47,7 @@
 **根因**：`tools/design-screen-diff.py:1597-1607` 的 `ratchet()` 只遍历 `current.items()`，
 基线有、当前消失的键既不算扩大也不算改进 —— 事实上从未参与判定；`--check` 也不校验
 `rowCount` / 有效签名键数。台账 `docs/plans/2026-10-10-relay-screen-pairing-ledger.md` 被
-`.gitignore:3`（`/docs/plans/`）排除，删行/改标记无 diff 可审。这不是假设：`1eb6e971` 自述
+`.gitignore:3`（`/docs/plans/`）排除，删行/改标记无 diff 可审。这不是假设：`dc96def8` 自述
 「补三屏后覆盖 70→73，之前 gate 一直绿但那 3 屏没被测到」—— 门禁绿 ≠ 测到了。
 
 **修法**（只改 `tools/design-screen-diff.py`，基线文件未动）：

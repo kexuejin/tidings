@@ -1,6 +1,6 @@
 # S10：driver 适配层插件化（kind=driver）证据
 
-> task-24，分支 `refactor/s10-driver-plugin`（基于主线 `edb28368`，含 S0–S6）。
+> task-24，分支 `refactor/s10-driver-plugin`（基于主线 `00757822`，含 S0–S6）。
 > 设计依据：`FINAL-PLAN §1` 能力边界 / 总纲 §3 `kind=driver` /
 > `2026-11-20-im-as-plugin-platform-architecture §5` / luciola-relay oar-agents /
 > `plugin-capability-assessment §1.3`。用户裁决：CLI 适配层插件化，加一家 CLI 只写插件 manifest，

@@ -1,6 +1,6 @@
 # 剩余桌面 core crate 的 C ABI 收尾：先分类，再接该接的
 
-> worktree `refactor/ra-orch`；分类在 HEAD `a3379e57` 完成，接/platform-io 提交 `aedc586d`，
+> worktree `refactor/ra-orch`；分类在 HEAD `094aa60d` 完成，接/platform-io 提交 `aedc586d`，
 > 接/tenon-contract-rs 为后续提交。transport / control-plane 两个 spike 之后，对**剩余 11 个
 > 未接 c_abi 的 crate** 逐一判断"该不该接"，把能接的接完。
 > 未改权威/开关/判据/既有对拍门禁；只加 c_abi + 装配 + 测试 + 两把新 parity 门禁。

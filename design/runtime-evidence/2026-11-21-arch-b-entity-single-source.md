@@ -1,6 +1,6 @@
 # ARCH-B：三栈实体/取值域单一源（task-55）· 2026-11-21
 
-> worktree `refactor/arch-b-spec`（基于主线 5976837f）。对应架构 review A5：
+> worktree `refactor/arch-b-spec`（基于主线 24c1e1cc）。对应架构 review A5：
 > Rust ui-data `STATUSES` 4 值 vs TS `board.ts` 5 值；Rust `Message{sender_id,ts,payload}`
 > vs TS `{from,text,at}`；Kotlin 又一套。移动端技术栈不动（用户裁决）。
 > **新增门禁 2 把**：`:entitySpecParityGate` / `:entitySpecSelfTest`。

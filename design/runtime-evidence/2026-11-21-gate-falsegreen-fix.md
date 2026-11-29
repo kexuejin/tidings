@@ -1,6 +1,6 @@
 # 两处门禁假绿修复（task-47）证据
 
-> 分支 `refactor/gate-falsegreen-fix`（基于主线 `2bd1e7af`）。独立验收发现的两处工具级假绿：
+> 分支 `refactor/gate-falsegreen-fix`（基于主线 `953750a7`）。独立验收发现的两处工具级假绿：
 > 实现与底层不变量都正确，**门禁/守卫没测到关键点**。按本仓纪律：
 > 「门禁必须能区分对错」——注入坏输入必须红，恢复必须绿。
 > 只修工具/守卫，**未改被测实现**（RelayDatabase.sq 与 CodecMsg.kt 最终均 `git status` 干净）。

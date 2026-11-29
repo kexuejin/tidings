@@ -1,6 +1,6 @@
 # designPreviewPairingGate 三条真实缺口——补真帧收绿
 
-工作树：`refactor/ra-orch`，起始 HEAD `67e18f1c`（与 main 同步，未新建 worktree、未合并 main）。
+工作树：`refactor/ra-orch`，起始 HEAD `c8da51f5`（与 main 同步，未新建 worktree、未合并 main）。
 范围：**只补截图夹具帧 + 台账落点标注 + 本证据**；不动 `SettingsPluginsSubpage` 生产逻辑，
 不动 bot 身份/路由/判据层 Rust/生产 decider/原型，不刷任何基线，不 force-add 被忽略的台账。
 

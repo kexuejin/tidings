@@ -2,7 +2,7 @@
 
 > 性质：这是**已执行**的 Batch A1 证据，对应
 > `design/runtime-evidence/remove-noncore-analysis.md` §3.1-A2 与 §5 Batch A1（321–330 行）。
-> 工作树：`refactor/ra-orch` @ `f48c4acb`（执行前 HEAD，260 提交；与 main 同基准）。
+> 工作树：`refactor/ra-orch` @ `1b6a2785`（执行前 HEAD，260 提交；与 main 同基准）。
 > 执行前先 `git bundle create /Volumes/Work/tmp/ra-orch-batch-a1-backup.bundle HEAD`（17 MB）留后路。
 
 ---

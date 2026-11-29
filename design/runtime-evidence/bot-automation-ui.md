@@ -1,6 +1,6 @@
 # bot 自动化定时任务 UI（第二批·界面入口）证据
 
-工作树：`refactor/ra-orch`，基线 HEAD `67e18f1c`（与 main 同步）。本批**只做 UI + 接线 + 清悬空 + 证据**：
+工作树：`refactor/ra-orch`，基线 HEAD `c8da51f5`（与 main 同步）。本批**只做 UI + 接线 + 清悬空 + 证据**：
 不改底座模型/存储/触发逻辑，不改原型 HTML，不动 bot 身份/路由/判据层 Rust/生产 decider，
 不恢复 QuestRunner 自动编排，不合并 main。底座事实见同目录 `bot-automation-schedule-core.md`。
 

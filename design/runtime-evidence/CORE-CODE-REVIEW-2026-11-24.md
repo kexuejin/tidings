@@ -1,7 +1,7 @@
 # 核心代码深度 review（2026-11-24）
 
 > 对 B1 删除编排后现存核心代码的结构性 code review。只读，未改任何代码。
-> 基线 main @ 5ff847b0（228 提交）。范围：core / app / composeApp / agentNode / agent-contract / bot-im / desktopApp 主源码（约 16.6 万行），排除待退役的 Tauri/crates。
+> 基线 main @ 9e5d9a5d（228 提交）。范围：core / app / composeApp / agentNode / agent-contract / bot-im / desktopApp 主源码（约 16.6 万行），排除待退役的 Tauri/crates。
 > 判据：AGENTS.md §2/§3 血泪清单 + 用户交付纪律。只收有 file:line + 触发场景的真问题；风格偏好不收。
 
 ## 0. 方法
@@ -14,7 +14,7 @@
 - **位置**：`desktopApp/.../desktop/hosting/DesktopMinimalHosting.kt:152-201`（构造 `created` 后只做 `observeInbound` / `host.start`，全文件无 `created.start()`）；对照 `agentNode/.../ControlPlane.kt:385-412`（`start()` 是唯一 `HttpServer.create` + `s.start()` 处，也是 `boundPort` 从初值 `httpPort` 更新为真实端口的唯一处，`:301`）。
 - **触发**：正常启动桌面（Debug 默认）——`Main.kt` 调 `hosting.start()` → 跟随循环 `syncOnce()` 挂控制面，但不开 HTTP。
 - **后果（AGENTS §3 教科书形态）**：回环 8788/18788 无监听，所有 `/v1/plugin/*`、`/v1/send`、healthz 连接被拒；而 `controlPlanePort = plane?.boundPort ?: 0` 返回初值 `httpPort`（非 0），UI 显示"已连接"；`PluginHost` 把 `TENON_CONTROL_URL` 注入插件指向死端口 → **插件运行时 + bot→IM 桥整条生产链是死的**。
-- **根因**：B1 提交 `5ff847b0` 的删除 diff 里有 `- created.start()`（原在被删的 DesktopExtension 装配中），B0 新建的 `DesktopMinimalHosting` 从未包含它，B1 删编排后它成唯一装配却没补。
+- **根因**：B1 提交 `9e5d9a5d` 的删除 diff 里有 `- created.start()`（原在被删的 DesktopExtension 装配中），B0 新建的 `DesktopMinimalHosting` 从未包含它，B1 删编排后它成唯一装配却没补。
 - **测试为何没抓到**：`DesktopMinimalHostingAssemblyTest` 只断言源码含 `"ControlPlane("`；`BotImProductionSeamTest` 自己调 `plane.start()`——都是文本/自启动，没验"生产装配真监听"。
 - **修法**：`DesktopMinimalHosting.kt:186` 附近、`created.observeInbound(scope)` 前插入 `created.start()`，与 `detach()` 的 `plane?.stop()` 对称；补一条"真起 hosting 后探测 controlPlanePort 可 TCP 连接"的运行期测试。
 

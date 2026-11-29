@@ -1,6 +1,6 @@
 # bot 自动化定时任务（第三批·原型同步 + 平台边界 + 全链路收尾）证据
 
-工作树：`refactor/ra-orch`，基线 HEAD `67e18f1c`（与 main 同步，未新建 worktree、未合并 main）。
+工作树：`refactor/ra-orch`，基线 HEAD `c8da51f5`（与 main 同步，未新建 worktree、未合并 main）。
 本批**只做原型同步、配对台账/基线、preview 帧、平台边界说明、验证与本文档**：
 不改底座模型/存储/触发，不改 UI 生产代码，不动 bot 身份/路由/判据层 Rust/生产 decider，
 不恢复 QuestRunner/StageChain 自动编排，不开常驻自动触发。前两批事实见同目录

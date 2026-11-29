@@ -1,7 +1,7 @@
-# 独立代码审查：im-agent-decouple（74227b4b..HEAD，33 提交）
+# 独立代码审查：im-agent-decouple（f1d8b248..HEAD，33 提交）
 
 > 审查者：独立 code reviewer（`reviewer-code`）。**只读审查，未修改任何代码**。
-> 范围：`git diff 74227b4b..HEAD`，251 文件 / +43,628 −1,216。
+> 范围：`git diff f1d8b248..HEAD`，251 文件 / +43,628 −1,216。
 > 方法：逐段读 diff；重点文件完整读；每个可疑点追到 Kotlin 对端、JNI 桥、调用方或消费方确认；
 > 对门禁工具做**反向注入实测**（在内存中注入坏输入，看量具是否真的报红）。
 >
@@ -279,4 +279,4 @@ worker·seams·manifest·package 共 11 个 `.rs`）、6 个重点门禁 `.py`�
    没覆盖白名单集合与 `decode_verdict` 的硬上限。
 
 > 审查文件路径基準：`design/runtime-evidence/independent-code-review.md`。
-> 所有行号对应 `74227b4b..HEAD` 的工作树快照；未修改任何文件。
+> 所有行号对应 `f1d8b248..HEAD` 的工作树快照；未修改任何文件。

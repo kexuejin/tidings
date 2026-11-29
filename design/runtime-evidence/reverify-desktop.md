@@ -4,7 +4,7 @@
 > 被测 binary：`/private/tmp/tenon-verify-final/debug/tenon-desktop-native`（44,052,936 B，含 U5 UI，**非**实现者的 `/private/tmp/tenon-native-target/`）。
 > 判据来源：`docs/plans/FULL-REVERIFICATION-PLAN.md` 域 A + `docs/plans/UI-VISUAL-BASELINE.md` + 本轮任务下发的 A1–A9 细则。
 > 方法：真机启动 + osascript 读 `entire contents of window 1`（AX 树）+ `screencapture -R` 截图人工比对 + `sqlite3` 读本机落库。截图只存 `/tmp`，不入库。
-> 主线：`2bd1e7af`（含 U5 界面基准对齐）。
+> 主线：`953750a7`（含 U5 界面基准对齐）。
 
 ---
 

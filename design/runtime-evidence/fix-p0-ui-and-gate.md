@@ -1,6 +1,6 @@
 # 批2·P0 UI + 硬门禁修复（2026-11-24）
 
-> 基线：`refactor/ra-orch` @ `27261463`（与 main 同步，批1 四个 P0 已修）。
+> 基线：`refactor/ra-orch` @ `8269897e`（与 main 同步，批1 四个 P0 已修）。
 > 依据：`design/runtime-evidence/IM-DEEP-REVIEW-2026-11-24B.md` §1 P0-5 / P0-6。
 > 范围纪律：只修这两条 + 测试 + 证据；不动 bot 身份/路由/判据层 Rust/Tauri/生产 decider；不合并 main。
 
@@ -96,7 +96,7 @@
   - `:agentNode:test` 714 用例 / 1 红：`AgyAuthProbeTest.missingAgyFallsBackToBareNameAndStartFailureIsUnknown`。
   - `:desktopApp:test` 194 用例 / 1 红：`LuciolaNativeDirResolutionTest.everyCriticalFragmentIsRemovalSensitive`。
   - 其余五套（含两条 composeApp 全量）全绿；`:composeApp:jvmTest` 中本次新增 12 条全绿。
-  - 上面三条红在**无改动的 clean HEAD（同一 27261463）**上逐条复现同样红（另跑
+  - 上面三条红在**无改动的 clean HEAD（同一 8269897e）**上逐条复现同样红（另跑
     `:agentNode:test --tests *AgyAuthProbeTest` 与 `:desktopApp:test --tests *LuciolaNativeDirResolutionTest`），
     属既有基线红，与本次修复无关。`OfflinePatchBundle` 相关用例本环境按既有口径 SKIP。
 - AGENTS §1 门禁全集（36 个 Gradle 门禁）**全绿 BUILD SUCCESSFUL**；
@@ -105,7 +105,7 @@
 - `:designScreenDiffGate`：`d-home-more|font-weight` / `d-nodes|font-weight` /
   `d-settings|font-weight` 原型新增 `['500']`，差集比基线大。
 - `:designDupFrameGate`：参考图存在重复组（帧名不同、图相同）。
-- 这两条设计门禁在**无改动的 clean HEAD（同一 27261463）**上复现同样红，属既有基线红，
+- 这两条设计门禁在**无改动的 clean HEAD（同一 8269897e）**上复现同样红，属既有基线红，
   与本次两条修复无关；按纪律未裸刷基线、未加 `--reason` 重记（不是本次引入的漂移）。
 - luciola dylib / 原生库校验类门禁依赖本机未提供的原生产物与真机证据，本环境按既有口径
   SKIP / 基线红，未为求绿改校验或补造假产物。

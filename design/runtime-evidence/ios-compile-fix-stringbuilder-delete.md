@@ -8,7 +8,7 @@
 
 | 项 | 读数 |
 |---|---|
-| 起点 | `main` @ `5375cc2a`（本地验证基线，工作树干净） |
+| 起点 | `main` @ `4179c233`（本地验证基线，工作树干净） |
 | 缺陷点 | `app/src/commonMain/kotlin/com/kapp/tenon/domain/QuestStreamHub.kt:234` |
 | 原写法 | `if (cut <= 0) st.pending.clear() else st.pending.delete(0, cut)` |
 | 症状 | Kotlin/Native 的 `StringBuilder` 没有 `delete(start,end)`（这是 `java.lang.StringBuilder` 的方法），iOS 编译期 `Unresolved reference 'delete'` |

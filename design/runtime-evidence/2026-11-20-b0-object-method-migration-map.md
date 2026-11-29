@@ -1,6 +1,6 @@
 # B0 预研：object 方法可迁移性地图（只读，零生产代码改动）
 
-> 分支 `refactor/b1-spike`，基于主线 `edb28368`（含 S0–S6/S10/S11）。task-26 rev2。
+> 分支 `refactor/b1-spike`，基于主线 `00757822`（含 S0–S6/S10/S11）。task-26 rev2。
 > 依据：S11 证据的 B 类工作量评估、S-P 的 287 object 方法结论、memory 首要目标裁决。
 > **本轮只读**：脚本与产物只写在 design/runtime-evidence/，没有改任何生产代码。
 

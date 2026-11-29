@@ -1,6 +1,6 @@
 # bot 影子接管：插件经现有契约接管一个 agent 生命周期决策点的受控验证
 
-> worktree `refactor/ra-orch`（起点 HEAD `e5cc12d3`），复用既定工作树、未新建 worktree。
+> worktree `refactor/ra-orch`（起点 HEAD `4564f69f`），复用既定工作树、未新建 worktree。
 > 本轮只加一条**影子对账受控路径**，orchestration 一行未删、26 个消费点未动、IM 路由/
 > 协议/对拍门禁未改。这是影子验证，不是上线切换。
 

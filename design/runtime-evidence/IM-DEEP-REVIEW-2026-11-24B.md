@@ -1,6 +1,6 @@
 # IM 架构与代码深度 review（2026-11-24 第二轮）
 
-> 基于大换血后的当前代码（main @ 5833c23b）：B1 删编排、agent→bot 全范围收敛、2 P0 + 4 批 P1 修复、大脑簇清零。之前的 review（CORE-CODE-REVIEW / ARCHITECTURE-FOLLOWUP / AGENTNODE-ROLE）发现的问题已修完，本轮找**新问题**，不复述。
+> 基于大换血后的当前代码（main @ e9610a8b）：B1 删编排、agent→bot 全范围收敛、2 P0 + 4 批 P1 修复、大脑簇清零。之前的 review（CORE-CODE-REVIEW / ARCHITECTURE-FOLLOWUP / AGENTNODE-ROLE）发现的问题已修完，本轮找**新问题**，不复述。
 > 方法：四路并行深审（core / app / composeApp / 跨模块架构门禁）+ 主 agent 逐条读码核实 P0。全程只读，未改代码。
 > 判据：AGENTS §2/§3 血泪清单 + 用户交付纪律（界面硬需求、真正产品化不是 demo、空态给出路、打开就知道做什么）。
 

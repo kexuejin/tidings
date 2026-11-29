@@ -6,7 +6,7 @@
 > 没有合并 main，没有碰 `.sq` / `.sqm` / 三张边界表 / Agent DDL / 校验层 Rust / 生产 decider 灰度开关；
 > 没有碰备份 `.agents/backups/before-b1.bundle`。
 >
-> **基准**：工作树 `refactor/ra-orch`，HEAD `f48c4acb`（`git rev-parse HEAD` 实测），
+> **基准**：工作树 `refactor/ra-orch`，HEAD `1b6a2785`（`git rev-parse HEAD` 实测），
 > `git status --short` 动手前为空。任务书「223 提交」与可行性复核「268 提交」及实测
 > `git rev-list --count HEAD` = **269** 口径不同，**以 HEAD 哈希为准**，不影响下列 file:line 结论。
 > 本文件是 B1（删编排主体）的必要前置证据；B1 删除**没有**在本批做。
@@ -171,7 +171,7 @@ ControlPlane 抢同一端口。B1 删除编排后，运行时行为不再变化�
 
 ---
 
-## 5. 真跑读数（2026-11-24，工作树 ra-orch / HEAD f48c4acb）
+## 5. 真跑读数（2026-11-24，工作树 ra-orch / HEAD 1b6a2785）
 
 ### 5.1 编译与测试
 

@@ -1,7 +1,7 @@
 # agent→bot 全范围收敛 · 批 D：控制面路由改名（2026-11-24）
 
-> 工作树：`refactor/ra-orch`（起点 HEAD `5833c23b`，与 main 同步），未新建 worktree、未合并 main。
-> 上游：批 A `5833c23b`（身份前缀）、批 B `5833c23b`（会话键）、批 C `5833c23b`（协议文档措辞）已落，本批未回退任何一项。
+> 工作树：`refactor/ra-orch`（起点 HEAD `e9610a8b`，与 main 同步），未新建 worktree、未合并 main。
+> 上游：批 A `e9610a8b`（身份前缀）、批 B `e9610a8b`（会话键）、批 C `e9610a8b`（协议文档措辞）已落，本批未回退任何一项。
 > 用户裁决：`/v1/agent/*` 一起改成 `/v1/bot/*`（含 scripts 客户端）。影响面来自 agent-153 的精确定位报告与本次全仓逐文件核实。
 > **本批只改路由路径字符串与客户端调用**：handler 行为、`agentXxx` 函数名（批 E）、其它路由前缀、entity-spec 字段、生产 decider 算法一律未动。
 > 补修（lead 复核发现 parity 红）：Rust `KNOWN_ROUTES` 的 22 条路径数据同步为 `/v1/bot/*`，并同步两处前缀标记常量，使 native/base 判据语义保持不变；判据算法与生产 decider 逻辑未改。

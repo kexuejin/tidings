@@ -1,6 +1,6 @@
 # 完整剥离 3c 第二步（3c-2）第一批：剩余判据层归属核实与删除（真跑证据）
 
-工作树：`refactor/ra-orch`，基线 HEAD `6d5d59b9`（3c-1 完成点）。本轮完成：
+工作树：`refactor/ra-orch`，基线 HEAD `7af34c9a`（3c-1 完成点）。本轮完成：
 ①26 个 B 类候选的**逐个归属核实**；②判定为纯判据的 16 个 orchestration crate 连根删除；
 ③其 JNI 导出 / Kotlin 桥接线 / rust-interop 装配删除；④14 道 cargo 对拍门禁连根删除
 （任务书列的 11 道 + 共用同一 Rust oracle 链的 crypto/qr/validation 三道固定对拍）；

@@ -1,6 +1,6 @@
 # 桌面 agent 编排「决策全 Rust」阶段 2 深水区 spike：EffectExecutor 地基真实读数
 
-工作树：`.agents/worktrees/refactor/ra-orch`（分支 `refactor/ra-orch`，基线 HEAD `fdaa14ea`，全程未新建 worktree）。
+工作树：`.agents/worktrees/refactor/ra-orch`（分支 `refactor/ra-orch`，基线 HEAD `529174a5`，全程未新建 worktree）。
 新增 crate：`crates/effect-store/`（package `effect-store`），已注册 workspace members 并更新 `crates/Cargo.lock`。
 
 设计依据：任务下达的「§3 EffectExecutor + §4 HostAPI store」语义描述，以及本仓已实现的 Kotlin 参考

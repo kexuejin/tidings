@@ -1,6 +1,6 @@
 # 第二个可复制 spike：桌面混合 crate `tenon-control-plane` 纯规则 → 移动端 Kotlin/Native 真调用 + 双端对拍
 
-> worktree `refactor/ra-orch`，HEAD `a3379e57`。本轮只做一件事：给 `tenon-control-plane`
+> worktree `refactor/ra-orch`，HEAD `094aa60d`。本轮只做一件事：给 `tenon-control-plane`
 > 加 C ABI、把**纯规则判据**链进 Kotlin/Native，在 iOS **模拟器**上真调，并把 Kotlin 现有
 > `AppFlavor` / 控制面路由判据与之对拍。未改权威、开关、判据 crate、既有门禁；
 > 通用配方见 `docs/desktop-rust-core-to-mobile-cabi-template.md`（transport spike 写的，
@@ -167,7 +167,7 @@ AGENTS §1 门禁全集（含 protocol/transport/session/persist/crypto/QR 各 p
     预期 UNKNOWN 实得 AUTHENTICATED —— 本机 `agy` CLI 环境；
   - `:desktopApp:test` 1 条（`LuciolaNativeDirResolutionTest.everyCriticalFragmentIsRemovalSensitive`）：
     对 `desktopApp/build.gradle.kts` 的既有源码守卫，本轮未碰该文件。
-交叉验证：在同一 HEAD `a3379e57` 的干净旁路工作树（无本轮改动）重跑
+交叉验证：在同一 HEAD `094aa60d` 的干净旁路工作树（无本轮改动）重跑
 `LuciolaNativeDirResolutionTest`，**同样 5 tests / 1 failed**；且 `design/runtime-evidence/
 phase02-local.md` 与 `native-shadow-clear-gate.md` 已逐条记录这 12 条为环境前置失败。
 本轮不改它们、不刷基线、不放宽断言。

@@ -1,6 +1,6 @@
 # P0-1 修复证据：桌面生产控制面装配漏调 `created.start()`
 
-> 工作树：`refactor/ra-orch` @ `5ff847b0`（与 main 同步；未新建 worktree、未合并 main）。
+> 工作树：`refactor/ra-orch` @ `9e5d9a5d`（与 main 同步；未新建 worktree、未合并 main）。
 > 修复对象：review 证据 `CORE-CODE-REVIEW-2026-11-24.md` §1 P0-1。
 > 范围：只补桌面最小装配的控制面启动 + 运行期测试 + 本证据；未改 `ControlPlane` 自身、
 > bot 桥、agentNode 路由、编排残留、backup bundle。

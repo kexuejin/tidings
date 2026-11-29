@@ -1,6 +1,6 @@
 # P0 通用 bot 契约 · 单一源 + 真跑证据 · 2026-11-23
 
-> worktree `refactor/ra-orch` @ `d375a00a`（复用 ra-orch 工作树，未新建 worktree）。
+> worktree `refactor/ra-orch` @ `22923933`（复用 ra-orch 工作树，未新建 worktree）。
 > 任务：Plugin-First IM 愿景 P0 第一刀——定义**语言无关通用 bot 契约**，bot 不限于 agent bot，
 > 要像 Telegram bot 一样有命令 / 消息 / 回调 / 内联交互形态。这是全新契约增量，
 > **不动 orchestration / brain 契约 / 现有插件 / IM 核心协议帧**。

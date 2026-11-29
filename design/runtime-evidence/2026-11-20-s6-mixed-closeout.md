@@ -4,7 +4,7 @@
 > 已在 3c-2 完整剥离中整体退役（native 库与 bridge 均已从 HEAD 移除）。本文作为
 > **历史读数**保留，叙述的事实不改写；当前口径见 `rust-strip-step3b-remaining-crates.md` §8。
 
-> 分支 `refactor/s6-closeout`，基于主线 `edb28368`（含 S0–S5）。
+> 分支 `refactor/s6-closeout`，基于主线 `00757822`（含 S0–S5）。
 > 判据来源：task-19 rev6 的裁决（**不硬 lift**——各阶段 fallback 1.0→0.0 只是纯函数单元的
 > 量具，不是全后端）。本轮只做只读观测 + 新增量具，不碰 core/、agentNode/ 与已有 crates 模块。
 

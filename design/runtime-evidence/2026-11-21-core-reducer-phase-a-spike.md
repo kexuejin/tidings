@@ -7,8 +7,8 @@
 ## 基线与范围
 
 - 工作树：`refactor/ra-orch`；开工 HEAD `a88d93fb`（含六个已迁纯函数 + 全平台接入）。
-- 任务书称「基于 2c8c91ce」；实测 `git merge-base --is-ancestor 2c8c91ce HEAD` 为否，
-  共同祖先是 `626e1650`，`2c8c91ce` 在兄弟分支上。本文按真实 HEAD 记录。
+- 任务书称「基于 8f42f7e8」；实测 `git merge-base --is-ancestor 8f42f7e8 HEAD` 为否，
+  共同祖先是 `7cc54588`，`8f42f7e8` 在兄弟分支上。本文按真实 HEAD 记录。
 - 严格限定 `DesktopWorkerOrchestrator.handlePrompt` 的三分支：abort / steer / new；
   没有扩大到 blocked 唤醒、认知研讨分诊、派单授权、责任链等其余分支。
 

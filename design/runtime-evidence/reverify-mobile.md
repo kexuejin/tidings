@@ -3,7 +3,7 @@
 - 验收者：`verifier-mobile`（独立验收者，非实现者；不复用任何自报证据）
 - 时间：2026-11-21（Asia/Shanghai）
 - 工作目录 / 主线：`/Volumes/Work/source/teahouse-mobile/.agents/worktrees/refactor/im-agent-decouple`
-- 分支 / commit：`refactor/im-agent-decouple` @ `2bd1e7af`
+- 分支 / commit：`refactor/im-agent-decouple` @ `953750a7`
 - 判据来源：`docs/plans/FULL-REVERIFICATION-PLAN.md` §1 域 B（B1–B4）+ §0 原则（真执行、反向验证、PASS/FAIL/未验到三元）
 - 方法：真跑 gradle `jvmTest` / `testAndroidHostTest` 并解析 XML 读数 + 逐文件读源码守卫 + 反向注入验证。**不引用"某 agent 说绿"**。
 

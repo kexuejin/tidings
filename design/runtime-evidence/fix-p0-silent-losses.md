@@ -1,7 +1,7 @@
 # 批1·app 四个 P0 静默丢失：根因、反向验证与诚实边界
 
 > 依据：`design/runtime-evidence/IM-DEEP-REVIEW-2026-11-24B.md` §1 P0-1~4。
-> 工作树：`refactor/ra-orch`（HEAD 基线 27261463），不新建 worktree、不合并 main。
+> 工作树：`refactor/ra-orch`（HEAD 基线 8269897e），不新建 worktree、不合并 main。
 > 纪律：每条先补「能区分对错」的测试（当前 bug 下必须红），再修代码转绿，最后把代码回退到 HEAD 版本复测必须再红。
 
 ## P0-1 远程中继收件箱 100% 静默丢弃 + 游标误前推

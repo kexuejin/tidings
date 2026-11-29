@@ -1,8 +1,8 @@
-# 独立架构 Review — im-agent-decouple（74227b4b..HEAD，38 提交）
+# 独立架构 Review — im-agent-decouple（f1d8b248..HEAD，38 提交）
 
 > 审查人：`reviewer-arch`（独立架构 reviewer；**只读，未改任何代码/配置/测试**）。
 > 时间：2026-11-21 07:24–08:05 +08:00。
-> 工作树：`/Volumes/Work/source/teahouse-mobile/.agents/worktrees/refactor/im-agent-decouple`，HEAD `5976837f`。
+> 工作树：`/Volumes/Work/source/teahouse-mobile/.agents/worktrees/refactor/im-agent-decouple`，HEAD `24c1e1cc`。
 > 前序：真机功能验收 / code review（`independent-code-review.md`）/ UX review（`independent-ux-review.md`）已做。
 > **本轮专审架构（结构性/系统性），不重复实现细节与交互读数**；前序已抓的问题只作为结构性证据引用，不重新计分。
 >
@@ -151,7 +151,7 @@ Rust `put_card`（`:182-190`）会用 `valid(STATUSES, …)` 拒绝 `approval`�
 - `tools/platform-boundary-gate.py:159-164`（`build_matcher` 只用 `deniedMarkers`）、`:199-221`（`check` 只 `print` `baseCapabilities`，从不校验代码是否只实现白名单能力）。
 
 **现象**
-门禁真实语义是：剥注释/字符串后，扫描 `crates`/`core/src`/`app/src/commonMain` 等根，命中 `com.kapp.tenon.orchestration` 或「工单编排/责任链/自愈循环/台账治理/规划推理」等固定标识即红（CR-H4 的生命周期吞代码问题已在 commit `5976837f` 修好，本轮确认实现正确）。但它不会阻止一个**新的领域语义**进入 Rust 核心：`crates/ui-data` 已实现 TaskCard 状态转移、`push_target`/`push_on`（推送时机）、`issue_key`/`attempt`（修好又坏的聚合）、`SOURCES` 含「多来源工单」——这些都超出了 whitelist 列出的 7 类基础能力（IM 协议/传输/存储/会话消息流/插件运行时/驱动契约/bot 身份），却没有触发任何告警，因为它们不在 `deniedMarkers` 里。
+门禁真实语义是：剥注释/字符串后，扫描 `crates`/`core/src`/`app/src/commonMain` 等根，命中 `com.kapp.tenon.orchestration` 或「工单编排/责任链/自愈循环/台账治理/规划推理」等固定标识即红（CR-H4 的生命周期吞代码问题已在 commit `24c1e1cc` 修好，本轮确认实现正确）。但它不会阻止一个**新的领域语义**进入 Rust 核心：`crates/ui-data` 已实现 TaskCard 状态转移、`push_target`/`push_on`（推送时机）、`issue_key`/`attempt`（修好又坏的聚合）、`SOURCES` 含「多来源工单」——这些都超出了 whitelist 列出的 7 类基础能力（IM 协议/传输/存储/会话消息流/插件运行时/驱动契约/bot 身份），却没有触发任何告警，因为它们不在 `deniedMarkers` 里。
 
 **结构性影响**
 用户裁决的「只做基础能力，super-agent 大脑一律做插件」目前不是一条可机器化的架构约束，而是一份「见到这几个词就红」的清单。下一轮只要换个说法实现编排（例如 `push_on=every_change` + `attempt+1` + `issue_key` 的闭环），边界就事实上破了而门禁全绿——这正是 AGENTS §4「永远绿的守卫等于没有」的形态。
@@ -268,7 +268,7 @@ Gradle（Kotlin 9 模块）、`crates/Cargo.toml`（14 crate workspace）、`des
 
 ## 4. 做得好的部分（如实记录，不为凑数而忽略）
 
-- **协议层单一源纪律是真的**：`GROUP_TEXT_KEYS`、`AgentAckKinds`、`invoke.status`、帧预算都有 Rust↔Kotlin 源码级对拍测试，golden vectors 逐字节；`topicWireGate`/`platformBoundaryGate` 都带反向自检，CR-H4 的生命周期吞代码假绿已在 `5976837f` 真修（`is_rust_lifetime_at` + self-test 两条例证）。
+- **协议层单一源纪律是真的**：`GROUP_TEXT_KEYS`、`AgentAckKinds`、`invoke.status`、帧预算都有 Rust↔Kotlin 源码级对拍测试，golden vectors 逐字节；`topicWireGate`/`platformBoundaryGate` 都带反向自检，CR-H4 的生命周期吞代码假绿已在 `24c1e1cc` 真修（`is_rust_lifetime_at` + self-test 两条例证）。
 - **shadow 方向正确**：`ControlPlaneRustBridge` 静默回退、差异台账、fallback 率量具，符合「native 坏了不拖垮控制面」；codec 的 shadow 不改变生产结论。
 - **FTS/迁移/沙箱清理这几条血泪禁令在代码里有可执行的守卫与反向用例**，不是口号。
 - **三份 Gradle 门禁清单同步有机器守卫**（`GateListSyncGuardTest`），且能识别 `|| true` 这类「集合相等但永不报红」——问题只在于它管不到新栈（A3）。
@@ -307,4 +307,4 @@ Gradle（Kotlin 9 模块）、`crates/Cargo.toml`（14 crate workspace）、`des
 - 未重新跑真机交互、cargo/gradle 全量测试——前序三份验收已有读数，本轮不重复，也不据其 PASS 推断架构正确。
 - 未逐行通读 Kotlin 侧全部 120+ 领域文件与 Rust 全部 crate；对「未接线」的判断基于构建依赖图（谁链接谁）、调用方/消费方追踪与证据文档自述，不排除存在本轮未发现的动态装配路径。
 - 对 A2「双栈二选一」的产品意图，本轮没有用户裁决依据，因此只指出结构后果与决策需求，不替用户选栈。
-- 行号对应 HEAD `5976837f` 工作树；`design/runtime-evidence/independent-code-review.md` 的 H1–H5/M1–M10 是前序发现，本文只在结构性语境下引用其证据，不重复计分。
+- 行号对应 HEAD `24c1e1cc` 工作树；`design/runtime-evidence/independent-code-review.md` 的 H1–H5/M1–M10 是前序发现，本文只在结构性语境下引用其证据，不重复计分。

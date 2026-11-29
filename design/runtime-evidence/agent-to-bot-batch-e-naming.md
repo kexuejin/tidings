@@ -1,6 +1,6 @@
 # agent→bot 全范围收敛 · 批 E：内部命名收尾（2026-11-24）
 
-> 工作树：`refactor/ra-orch`（起点 HEAD `5833c23b`，与 main 同步），未新建 worktree、未合并 main。
+> 工作树：`refactor/ra-orch`（起点 HEAD `e9610a8b`，与 main 同步），未新建 worktree、未合并 main。
 > 上游批 A–D 已落：`bot:` 身份前缀／`bot:` 会话键／协议文档措辞／22 条 `/v1/bot/*` 路由；本批**一项都没回退**。
 > 本批只做**内部 Kotlin 类型名与文件名改名**，不改任何协议字符串、帧行为、路由路径、
 > entity-spec 字段、Rust crates 或生产 decider。影响面来自 agent-153 精确定位报告（只读产出，未入库）
@@ -90,7 +90,7 @@ AgentToolApprovalStoreTest / AgentProfilesResolveKeyTest` 同名改 Bot*；另�
 - `LuciolaNativeDirResolutionTest.everyCriticalFragmentIsRemovalSensitive`：`desktopApp/build.gradle.kts`
   片段变异读数，批 A 证据 §5 同样在 main 上复现。
 - `OfflinePatchBundleTest.thePatchTravelsOverTheP2pFileChannelAndLandsByteForByte[jvm]`：30s 观测预算
-  「等 B 收到 patch.diff 并传完」超时。**本次在完全未改动的 main（`5833c23b`）上跑同一条 `:app:jvmTest`
+  「等 B 收到 patch.diff 并传完」超时。**本次在完全未改动的 main（`e9610a8b`）上跑同一条 `:app:jvmTest`
   复现：同样 1321/1、同一测试、同一超时**（本机另有其它 agent 的 Gradle/Kotlin daemon 竞争）；
   在本工作树单跑该测试类（`:app:jvmTest --tests …`）**独立全绿**。符合 AGENTS §2.7-6「观测预算不是断言、
   全量串行时握手变慢」的形态，与改名无关。未刷基线、未放宽断言、未改观测预算。

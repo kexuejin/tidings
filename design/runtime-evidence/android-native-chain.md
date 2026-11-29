@@ -5,7 +5,7 @@
 > `app`/`androidApp` 的 native 打包任务、`jni-glue/`）。本文作为**历史读数**保留，叙述的事实
 > 不改写；当前口径见 `rust-strip-step3b-remaining-crates.md` §7。
 
-> 工作树 `refactor/ra-orch`，起点 HEAD `f963cc56`（桌面 native 打包已完成的那条）。
+> 工作树 `refactor/ra-orch`，起点 HEAD `01a2b572`（桌面 native 打包已完成的那条）。
 > 口径：**真跑读数 + 源码证据 + 诚实边界**，文字入库、截图不入库；
 > 本机绝对路径只以 `<sdk>/<ndk>` 占位，个人路径不入库。
 
@@ -176,7 +176,7 @@ BUILD SUCCESSFUL
   |---|---|---|
   | `:core:jvmTest` 的 `DeviceTrustPolicyStoreTest`(4) / `SecretlessPairingAdmissionTest`(6) | 本机未设 `TENON_LUCIOLA_NATIVE`，JNA `NativeLibrary.java:325` 初始化失败；这些用例没调 `LuciolaNativeGuard.assumeAvailable()`，是既有守卫覆盖缺口 | 设上 0.11.0 macos dylib 目录后重跑这三类 → **BUILD SUCCESSFUL in 9s，0 失败** |
   | `:core:jvmTest` 的 `LinkK1Test.thePhoneOpensALinkAndTheHostDownlinksTextOverIt` | 同上重跑后通过，属异步用例在全量串行下的偶发读数 | 同上重跑 0 失败 |
-  | `:desktopApp:test` 的 `LuciolaNativeDirResolutionTest.everyCriticalFragmentIsRemovalSensitive` | 起点 HEAD `f963cc56` 原样失败（见 `design/runtime-evidence/desktop-jni-native-packaging.md` §4），与本批无关 | 本批 0 行改动其守卫 |
+  | `:desktopApp:test` 的 `LuciolaNativeDirResolutionTest.everyCriticalFragmentIsRemovalSensitive` | 起点 HEAD `01a2b572` 原样失败（见 `design/runtime-evidence/desktop-jni-native-packaging.md` §4），与本批无关 | 本批 0 行改动其守卫 |
 
 ## 7. 诚实边界
 

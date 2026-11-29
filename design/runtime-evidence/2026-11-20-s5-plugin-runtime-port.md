@@ -1,6 +1,6 @@
 # S5 · 移植 luciola-relay Rust 插件系统 + MessageSeam · 2026-11-20
 
-> 分支 `refactor/s5-plugins`，基于含 S0/S8/S-base/S1/S2/S3/S4 的主线 `edb28368`。
+> 分支 `refactor/s5-plugins`，基于含 S0/S8/S-base/S1/S2/S3/S4 的主线 `00757822`。
 > 参考（只读）：luciola-relay 仓库的 `apps/desktop/src-tauri/src/plugins/`
 > `{mod,worker,seams,package}.rs` 与 `docs/specs/v0.4-upgrade-spec.md §4`；
 > 核查证据 `docs/plans/2026-11-20-desktop-plugin-reuse.md` /

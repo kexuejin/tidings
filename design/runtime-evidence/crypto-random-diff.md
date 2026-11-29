@@ -1,6 +1,6 @@
 # crypto 大规模随机差分测试（未录制输入上 Kotlin 权威 vs Rust 逐字节一致）
 
-> 工作树：`refactor/ra-orch`，基线 `f963cc56`。依据：AGENTS §1 三处同源 / §2.7-3（缺输入=
+> 工作树：`refactor/ra-orch`，基线 `01a2b572`。依据：AGENTS §1 三处同源 / §2.7-3（缺输入=
 > 没验到）/ §4（反向验证）/ rust-anything skill「It can only catch what the recording covers」。
 > 证据口径：文字入库、截图不入库。本条只加门禁与取证工具，**未改权威切换代码或开关默认值**。
 

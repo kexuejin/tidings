@@ -1,6 +1,6 @@
 # 删除 composeApp 底导「看板」tab —— 代码批证据
 
-工作树：`.agents/worktrees/refactor/ra-orch`（分支 `refactor/ra-orch`，起点 `e64bd226`，与 main 同 HEAD）。
+工作树：`.agents/worktrees/refactor/ra-orch`（分支 `refactor/ra-orch`，起点 `46dd5979`，与 main 同 HEAD）。
 未新建 worktree、未合并 main、未推送。用户裁决「连看板 tab 一起删」。
 
 ## 1. 删除清单（逐个核实后操作）
@@ -47,7 +47,7 @@
 ## 4. 两屏共用组件的退化（用户裁决 A：保守）
 
 核实结果：这些组件注释里的「两屏」指**桌面工作区看板 `AgentWorkspaceBoard`**，
-不是本次删除的手机底导 BoardPane；该桌面看板早在 `f48c4acb`（Batch A1）已删除，
+不是本次删除的手机底导 BoardPane；该桌面看板早在 `1b6a2785`（Batch A1）已删除，
 `InboxUnitRow` / `UnassignedSessionsRow` / `WorkspaceUnitCard` 全树 0 调用点，
 `showActiveSession` 没有任何传 `false` 的调用者 —— 是为已消失的清单页保留的死参数。
 
@@ -86,7 +86,7 @@
   及全部契约/量具自检。
   - **baseline red（如实标注）**：`:designDupFrameGate` 报「0 张参考图：
     `androidApp/src/screenshotTestDebug/reference` 下没有任何 PNG」。在**未改动的干净检出**
-    （同一 `e64bd226`）单跑该门禁同样红，确认是基线缺失输入，不是本批引入；未补图、未刷基线。
+    （同一 `46dd5979`）单跑该门禁同样红，确认是基线缺失输入，不是本批引入；未补图、未刷基线。
   - **诚实 SKIP**：`:designDpDebtGate` 因台账产物不存在而 SKIP 并打印「不是通过」。
   - `designIconGate` / `designConvergeGate` 有「设计源 sha 变化」警示但判 OK；该 sha 变化非本批产生。
 - `python3 tools/unused-imports.py --check`：初次抓出 `agent_detail_ws_session_count` 的悬挂

@@ -1,7 +1,7 @@
 # Bot 化第二步 · 真 LLM driver 进程外插件单轮 spike
 
 - 日期：2026-11-22
-- 工作树：`refactor/ra-orch` @ `6a97b43c`（第一步「统一 manifest schema」之后）
+- 工作树：`refactor/ra-orch` @ `f47b641a`（第一步「统一 manifest schema」之后）
 - 结论：**证实**——真 LLM 能在这个插件宿主里跑通一个完整单轮；不是 echo 回声桩的推论。
   插件是**真 python 子进程**，由生产 `PluginHost` 用真实 ProcessBuilder 拉起，派单走生产
   `ControlPlanePluginGateway` 的唯一入口 `/v1/plugin/task`，事件经生产 `ExternalPluginDriver`

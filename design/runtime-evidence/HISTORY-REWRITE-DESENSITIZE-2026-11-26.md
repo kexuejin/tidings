@@ -12,7 +12,7 @@
 2. **callback 先在临时仓验证**（§7.4-1 教训）：`--blob-callback` 写成函数体（不是函数定义）、`--message-callback` 写 `return message.replace(...)`——临时仓实测 blob 与 message 都被替换、0 残留，才动真仓。
 3. **旧 filter-repo 状态**：发现 11-14 隐私重写留下的 `.git/filter-repo/`（含 `already_ran`，导致本次被误判为"续跑"而 EOFError）。移到 `/Volumes/Work/source/backup/filter-repo-state-20261114-20261126-064842`（未删除）。
 4. **执行重写**：`git filter-repo --force --blob-callback ... --message-callback ...` → "New history written / Repacking / Rewrote the stash / Completely finished"。
-5. **重写结果**：HEAD `3d582283 → 5375cc2a`，commits 396→395（1 个空提交被清理），commit-map 1882 条、**387 个 SHA 真正变化**，remote 被删（已重新 add origin，未 fetch/push）。
+5. **重写结果**：HEAD `3d582283 → 4179c233`，commits 396→395（1 个空提交被清理），commit-map 1882 条、**387 个 SHA 真正变化**，remote 被删（已重新 add origin，未 fetch/push）。
 6. **短 SHA 重映射**（§7.4-4）：文档中引用变化 SHA 的 **26 处 / 7 文件**按 commit-map 的 old→new 8 位前缀精确替换，残留 0。严格独立 hex 判据——sha256 文件指纹、原型 sha、tree hash、idempotencyKey 等非 commit 值**未动**（避免误替换，抽取样本核实过）。
 7. **内容变化 ⇒ 重跑验证**（§7.4-3）：门禁 7 项 BUILD SUCCESSFUL；agentNode:test 736 tests / 1 failed / 1 skipped（AgyAuthProbe 本机装 agy 基线红，非重写回归）；app:jvmTest 同批跑。序列号全历史 `git log -S` 0 命中。
 8. **不 push**（用户指示）：origin/main 远程跟踪 ref 不存在（filter-repo 删了，未 fetch），本地领先计数待 fetch 后确认；旧 bundle 保底。

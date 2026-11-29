@@ -1,6 +1,6 @@
 # S-base 能力边界守卫（platformBoundaryGate）证据
 
-> task-23，分支 `refactor/base-boundary`（基于主线 `edb28368`）。
+> task-23，分支 `refactor/base-boundary`（基于主线 `00757822`）。
 > 设计依据：`FINAL-PLAN §1` 能力边界裁决 / `§5` 明确不做第一条 / `AGENTS §4` 源码级守卫纪律。
 > 裁决原文：**我们只做基础能力，super-agent（ds-bot/grok-bot/lobehub 式）一律做插件，不进核心。**
 

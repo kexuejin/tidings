@@ -1,6 +1,6 @@
 # N4b-1 桌面 UI：主题 token + 会话列表 + 聊天主流程 · 2026-11-20
 
-> 分支 `refactor/n4b-ui`，基于含 N4a 的主线 `2bd1e7af`。task-34 rev2。
+> 分支 `refactor/n4b-ui`，基于含 N4a 的主线 `953750a7`。task-34 rev2。
 > 设计依据 `docs/plans/N4B-UI-DESIGN.md`（先读全文）。证据口径：文字入库、**截图不入库**。
 
 ## 0. 结论

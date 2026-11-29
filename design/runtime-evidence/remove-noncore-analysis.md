@@ -4,7 +4,7 @@
 > 真要移除，必须按 §5 分批策略逐批**真跑编译/测试/门禁**验证；**B 类需先建 bot 通道替代，
 > C 类需用户口径**，不得按本文直接开删。
 >
-> 基准：工作树 `refactor/ra-orch` @ `f48c4acb`（与 main 同步；本工作树
+> 基准：工作树 `refactor/ra-orch` @ `1b6a2785`（与 main 同步；本工作树
 > `git rev-list --count HEAD` = 259，任务书「213 提交」的统计口径不同，不影响结论）。未跟踪文件
 > `app/src/commonMain/kotlin/com/kapp/tenon/domain/PluginCatalog.kt`（112 行，另一任务在用）
 > **未读、未改、未 git add**。

@@ -5,7 +5,7 @@
 > `nativeShadowClearGate` / `native-shadow-dualrun.py` 等），生产入口改为纯 Kotlin 权威。
 > 本文作为**历史读数**保留，叙述的事实不改写；当前口径见 `rust-strip-step3b-remaining-crates.md` §8。
 
-> 分支 `refactor/ra-orch`，工作树基线 `fdaa14ea`。
+> 分支 `refactor/ra-orch`，工作树基线 `529174a5`。
 > 依据：`docs/plans/PHASE1-TARGET1-EXECUTION.md` §3 步骤 B/C、AGENTS §2.2 / §2.7-3 / §3、
 > task-59 承重墙证据 `protocol-parity-gate.md`。证据口径：文字入库、截图不入库。
 

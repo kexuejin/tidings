@@ -2,7 +2,7 @@
 
 > 范围：仅修 `agentNode` review §2 P1-1（Debug token 路径错配）与 P1-2（多份台账落 Release 目录），
 > 对应 AGENTS §2.9「默认保护正式环境数据」硬纪律。
-> 工作树：`refactor/ra-orch` @ `5ff847b0`（与 main 同步），未新建 worktree、未合并 main。
+> 工作树：`refactor/ra-orch` @ `9e5d9a5d`（与 main 同步），未新建 worktree、未合并 main。
 > 不改 bot 桥 / agent-contract 契约 / 判据层 Rust-Tauri 栈 / 大脑已清路由 / 生产 decider。
 
 ## 1. 根因与证据链

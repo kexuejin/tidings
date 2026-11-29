@@ -1,6 +1,6 @@
 # task-53 UX-FAIL 修复证据（真实交互复验，2026-11-21）
 
-> 实现人：`reviewer-ux`（本轮 FAIL 的发现者）。基线：`5976837f`（含 A3 + task-52）。
+> 实现人：`reviewer-ux`（本轮 FAIL 的发现者）。基线：`24c1e1cc`（含 A3 + task-52）。
 > 只改 `desktop-native/ui/src/` 四个文件；Rust / native.rs 未碰（发送落库归 task-51）。
 > 真机 binary：`/private/tmp/ux-fix-target/debug/uxfix-tenon`（由 `tenon-desktop-native` 复制改名，
 > 避免并行 agent 的 `pkill -f tenon-desktop-native` 误伤；已与 s0-builder 协调）。

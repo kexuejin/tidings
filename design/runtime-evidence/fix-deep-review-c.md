@@ -1,7 +1,7 @@
 # 第三轮 review 批4–6 全量修复证据（fix-deep-review-c）
 
 来源：`design/runtime-evidence/DEEP-REVIEW-2026-11-25C.md` §3 的四路问题（控制面 / 自动化 / 悬空断链 / 量具健康）。
-工作树：复用 `refactor/ra-orch`，基线 `41649ca2`（与 main 同步）；**不新建 worktree、不合并 main、不 push**。
+工作树：复用 `refactor/ra-orch`，基线 `d25cc725`（与 main 同步）；**不新建 worktree、不合并 main、不 push**。
 纪律：一件独立绿提交；逐项反向钉（旧行为放回 → 红 → 恢复 → 绿）；fail-closed、不造假绿、不刷无关基线；
 不动 bot 身份 / wire key / 取值域 / 判据层 Rust 逻辑（唯一例外是任务明确允许的三条路由清单）/ 生产 decider；
 不改写 `design/runtime-evidence/` 历史证据（§6）。
@@ -31,8 +31,8 @@
 ## 1 · 控制面五项（批4，索引 + 反向读数）
 
 细节见 `fix-control-plane-p1.md`（该证据里的 SHA 是重整前旧号，现行工作树 SHA 为：
-`41649ca2` hook 注入池 / `41649ca2` port 白名单 / `41649ca2` 超时取消 /
-`41649ca2` 受控写身份 / `41649ca2` 台账有界；根因、修法、潜伏口径以证据文件为准）。
+`d25cc725` hook 注入池 / `d25cc725` port 白名单 / `d25cc725` 超时取消 /
+`d25cc725` 受控写身份 / `d25cc725` 台账有界；根因、修法、潜伏口径以证据文件为准）。
 
 | 项 | 根因 | 反向读数（实测） |
 |---|---|---|
@@ -47,8 +47,8 @@
 ## 2 · 自动化六件（批5，索引 + 反向读数）
 
 细节见 `fix-automation-p1.md`、`fix-automation-silent-loss.md`（现行工作树 SHA：
-`41649ca2` timezone / `41649ca2` 写失败回滚 / `41649ca2` UI 单飞 / `41649ca2` tick /
-`41649ca2` 目录 fsync / `41649ca2` read-fail 重试）。六件真修 + 第七件核实已覆盖：
+`d25cc725` timezone / `d25cc725` 写失败回滚 / `d25cc725` UI 单飞 / `d25cc725` tick /
+`d25cc725` 目录 fsync / `d25cc725` read-fail 重试）。六件真修 + 第七件核实已覆盖：
 timezone 死数据（NY/SH 差 12h）、写失败内存回滚、UI 保存/runNow 单飞、tick 同一 now + 失败退避、
 rename 后父目录 fsync、read-fail 后重试重建 store；convId 校验在批1已做，只核实未重做。
 每件都做了「旧实现放回 → 红 → 恢复 → 绿」，反向断言与实际报错写在该证据 §1–§7。
@@ -142,7 +142,7 @@ CSS `.tag.team` / `.tag.team.run` / `.trow` / `.tav`。
 | `DriverAuthUi:6-9` | 「工位端口」 | 员工登记页与设置页 |
 | `RelayController` KDoc | `agent:<self>:assistant` | 宿主可解析的 bot 身份（三段形态，见 BotSenderId） |
 | `ACCEPTANCE:1251` | `CognitiveFlow.allowsTool` | 派单侧注入的只读工具白名单纯函数 |
-| `DesktopMinimalHosting:56`（sweep 额外发现） | `TeamExecutionPort`（`d02a8c6a` 已删） | `HostDirectoryPort / AccessChannelPort`（两个 live 缝） |
+| `DesktopMinimalHosting:56`（sweep 额外发现） | `TeamExecutionPort`（`e416f453` 已删） | `HostDirectoryPort / AccessChannelPort`（两个 live 缝） |
 
 `RosterWriteTier` 的「agent 写编制授权」KDoc 随 §3.1 整文件退场，无残留。
 `ACCEPTANCE` 是协议事实文档，按 §6 只改当前事实；**§5i 的 2026-11-09 补记、真机读数一字未改**。
@@ -178,14 +178,14 @@ Kotlin 侧工具面已在批2/批5删除。**只摘清单，不改 `known_route`
 
 ### 3.7 量具 P1（P1-1 证据失真 / P1-2 文本钉）
 
-**① `d02a8c6a` 证据失真澄清（不改历史 commit）**：
-该 commit 说「0 added, 0 changed」是对的，但**它把先行 commit `67e18f1c` 的吸收没在理由里说**。
-`67e18f1c` 已把 automation 两屏（`m-set-automation` / `d-set-automation`）的 **9 组键**写进基线
-（rowCount 73→75，sig keys 387→396）；`d02a8c6a` 的父 `d02a8c6a` 已含这 9 键，所以从父到该 commit
+**① `e416f453` 证据失真澄清（不改历史 commit）**：
+该 commit 说「0 added, 0 changed」是对的，但**它把先行 commit `c8da51f5` 的吸收没在理由里说**。
+`c8da51f5` 已把 automation 两屏（`m-set-automation` / `d-set-automation`）的 **9 组键**写进基线
+（rowCount 73→75，sig keys 387→396）；`e416f453` 的父 `e416f453` 已含这 9 键，所以从父到该 commit
 的逐键 diff 确实是 -5/+0/~0（5 个 `m-home-team-folder-open|*` 键删除）。
-按 **commit message 复核**（`67e18f1c` → `d02a8c6a`）会看到 +9 而觉得「0 added」失实：
+按 **commit message 复核**（`c8da51f5` → `e416f453`）会看到 +9 而觉得「0 added」失实：
 two different diffs / both true。本文件记清：**9 键是新覆盖、不是放宽**；
-`d02a8c6a` 的 reason 未提先行吸收属措辞不全，**历史 commit 与历史证据不改写**（§6）。
+`e416f453` 的 reason 未提先行吸收属措辞不全，**历史 commit 与历史证据不改写**（§6）。
 
 **② `UnusedImportsGateGuardTest:20-33` 文本钉 → 行为探针**：
 原两条只读 `tools/unused-imports.py` 源码字符串，工具被改成无条件 `return 0` 仍绿。
@@ -260,7 +260,7 @@ two different diffs / both true。本文件记清：**9 键是新覆盖、不是
 ### 4.4 提交后自检（§7.0 推送前四条，工作树内预演）
 
 - ① 增量身份噪声过滤：本工作树 `origin/main` 比 `HEAD` 落后 350 提交（本轮**未 push、未 merge main**），
-  所以按本批实际增量 `git diff 41649ca2..HEAD`（8 条提交）跑 §7.0 的同一条过滤器
+  所以按本批实际增量 `git diff d25cc725..HEAD`（8 条提交）跑 §7.0 的同一条过滤器
   （匹配 12 位以上大写字母数字串、`/Users/` 小写开头路径、`/Volumes/` 路径、家网段 `192.168` 与 `2408` 开头地址）
   → **0 行**（无序列号 / 家网段 / 私人路径 / 真 nodeId）。若按 `origin/main..HEAD` 跑会有 4575 行历史噪声，
   那是全树既有形态，不是本批引入，按 §7.0 的「噪声过滤器、逐条过眼」口径不据此下结论。
@@ -280,8 +280,8 @@ two different diffs / both true。本文件记清：**9 键是新覆盖、不是
    身份来源（共享 token 无 pluginId）属协议契约改动、本轮不授权，不冒充已 fail-closed。
 3. **潜伏修复**（批5）：autoFire 生产默认 false、宿主从不打开，退避/tick 修复当前不生效；
    本批不打开自动触发。目录 fsync 只源码层钉 + 本机 JVM 能力实测，未做掉电实验。
-4. **`d02a8c6a` 证据失真已澄清但不改写历史**：9 键来自先行 `67e18f1c` 的新覆盖（非放宽），
-   `d02a8c6a` 自身 -5/+0/~0 属实，理由未提先行吸收属措辞不全；历史 commit/证据按 §6 不改写。
+4. **`e416f453` 证据失真已澄清但不改写历史**：9 键来自先行 `c8da51f5` 的新覆盖（非放宽），
+   `e416f453` 自身 -5/+0/~0 属实，理由未提先行吸收属措辞不全；历史 commit/证据按 §6 不改写。
 5. **量具边界**：`staleCommentRefGate` 不覆盖裸符号名、UI 文案无字面量测试钉——
    批6 用全仓零命中与 grep 读数验证，不假装门禁能自动抓这两类。
 6. **基线红如实**：luciola dylib（core 10 条）/ AgyAuthProbe（环境依赖，本轮全量在树上未复现）/

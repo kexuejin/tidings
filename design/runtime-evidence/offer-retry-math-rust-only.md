@@ -31,7 +31,7 @@
 
 | 项 | 读数 |
 |---|---|
-| 工作树 | `refactor/ra-orch` @ `e5cc12d3`（复用，未新建 worktree；本轮改动已提交） |
+| 工作树 | `refactor/ra-orch` @ `4564f69f`（复用，未新建 worktree；本轮改动已提交） |
 | 工具链 | rustc/cargo `1.100.0`、rust-anything `2.1.0`、kotlinc `2.4.21` |
 | rust-anything 副本仓 | `/private/tmp/offer-retry-probe`（最小干净副本：常量 + 两纯函数原样 + 无损 String carrier） |
 | cargo target | host `/private/tmp/tenon-rust-target`；iOS sim `/private/tmp/tt-cabi-target`（复用已有 sim target，只编 `aarch64-apple-ios-sim`，**未编 device**） |
@@ -104,7 +104,7 @@
 ## 6. 预先存在的门禁失败（与本轮无关，如实记录）
 
 - `:protocolParityGate` / `:protocolParityGateSelfTest` 在**未改动的同 HEAD 工作树**
-  （`refactor/im-agent-decouple` @ `e5cc12d3`）上同样失败，根因是其内部嵌套 Gradle 在插件解析阶段报
+  （`refactor/im-agent-decouple` @ `4564f69f`）上同样失败，根因是其内部嵌套 Gradle 在插件解析阶段报
   `Cannot invoke "org.gradle.cache.FileLock.writeFile…" because DefaultCacheCoordinator… is null`，
   属本机 Gradle 缓存/环境故障，不是对拍差异；本轮未放宽该门禁、未删用例。
 - 首次全量门禁末尾还出现 Gradle 写 `last-build.bin` 失败；源于本机 `TMPDIR` 指向源码盘，

@@ -1,6 +1,6 @@
 # N3 · 平台网络 IO + 周期 tick（luciola NetworkDetector）· 2026-11-20
 
-> 分支 `refactor/n3-platform-io`，基于含 N2 的主线 `4f6986d3`。task-31 rev2。
+> 分支 `refactor/n3-platform-io`，基于含 N2 的主线 `98bf4de4`。task-31 rev2。
 > 依据 B2 调用矩阵热点（DesktopPlatformKt 地址枚举 12/10/9 帧、NetworkMonitor.pollLoop 3 帧）、
 > `DESKTOP-NATIVE-PLAN.md v2` N3。证据口径：文字入库、截图不入库；真实地址只留 sha256-12 指纹。
 

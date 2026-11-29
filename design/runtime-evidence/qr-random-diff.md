@@ -1,6 +1,6 @@
 # QR 编码随机差分测试（未录制输入上 Kotlin 生产 QrEncoder vs Rust oracle 逐字节一致）
 
-> 工作树：`refactor/ra-orch`，基线 `267855cb`。依据：AGENTS §1 三处同源 / §2.7-3（缺输入=
+> 工作树：`refactor/ra-orch`，基线 `af238e4d`。依据：AGENTS §1 三处同源 / §2.7-3（缺输入=
 > 没验到）/ §4（反向验证）/ `dual-impl-parity-gate` skill 五层门禁配方。
 > 证据口径：文字入库、截图不入库。本条只加取证工具与门禁，**未改生产代码、未动权威开关默认值、
 > 未接 bridge、未刷基线、未改既有门禁数字**。这是 IM 核心编解码最后一块未录制输入覆盖

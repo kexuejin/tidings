@@ -1,6 +1,6 @@
 # 全量修复 · 批5：composeApp P1 两条（证据与读数）
 
-> 基线：`refactor/ra-orch` @ `27261463`（与 main 同步，批1–4 已完成）。本批不新建 worktree、不合并 main。
+> 基线：`refactor/ra-orch` @ `8269897e`（与 main 同步，批1–4 已完成）。本批不新建 worktree、不合并 main。
 > 依据：`design/runtime-evidence/IM-DEEP-REVIEW-2026-11-24B.md` §2 composeApp P1-1 / P1-2。
 > 纪律：**先补能区分对错的测试（当前 bug 下红）→ 修 → 反向验证（回退→红）**，全程 fail-closed。
 

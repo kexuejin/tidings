@@ -1,6 +1,6 @@
 # S11 · Kotlin 后端退场攻坚：A 类迁移 + B 类评估 + C 类重归类 + 内存复测 · 2026-11-20
 
-> 分支 `refactor/s11-final-migration`，基于含 S0–S6 的主线 `edb28368`。
+> 分支 `refactor/s11-final-migration`，基于含 S0–S6 的主线 `00757822`。
 > 依据 task-25 rev3、S6 台账 `tools/migration-coverage-ledger.json` 与
 > `design/runtime-evidence/2026-11-20-s6-mixed-closeout.md`。证据口径：文字入库、截图不入库。
 

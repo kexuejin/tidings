@@ -3,7 +3,7 @@
 > 用户裁决「全清，连协议字段（最彻底）」。本文只覆盖 **`:composeApp` / `:agentNode` /
 > `:androidApp` 截图夹具 + 原型 / 台账 / 逐键基线 + 本证据**；`core` 协议层见
 > `team-folder-removed-protocol.md`，`:app` 域层见 `team-folder-removed-domain.md`。
-> 工作树 `refactor/ra-orch`，起点 HEAD `d02a8c6a`（与 `main` 同步），未新建 worktree、未合并 main。
+> 工作树 `refactor/ra-orch`，起点 HEAD `e416f453`（与 `main` 同步），未新建 worktree、未合并 main。
 > 本序列处于 §7.2 的不可编译中间态终点：**只有本批末尾全仓编译恢复**。
 
 ## 1. 整文件删除（逐个核实为 team 专属）

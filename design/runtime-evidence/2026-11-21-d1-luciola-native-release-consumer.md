@@ -1,6 +1,6 @@
 # D1 消费端：从 luciola 发布资产取桌面 native 库
 
-> task-50（B 部分），teahouse worktree `refactor/d1-consumer`（基于 `5976837f`）。
+> task-50（B 部分），teahouse worktree `refactor/d1-consumer`（基于 `24c1e1cc`）。
 > 另一仓库的发布流水线改动在 luciola worktree `desktop-native-release`（commit `d4a2fba`）。
 > 根因：luciola 的 JVM/KMP 发布只产 Android `.so`，桌面 dylib 从未是发布构件；
 > 本地自建 debug dylib 只是权宜，不是解法。

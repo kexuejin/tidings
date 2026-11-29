@@ -1,7 +1,7 @@
 # 批3·P1-4 修复证据：PluginInstaller 的递归删除改走 NOFOLLOW 安全遍历
 
 > 来源：`design/runtime-evidence/DEEP-REVIEW-2026-11-25C.md` §3「P1-4【血泪禁令】`PluginInstaller.kt:70/84/96` 三处 `deleteRecursively()`，已亲自核实」。
-> 工作树：`refactor/ra-orch` @ e64bd226（与 main 同步），未新建 worktree、未合并 main。本次改动只碰 PluginInstaller、它的测试、本证据。
+> 工作树：`refactor/ra-orch` @ 46dd5979（与 main 同步），未新建 worktree、未合并 main。本次改动只碰 PluginInstaller、它的测试、本证据。
 
 ## 1. 三处根因（逐条）
 
@@ -38,7 +38,7 @@
 
 ## 4. 诚实边界（未修 / 读不到的部分）
 
-- **基线红**：默认 PATH 下 `:agentNode:test` 有 1 条既存失败——`AgyAuthProbeTest.missingAgyFallsBackToBareNameAndStartFailureIsUnknown`（期望 `UNKNOWN`、实得 `AUTHENTICATED`）。该用例把裸名 `agy` 交给真实 PATH，而本机用户级 bin 目录装了 `agy`。在未改动的 `main` @ e64bd226 单独跑同一条同样红，与本次改动无关；按「基线红如实标注」保留，未修改该用例或环境配置。第 3 节的 715/0/1 全绿读数是在**从 PATH 中移除本机用户级 bin 目录**后取得，环境差异已在此写明，不冒充默认环境全绿。
+- **基线红**：默认 PATH 下 `:agentNode:test` 有 1 条既存失败——`AgyAuthProbeTest.missingAgyFallsBackToBareNameAndStartFailureIsUnknown`（期望 `UNKNOWN`、实得 `AUTHENTICATED`）。该用例把裸名 `agy` 交给真实 PATH，而本机用户级 bin 目录装了 `agy`。在未改动的 `main` @ 46dd5979 单独跑同一条同样红，与本次改动无关；按「基线红如实标注」保留，未修改该用例或环境配置。第 3 节的 715/0/1 全绿读数是在**从 PATH 中移除本机用户级 bin 目录**后取得，环境差异已在此写明，不冒充默认环境全绿。
 - **`:84` 的直接注入限制**：`tempExtractDir` 由 `File.createTempFile` 在系统临时目录随机生成，测试无法在解压前放入软链；当前 `safeExtractZip` 也只写普通文件（ZIP 条目不会变成软链）。因此该处不是「测试里真的塞了软链再触发 finally」，而是「finally 与其它两处共用同一 helper + helper 被直接反向钉 + 源码守卫钉住三处调用点」。不把间接覆盖说成直接覆盖。
 - **未越界**：未改 bot 身份 / wire key / 判据层 Rust / 生产 decider / 其它 P1；未改 `WorktreeSandboxExecutor` 及其测试；未合并 main；无新依赖。
 - **兼容性**：只替换删除实现，不改变安装/卸载的结果形状或 `PluginInstallResult` 的字段；旧插件目录里的正常文件与目录照常删除，含软链时行为由「跟着删宿主」变为「只删链接本体」。

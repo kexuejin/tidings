@@ -11,12 +11,12 @@
 
 ## 0. 工作树标识的一处不一致（如实标注）
 
-任务书写「工作树复用 ra-orch（HEAD `f963cc56`）」，但实测：
+任务书写「工作树复用 ra-orch（HEAD `01a2b572`）」，但实测：
 
 | 工作树 | HEAD | 树哈希 |
 |---|---|---|
 | `refactor/ra-orch` | `1219b115` | `c58015c7…` |
-| `refactor/im-agent-decouple` | `f963cc56` | `c58015c7…` |
+| `refactor/im-agent-decouple` | `01a2b572` | `c58015c7…` |
 
 两棵树的 **tree hash 完全相同**（`c58015c77797d34f97cb6a7d01b643b2eb05bbef`），即字节级同一份代码；差异只在分支名与提交元数据。
 按任务书指定的**工作树名 `ra-orch`** 落地（该树 status 干净、前三批均在此完成）。`im-agent-decouple` 另有一个与本任务无关的未跟踪 `rust/lan-address-rs/`，未触碰。

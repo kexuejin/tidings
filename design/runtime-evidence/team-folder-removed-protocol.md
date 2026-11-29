@@ -2,7 +2,7 @@
 
 > 裁决：用户明确「没用、全清」，并选定「全清，连协议字段（最彻底）」；接受两端同版本发布口径。
 > 本文只覆盖 **core 协议层 + core 测试 + 本证据**。`app` / `composeApp` / `agentNode` 等属批 2/3，
-> 本批没有改动它们（工作树 `refactor/ra-orch`，HEAD `d2ea5b82`，与 `main` 同步，未新建 worktree、未合并 main）。
+> 本批没有改动它们（工作树 `refactor/ra-orch`，HEAD `4a481d29`，与 `main` 同步，未新建 worktree、未合并 main）。
 
 ## 1. 三个关键核实题（先答后动手）
 

@@ -1,6 +1,6 @@
 # P2 第二个影子增量：`AutoMergeRiskClassifier.classify` 的进程外对拍验证（不接生产）
 
-> worktree `refactor/ra-orch`（起点 HEAD `d375a00a`），复用既定工作树、未新建 worktree。
+> worktree `refactor/ra-orch`（起点 HEAD `22923933`），复用既定工作树、未新建 worktree。
 > 本轮只加一条**影子对账受控路径**：`classifyWithPluginShadow` 包装函数 + 一个进程外 Python
 > 插件 + 一道对拍门禁。生产调用链 `AutoMergeGate.kt` → `AutoMergeRiskClassifier.classify`
 > 一行未改、未接、未下线；开关默认关闭。这是影子验证，不是上线切换。

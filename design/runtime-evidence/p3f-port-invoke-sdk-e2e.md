@@ -1,6 +1,6 @@
 # P3-FOUNDATION port-invoke sidecar SDK + 端到端真实往返对拍 · 真跑证据 · 2026-11-23
 
-> 工作树 `refactor/ra-orch`（起点 HEAD `d375a00a`；复用 ra-orch，未新建 worktree、未动 main、
+> 工作树 `refactor/ra-orch`（起点 HEAD `22923933`；复用 ra-orch，未新建 worktree、未动 main、
 > 未下线原路径、未开生产开关）。任务：把已交付的 port-invoke 契约与宿主路由补上**共享 Python
 > SDK** 与**端到端真实往返对拍**，并用反向注入逐条证明 fail-closed 不是假绿。
 
@@ -109,7 +109,7 @@
 |---|---|
 | `./gradlew :agentNode:test --tests ...PortInvokeE2ETest` | **6 tests / 0 failed / 0 errors / 0 skipped** |
 | `./gradlew :agentNode:test` | **830 tests / 1 failed / 1 skipped**；唯一红是 `AgyAuthProbeTest.missingAgyFallsBackToBareNameAndStartFailureIsUnknown`，**与基线同读数** |
-| 同一条失败用例在**干净的同 HEAD `d375a00a` 工作树**（`refactor/im-agent-decouple`，未含本次改动）单跑 | **同样红**（`15 tests completed, 1 failed`；`AgyAuthProbeTest.kt:202`）；`which agy` 返回本机一个已登录的可执行文件（该用例假设未安装）→ **pre-existing 环境依赖红，非本次回退**；未放宽断言、未改该用例 |
+| 同一条失败用例在**干净的同 HEAD `22923933` 工作树**（`refactor/im-agent-decouple`，未含本次改动）单跑 | **同样红**（`15 tests completed, 1 failed`；`AgyAuthProbeTest.kt:202`）；`which agy` 返回本机一个已登录的可执行文件（该用例假设未安装）→ **pre-existing 环境依赖红，非本次回退**；未放宽断言、未改该用例 |
 | `./gradlew :pluginPortInvokeGate :pluginPortInvokeGateSelfTest :pluginManifestDriverRefGate :pluginManifestSelfTest :cjkLiteralGate :constructionTraceGate :staleCommentRefGate :envDependentTestGate --continue` | `BUILD SUCCESSFUL`（8/8 绿；CJK 90=90 持平，注释门禁 0 命中，环境依赖测试 A/B 类 0） |
 | `python3 tools/plugin-manifest-gate.py --check --root .` | OK：`扫描 11 份 manifest（4 份声明 provider）… manifest 无第二份驱动定义`（含新增的 `ports` 白名单） |
 | `python3 tools/plugin-manifest-gate.py --self-test` | 全过，含新增正向钉子 `port-invoke 端口白名单引用`；反向注入逐条报红 |

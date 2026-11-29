@@ -7,8 +7,8 @@
 ## 基线与范围
 
 - 工作树：`refactor/ra-orch`；开工 HEAD `4ab5a6e0`（含阶段 A 三分支 reducer spike 与其证据）。
-- 任务书称「基于主线 `033f2b13`」；实测 `git merge-base --is-ancestor 033f2b13 HEAD` 为否，
-  共同祖先是 `626e1650`，`033f2b13` 在兄弟分支上（与本仓阶段 A 证据记录的同型偏差）。
+- 任务书称「基于主线 `b7991e38`」；实测 `git merge-base --is-ancestor b7991e38 HEAD` 为否，
+  共同祖先是 `7cc54588`，`b7991e38` 在兄弟分支上（与本仓阶段 A 证据记录的同型偏差）。
   本文按真实 HEAD 记录，不冒称基线。
 - 提交：crate 落位 `22b3a91f`；JNI + 宿主对拍 `74984a92`；iOS C ABI `ec9088c9`。
 - 阶段 A 证据 §1 明说它只做 abort / steer / new 三分支，CognitiveFlow 讨论分诊（分支 5）

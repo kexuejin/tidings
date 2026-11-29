@@ -1,6 +1,6 @@
 # RelayCoreState 并发护栏修复（review 批次 1，2026-11-24）
 
-> 基线：`refactor/ra-orch` @ `5ff847b0`（与 main 同步，未新建 worktree、未合并 main）。
+> 基线：`refactor/ra-orch` @ `9e5d9a5d`（与 main 同步，未新建 worktree、未合并 main）。
 > 依据：`design/runtime-evidence/CORE-CODE-REVIEW-2026-11-24.md` §2 app 段 P1-1~4。
 > 范围：只改 app 模块的四条并发护栏 + 并发回归测试 + 本证据。未动协议 / 传输 / 存储 schema /
 > UI / bot 桥 / agentNode / 编排已清路由。
@@ -120,7 +120,7 @@
 `:desktopApp:verifyLuciolaNative` 85/0 MATCH 后才用）重跑的读数：3/3 仍红，但失败已换成
 1 条 `:app:jvmTest` 的 `OfflinePatchBundleTest.thePatchTravelsOverTheP2pFileChannelAndLandsByteForByte`：
 `等了 30000ms 仍未发生：B 收到 patch.diff 并传完`（1319 tests completed, 1 failed）。
-**在干净 HEAD `5ff847b0` 的主检出上单跑同一条，得到逐字相同的超时读数** —— 该失败是既有问题，
+**在干净 HEAD `9e5d9a5d` 的主检出上单跑同一条，得到逐字相同的超时读数** —— 该失败是既有问题，
 与本次 app 并发护栏改动无关。没有放宽/跳过这条断言，也不拿未校验 dylib 补绿。
 
 新增的四条并发用例本身连跑 3 轮（`:app:jvmTest --tests '*RelayCoreStateConcurrencyFixTest*'

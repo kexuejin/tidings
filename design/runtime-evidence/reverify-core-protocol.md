@@ -8,8 +8,8 @@
 ## 0. 范围与基线
 
 - 工作树：`/Volumes/Work/source/teahouse-mobile/.agents/worktrees/refactor/im-agent-decouple`
-- 开始时 HEAD `2bd1e7af`（fix(p0) 四件协议硬伤）；写报告时分支 HEAD `2bd1e7af`（U5 界面基准对齐）。
-  `git diff --stat 2bd1e7af..HEAD` 仅改 `desktop-native/ui/src/{i18n,main}.ts` 与一份 U5 证据 md，
+- 开始时 HEAD `953750a7`（fix(p0) 四件协议硬伤）；写报告时分支 HEAD `953750a7`（U5 界面基准对齐）。
+  `git diff --stat 953750a7..HEAD` 仅改 `desktop-native/ui/src/{i18n,main}.ts` 与一份 U5 证据 md，
   **未触及任何域 C/D 文件**，故本报告全部读数对当前 HEAD 仍成立。
 - 反向注入方法（统一）：`git worktree add --detach /tmp/reverify-core-inject HEAD` → 改生产源码 →
   跑目标测试/门禁 → 确认变红 → `git checkout -- <file>` → 确认 worktree 干净。每条注入前用

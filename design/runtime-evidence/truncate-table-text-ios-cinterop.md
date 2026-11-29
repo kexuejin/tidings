@@ -8,7 +8,7 @@
 
 | 项 | 读数 |
 |---|---|
-| 工作树 | `refactor/ra-orch` @ `e5cc12d3`（复用现有 worktree，未新建） |
+| 工作树 | `refactor/ra-orch` @ `4564f69f`（复用现有 worktree，未新建） |
 | rustc / cargo | `1.100.0 (0ef1bc386 2026-11-09)` / `1.100.0 (3acc79c0c 2026-11-05)` |
 | Kotlin / KGP | `2.4.0`（`gradle/libs.versions.toml`） |
 | Xcode | `26.3 (17C529)` |
@@ -129,7 +129,7 @@ invalidShapeIsFailClosedNotACrash ... FAILED
 门禁全集中唯一失败任务是 `:desktopApp:verifyTenonJniNative`：仓库内预置的
 `libtenon_jni.dylib`（sha256 `2b4650d5…9bcea89`）缺
 `Java_com_kapp_tenon_core_crypto_CryptoNative_truncateTableText` 符号。
-**已用 `git stash` 回到干净 `e5cc12d3` 复跑同一任务，得到完全相同的失败**，
+**已用 `git stash` 回到干净 `4564f69f` 复跑同一任务，得到完全相同的失败**，
 确认是工作树既有的陈旧预置库问题，与本轮改动无关（本轮没有重建或替换该 dylib）。
 
 同样在干净 HEAD 上复跑确认的既有失败：

@@ -1,6 +1,6 @@
 # Agent 大脑残留路由清理证据：`/v1/agent/chain` 与 `/v1/agent/invoke`
 
-> 工作树：`refactor/ra-orch`，基线 HEAD `5ff847b0`（与 main 同步，未合并 main、未新建 worktree）。
+> 工作树：`refactor/ra-orch`，基线 HEAD `9e5d9a5d`（与 main 同步，未合并 main、未新建 worktree）。
 > 承接 `CORE-CODE-REVIEW-2026-11-24.md` 的 agent 归类判断：编排已随 B1 删除，宿主只做 IM 底座；
 > `chain`（责任链）与 `invoke`（派活执行 prompt）是大脑语义，必须清掉。
 >
@@ -87,7 +87,7 @@
 | `:agentNode:test` | 2 红 / 839 | `AgyAuthProbeTest` 1（环境里真有 `agy`，期望 UNKNOWN 实得 AUTHENTICATED）+ `WorktreeSandboxExecutorTest` 1（进程超时，轮转性）；`-AgentInvokeRouteTest` 后其余 837 全过 |
 | `:desktopApp:test` | 1 红 / 193 | `LuciolaNativeDirResolutionTest.everyCriticalFragmentIsRemovalSensitive`（未改动的 `build.gradle.kts:351` 源守卫），与本轮零交集 |
 
-**预存红灯已实证**：把本轮改动 `git stash push -u` 后回到干净 HEAD `5ff847b0`，只跑这 13 条：
+**预存红灯已实证**：把本轮改动 `git stash push -u` 后回到干净 HEAD `9e5d9a5d`，只跑这 13 条：
 
 ```
 BASELINE_CORE_EXIT=1      10 tests completed, 10 failed   （同样的 10 条）
@@ -180,7 +180,7 @@ git grep -n "chainDispatcher|invokeDispatcher|AgentChainDispatcher|AgentInvokeDi
 4. **Rust 路由表镜像的两条已删**：这是为了让既有的
    `non_plugin_route_table_matches_kotlin_and_excludes_plugin_routes` 逐项对拍通过，不是改判据层行为。
 5. **预存红灯（非本轮引入）**：`cargo test -p tenon-control-plane` 的
-   `base_routes_are_answered_without_kotlin_backend` 在 HEAD `5ff847b0` 上即失败：
+   `base_routes_are_answered_without_kotlin_backend` 在 HEAD `9e5d9a5d` 上即失败：
    `base_route_strings().len()` = 29，`PARITY.len()` = 28（`/v1/plugin/port-invoke` 从未补进 PARITY）。
    删掉的两条都含 `/agent/`，被 `base_route_strings()` 过滤，故该断言的左右值本轮完全未变。
    不在本轮修复范围，未改断言、未刷基线。

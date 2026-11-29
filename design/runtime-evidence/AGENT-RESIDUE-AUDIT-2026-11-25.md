@@ -1,6 +1,6 @@
 # agent 时代残留概念排查（2026-11-25）
 
-> 用户"继续排查还有没有类似的"（类似刚全清的 team folder）。只读排查，未改任何文件。基线 main @ d02a8c6a（296 提交）。
+> 用户"继续排查还有没有类似的"（类似刚全清的 team folder）。只读排查，未改任何文件。基线 main @ e416f453（296 提交）。
 > 方法：三路并行（core+app 域层 / composeApp UI+文案+原型 / agentNode 控制面+契约）+ 主 agent 全局核实。按**概念**分类而非名字——大量 `Agent*` 是 bot 时代仍需要的语义（wire key、bot 身份、控制面 session），不能一刀切。
 
 ## 0. 结论
@@ -60,7 +60,7 @@
 
 ## 3. 桶 C·需人裁决
 
-1. **brain 契约簇**（重点）：`agent-contract/brain-contract-spec.json` + brain-contract-types.md + gate.py/.gradle.kts + AGENTS §1 清单 + spike 测试 + example 插件——**生产消费者 0，gate 只验 spec↔typed 文档对拍，不会因"重新引入大脑"判红**。真正防重引入的是 `platform-boundary-whitelist.json` 的 deniedMarkers（扫根含 agentNode/src/main）。之前证据把它说成"防御性保留"是不准确的。选项：(a) 冻结保留为"未来大脑做插件"预备契约但如实标注非防御资产；(b) 整簇退役（禁止半删，参照 5ff847b0 整批退役 4 门）。**我倾向 (a) 但需签字**。
+1. **brain 契约簇**（重点）：`agent-contract/brain-contract-spec.json` + brain-contract-types.md + gate.py/.gradle.kts + AGENTS §1 清单 + spike 测试 + example 插件——**生产消费者 0，gate 只验 spec↔typed 文档对拍，不会因"重新引入大脑"判红**。真正防重引入的是 `platform-boundary-whitelist.json` 的 deniedMarkers（扫根含 agentNode/src/main）。之前证据把它说成"防御性保留"是不准确的。选项：(a) 冻结保留为"未来大脑做插件"预备契约但如实标注非防御资产；(b) 整簇退役（禁止半删，参照 9e5d9a5d 整批退役 4 门）。**我倾向 (a) 但需签字**。
 2. **ChannelOrchestrator + /v1/bot/channel**（C2）：良性休眠（bot 通道幂等接收/租约），生产零注入，B1 已选 null 降级——接线启用 or 删除需裁决。
 3. **InboxInjectionTrace**（C3）：诊断台账有写入、snapshot() 无读取消费者——接线 or 删除需裁决（非 agent 残留，是接线缺口）。
 4. **186 孤儿键处置**：直接删 vs 保留作未来复活（审批/队列能力当前以 tool_approvals_* 形式 live）——纯代码角度删安全。

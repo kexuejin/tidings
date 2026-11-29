@@ -1,7 +1,7 @@
 # 请求体 / NDJSON 事件流无上限修复（P1-3 / P1-4）
 
 > 证据性质：源码级定位 + 进程内真跑（回环 HTTP + 进程内插件夹具），**未跑真机**。
-> 基线：`refactor/ra-orch` @ 5ff847b0（与 main 同步，未合并 main、未新建 worktree）。
+> 基线：`refactor/ra-orch` @ 9e5d9a5d（与 main 同步，未合并 main、未新建 worktree）。
 > 依据：`CORE-CODE-REVIEW-2026-11-24.md` §2 agentNode 段 P1-3 / P1-4。
 
 ## 1. 根因（承重事实，已复核）
@@ -90,7 +90,7 @@ FAIL: com.kapp.tenon.agent.drivers.AgyAuthProbeTest.missingAgyFallsBackToBareNam
   `PluginDispatchTest` 7/7、`SourceWebhookRouteTest` 23/23、
   `ControlPlaneRouteSplitTest` 4/4。
 - 唯一红是**基线既有**的环境依赖用例：它假设 PATH 上没有 `agy`（裸名启动失败 ⇒ UNKNOWN），
-  本机装了 `agy` 所以拿到 AUTHENTICATED。已在**干净的 5ff847b0 主检出**单独跑同一条，
+  本机装了 `agy` 所以拿到 AUTHENTICATED。已在**干净的 9e5d9a5d 主检出**单独跑同一条，
   同样红（`expected:<UNKNOWN> but was:<AUTHENTICATED>`）——不是本次改动引入，未放宽断言、
   未改该测试。1 skipped 为既有的原生库缺失跳过。
 
@@ -108,7 +108,7 @@ python3 tools/unused-imports.py --check   -> OK：没有未使用的 import
 `DeviceTrustPolicyStoreTest` / `SecretlessPairingAdmissionTest` 的
 `NoClassDefFoundError → ExceptionInInitializerError at NativeLibrary.java:325`
 —— 这台工作树没有 luciola 原生库（配置阶段也打印「luciola 原生库未找到」）。
-两条提交对 `core/` 与 `app/` 的文件改动数为 **0**（`git diff --name-only 5ff847b0..HEAD`
+两条提交对 `core/` 与 `app/` 的文件改动数为 **0**（`git diff --name-only 9e5d9a5d..HEAD`
 逐项核过），这批红不可能由本次 agentNode 改动产生；同一条测试在主检出能绿，
 差异来自工作树环境而不是源码。未改这些测试、未放宽断言；要跑通需给该工作树
 配 `TENON_LUCIOLA_NATIVE`。

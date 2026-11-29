@@ -1,12 +1,12 @@
 # 自动化自动触发（autoFire）灰度口径（2026-11-26）
 
-> 用户"验证并处理"四件悬置事项的件4。纯文档，不改代码。基线 main @ 0100063a。
+> 用户"验证并处理"四件悬置事项的件4。纯文档，不改代码。基线 main @ 7f213f15。
 > 结论：**当前生产默认关，不擅自打开**；本文是可判定的灰度口径与回滚方式。
 
 ## 1. 当前事实（已核实）
 - `UserScheduleRunner.autoFireEnabled` 默认 `false`（`UserScheduleRunner.kt:27`）；生产装配 `DesktopMinimalHosting.kt:82` 只造 runner、从不打开开关，UI 的"立即运行一次"（`runScheduleNow`）是唯一派单口。
 - `composeApp/.../AutomationUiGuardTest.kt:76-80` 已有源码守卫钉住"宿主不许写 `autoFireEnabled = true`"，反向验证过（注入即红）。
-- 失败退避（`41649ca2`）、单飞（`befc530d`）、时区（`1c3ef1f8`）等 P1 已修，但都只在手动运行路径上被真跑覆盖；autoFire 常驻扫描路径**从未真机验证**。
+- 失败退避（`d25cc725`）、单飞（`befc530d`）、时区（`1c3ef1f8`）等 P1 已修，但都只在手动运行路径上被真跑覆盖；autoFire 常驻扫描路径**从未真机验证**。
 - 真机验证（`ANDROID-REALDEVICE-2026-11-26.md`）只覆盖了启动/落库/老 agent 显示；"立即运行一次"因手机端只读、控制面仅桌面可用，真机**取不到**，只有 JVM 级证据。
 
 ## 2. 为何默认关（fail-closed 判定）

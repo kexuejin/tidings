@@ -1,7 +1,7 @@
 # 状态协调层重构：阶段2「本机可验证部分」真实读数
 
 工作树：`.agents/worktrees/refactor/ra-orch`（分支 `refactor/ra-orch`，基线 `0c16b202`，
-对应主线 `28177bb2` + 阶段0/1）。安全方案：`docs/plans/PHASE2-CUTOVER-SAFETY.md`（工作材料，
+对应主线 `049130ca` + 阶段0/1）。安全方案：`docs/plans/PHASE2-CUTOVER-SAFETY.md`（工作材料，
 不入库）。本文只记事实与边界；判据位置用符号名引用，不写行号。
 
 ## 0. 裁决落地口径（与方案建议不同处）

@@ -1,6 +1,6 @@
 # 删除底导看板 tab —— 批2（原型 / 基线 / 证据）
 
-工作树：`.agents/worktrees/refactor/ra-orch`（分支 `refactor/ra-orch`，起点 HEAD `e64bd226`，与 main 同 HEAD）。
+工作树：`.agents/worktrees/refactor/ra-orch`（分支 `refactor/ra-orch`，起点 HEAD `46dd5979`，与 main 同 HEAD）。
 未新建 worktree、未合并 main、未推送。批1 的代码侧删除（MobileTab 5→4、`feature/board`、`topicOf` 迁徙）
 与其读数记在 `board-tab-removed-code.md`，**本文件不改写它，也不改写任何历史证据的 §6**。
 

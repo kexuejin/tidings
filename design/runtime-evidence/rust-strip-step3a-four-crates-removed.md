@@ -1,6 +1,6 @@
 # 完整剥离 3c 第一步：四函数 Rust crate / seam / 对拍门禁移除（真跑证据）
 
-工作树：`refactor/ra-orch`，基线 HEAD `6d5d59b9`（3b 完成点）。本条为 3c-1：
+工作树：`refactor/ra-orch`，基线 HEAD `7af34c9a`（3b 完成点）。本条为 3c-1：
 只删 4 个函数级 Rust crate/seam、4 道对拍门禁及其全部引用；不动 3a 恢复的 Kotlin 算法，
 不动 bot 影子 / 能力矩阵 / 其余门禁与 crate。
 
@@ -65,7 +65,7 @@
 全量 `./gradlew :core:jvmTest --no-build-cache` 实跑：**1250 tests completed, 29 failed, 34 skipped**。
 29 条红项全部是本步之前就存在的，与本步删除无关：
 
-- **19 条断言红**：3b（HEAD `6d5d59b9`）把六个 DecisionSwitch 默认值从「未设置即采信 Rust」
+- **19 条断言红**：3b（HEAD `7af34c9a`）把六个 DecisionSwitch 默认值从「未设置即采信 Rust」
   反转为「未设置即回 Kotlin」，其提交信息已明确写「依赖『默认采信 Rust』的接线测试会红，
   按约束未放宽断言、未删用例，已如实记入证据文档」。分布在 `CryptoShadowTest`(2)、
   `CodecShadowTest`(2)、`PersistShadowTest`(2)、`SessionShadowTest`(3)、

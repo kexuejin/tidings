@@ -1,7 +1,7 @@
 # 完整剥离 Rust 第一步：四个「Rust 唯一实现」函数的 Kotlin 原生算法恢复
 
 > 保命步。用户已授权完整剥离；本步**只恢复 Kotlin 算法并验证**，不删任何 Rust 代码 /
-> crate / oracle / 门禁（删除留后续轮）。工作树复用 `ra-orch`（HEAD `6d5d59b9`）。
+> crate / oracle / 门禁（删除留后续轮）。工作树复用 `ra-orch`（HEAD `7af34c9a`）。
 
 ## 1. 做了什么
 
@@ -17,10 +17,10 @@
 
 | 函数（Kotlin 恢复实现） | Rust 唯一规格 | golden 语料 | 原 Kotlin 实现取自 |
 |---|---|---|---|
-| `kotlinTruncateTableText` | `crates/truncate-table-text/src/pure.rs::truncate_table_text`（UTF-8 续字节 `&0xC0==0x80` 回退，`TABLE_TEXT_LIMIT_BYTES=4096`） | `crates/truncate-table-text/cases/golden.jsonl`（235） | `e5cc12d3^`（删前的 `TransferManager.truncateTableText`） |
-| `kotlinNextTransferSpeed` | `crates/transfer-speed/src/pure.rs::next_transfer_speed`（EMA `0.4/0.6`、原始 IEEE-754 位、Long 回绕、`SPEED_SAMPLE_INTERVAL_MS=500`、短间隔原样返回 prev） | `crates/transfer-speed/cases/golden.jsonl`（304） | `e5cc12d3^`（删前的 `TransferManager.nextTransferSpeed`） |
-| `kotlinClampGroupTitle` | `crates/session/src/lib.rs::clamp_group_title`（trim、空即 null、`GROUP_TITLE_LIMIT=32`、按 UTF-16 字符退、无省略号） | `crates/session/cases/group-title.jsonl`（180，manifest 同目录） | `e5cc12d3^`（删前的 `NodeOutbound.clampGroupTitle`） |
-| `kotlinOfferRetryBackoff` / `kotlinOfferBudgetExhausted` | `crates/transport/src/offer_retry.rs::offer_retry_backoff_ms` / `is_offer_budget_exhausted`（`Long.shl` 低 6 位回绕 + `minOf` cap；`elapsed >= budget` 含边界） | `crates/transport/cases/offer-retry.jsonl`（381，manifest 同目录） | `e5cc12d3^`（删前内联的 `minOf(base shl (attempt-1), cap)` / `elapsed >= budget`） |
+| `kotlinTruncateTableText` | `crates/truncate-table-text/src/pure.rs::truncate_table_text`（UTF-8 续字节 `&0xC0==0x80` 回退，`TABLE_TEXT_LIMIT_BYTES=4096`） | `crates/truncate-table-text/cases/golden.jsonl`（235） | `4564f69f^`（删前的 `TransferManager.truncateTableText`） |
+| `kotlinNextTransferSpeed` | `crates/transfer-speed/src/pure.rs::next_transfer_speed`（EMA `0.4/0.6`、原始 IEEE-754 位、Long 回绕、`SPEED_SAMPLE_INTERVAL_MS=500`、短间隔原样返回 prev） | `crates/transfer-speed/cases/golden.jsonl`（304） | `4564f69f^`（删前的 `TransferManager.nextTransferSpeed`） |
+| `kotlinClampGroupTitle` | `crates/session/src/lib.rs::clamp_group_title`（trim、空即 null、`GROUP_TITLE_LIMIT=32`、按 UTF-16 字符退、无省略号） | `crates/session/cases/group-title.jsonl`（180，manifest 同目录） | `4564f69f^`（删前的 `NodeOutbound.clampGroupTitle`） |
+| `kotlinOfferRetryBackoff` / `kotlinOfferBudgetExhausted` | `crates/transport/src/offer_retry.rs::offer_retry_backoff_ms` / `is_offer_budget_exhausted`（`Long.shl` 低 6 位回绕 + `minOf` cap；`elapsed >= budget` 含边界） | `crates/transport/cases/offer-retry.jsonl`（381，manifest 同目录） | `4564f69f^`（删前内联的 `minOf(base shl (attempt-1), cap)` / `elapsed >= budget`） |
 
 关键边界逐条对齐：EMA 原始位（非规范 NaN 载荷由 `transferSpeedDoubleToRawBits` / `FromBits` 保住，
 不经 `Double.toBits()` 折叠）、UTF-8 续字节回退与 emoji 边界、`raw?.trim().orEmpty()` 空退化、

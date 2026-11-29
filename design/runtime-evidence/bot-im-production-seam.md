@@ -1,6 +1,6 @@
 # bot→IM 桥接生产路径 · 接缝设计、去重方案与真跑证据
 
-> 工作树 `refactor/ra-orch`（HEAD `f48c4acb`，未新建 worktree、未合并 main）。
+> 工作树 `refactor/ra-orch`（HEAD `1b6a2785`，未新建 worktree、未合并 main）。
 > 用户 2026-11-24 明确授权「改生产代码接桥」（ask_user_question 选「授权改生产代码接桥」），
 > 因此 agent-134 在 `bot-im-bridge-production.md` 里报的 blocker 由授权解除，采用其 §4 的
 > **方案 A（新增 agentNode→壳的 bot 任务事件监听口）**。本文是动手前先写清的接缝设计，
@@ -139,7 +139,7 @@ classpath 资源打包（与 driver-specs.json 同一纪律，不改文件字节
 
 ## 8. 不回退对照
 
-全量八模块测试重跑后，剩余失败**逐条在干净 main checkout（同 HEAD f48c4acb）复现**，与本次改动无关：
+全量八模块测试重跑后，剩余失败**逐条在干净 main checkout（同 HEAD 1b6a2785）复现**，与本次改动无关：
 
 | 失败 | main checkout 对照 |
 |---|---|

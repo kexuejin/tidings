@@ -1,6 +1,6 @@
 # port-invoke per-plugin 身份最小方案：根因、落地与反向读数
 
-> 工作树：`refactor/ra-orch`（HEAD 起点 `0100063a`，与 main 同 SHA）。不新建 worktree、不合并 main。
+> 工作树：`refactor/ra-orch`（HEAD 起点 `7f213f15`，与 main 同 SHA）。不新建 worktree、不合并 main。
 > 本文件是新证据；历史证据（含各 `p3f-*` 与 `DEEP-REVIEW` 的 §6）一字未改。
 
 ## 1. 根因：鉴权只回答「是不是插件」，不回答「是哪个插件」
@@ -92,7 +92,7 @@
   `tools/unused-imports.py --check` 与 `tools/check-design-palette.py --css-vars` 均 OK。
 - 控制面 800 行硬门禁：注册回执加字段后 `ControlPlanePluginGateway.kt` 曾到 806 行触发
   `ControlPlaneRouteSplitTest` 红；压缩注释回 800 行后恢复绿（未放宽门禁、未重刷基线）。
-- 推送前自检（本工作树无 `origin/main` ref，改用同 SHA 的基点 `0100063a`）：
+- 推送前自检（本工作树无 `origin/main` ref，改用同 SHA 的基点 `7f213f15`）：
   ① 增量里大写长串命中全是 `UNAUTHORIZED` 常量/错误码，逐条看过，无序列号 / 个人路径 / 内网 IP；
   ② 提交邮箱 `noreply.github.com`；③ 被忽略但已 tracked 文件 0；④ 无 mavenLocal / SNAPSHOT。
 

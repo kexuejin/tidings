@@ -3,7 +3,7 @@
 > 口径 A（用户已裁）：决策点 **+ 调用者（有状态编排体）** 一起搬进插件。本轮是 A 的第一步——
 > **只探查、只给证据、不改生产代码、不开开关、不下线原路径、不合并**。
 >
-> 工作树：`refactor/ra-orch` @ `d375a00a`（HEAD 已核对，探查前后 `git status` 均为空）。
+> 工作树：`refactor/ra-orch` @ `22923933`（HEAD 已核对，探查前后 `git status` 均为空）。
 >
 > **一句话结论：部分可行（Partial）。** 影子级 trace 对拍可行且代价可控（与已交付的三层无状态
 > 决策影子同构，只是对拍对象从「单 verdict」升级为「trace」）；但「决策点 + 调用者整体外移」的
@@ -253,7 +253,7 @@ token 门 + port allowlist + 超时 fail-closed + typed 契约 + gate/self-test�
 
 ## 5. 自检与证据状态
 
-- **HEAD 核对**：探查前 `git rev-parse HEAD = d375a00a…`，分支 `refactor/ra-orch`；
+- **HEAD 核对**：探查前 `git rev-parse HEAD = 22923933…`，分支 `refactor/ra-orch`；
   探查结束 `git status --short` 为空（**生产代码零改动**）。
 - **apply 脚本与门禁 py 仍在 HEAD**（提交证据前自检，按硬约束逐项 `git cat-file -e HEAD:<path>`）：
   `tools/auto-merge-shadow-apply.sh` / `tools/auto-merge-shadow-parity-gate.py` /

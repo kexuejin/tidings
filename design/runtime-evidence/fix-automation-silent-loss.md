@@ -1,6 +1,6 @@
 # 第三轮 review P0-1：自动化静默丢失修复证据
 
-工作树：`refactor/ra-orch`，基线 HEAD `e64bd226`（与 main 同步，未新建 worktree、未合并 main）。
+工作树：`refactor/ra-orch`，基线 HEAD `46dd5979`（与 main 同步，未新建 worktree、未合并 main）。
 来源：`design/runtime-evidence/DEEP-REVIEW-2026-11-25C.md` §1 P0-1（主 agent 已逐行核实成立）。
 本批只改这条修复链 + 对拍测试 + 本文档；不动 bot 身份、wire key、判据层 Rust、生产 decider
 与其它 P1。

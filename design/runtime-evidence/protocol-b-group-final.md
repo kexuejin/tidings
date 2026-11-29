@@ -2,7 +2,7 @@
 
 ## 结论
 
-在 `ra-orch`（HEAD `6a97b43c`）上收尾 B 组最后 3 条**「Rust 反向多拒合法帧」**差异：
+在 `ra-orch`（HEAD `f47b641a`）上收尾 B 组最后 3 条**「Rust 反向多拒合法帧」**差异：
 D5 `msg-pk`、D14 `msg-topic`（双向）、D22 `agent-channel`（`tools`）。
 只改 Rust 端口（`crates/protocol/src/lib.rs`）+ 对拍夹具/门禁/Kotlin 测试录制器；
 **生产 Kotlin 与平台路径零改动**，不动 `decode_verdict` 出口、权威开关、已修 validator、bot 化产物与 orchestration。

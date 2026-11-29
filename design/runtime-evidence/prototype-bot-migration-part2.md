@@ -1,6 +1,6 @@
 # 原型 bot 化收口 · 批2 + 批3 证据（2026-11-25）
 
-> 工作树 `refactor/ra-orch`，起点 HEAD `1eb6e971`（批1 提交，与 main 同步）。未新建 worktree、未合并 main。
+> 工作树 `refactor/ra-orch`，起点 HEAD `dc96def8`（批1 提交，与 main 同步）。未新建 worktree、未合并 main。
 > 只改 Kotlin 代码、`tools/design-screen-diff-baseline.json`（带 `--reason` 重投影）与本证据；
 > 未改 bot 身份/路由/判据层 Rust/生产 decider，未改任何门禁断言，未裸刷基线。
 

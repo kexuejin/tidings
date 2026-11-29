@@ -5,7 +5,7 @@
 > `-PtenonJniAndroid.requireArtifact` 步骤已在 3c-2 第三批整体删除。本文作为**历史读数**保留，
 > 叙述的事实不改写；当前口径见 `rust-strip-step3b-remaining-crates.md` §7。
 
-> 工作树 `refactor/ra-orch`，起点 HEAD `267855cb`。口径：**真跑读数 + 构建链改动 + 诚实边界**，
+> 工作树 `refactor/ra-orch`，起点 HEAD `af238e4d`。口径：**真跑读数 + 构建链改动 + 诚实边界**，
 > 文字入库、截图不入库；本机绝对路径只以 `<worktree>` / `<sdk>` / `<ndk>` / `<main-disk>` 占位，
 > 个人路径不入库。本轮只接「库进 APK」这条构建链，**不切权威、不开开关、不装 shadow**。
 

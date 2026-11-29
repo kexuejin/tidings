@@ -1,7 +1,7 @@
 # agent 时代大脑残留簇清除（2026-11-24）
 
 > 用户裁决原文：「全清，验收改挂 bot-im」——bot 时代宿主不该有责任链编排。
-> 工作树：`refactor/ra-orch`，起点 HEAD `5833c23b`（与 main 同步）；不新建 worktree、不合并 main。
+> 工作树：`refactor/ra-orch`，起点 HEAD `e9610a8b`（与 main 同步）；不新建 worktree、不合并 main。
 > 核实来源：`design/runtime-evidence/AGENTNODE-ROLE-AND-BRAIN-RESIDUE.md`（agent-152 逐类 file:line 分析）+ 本次独立复核。
 > 本文只新增，不改写任何历史证据（含 B1 证据 `b1-orchestration-removed.md`）。
 
@@ -91,7 +91,7 @@ bot→IM 的验收已由现有两份覆盖，本次未新增、未改动：
 
 ## 5. 零 schema / 边界
 
-- `git diff 5833c23b..HEAD --name-only | grep -E '\.(sq|sqm)$'` → **空**。`.sq` / `.sqm` 一字未动。
+- `git diff e9610a8b..HEAD --name-only | grep -E '\.(sq|sqm)$'` → **空**。`.sq` / `.sqm` 一字未动。
 - 未动 bot-im、bot 身份、插件运行时、控制面逻辑、判据层 Rust/Tauri、生产 decider。
 - 提交后自检：`tools/*-gate.py`、`tools/platform-boundary-whitelist.json`、各 `*-apply.sh`
   （`bot-contract-apply.sh` / `plugin-*-apply.sh` / `design-converge-apply.py`）均在 HEAD 且未改动；
@@ -120,7 +120,7 @@ BUILD SUCCESSFUL in 35s（43 tasks: 14 executed, 29 up-to-date）
 **基线红如实标注（均非本次新增，逐个复核过）**：
 - `AgyAuthProbeTest`、`LuciolaNativeDirResolutionTest`、`OfflinePatchBundleTest` 超时——用户给定的既有基线；
 - `:core:jvmTest` 那 10 条 native 加载失败——**用「stash 掉本次全部改动后在同一 worktree 重跑」验证**：
-  baseline 同样 10/10 失败、同一 `UnsatisfiedLinkError`； pristine main worktree（5833c23b，零改动）反而通过。
+  baseline 同样 10/10 失败、同一 `UnsatisfiedLinkError`； pristine main worktree（e9610a8b，零改动）反而通过。
   结论：ra-orch worktree 的 native 库解析环境差异，与本次删除无关。
 - 未出现新增失败；既有测试未回退。
 
@@ -144,7 +144,7 @@ cd crates && cargo test -p tenon-control-plane
 → 16 passed, 1 failed（n1_native_decision::base_routes_are_answered_without_kotlin_backend，
   left 29 / right 28，「基础路由表与录制集合必须逐项对上」）
 ```
-该失败在 **pristine main worktree（5833c23b，零改动）同款复现**（29 vs 28），且本次未改任何 Rust 源码
+该失败在 **pristine main worktree（e9610a8b，零改动）同款复现**（29 vs 28），且本次未改任何 Rust 源码
 （`diff -rq crates` 两 worktree 仅有无关 `.rust-anything` 目录差异）——判定为既有基线，非新增。
 
 ## 7. 不可逆收缩边界（用户裁决的代价，写明以便日后追溯）

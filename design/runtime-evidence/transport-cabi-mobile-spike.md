@@ -1,6 +1,6 @@
 # 可复制 spike：桌面 `tenon-transport` crate → 移动端 Kotlin/Native 真调用
 
-> worktree `refactor/ra-orch`，HEAD `a3379e57`。本轮只做一件事：给已对拍的纯逻辑 crate
+> worktree `refactor/ra-orch`，HEAD `094aa60d`。本轮只做一件事：给已对拍的纯逻辑 crate
 > `tenon-transport` 加 C ABI 与 cinterop 装配，在 iOS **模拟器**上真调到与桌面同一份
 > Rust 逻辑，与现有 golden 三方一致。未改权威切换/开关/判据 crate/对拍门禁；
 > 通用配方见 `docs/desktop-rust-core-to-mobile-cabi-template.md`。

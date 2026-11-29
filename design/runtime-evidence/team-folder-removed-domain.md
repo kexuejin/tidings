@@ -3,7 +3,7 @@
 > 裁决：用户「全清，连协议字段（最彻底）」。本文只覆盖 **`:app` 域层 + app 测试 + 本证据**；
 > `core` 协议层见批 1 证据 `team-folder-removed-protocol.md`，`composeApp` / `agentNode` /
 > `androidApp` / UI 与自动化属批 3，本批没有触碰。
-> 工作树 `refactor/ra-orch`（HEAD 序列 `d02a8c6a → e8b1e5cb → 2dca71de`），
+> 工作树 `refactor/ra-orch`（HEAD 序列 `e416f453 → e8b1e5cb → 2dca71de`），
 > 与 `main` 同步起步，未新建 worktree、未合并 main。
 
 ## 1. 逐文件处置清单

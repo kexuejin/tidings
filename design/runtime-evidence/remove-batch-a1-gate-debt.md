@@ -2,7 +2,7 @@
 
 ## 1. 背景与边界
 
-Batch A1（commit `f48c4acb`）删除了 agent / workspace 9 屏 Compose 实现与截图夹具，但设计侧同步没做完：`design/design-spec.json` 仍声明已删屏与指向已删文件的锚点，形态配对基线没记账，一条生产引用的文案被误删。本提交只处理这些**遗留的 spec / 基线 / strings**，不碰插件管理 UI、bot 桥、编排主体，不合并 main。
+Batch A1（commit `1b6a2785`）删除了 agent / workspace 9 屏 Compose 实现与截图夹具，但设计侧同步没做完：`design/design-spec.json` 仍声明已删屏与指向已删文件的锚点，形态配对基线没记账，一条生产引用的文案被误删。本提交只处理这些**遗留的 spec / 基线 / strings**，不碰插件管理 UI、bot 桥、编排主体，不合并 main。
 
 ## 2. 逐条判断与修复
 
@@ -36,7 +36,7 @@ Batch A1（commit `f48c4acb`）删除了 agent / workspace 9 屏 Compose 实现�
 
 ### 2.3 strings（A1 误删，已恢复）
 
-`git show f48c4acb -- .../values*/strings.xml` 证实 A1 同时删掉了 `values` 与 `values-en` 的 `orchestration_revision_supersedes_card`。生产代码 `orchestration/.../HostCardActions.kt` 仍调用 `controller.uiTexts.revisionSupersedesCard()`，`RelayUiTexts` 也仍声明该桥，所以守卫 `HealSteeringWiringGuardTest.supersededCardHintIsLocalizedInBothLocales` 红。按原措辞恢复两语言词条。
+`git show 1b6a2785 -- .../values*/strings.xml` 证实 A1 同时删掉了 `values` 与 `values-en` 的 `orchestration_revision_supersedes_card`。生产代码 `orchestration/.../HostCardActions.kt` 仍调用 `controller.uiTexts.revisionSupersedesCard()`，`RelayUiTexts` 也仍声明该桥，所以守卫 `HealSteeringWiringGuardTest.supersededCardHintIsLocalizedInBothLocales` 红。按原措辞恢复两语言词条。
 
 边界：当前该桥的默认实现仍返回空串，全仓没有读这条资源的实际装配；恢复词条让守卫恢复诚实契约，不等于横幅文案已在运行时接上（那是另一个切片）。
 

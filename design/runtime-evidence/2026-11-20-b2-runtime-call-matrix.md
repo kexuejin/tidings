@@ -1,6 +1,6 @@
 # B2 · 运行时 Kotlin 调用矩阵（JFR 实测 daemon 常驻路径）· 2026-11-20
 
-> 分支 `refactor/b2-runtime-matrix`，基于主线 `4f6986d3`（含全量迁移）。task-27 rev2。
+> 分支 `refactor/b2-runtime-matrix`，基于主线 `98bf4de4`（含全量迁移）。task-27 rev2。
 > 依据：B0 迁移地图 §0 的判定（静态分类不足以决定退场）。本轮**只读观测**，
 > 不改 core/app/agentNode 任何生产代码；工具只新增在 `tools/runtime-matrix*`。
 

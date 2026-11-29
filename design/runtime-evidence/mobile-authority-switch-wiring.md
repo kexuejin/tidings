@@ -16,7 +16,7 @@
 
 ## 1. 环境与真实读数
 
-- 工作树：`refactor/ra-orch`，HEAD `a3379e57`（复用，未新建 worktree）。
+- 工作树：`refactor/ra-orch`，HEAD `094aa60d`（复用，未新建 worktree）。
 - 工具链：Xcode 26.3（iPhone 17 Pro 模拟器已 Booted）、JDK 21、rustc 1.100.0；cargo target 走 `/tmp/tenon-cargo-target`（磁盘约束）。
 - iOS 编译前置（环境性、非本增量引入）：`aarch64-apple-ios-sim/release` 下缺 4 个静态库
   `libtenon_contract_cabi.a` / `libtenon_control_plane.a` / `libtenon_platform_io.a` / `libtenon_transport.a`，

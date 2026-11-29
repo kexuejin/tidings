@@ -5,7 +5,7 @@
 > `nativeShadowClearGate` / `native-shadow-dualrun.py` 等），生产入口改为纯 Kotlin 权威。
 > 本文作为**历史读数**保留，叙述的事实不改写；当前口径见 `rust-strip-step3b-remaining-crates.md` §8。
 
-> 分支 `refactor/s4-controlplane`，基于含 S0/S8/S-base/S1/S2/S3 的主线 `edb28368`。
+> 分支 `refactor/s4-controlplane`，基于含 S0/S8/S-base/S1/S2/S3 的主线 `00757822`。
 > 依据：`FINAL-PLAN §4 S4`、AGENTS §2.9 flavor 双轨互斥、§2.7 可复现性、
 > whole-app-analysis（2 个 server 入口）、task-17 rev2。证据口径：文字入库、截图不入库。
 

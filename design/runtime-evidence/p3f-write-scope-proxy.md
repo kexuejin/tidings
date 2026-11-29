@@ -1,6 +1,6 @@
 # P3-FOUNDATION 第 4 步 · 插件写权限受控（writeScope + 副作用代理面）· 真跑证据 · 2026-11-23
 
-> 工作树 `refactor/ra-orch` @ `d375a00a`（复用 ra-orch，未新建 worktree、未下线原路径、
+> 工作树 `refactor/ra-orch` @ `22923933`（复用 ra-orch，未新建 worktree、未下线原路径、
 > 未合并 main、默认关、不接生产任务流）。本轮提交后的新 HEAD 见 §7 自检。
 > 任务：把 port-invoke spec 里「高危写 forbidden」从协议声明落成实际强制，让插件进程只碰
 > quest worktree；主仓 ff-only 合流 / SQLDelight 写 / 跨端通知 / 取消恢复留宿主代理。
@@ -78,7 +78,7 @@
 | Kotlin 反向验证（AGENTS §4） | 把 profile 的 `(deny file-write*)` 改成 `(allow file-write*)` → `seatbeltProfileRestrictsWritesToWorktreeAndDeniesMainRepo` **FAILED**；把 invoke 的 forbidden 判断改成 `false &&` → `forbiddenPortIsRejectedAtInvokeEvenWithHandConstructedRequest` **FAILED**；两处恢复后均重跑 **BUILD SUCCESSFUL**。临时改动未入库 |
 | apply 脚本 | `bash tools/plugin-write-scope-apply.sh` → **BUILD SUCCESSFUL**（gate + self-test + 4 组测试） |
 | 相关门禁 | `:pluginWriteScopeGate :pluginWriteScopeGateSelfTest :pluginManifestDriverRefGate :pluginManifestSelfTest :pluginPortInvokeGate :pluginPortInvokeGateSelfTest :pluginAdapterGate :pluginAdapterGateSelfTest :cjkLiteralGate :constructionTraceGate :staleCommentRefGate :envDependentTestGate :agent-contract:test --continue` → **BUILD SUCCESSFUL**（13/13 任务通过；CJK 90=90 持平、注释门禁 0 命中、环境依赖 A/B 类 0） |
-| 既有测试不回退 | `:agentNode:test --continue` → **846 tests / 1 failed / 1 skipped**；唯一红是 `AgyAuthProbeTest.missingAgyFallsBackToBareNameAndStartFailureIsUnknown`。**同一工作树 stash 掉本轮全部改动后在干净 `d375a00a` 单跑同一条仍 FAILED**（`which agy` 返回已登录可执行文件，该用例假设未安装）—— pre-existing 环境依赖红，本轮未放宽断言、未改该用例；stash 已 pop、`git status` 与 stash 前逐字一致 |
+| 既有测试不回退 | `:agentNode:test --continue` → **846 tests / 1 failed / 1 skipped**；唯一红是 `AgyAuthProbeTest.missingAgyFallsBackToBareNameAndStartFailureIsUnknown`。**同一工作树 stash 掉本轮全部改动后在干净 `22923933` 单跑同一条仍 FAILED**（`which agy` 返回已登录可执行文件，该用例假设未安装）—— pre-existing 环境依赖红，本轮未放宽断言、未改该用例；stash 已 pop、`git status` 与 stash 前逐字一致 |
 
 ---
 

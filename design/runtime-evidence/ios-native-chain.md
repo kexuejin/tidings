@@ -4,7 +4,7 @@
 > iosTest native-chain 与权威开关接线已在 3c-2 第四批整体删除。本文作为**历史读数**保留，
 > 叙述的事实不改写；当前口径见 `rust-strip-step3b-remaining-crates.md` §8。
 
-> worktree `refactor/ra-orch`，HEAD `f963cc56`。延续 Android 全链（`libtenon_jni` 交叉编译进
+> worktree `refactor/ra-orch`，HEAD `01a2b572`。延续 Android 全链（`libtenon_jni` 交叉编译进
 > jniLibs + 运行时自动加载）的 iOS 对应增量。**四个子系统全部已接**：crypto（含 QR）、
 > protocol、session、persist。四个 shadow 的 `install(null)` 计数归零。
 >

@@ -1,6 +1,6 @@
 # U4：移动端界面对齐（底导五项 / 看板 / Bot / 插件 / #主题）证据
 
-> task-41，分支 `refactor/u4-mobile`（基于主线 `2bd1e7af`）。
+> task-41，分支 `refactor/u4-mobile`（基于主线 `953750a7`）。
 > 依据 `MOBILE-UI-ALIGNMENT.md` / `2026-11-20-web-ui-redesign-final.md §8` /
 > `WEB-UI-DESIGN-SEC1B-CHANNELS.md`（#主题增量）/ `WALKTHROUGH-GAPS.md`（P0 增量）。
 > 口径：文字入库、截图不入库；**UI 已表达但域层未接线 = 未验到，不写成通过**。

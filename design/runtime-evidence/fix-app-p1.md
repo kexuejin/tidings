@@ -1,6 +1,6 @@
 # 批4·app P1 五条修复证据（2026-11-25）
 
-> 基线：`.agents/worktrees/refactor/ra-orch` @ `27261463`（与 main 同 HEAD，未新建 worktree、未合并 main）。
+> 基线：`.agents/worktrees/refactor/ra-orch` @ `8269897e`（与 main 同 HEAD，未新建 worktree、未合并 main）。
 > 依据：`design/runtime-evidence/IM-DEEP-REVIEW-2026-11-24B.md` §2 app P1-1/2/3/6/7（本批取五条），
 > 并按任务要求把 P1-2 的「读不到当空」三处作为一个整体处理。
 > 方法：先补能区分对错的测试（当前 bug 下红）→ 修 → 逐条回退生产代码确认同一测试再红 → 恢复。

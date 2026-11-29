@@ -1,7 +1,7 @@
 # 批3·core P1 全量修复证据
 
 > 依据：`design/runtime-evidence/IM-DEEP-REVIEW-2026-11-24B.md` §2 core（agent-160，0 P0 / 6 P1）。
-> 工作树：`refactor/ra-orch` @ `27261463`（与 main 同步；批1/2 的 6 个 P0 已修）。未新建 worktree、未合并 main。
+> 工作树：`refactor/ra-orch` @ `8269897e`（与 main 同步；批1/2 的 6 个 P0 已修）。未新建 worktree、未合并 main。
 > 纪律：**先补能区分对错的测试（当前 bug 下红）→ 修 → 绿 → 回退到旧行为再验红**。只动这 6 条 + 测试 + 证据。
 
 ## 0. 基线与验证环境（诚实标注）

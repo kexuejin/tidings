@@ -129,7 +129,7 @@ test("memory secret scrubbing blocks keys, tokens, JWTs, PEM blocks and password
   const safeSamples = [
     "提交前运行 ./gradlew :app:jvmTest",
     "用户偏好简洁中文结论 + 文件链接",
-    "项目主干分支是 main，commit 29fd6dd9 已合入",
+    "项目主干分支是 main，commit 6490f603 已合入",
   ];
   for (const sample of safeSamples) {
     assert.equal(looksSecret(sample), false, `false positive on: ${sample}`);

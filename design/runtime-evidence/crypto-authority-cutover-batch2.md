@@ -5,7 +5,7 @@
 > `nativeShadowClearGate` / `native-shadow-dualrun.py` 等），生产入口改为纯 Kotlin 权威。
 > 本文作为**历史读数**保留，叙述的事实不改写；当前口径见 `rust-strip-step3b-remaining-crates.md` §8。
 
-> 工作树：`ra-orch`（起点 HEAD `f963cc56`，第一批已完成）。用户已批准持续切权威。
+> 工作树：`ra-orch`（起点 HEAD `01a2b572`，第一批已完成）。用户已批准持续切权威。
 > 本文是**真跑读数 + 源码证据**，不是设计意图。诚实边界见文末。
 > 本批只做生产接线，**没有改** `CryptoShadowSupport.decide()` 的切权威逻辑（第一批已做）。
 
@@ -92,7 +92,7 @@ TlsPin 的 6 处：`core` 的 `PresenceIngest` 1、`Link` 1、`NodeRuntime` 2；
   - `desktopApp:test` 的 `LuciolaNativeDirResolutionTest.everyCriticalFragmentIsRemovalSensitive`
     （1 条，`desktopApp/build.gradle.kts:352` 的 `project.rootDir.resolve(` 移除敏感性守卫）。
 
-  **两者都用 `git stash push -u` 把本批改动暂存后在干净 HEAD `f963cc56` 上重跑，逐条复现同样失败**
+  **两者都用 `git stash push -u` 把本批改动暂存后在干净 HEAD `01a2b572` 上重跑，逐条复现同样失败**
   （隔离重跑亦失败），确认为仓库既有问题，非本批引入；随后 `git stash pop` 完整恢复本批改动，
   `git status` 与暂存前逐文件一致。
 
