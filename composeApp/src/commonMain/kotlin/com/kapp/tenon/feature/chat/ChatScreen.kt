@@ -57,7 +57,6 @@ import com.kapp.tenon.core.nowMillis
 import com.kapp.tenon.core.transport.LocalFile
 import com.kapp.tenon.feature.chat.GroupTopicBar
 import com.kapp.tenon.feature.chat.SenderFilter
-import com.kapp.tenon.feature.chat.SenderFilterChips
 import com.kapp.tenon.feature.chat.filterBySender
 import com.kapp.tenon.generated.resources.Res
 import com.kapp.tenon.core.protocol.ConvId
@@ -848,21 +847,28 @@ fun ChatScreen(
         }
 
         if (group != null) {
-            val groupTopics = remember(allMessages) {
-                allMessages.mapNotNull { topicOf(it) }.distinct().sorted()
+            val allTopics = remember(allMessages) {
+                allMessages.mapNotNull { topicOf(it) }.distinct()
+            }
+            // 低信号标签（#2/#3/#418/#主题）不进快捷栏，最多 3 个高价值主题；
+            // 选中项始终保留，避免"筛选生效但栏里看不到"。
+            val groupTopics = remember(allTopics, allMessages, activeTopic) {
+                priorityTopics(
+                    topics = allTopics,
+                    countOf = { t -> allMessages.count { topicOf(it) == t } },
+                    selected = activeTopic,
+                )
             }
             val showSenderFilter = !group.virtualAgents.isNullOrEmpty() || senderFilter != SenderFilter.ALL
-            if (groupTopics.isNotEmpty()) {
+            // 主题与发送者筛选共用一行（真机反馈：两行占掉约 160px，聊天区只剩一条气泡）。
+            if (groupTopics.isNotEmpty() || showSenderFilter) {
                 GroupTopicBar(
                     topics = groupTopics,
                     selected = activeTopic,
                     onSelect = { activeTopic = it },
+                    senderFilter = senderFilter,
+                    onSenderFilter = if (showSenderFilter) ({ filter -> senderFilter = filter }) else null,
                 )
-            }
-            if (showSenderFilter) {
-                SenderFilterChips(selected = senderFilter, onSelect = { senderFilter = it })
-            }
-            if (groupTopics.isNotEmpty() || showSenderFilter) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
         }

@@ -2,26 +2,12 @@
 
 package com.kapp.tenon.feature.chat
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import com.kapp.tenon.domain.model.MessageUi
 import com.kapp.tenon.generated.resources.Res
 import com.kapp.tenon.generated.resources.mobile_badge_chat
 import com.kapp.tenon.generated.resources.mobile_badge_dispatch
-import com.kapp.tenon.generated.resources.mobile_sender_all
-import com.kapp.tenon.generated.resources.mobile_sender_bots
-import com.kapp.tenon.generated.resources.mobile_sender_humans
-import com.kapp.tenon.ui.theme.LocalAppSpacing
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -58,42 +44,4 @@ fun filterBySender(
     SenderFilter.ALL -> messages
     SenderFilter.HUMANS -> messages.filterNot(isBot)
     SenderFilter.BOTS -> messages.filter(isBot)
-}
-
-@Composable
-fun SenderFilterChips(selected: SenderFilter, onSelect: (SenderFilter) -> Unit) {
-    val sp = LocalAppSpacing.current
-    val chipColors = FilterChipDefaults.filterChipColors(
-        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-    )
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = sp.lg, vertical = sp.xs),
-        horizontalArrangement = Arrangement.spacedBy(sp.sm),
-    ) {
-        SenderFilter.entries.forEach { filter ->
-            val isSelected = filter == selected
-            FilterChip(
-                selected = isSelected,
-                onClick = { onSelect(filter) },
-                shape = CircleShape,
-                border = null,
-                colors = chipColors,
-                label = {
-                    Text(
-                        text = when (filter) {
-                            SenderFilter.ALL -> stringResource(Res.string.mobile_sender_all)
-                            SenderFilter.HUMANS -> stringResource(Res.string.mobile_sender_humans)
-                            SenderFilter.BOTS -> stringResource(Res.string.mobile_sender_bots)
-                        },
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                    )
-                },
-            )
-        }
-    }
 }
