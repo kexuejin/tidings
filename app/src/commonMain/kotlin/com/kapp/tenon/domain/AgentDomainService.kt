@@ -98,7 +98,7 @@ internal interface AgentDomainHost {
     /** 横切：按新 id 整条替换（乐观插入的临时 id → 真实 envelope id）。 */
     fun handleReplaceMessage(peerId: String, message: MessageUi)
 
-    /** 纯 IM Bot 入站观察口（含跨端 1:1 Bot 私聊经宿主路由）。 */
+    /** 纯 IM Bot 入站观察口；返回 true = bot 已消费，跳过通用 Agent 授权提示。 */
     val onBotInboundMessage: ((
         conversationId: String,
         senderNodeId: String,
@@ -109,7 +109,7 @@ internal interface AgentDomainHost {
         groupBotIds: Set<String>,
         mentions: List<String>,
         groupBotHostsByBotId: Map<String, Set<String>>,
-    ) -> Unit)?
+    ) -> Boolean)?
         get() = null
 
     /** 记录通过跨端 1:1 私聊与本机某个 Bot 对话的远端设备，用于将 Bot 回复回推给该设备。 */
@@ -249,7 +249,7 @@ internal class AgentDomainService(
         groupBotIds: Set<String>,
         mentions: List<String>,
         groupBotHostsByBotId: Map<String, Set<String>>,
-    ) -> Unit)?
+    ) -> Boolean)?
         get() = host.onBotInboundMessage
 
     override fun rememberRemoteBotDmPeer(botConversationId: String, peerNodeId: String) =

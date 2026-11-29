@@ -97,6 +97,7 @@ import com.kapp.tenon.generated.resources.bot_auto_sched_fmt_weekdays
 import com.kapp.tenon.generated.resources.bot_auto_sched_interval
 import com.kapp.tenon.generated.resources.bot_auto_sched_weekdays
 import com.kapp.tenon.generated.resources.bot_auto_status_enabled
+import com.kapp.tenon.generated.resources.bot_auto_status_dispatched
 import com.kapp.tenon.generated.resources.bot_auto_status_error
 import com.kapp.tenon.generated.resources.bot_auto_status_paused
 import com.kapp.tenon.generated.resources.bot_auto_status_running
@@ -620,6 +621,12 @@ private fun AutomationRuleCard(
             stringResource(Res.string.bot_auto_status_error),
             MaterialTheme.colorScheme.errorContainer,
             MaterialTheme.colorScheme.onErrorContainer,
+        )
+        // webhook 2xx 只证明已投递，不是任务成功 —— 不把它显示成「成功」。
+        rule.lastStatus == "dispatched" -> Triple(
+            stringResource(Res.string.bot_auto_status_dispatched),
+            MaterialTheme.colorScheme.tertiaryContainer,
+            MaterialTheme.colorScheme.onTertiaryContainer,
         )
         rule.enabled -> Triple(
             stringResource(Res.string.bot_auto_status_enabled),

@@ -2,13 +2,20 @@
 
 package com.kapp.tenon.feature.chat
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
@@ -44,10 +51,14 @@ fun GroupTopicBar(
         selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
         selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
     )
+    val scroll = rememberScrollState()
+    // 窄窗里 chip 行会横向溢出。只有滚动能力存在时才画右侧渐隐：滚到底自动消失，
+    // 让"后面还有内容"这件事自己被看见，而不是让用户盯着被窗口切掉一半的 chip 猜。
+    Box(modifier.fillMaxWidth()) {
     Row(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
+            .horizontalScroll(scroll)
             .padding(horizontal = sp.lg, vertical = sp.xs),
         horizontalArrangement = Arrangement.spacedBy(sp.sm),
     ) {
@@ -80,6 +91,26 @@ fun GroupTopicBar(
                 },
             )
         }
+    }
+    if (scroll.canScrollForward) {
+        Box(
+            Modifier
+                .matchParentSize()
+                .padding(vertical = sp.xs),
+        ) {
+            Box(
+                Modifier
+                    .align(Alignment.CenterEnd)
+                    .fillMaxHeight()
+                    .width(sp.lg)
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(Color.Transparent, MaterialTheme.colorScheme.surface),
+                        ),
+                    ),
+            )
+        }
+    }
     }
 }
 

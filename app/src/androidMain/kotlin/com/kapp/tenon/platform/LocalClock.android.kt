@@ -9,3 +9,6 @@ import java.util.Calendar
  * 不需要引入 `java.time`（那在低 minSdk 上要脱糖）。
  */
 actual fun localHourOfDay(): Int = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+
+actual fun localTimezoneOffsetMillis(atMillis: Long): Int =
+    java.util.TimeZone.getDefault().getOffset(atMillis)

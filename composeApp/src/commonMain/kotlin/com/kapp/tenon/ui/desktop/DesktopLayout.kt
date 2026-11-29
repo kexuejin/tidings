@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.IntSize
+import com.kapp.tenon.core.protocol.Limits
 import com.kapp.tenon.core.protocol.Protocol
 import kotlin.math.roundToInt
 
@@ -229,8 +230,11 @@ public enum class ComposeByteMode {
     val overLimit: Boolean get() = this == Over
 }
 
-public fun composeByteMode(bytes: Int): ComposeByteMode = when {
-    bytes > Protocol.TEXT_TCP_LIMIT -> ComposeByteMode.Over
+public fun composeByteMode(
+    bytes: Int,
+    tcpLimit: Int = Protocol.TEXT_TCP_LIMIT,
+): ComposeByteMode = when {
+    bytes > tcpLimit -> ComposeByteMode.Over
     bytes <= Protocol.TEXT_UDP_LIMIT -> ComposeByteMode.Udp
     else -> ComposeByteMode.Tcp
 }

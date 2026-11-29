@@ -74,8 +74,8 @@
          但"这个图标是表情"是同一件事（同 chat_send 被两边共用）。 -->
     <string name="chat_emoji">表情</string>
     <string name="chat_more_actions">更多功能</string>
-    <string name="chat_byte_hint">%1$d / %2$d 字符</string>
-    <string name="chat_byte_over">超出单条上限（%1$d 字符），请分两条发。</string>
+    <string name="chat_byte_hint">%1$d / %2$d B</string>
+    <string name="chat_byte_over">超出单条上限（%1$d B），请分两条发。</string>
     <!-- 输入栏状态行的右半边：只在**例外路径**才说话（2026-11-01 产品级语汇裁决：
          局域网直连是常态，常态不提示；改走 TCP 才是用户值得知道的异常）。
          chat_route_udp 随之退场 —— 常态路线不再占主界面一行。 -->
@@ -2512,6 +2512,7 @@
     <string name="bot_auto_status_enabled">已启用</string>
     <string name="bot_auto_status_paused">已暂停</string>
     <string name="bot_auto_status_error">上次异常</string>
+    <string name="bot_auto_status_dispatched">已投递待回报</string>
     <string name="bot_auto_meta_next">下次：%1$s</string>
     <string name="bot_auto_meta_runs">已执行 %1$d 次</string>
     <string name="bot_auto_toast_saved">已保存自动化任务</string>

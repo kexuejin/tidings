@@ -722,8 +722,12 @@ fun handleSendToGroup(
         }
     }
     val bytes = body.encodeToByteArray().size
-    if (bytes > Protocol.TEXT_TCP_LIMIT) {
-        host.warn(BannerMessage.MessageTooLong(bytes, Protocol.TEXT_TCP_LIMIT))
+    // 群文本的真实上限是 32 KiB（与 CodecMsg 的 textLimitFor / Limits.GROUP_TEXT_TCP_LIMIT 同源）；
+    // 用单聊的 TEXT_TCP_LIMIT(4096) 拦群消息，会让用户亲手打的 5 KB 代码/diff 被本地拒掉，
+    // 而 agent 经 publishBotMessage 发的同样长度却能到达。
+    val textLimit = com.kapp.tenon.core.protocol.Limits.GROUP_TEXT_TCP_LIMIT
+    if (bytes > textLimit) {
+        host.warn(BannerMessage.MessageTooLong(bytes, textLimit))
         return
     }
     val rt = host.runtime ?: run { host.warn(BannerMessage.NodeNotStarted); return }
@@ -741,7 +745,7 @@ fun handleSendToGroup(
                 replyTo = replyTo,
                 envelopeId = envelopeId,
                 agentIntent = effectiveIntent,
-            )
+            ).outcome
         } ?: return@launch
         val repliedToMsg = replyTo?.let { rid ->
             host.state.value.messages[ConvId.group(groupId)].orEmpty().firstOrNull { it.id == rid }
@@ -756,7 +760,7 @@ fun handleSendToGroup(
         val groupBotHostsByBotId = groupVirtualAgents
             .groupBy({ it.agentId }, { it.hostNodeId })
             .mapValues { (_, hosts) -> hosts.toSet() }
-        host.onBotInboundMessage?.invoke(
+        val botConsumed = host.onBotInboundMessage?.invoke(
             ConvId.group(groupId),
             selfIdForBot,
             envelopeId,
@@ -766,7 +770,7 @@ fun handleSendToGroup(
             localGroupBots,
             effectiveMentions.orEmpty(),
             groupBotHostsByBotId,
-        )
+        ) == true
         // 触发 ≠ 本机执行：远端 agent 在场时这条消息已经按群协议送达那台设备，
         // 本机不跑、也不代替它回话（见 [RelayController.agentPromptRoute]）。
         val routeFacts = host.agentRouteFactsOf(groupId)
@@ -824,7 +828,7 @@ fun handleSendToGroup(
         // 做授权（谁托管谁执行），本机台账对远端宿主没有发言权 —— 真机现场：宿主放行并
         // 跑完任务回了卡片，这条横幅却说「没有执行」，同屏自相矛盾。意图消息的授权与
         // 横幅由入站意图路径一处出（handleInboundAgentIntent），不再两边各说一遍。
-        if (agentIntent == null) {
+        if (agentIntent == null && !botConsumed) {
             val selfMsg = host.state.value.selfNodeId
             val missing = host.unathorizedAgentMention(body, groupId, selfMsg)
             if (missing != null) {

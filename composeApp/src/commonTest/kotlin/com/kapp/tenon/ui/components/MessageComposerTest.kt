@@ -47,6 +47,20 @@ class MessageComposerTest {
     }
 
     /**
+     * 群文本上限是 32 KiB，不是单聊的 4096。用户亲手在群里打一段 5 KB 的 diff
+     * 不该被输入栏置灰 —— 发送侧与 Codec 都按 32 KiB 放行（Limits.GROUP_TEXT_TCP_LIMIT）。
+     */
+    @Test
+    fun groupTextLimitComesFromTheInjectedTcpLimit() {
+        val groupLimit = com.kapp.tenon.core.protocol.Limits.GROUP_TEXT_TCP_LIMIT
+        val fiveKb = 5 * 1024
+        assertEquals(ComposerByteState.Tcp, composerByteState(fiveKb, tcpLimit = groupLimit))
+        assertEquals(ComposerByteState.Over, composerByteState(fiveKb))
+        assertEquals(ComposerByteState.Tcp, composerByteState(groupLimit, tcpLimit = groupLimit))
+        assertEquals(ComposerByteState.Over, composerByteState(groupLimit + 1, tcpLimit = groupLimit))
+    }
+
+    /**
      * 中文一行 3 字节：按字符数算会把"看着没超"的草稿判成没超。
      * 这条用例钉的是**口径**（UTF-8 字节数），不是分档函数本身 —— 分档函数的输入已经是字节数了。
      */

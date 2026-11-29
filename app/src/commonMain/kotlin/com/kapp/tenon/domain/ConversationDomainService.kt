@@ -203,7 +203,7 @@ internal interface ConversationDomainHost {
     /** 壳层桥：诊断日志（§7.2；null = 不记 —— 手机端。宿主接 RelayLog，`:cli` 接 stdout）。 */
     val diagnosticLogSink: ((tag: String, message: String) -> Unit)?
 
-    /** 纯 IM Bot 入站观察口（人类发出的群聊或私聊消息，含群内本机 Bot 名单）。 */
+    /** 纯 IM Bot 入站观察口；返回 true = bot 已消费，调用方应跳过通用 Agent 授权提示。 */
     val onBotInboundMessage: ((
         conversationId: String,
         senderNodeId: String,
@@ -214,7 +214,7 @@ internal interface ConversationDomainHost {
         groupBotIds: Set<String>,
         mentions: List<String>,
         groupBotHostsByBotId: Map<String, Set<String>>,
-    ) -> Unit)?
+    ) -> Boolean)?
         get() = null
 
     /**
@@ -424,6 +424,6 @@ internal class ConversationDomainService(
         groupBotIds: Set<String>,
         mentions: List<String>,
         groupBotHostsByBotId: Map<String, Set<String>>,
-    ) -> Unit)?
+    ) -> Boolean)?
         get() = host.onBotInboundMessage
 }

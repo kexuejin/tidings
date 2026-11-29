@@ -234,6 +234,8 @@ public class DesktopBotHostBridge private constructor(
     public fun attachToController(controller: RelayController) {
         attachedController = controller
         controller.onBotInboundMessage = { convId, senderNodeId, messageId, text, replyToId, replyToSenderId, groupBotIds, mentions, groupBotHostsByBotId ->
+            // 返回 true = 本机 bot 真的消费了这条消息，领域层据此跳过通用 Agent
+            // 授权提示（owner 设备 @chief 曾同时收到「无权限驱动」的假提示）。
             routeChatMessage(
                 conversationId = convId,
                 messageId = messageId,
@@ -244,7 +246,7 @@ public class DesktopBotHostBridge private constructor(
                 groupBotIds = groupBotIds,
                 mentions = mentions,
                 groupBotHostsByBotId = groupBotHostsByBotId,
-            )
+            ).isNotEmpty()
         }
         controller.onBotCardAction = { botId, convId, actorNodeId, messageId, surfaceId, actionId, dataModel ->
             dispatchCallback(

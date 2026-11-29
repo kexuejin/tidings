@@ -147,7 +147,7 @@ class GroupAgentMessageRoundTripTest {
                 agentCursor = 7L,
                 agentSessionTitle = "上线任务",
                 agentState = "accept",
-            )
+            ).outcome
             assertEquals(SendOutcome.SENT, outcome, "群消息没送达：SENT 要求成员真的 ACK")
             val got = withTimeout(5_000) { received.await() }
             watch.cancel()
@@ -210,7 +210,7 @@ class GroupAgentMessageRoundTripTest {
                 members = listOf(host, legacy),
                 senderId = BotSenderId.of(host, "dsh"),
                 agentState = "accept",
-            )
+            ).outcome
             assertEquals(SendOutcome.SENT, outcome)
             val got = withTimeout(5_000) { received.await() }
             watch.cancel()
@@ -263,7 +263,7 @@ class GroupAgentMessageRoundTripTest {
                 groupRev = 5,
                 members = listOf(host, phone),
                 senderId = phone,
-            )
+            ).outcome
             assertEquals(SendOutcome.SENT, outcome)
             val got = withTimeout(5_000) { received.await() }
             watch.cancel()

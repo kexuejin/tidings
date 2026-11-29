@@ -97,6 +97,8 @@ import com.kapp.tenon.generated.resources.ic_file
 import com.kapp.tenon.generated.resources.ic_chat_bubble
 import org.jetbrains.compose.resources.painterResource
 import com.kapp.tenon.ui.components.formatClock
+import com.kapp.tenon.ui.components.displayMillis
+import com.kapp.tenon.ui.components.displayOffsetMillisProvider
 import com.kapp.tenon.ui.theme.IconSizes
 import com.kapp.tenon.ui.theme.LocalAppSpacing
 import com.kapp.tenon.ui.theme.accents
@@ -659,13 +661,13 @@ internal fun HistoryDateSheet(
 
                     // 快捷按钮 (今天 / 近 7 天 / 近 30 天 / 全部日期)
                     //
-                    // `dayStart` 必须与月历格（`:832` 的 `epochDay * 86400000L - 28800000L`）
+                    // `dayStart` 必须与月历格的当地零点换算同源（都走 displayMillis / displayOffsetMillisProvider）
                     // 用**同一条「当地日」换算**：先 +8h 取整日，再 -8h 还原成当地零点。
                     // 原写法 `(now / 86400000L) * 86400000L` 取的是 **UTC** 零点
                     // （= 当地 08:00），于是「今天」比真正的当地一天晚 8 小时起步，
                     // 而且与月历格产出的当地零点**永远不相等** —— 后果是四颗 chip
                     // 即使把硬编码的 `selected = false` 改掉，也一颗都亮不起来。
-                    val dayStart = ((now + 28800000L) / 86400000L) * 86400000L - 28800000L
+                    val dayStart = ((displayMillis(now) / 86400000L) * 86400000L) - displayOffsetMillisProvider(now)
                     val dayEnd = dayStart + 86399999L
                     // 四档范围与原型 `.drpq` 一一对应。`selected` 由「当前范围是不是正好这一档」
                     // 推出，**不能写死 false** —— 原型 `q` 里「近 30 天」是 `aria-pressed="true"`
@@ -827,7 +829,7 @@ internal fun CalendarGrid(
      */
     now: Long = nowMillis(),
 ) {
-    val todayEpochDay = (now + 28800000L) / 86400000L
+    val todayEpochDay = displayMillis(now) / 86400000L
     // **年月算术，不是「+30 天」**：旧写法 `epochDayToYearMonth(todayEpochDay + monthOffset * 30L)`
     // 拿 30 天冒充一个月 —— 1 月 31 日点「>」，+30 天直接跳到 3 月（2 月只有 28/29 天）。
     // 先解出今天的 (年, 月)，再做整月偏移（[shiftYearMonth]）。
@@ -894,11 +896,11 @@ internal fun CalendarGrid(
                     val epochDay = startEpochDay + row * 7 + col
                     val (_, m, d) = epochDayToYearMonthDay(epochDay)
                     val isCurrentMonth = m == curMonth
-                    val dayMillis = epochDay * 86400000L - 28800000L
+                    val dayMillis = epochDay * 86400000L - displayOffsetMillisProvider(epochDay * 86400000L)
 
                     // 区间与端点一律按**当地日**（UTC+8）比较。
                     //
-                    // 原写法 `dayMillis / 86400000L == (startAt + 28800000L) / 86400000L`
+                    // 月历格与命中日期必须同一套显示时区（都走 displayMillis）
                     // 是拿「格子的 **UTC** 日」比「区间的**当地**日」：`dayMillis` 已经
                     // -8h 还原成当地零点（`:832`），再整除 86400000 得到的是**前一天**
                     // 的 UTC 日号。后果是端点的深绿高亮**整体晚一天** —— 帧上写「9月13日
@@ -906,8 +908,8 @@ internal fun CalendarGrid(
                     // `dayMillis in startAt..endAt` 也漏掉起始日：起始日当地零点
                     // 早于 `startAt` 那个时刻本身（用户选的是某天，不是 08:26）。
                     // 统一成「当地日号」比较，两个毛病一起消失。
-                    val startDay = startAt?.let { (it + 28800000L) / 86400000L }
-                    val endDay = endAt?.let { (it + 28800000L) / 86400000L }
+                    val startDay = startAt?.let { displayMillis(it) / 86400000L }
+                    val endDay = endAt?.let { displayMillis(it) / 86400000L }
                     val inRange = startDay != null && endDay != null && epochDay in startDay..endDay
                     val isEdge = epochDay == startDay || epochDay == endDay
 
@@ -982,7 +984,7 @@ internal fun dayCellSelectable(isCurrentMonth: Boolean): Boolean = isCurrentMont
 
 @Composable
 internal fun formatDateLabel(millis: Long): String {
-    val epochDay = (millis + 28800000L) / 86400000L
+    val epochDay = displayMillis(millis) / 86400000L
     val (y, m, d) = epochDayToYearMonthDay(epochDay)
     return stringResource(Res.string.hist_date_day_year, y, m, d)
 }
@@ -998,8 +1000,8 @@ internal fun formatDateLabel(millis: Long): String {
  */
 @Composable
 internal fun historyDayLabel(millis: Long, now: Long): String {
-    val day = (millis + 28800000L) / 86400000L
-    val today = (now + 28800000L) / 86400000L
+    val day = displayMillis(millis) / 86400000L
+    val today = displayMillis(now) / 86400000L
     val clock = formatClock(millis)
     return when (day) {
         today -> clock

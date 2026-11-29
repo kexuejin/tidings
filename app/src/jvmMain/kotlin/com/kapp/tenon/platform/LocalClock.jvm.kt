@@ -11,3 +11,6 @@ import java.util.Calendar
  * 这里要的是"现在几点"，两件事不能混。
  */
 actual fun localHourOfDay(): Int = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+
+actual fun localTimezoneOffsetMillis(atMillis: Long): Int =
+    java.util.TimeZone.getDefault().getOffset(atMillis)

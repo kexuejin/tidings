@@ -9,6 +9,8 @@ import com.kapp.tenon.domain.ScreenCardCase
 import com.kapp.tenon.domain.model.SCREEN_RECORD_VERSION
 import com.kapp.tenon.domain.model.ScreenRecordUi
 import com.kapp.tenon.domain.screenCardCase
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -29,6 +31,20 @@ import kotlin.test.assertTrue
  * `guards/CardVocabularyGuardTest` 守「每档都有中英文」。
  */
 class ScreenCardCopyMappingTest {
+
+    /**
+     * 这些手算用例的期望值全部按 UTC+8 写死（见 clockShowsDateOnlyWhenItIsNotToday），
+     * 所以测试期间固定显示偏移，不随跑测试的机器时区漂移。
+     */
+    @BeforeTest
+    fun fixDisplayTimezone() {
+        displayOffsetMillisProvider = { 8 * 3_600_000 }
+    }
+
+    @AfterTest
+    fun restoreDisplayTimezone() {
+        displayOffsetMillisProvider = { com.kapp.tenon.platform.localTimezoneOffsetMillis(it) }
+    }
 
     private fun record(
         phase: ScreenPhase,

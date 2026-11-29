@@ -13,3 +13,12 @@ package com.kapp.tenon.platform
  * 所以这里取系统的真实时区（含夏令时与用户手动改过的时区）。
  */
 expect fun localHourOfDay(): Int
+
+/**
+ * 指定瞬时在本机时区下的 UTC 偏移（毫秒，含夏令时与用户改过的时区）。
+ *
+ * 消息时间戳的显示换算要用它，而不是写死 +8：非东八区用户看到错的时间是
+ * UI benchmark 计划里记下的 P0 缺陷（用符号名引用，不写会腐坏的路径与日期）。
+ * 与 [localHourOfDay] 同属"时区是平台事实"这一条：core 只给 UTC 毫秒。
+ */
+expect fun localTimezoneOffsetMillis(atMillis: Long): Int

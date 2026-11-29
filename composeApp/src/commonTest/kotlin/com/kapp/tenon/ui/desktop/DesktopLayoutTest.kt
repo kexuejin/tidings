@@ -241,7 +241,18 @@ class DesktopLayoutTest {
         // 4096 字节含等号仍然发得出去（走 TCP 分包）；4097 才是真的发不出去。
         assertEquals(ComposeByteMode.Tcp, composeByteMode(Protocol.TEXT_TCP_LIMIT))
         assertEquals(ComposeByteMode.Over, composeByteMode(Protocol.TEXT_TCP_LIMIT + 1))
-        assertEquals(4096, Protocol.TEXT_TCP_LIMIT, "硬上限是 4096 字节")
+        assertEquals(4096, Protocol.TEXT_TCP_LIMIT, "单聊硬上限是 4096 字节")
+    }
+
+    @Test
+    fun groupComposerUsesThe32KiBLimitInsteadOfTheDirectOne() {
+        // 群文本 32 KiB 含等号仍可发；5 KB 的 diff 在群里绝不该被置灰。
+        val groupLimit = com.kapp.tenon.core.protocol.Limits.GROUP_TEXT_TCP_LIMIT
+        assertEquals(32 * 1024, groupLimit)
+        assertEquals(ComposeByteMode.Tcp, composeByteMode(5 * 1024, tcpLimit = groupLimit))
+        assertEquals(ComposeByteMode.Over, composeByteMode(5 * 1024))
+        assertEquals(ComposeByteMode.Tcp, composeByteMode(groupLimit, tcpLimit = groupLimit))
+        assertEquals(ComposeByteMode.Over, composeByteMode(groupLimit + 1, tcpLimit = groupLimit))
     }
 
     // ── 输入区比例 ──────────────────────────────────────────

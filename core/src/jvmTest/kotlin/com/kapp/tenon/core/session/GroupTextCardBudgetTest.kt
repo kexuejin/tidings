@@ -129,7 +129,7 @@ class GroupTextCardBudgetTest {
             groupRev = 1,
             members = listOf("self"),
             card = card,
-        )
+        ).outcome
         assertEquals(SendOutcome.SENT, outcome, "单人群（只有自己）直接 SENT")
         val rows = store.since("group:grp-1", 0, 10)
         assertEquals(1, rows.size, "本地历史只落一条")

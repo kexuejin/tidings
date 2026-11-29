@@ -63,6 +63,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import com.kapp.tenon.core.protocol.Limits
 import com.kapp.tenon.core.protocol.Protocol
 import com.kapp.tenon.generated.resources.Res
 import com.kapp.tenon.generated.resources.chat_byte_hint
@@ -115,8 +116,11 @@ internal enum class ComposerByteState { Udp, Tcp, Over }
  * 分档口径：UDP 上限**含**（`<=` 就走单播），TCP 上限也含（正好 4096 字节发得出去）。
  * 边界来自协议常量，不是随手取的数，所以拉出来单测，不埋在 composable 里。
  */
-internal fun composerByteState(bytes: Int): ComposerByteState = when {
-    bytes > Protocol.TEXT_TCP_LIMIT -> ComposerByteState.Over
+internal fun composerByteState(
+    bytes: Int,
+    tcpLimit: Int = Protocol.TEXT_TCP_LIMIT,
+): ComposerByteState = when {
+    bytes > tcpLimit -> ComposerByteState.Over
     bytes <= Protocol.TEXT_UDP_LIMIT -> ComposerByteState.Udp
     else -> ComposerByteState.Tcp
 }
@@ -440,6 +444,11 @@ public fun MessageComposer(
     draft: String,
     onDraftChange: (String) -> Unit,
     /**
+     * 这个会话是不是群。字节上限由它决定：群文本 32 KiB、单聊 4 KiB。
+     * 文本上限不是 UI 自己能猜的语义，必须由知道会话类型的调用方给。
+     */
+    isGroup: Boolean = false,
+    /**
      * 输入框上方那句"现在发出去会怎样"的提示；`null` = 不显示。
      *
      * 以前这里是 `peerOnline: Boolean`，由本组件自己决定说不说那句
@@ -532,7 +541,10 @@ public fun MessageComposer(
     // 字节口径与桌面端同一个算法（见 ui/desktop/DesktopLayout.kt 的 draftByteCount）：
     // 中文一行 3 字节，按字符数算会把"看着没超"的草稿发失败。
     val bytes = draft.encodeToByteArray().size
-    val byteState = composerByteState(bytes)
+    // 群文本的真实上限是 32 KiB（Limits.GROUP_TEXT_TCP_LIMIT），不是单聊的 4096。
+    // 上限由调用方按会话类型注入，输入栏只消费、不自己猜会话语义。
+    val tcpLimit = if (isGroup) Limits.GROUP_TEXT_TCP_LIMIT else Protocol.TEXT_TCP_LIMIT
+    val byteState = composerByteState(bytes, tcpLimit = tcpLimit)
     val overLimit = byteState == ComposerByteState.Over
     val canSend = (draft.isNotBlank() || stagedFiles.isNotEmpty()) && !overLimit
     val onUdp = byteState == ComposerByteState.Udp
@@ -854,7 +866,7 @@ public fun MessageComposer(
             // - 路由提示只在**例外路径**（改走 TCP）出现 —— 局域网直连是常态，
             //   常态路线不再常驻主界面（chat_route_udp 键随之退场）。
             // 外部传入的 [hintTrailing]（群聊媒体提示等功能性文案）不受此裁决影响。
-            val byteLimit = if (onUdp) Protocol.TEXT_UDP_LIMIT else Protocol.TEXT_TCP_LIMIT
+            val byteLimit = if (onUdp) Protocol.TEXT_UDP_LIMIT else tcpLimit
             val showCounter = overLimit || bytes * 2 >= byteLimit
             val showTrailing = !overLimit && (hintTrailing != null || !onUdp)
             if (showCounter || showTrailing) {
@@ -867,7 +879,7 @@ public fun MessageComposer(
                     if (showCounter) {
                         Text(
                             text = if (overLimit) {
-                                stringResource(Res.string.chat_byte_over, Protocol.TEXT_TCP_LIMIT)
+                                stringResource(Res.string.chat_byte_over, tcpLimit)
                             } else {
                                 stringResource(Res.string.chat_byte_hint, bytes, byteLimit)
                             },

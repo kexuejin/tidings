@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 
+import com.kapp.tenon.core.protocol.Limits
 import com.kapp.tenon.core.protocol.Protocol
 import com.kapp.tenon.feature.chat.ChatScreen
 import com.kapp.tenon.ui.components.EMOJI_PALETTE
@@ -344,7 +345,9 @@ public fun DesktopComposer(
     }
 
     val bytes = draftByteCount(value.text)
-    val mode = composeByteMode(bytes)
+    // 群文本上限 32 KiB、单聊 4 KiB；isGroup 由调用方给，不在这里从占位 nodeId 猜。
+    val tcpLimit = if (isGroup) Limits.GROUP_TEXT_TCP_LIMIT else Protocol.TEXT_TCP_LIMIT
+    val mode = composeByteMode(bytes, tcpLimit = tcpLimit)
 
     fun send() {
         // **与发送按钮同一条判据**（[desktopComposerCanSend]）：超限的草稿发出去会被
@@ -707,7 +710,7 @@ public fun DesktopComposer(
                                 when (mode) {
                                     ComposeByteMode.Udp -> stringResource(Res.string.desktop_composer_draft_short, bytes, Protocol.TEXT_UDP_LIMIT)
                                     ComposeByteMode.Tcp -> stringResource(Res.string.desktop_composer_draft, bytes, Protocol.TEXT_UDP_LIMIT, stringResource(routeHint!!))
-                                    ComposeByteMode.Over -> stringResource(Res.string.chat_byte_over, Protocol.TEXT_TCP_LIMIT)
+                                    ComposeByteMode.Over -> stringResource(Res.string.chat_byte_over, tcpLimit)
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (mode.overLimit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,

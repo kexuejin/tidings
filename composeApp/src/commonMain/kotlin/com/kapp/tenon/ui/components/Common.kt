@@ -762,10 +762,16 @@ fun relativeTime(atMillis: Long, nowMillis: Long): String {
  *
  * 注：协议里的时间一律是毫秒时间戳（UTC），偏移只用于**显示**，不参与任何判定。
  */
-internal const val DISPLAY_UTC_OFFSET_MILLIS: Long = 8L * 3_600_000L
+/**
+ * 显示用的时区偏移提供者。生产走平台真时区；测试可覆盖成固定值，让手算用例与
+ * 截图门禁不随机器的时区漂移（默认 +8 只是兼容旧用例，不是产品的显示口径）。
+ */
+internal var displayOffsetMillisProvider: (Long) -> Int = { atMillis ->
+    com.kapp.tenon.platform.localTimezoneOffsetMillis(atMillis)
+}
 
-/** 把一个瞬时换算成「本机显示用的」毫秒数（已加显示偏移）。 */
-internal fun displayMillis(atMillis: Long): Long = atMillis + DISPLAY_UTC_OFFSET_MILLIS
+/** 把一个瞬时换算成「本机显示用的」毫秒数（已加当前时区偏移，含夏令时）。 */
+internal fun displayMillis(atMillis: Long): Long = atMillis + displayOffsetMillisProvider(atMillis)
 /** 「年-月-日」形态的日期，与 [formatClock] 同一套显示偏移（纯算术，不引日期库）。 */
 internal fun formatDay(atMillis: Long): String {
     val days = displayMillis(atMillis) / 86_400_000L

@@ -164,7 +164,7 @@ class GroupTextCapabilityGatingTest {
                 agentIntent = intent,
                 agentState = "accept",
                 card = card,
-            )
+            ).outcome
             assertEquals(SendOutcome.SENT, outcome)
 
             val byPort = rig.tcp.frames.associate { (port, envelope) -> port to envelope }
@@ -294,7 +294,7 @@ class GroupTextCapabilityGatingTest {
                 members = listOf("self", "legacy", "modern"),
                 senderId = "agent:dsh",
                 agentState = "accept",
-            )
+            ).outcome
             assertEquals(SendOutcome.SENT, outcome, "两个成员都 ACK 了才算 SENT")
 
             val byPort = rig.tcp.frames.associate { (port, envelope) -> port to envelope }
@@ -349,7 +349,7 @@ class GroupTextCapabilityGatingTest {
                 members = listOf("self", "legacy", "modern"),
                 senderId = "agent:dsh",
                 agentState = "accept",
-            )
+            ).outcome
             assertEquals(SendOutcome.QUEUED, outcome, "两个成员都不在线 ⇒ QUEUED（入队等补发）")
 
             // 入队是**每成员各写一行**，慢机器上可能还没写完就读 —— 直接断言 size==2 会在

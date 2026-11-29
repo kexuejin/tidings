@@ -411,8 +411,11 @@ public class BotAutomationScheduler(
                 is InboundDispatchResult.DeliveredWebhook,
                 is InboundDispatchResult.EnqueuedLongPoll,
                 -> {
-                    val summary = "${bot.displayName} ($trigger)"
-                    markFinished(id, ok = true, summary = summary, now = clock(), zone = zone)
+                    // webhook 2xx / 入队只证明「事件已接单」，不是任务成功：TeamBot 先回
+                    // 202 再异步执行，终态可能失败（真机曾出现面板 ok、群里 fetch failed）。
+                    // 面板记为 dispatched，不伪造成功；runCount 照记投递次数。
+                    val summary = "${bot.displayName} ($trigger) · 已投递，等待任务回报"
+                    markDispatched(id, summary, now = clock(), zone = zone)
                     BotAutomationRunOutcome(true, id, summary)
                 }
                 is InboundDispatchResult.WebhookFailed -> {
@@ -487,7 +490,25 @@ public class BotAutomationScheduler(
         notifyChanged()
     }
 
+    /**
+     * 任务已投递但终态未知。面板显示「已投递，等待任务回报」而不是成功 ——
+     * 插件先回 202 再异步执行，2xx 只证明接单（真机：面板 ok、群里 fetch failed）。
+     */
+    private fun markDispatched(id: String, summary: String, now: Long, zone: ZoneId) {
+        updateRunStatus(id, "dispatched", summary, now, zone)
+    }
+
     private fun markFinished(id: String, ok: Boolean, summary: String, now: Long, zone: ZoneId) {
+        updateRunStatus(id, if (ok) "ok" else "error", summary, now, zone)
+    }
+
+    private fun updateRunStatus(
+        id: String,
+        status: String,
+        summary: String,
+        now: Long,
+        zone: ZoneId,
+    ) {
         lock.write {
             val idx = rules.indexOfFirst { it.id == id }
             if (idx < 0) return@write
@@ -502,7 +523,7 @@ public class BotAutomationScheduler(
                 zone = zone,
             )
             rules[idx] = cur.copy(
-                lastStatus = if (ok) "ok" else "error",
+                lastStatus = status,
                 lastSummary = summary.take(240),
                 runCount = cur.runCount + 1,
                 nextRunAt = next,

@@ -174,6 +174,14 @@ internal class GroupTextVariants(
     val plain: Envelope,
     /** 带 `senderId` 与 agent 扩展键（意图/状态/卡片/会话归属）的那一份；没有扩展键时它与 [plain] 是**同一个对象**。 */
     val attributed: Envelope,
+    /**
+     * 经过全部收敛（原始字节 + 转义后帧长）后**真正写进线上正文**的文本。
+     *
+     * 本地落库必须用这一份，而不是调用方传进来的原文：真机现场是桌面 `publishBotMessage`
+     * 先把 32768 B 全文写进本地库，core 再把正文收敛到 32599 B 发出 —— 于是同一条消息
+     * 两端显示不同。把这个事实从唯一构造点带出来，调用方就不必自己复刻收敛逻辑。
+     */
+    val effectiveText: String,
 ) {
     /** 这条消息到底有没有本仓扩展键。没有 ⇒ 谁都不用做门控，字节完全一样。 */
     val hasExtensions: Boolean get() = attributed !== plain
@@ -181,6 +189,18 @@ internal class GroupTextVariants(
     /** 该成员收哪一份。参数来自 `peerDeclares(member, CAP_GROUP_TEXT_ATTRIBUTED)`。 */
     fun forMember(supportsAttributed: Boolean): Envelope = if (supportsAttributed) attributed else plain
 }
+
+/**
+ * 群文本发送结果：投递状态 + **真正写进线上的正文**。
+ *
+ * 调用方（如 `publishBotMessage`）必须拿 [effectiveText] 落本地库，而不是自己传入的原文 ——
+ * 收敛发生在 core 的唯一构造点，原文可能比线上长（转义膨胀）。两端显示不同文本就是
+ * 从「本地存原文、线上发收敛版」来的。
+ */
+public data class GroupTextSendResult(
+    val outcome: com.kapp.tenon.core.transport.SendOutcome,
+    val effectiveText: String,
+)
 
 /**
  * 构造同 id 的两份群文本信封（见 [GroupTextVariants]）。
@@ -261,7 +281,7 @@ internal fun groupTextVariants(
         // 「没有扩展键」发 plain —— 接收端仍然画不出分段线，而发送侧一切正常。
         // agentIntent / agentState / card 三个键同理：漏判 = 键被整个裁掉，
         // 卡片消息发出去就成了纯正文（卡片从此消失，且没有任何报错）。
-        if (!hasExtendedKeys) return GroupTextVariants(plain, plain)
+        if (!hasExtendedKeys) return GroupTextVariants(plain, plain, candidate)
         val attributed = makeEnvelope(
             MsgTypes.MSG,
             from,
@@ -279,7 +299,7 @@ internal fun groupTextVariants(
             id = id,
             ts = ts,
         )
-        return GroupTextVariants(plain, attributed)
+        return GroupTextVariants(plain, attributed, candidate)
     }
 
     /** 两个变体里更长的那个的编码帧长 —— 门禁只认真实上线编码器的读数。 */
@@ -543,7 +563,7 @@ internal class NodeOutbound(
          * 重启时的排队对账（按信封 id 匹配历史行）也永远对不上。
          */
         envelopeId: String? = null,
-    ): SendOutcome {
+    ): GroupTextSendResult {
         val variants = groupTextVariants(
             from = selfId(),
             id = envelopeId ?: newId(),
@@ -566,7 +586,7 @@ internal class NodeOutbound(
             envelopeJson = Codec.encode(variants.attributed),
             at = nowMillis(),
         )
-        return sendGroupTextFanOut(
+        val outcome = sendGroupTextFanOut(
             members = members,
             selfId = selfId(),
             budgetMs = GROUP_FANOUT_BUDGET_MS,
@@ -588,6 +608,7 @@ internal class NodeOutbound(
             },
             send = { member, envelope -> messenger.sendUserMessage(member, envelope) },
         )
+        return GroupTextSendResult(outcome, variants.effectiveText)
     }
 
     /**

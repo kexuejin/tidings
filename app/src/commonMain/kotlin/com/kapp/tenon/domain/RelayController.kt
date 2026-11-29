@@ -729,7 +729,13 @@ class RelayController(
      */
     var onQuickAction: ((convId: String, text: String) -> Boolean)? = null
 
-    /** 纯 IM Bot 入站观察口（人类发出的群聊或私聊消息，交本地 BotMessageRouter 路由）。 */
+    /**
+     * 纯 IM Bot 入站观察口（人类发出的群聊或私聊消息，交本地 BotMessageRouter 路由）。
+     *
+     * 返回 true = 本机 bot 已消费这条消息（如 `@chief` 命令已投递给 TeamBot）。
+     * 领域层据此跳过后续的通用 Agent 授权提示 —— 否则会出现"bot 正常回复了、
+     * 同时又广播一条『没有权限驱动 chief』"的自相矛盾（真机 owner 设备实测）。
+     */
     var onBotInboundMessage: ((
         conversationId: String,
         senderNodeId: String,
@@ -740,7 +746,7 @@ class RelayController(
         groupBotIds: Set<String>,
         mentions: List<String>,
         groupBotHostsByBotId: Map<String, Set<String>>,
-    ) -> Unit)? = null
+    ) -> Boolean)? = null
 
     private val remoteBotDmPeers = HashMap<String, MutableSet<String>>()
 
@@ -1922,7 +1928,7 @@ class RelayController(
             if (meta != null) {
                 scope.launch {
                     runCatching {
-                        rt.sendGroupText(
+                        val result = rt.sendGroupText(
                             text = text,
                             groupId = meta.groupId,
                             groupRev = meta.rev,
@@ -1932,6 +1938,13 @@ class RelayController(
                             card = card,
                             envelopeId = messageId,
                         )
+                        // 本地在发之前已经把原文落库；core 的收敛会让线上正文更短。
+                        // 用同一 messageId 原位替换成本次真正发出的文本，保证两端一致。
+                        if (result.effectiveText != text) {
+                            _state.value.messages[conversationId]
+                                ?.firstOrNull { it.id == messageId }
+                                ?.let { row -> replaceMessage(conversationId, messageId, row.copy(text = result.effectiveText)) }
+                        }
                     }.onFailure { t ->
                         diagnosticLogSink?.invoke(
                             "BOT-HOST",

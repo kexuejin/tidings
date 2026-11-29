@@ -776,6 +776,13 @@ export class TeamOrchestrator {
 
   private inFlightCatalogRefresh: Promise<void> | null = null;
 
+  /**
+   * Runner 探活预算。T3 的 probeHealth 是 8s + 8s + 5s = 21s 的最坏路径，
+   * 客户端原先只等 4s 就 abort：冷启动期必然误判 offline，而服务端探针还在后台跑，
+   * 于是群流里连续出现 `runner "t3code" error: fetch failed`。这里对齐到 25s。
+   */
+  private static readonly RUNNER_PROBE_TIMEOUT_MS = 25_000;
+
   async refreshRunnerCatalog(force = false): Promise<void> {
     const now = Date.now();
     if (!force && this.lastCatalogRefreshAt > 0 && now - this.lastCatalogRefreshAt < 15_000) return;
@@ -787,7 +794,9 @@ export class TeamOrchestrator {
       await Promise.all(
         serverIds.map(async (serverId) => {
           try {
-            const res = await this.runners.callTool(serverId, "runner_list_targets", {}, 4000);
+            const res = await this.runners.callTool(
+              serverId, "runner_list_targets", {}, TeamOrchestrator.RUNNER_PROBE_TIMEOUT_MS,
+            );
             const rawTargets = Array.isArray(res.targets) ? res.targets : [];
             const parsed: DiscoveredRunnerTarget[] = [];
             for (const item of rawTargets) {
@@ -2707,7 +2716,9 @@ export class TeamOrchestrator {
         const healthEntries = await Promise.all(
           this.runners.listServerIds().map(async (serverId) => {
             try {
-              const res = await this.runners.callTool(serverId, "runner_list_targets", {}, 6000);
+              const res = await this.runners.callTool(
+                serverId, "runner_list_targets", {}, TeamOrchestrator.RUNNER_PROBE_TIMEOUT_MS,
+              );
               return [serverId, res.healthy === true ? "online" : `degraded (${String(res.detail ?? "")})`] as const;
             } catch (err) {
               return [serverId, `offline (${err instanceof Error ? err.message : String(err)})`] as const;
@@ -2780,7 +2791,10 @@ export class TeamOrchestrator {
         const lines = [
           `**Team Bot 状态**`,
           `- 团队数：${this.rosterStore.listTeams().length} · 自定义角色数：${this.rosterStore.listCustomRoles().length}`,
-          `- 并发槽位：普通 ${stats.activeNormal}/${stats.maxConcurrent}（排队 ${stats.queuedNormal}）· 人类追问专槽 ${stats.activeHuman}/1（排队 ${stats.queuedHuman}）`,
+          // 读数各自成行：窄气泡里一整行长串会把 `0/1` 孤零零折到下一行，
+          // 数字和它的标签分离（真机 760px 窗实测）。拆行后每行都短，不会在数字处断。
+          `- 普通槽位：${stats.activeNormal}/${stats.maxConcurrent}（排队 ${stats.queuedNormal}）`,
+          `- 追问专槽：${stats.activeHuman}/1（排队 ${stats.queuedHuman}）`,
           `- 运行中任务：${active.length > 0 ? active.map((j) => `${j.ticketId ? `#${j.ticketId} ` : ""}@${j.botId}(${j.jobId})`).join(", ") : "无"}`,
           ...(openTickets.length > 0
             ? [

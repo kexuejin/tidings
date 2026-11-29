@@ -1166,6 +1166,7 @@ fun ChatScreen(
         } else {
             MessageComposer(
                 draft = draft,
+                isGroup = group != null,
                 onDraftChange = ::updateDraftAndCapsule,
                 stagedFiles = stagedFiles,
                 onRemoveStagedFile = ::removeStagedFile,

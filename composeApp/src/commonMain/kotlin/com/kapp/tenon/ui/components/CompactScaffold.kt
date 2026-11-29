@@ -157,7 +157,7 @@ fun CompactScaffold(
  * 横屏竖导栏宽度（dp），与 `ui.desktop.DesktopMetrics.MEDIUM_RAIL_PX` 同为 64。
  *
  * 刻意重复而不引用：`ui.desktop` 已依赖 `ui.components`，反向引用会成环。
- * 改这里时请一并改 `composeApp/src/commonMain/kotlin/com/kapp/tenon/ui/desktop/DesktopLayout.kt:97`。
+ * 改这里时请一并改 `ui.desktop.DesktopMetrics.MEDIUM_RAIL_PX`（用符号名，避免行号漂移）。
  */
 private const val COMPACT_RAIL_WIDTH_DP = 64
 

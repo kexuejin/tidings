@@ -851,6 +851,9 @@ fun handleOnInbound(envelope: Envelope) {
     )
     if (groupId != null) host.runtime?.let { host.groups.handleSyncGroupMetaIfNeeded(it, envelope) }
     val inboundSenderId = if (groupId != null) (groupSenderIdOf(envelope) ?: envelope.from) else (payload?.let { stringField(it, "senderId") } ?: envelope.from)
+    // bot 已消费这条消息时不能再走通用 Agent 授权提示：真机 owner 设备 @chief 命令
+    // 已被 TeamBot 正常执行，却又广播一条「没有权限驱动 chief」，两个事实自相矛盾。
+    var botConsumed = false
     if (com.kapp.tenon.core.protocol.BotSenderId.parse(inboundSenderId) == null && host.onBotInboundMessage != null) {
         val inboundReplyToId = if (groupId != null) replyToOf(envelope) else null
         val inboundReplyToSender = inboundReplyToId?.let { rid ->
@@ -876,7 +879,7 @@ fun handleOnInbound(envelope: Envelope) {
             (raw as? kotlinx.serialization.json.JsonArray)
                 ?.mapNotNull { item -> (item as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull }
         }.orEmpty()
-        host.onBotInboundMessage?.invoke(
+        botConsumed = host.onBotInboundMessage?.invoke(
             convId,
             envelope.from,
             envelope.id,
@@ -886,7 +889,7 @@ fun handleOnInbound(envelope: Envelope) {
             localGroupBots,
             inboundMentions,
             groupBotHostsByBotId,
-        )
+        ) == true
     }
     // **打断判定必须在路由之前**（测试方案 §6.1 真机 FAIL 的根因）。
     //
@@ -1014,7 +1017,9 @@ fun handleOnInbound(envelope: Envelope) {
     // 所以这里单独问一句：这条 @ 命中的 agent，**发送者有没有权让它干活**。
     run {
         // groupId 为 null（私聊）时这条判据不适用 —— 私聊里的 @ 是 1:1 语义。
-        val blockedAgent = groupId?.let { host.unathorizedAgentMention(cleanedText, it, envelope.from) }
+        // bot 路由已消费（如 @chief 命令已投递 TeamBot）⇒ 跳过通用授权提示，
+        // 避免「执行成功 + 提示无权限」同屏出现。
+        val blockedAgent = if (botConsumed) null else groupId?.let { host.unathorizedAgentMention(cleanedText, it, envelope.from) }
         if (blockedAgent != null) {
             host.handleAppendMessage(
                 MessageUi(

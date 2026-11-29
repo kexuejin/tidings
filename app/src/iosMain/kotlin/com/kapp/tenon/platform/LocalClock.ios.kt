@@ -17,3 +17,8 @@ actual fun localHourOfDay(): Int {
     )
     return components.hour.toInt()
 }
+
+actual fun localTimezoneOffsetMillis(atMillis: Long): Int {
+    val date = NSDate.dateWithTimeIntervalSince1970(atMillis / 1000.0)
+    return platform.Foundation.NSTimeZone.defaultTimeZone.secondsFromGMTForDate(date).toInt() * 1000
+}

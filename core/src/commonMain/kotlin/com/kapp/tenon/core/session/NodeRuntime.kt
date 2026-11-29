@@ -2024,6 +2024,7 @@ class NodeRuntime(
             text, groupId, groupRev, members, mentions, replyTo, senderId,
             agentSessionId, agentCursor, agentSessionTitle, agentIntent, agentState, card, envelopeId,
         )
+        // 返回 GroupTextSendResult（含真正上线的正文），调用方据此回写本地行。
 
     suspend fun sendPk(peerId: String,
         game: String,
