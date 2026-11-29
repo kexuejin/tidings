@@ -129,6 +129,22 @@ export class TeamProjectStore {
    */
   syncDiscoveredProjects(discovered: DiscoveredProjectInput[]): boolean {
     let changed = false;
+
+    // 清理失效的 T3 项目：项目被移走/归档后注册表若仍留着死路径，自动化任务会
+    // 反复派单到它并必然失败（真机：teahouse-mobile 归档后每 3 小时一条
+    // `No T3 Code project matches`，面板还显示 dispatched）。只在**成功发现
+    // 至少一批项目**时清理，避免 T3 暂时不可用时 discovered 为空误删全表；
+    // 用户手工配置的项目（source != "t3"）一律不动。
+    if (discovered.length > 0) {
+      const livePaths = new Set(discovered.map((d) => resolve(d.path.trim())).filter(Boolean));
+      const before = this.projects.length;
+      this.projects = this.projects.filter(
+        (p) => p.source !== "t3" || livePaths.has(resolve(p.path)),
+      );
+      if (this.projects.length !== before) changed = true;
+    }
+
+    // 清理可能删掉了条目，索引必须在清理之后重建（否则 byPath 仍指向已删项目）。
     const byPath = new Map(this.projects.map((p) => [resolve(p.path), p]));
     const usedIds = new Set(this.projects.map((p) => p.id));
 
