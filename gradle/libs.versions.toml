@@ -9,7 +9,14 @@
 # 原生库与 bindings 必须同版：`desktopApp/resources/common/native/libluciola_uniffi.dylib`
 # 由 `copyLuciolaNative` 从 `RustBuild/cargo-target/release` 复制，
 # `:desktopApp:verifyLuciolaNative` 逐项比对 UniFFI checksum（83 项 + contract 29）。
-luciola = "0.11.0"
+#
+# **未发布 / 干净 clone 编不过（已知欠账）**：0.13.0 引入引擎级 duplex WAN 流
+# （connectWanStream），该版本目前只在 mavenLocal 里、尚未发布到 Maven Central
+# → settings.gradle.kts 里的 mavenLocal() 是这一版的必需前置，同时违反 AGENTS §2.7-1
+# （第三方坐标必须能从公共仓解析）。解除条件：引擎 0.13.0 发布到 Central 后，
+# **同时**删除 mavenLocal() 并把本行钉回公共可解析版本；在此之前本仓不具备
+# 「干净 clone 可构建」。
+luciola = "0.13.0"
 agp = "9.4.1"
 android-compileSdk = "37"
 android-buildToolsVersion = "36.1.0"

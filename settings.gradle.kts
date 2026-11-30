@@ -34,6 +34,13 @@ dependencyResolutionManagement {
     repositories {
         // N0：luciola 统一到公开 0.11.0，依赖只从公共仓解析；
         // 不再有 本地私有仓优先（仅本地私有仓 会让新检出/CI 编不过，AGENTS §2.7-1）。
+        //
+        // **已知欠账 / 发布后必须删除**：WAN 承载需要 luciola 0.13.0（含 connectWanStream），
+        // 该版本尚未发布到公共仓，只存在于本机 ~/.m2（mavenLocal）。它排在公共仓**之后**，
+        // 只在公共仓确实没有 0.13.0 时才生效；但它使干净 clone 无法构建（AGENTS §2.7-1）。
+        // 解除条件：0.13.0 发布到 Maven Central 后删除本行并把 libs.versions.toml 的版本
+        // 钉回公共可解析版本。删除前本仓不得声称「干净 clone 可构建」。
+        mavenLocal()
         if (mirrorFirst) {
             maven { url = uri("https://maven.aliyun.com/repository/google") }
             maven { url = uri("https://maven.aliyun.com/repository/public") }
