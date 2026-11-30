@@ -215,6 +215,17 @@ object MsgTypes {
     const val CAP_AGENT_CHANNEL = "agc1"
 
     /**
+     * `wan1` = 本端**显式开启了引擎级 WAN 数据面**（`connectWanStream`，
+     * 见 docs/plans/2026-11-30-tenon-wan-design.md）。
+     *
+     * 这是一个 opt-in 的事实声明，不是"我能打洞"的泛泛承诺：只有宿主配置了
+     * rendezvous/信令端点、对端已在本地信任库、WB DID 建流成功时才广播。
+     * 对端据此知道本端能收一条经认证的中继/打洞字节流；没有它就不该往本端推 WAN 帧。
+     * 桌面 16/16 满额档开启 WAN 时按 D-018 同一套「腾位」裁决让出 rv1（见 RelaySettings.caps）。
+     */
+    const val CAP_WAN = "wan1"
+
+    /**
      * 身份恢复 L2：恢复后的设备向**持有双边副本的对端**要历史（方案 §6.3）。
      *
      * 载荷为空对象 `{}`（严格白名单，多一个键整帧拒收）—— 要什么是隐含的：

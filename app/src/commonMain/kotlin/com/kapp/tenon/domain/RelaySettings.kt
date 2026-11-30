@@ -4,6 +4,7 @@ package com.kapp.tenon.domain
 
 import com.kapp.tenon.core.protocol.AppFlavor
 import com.kapp.tenon.core.protocol.GroupMeta
+import com.kapp.tenon.core.protocol.Limits
 import com.kapp.tenon.core.protocol.MsgTypes
 import com.kapp.tenon.core.protocol.Profile
 import com.kapp.tenon.core.protocol.Protocol
@@ -473,6 +474,15 @@ data class RelaySettings(
          * 见 [MsgTypes.CAP_AGENT_CHANNEL] 与 buildList 体内那条注释。
          */
         channelCapable: Boolean = true,
+        /**
+         * 本机是否**真的**建起了一条引擎 WAN 流（`connectWanStream`，
+         * 见 docs/plans/2026-11-30-tenon-wan-design.md）。默认 false = 全端行为零变化。
+         *
+         * 只有宿主配置了信令端点、对端已在本机信任库、握手成功时才传 true。
+         * 开启时广播 `wan1`；桌面 16/16 满额档按 D-018 同一套腾位裁决让出 `rv1`，
+         * 保证广播始终 ≤ [Limits.CAPS]（超一项对端整份拒收，task-10 存量自拒同款）。
+         */
+        wanEnabled: Boolean = false,
     ): List<String> = buildList {
         // fch1 / scr1 **不进广播 caps**（D-018 分级声明）：桌面 caps 16/16 满额，
         // luciola-on 时这两项把广播撑到 18 项 ⇒ 对端整份拒收 profile（task-10 实锤，
@@ -550,13 +560,24 @@ data class RelaySettings(
         // caps() 是手机/桌面共用的一个函数，无条件删行会把手机的有效声明一起删掉
         // （lnk1/att1 的「常数在、生效清单没有」形状）。
         if (channelCapable) add(MsgTypes.CAP_AGENT_CHANNEL)
-        if (remoteView) add(MsgTypes.CAP_REMOTE_VIEW)
+        // WAN 腾位（D-018 同款分级裁决，见 docs/plans/2026-11-30-tenon-wan-design.md）：
+        // 桌面广播档 16/16 满额，开启 WAN 时要加 wan1 必有一项让位。让 rv1（屏幕查看）——
+        // 它是平台/共享条件声明，让位只影响远程看屏这一窄路径；wan1 是本轮显式开启的
+        // 新数据面事实声明。腾位后桌面仍是 16 项，CapsBroadcastTieringTest 三条钉子不动。
+        // 未开启 WAN 时这一行与改动前逐字等价（rv1 照常随 remoteView 声明）。
+        if (remoteView && !wanEnabled) add(MsgTypes.CAP_REMOTE_VIEW)
         if (remoteShare) add(MsgTypes.CAP_REMOTE_SHARE)
         // shr1 停止声明（裁决：共享文件柜协议侧只有壳 —— 入站 share 帧业务层丢弃、
         // 本端从不发 share:list，宣告即对端眼中的假承诺，见 PROTOCOL-COVERAGE §五）。
         // isShareEnabled()/shareRoot 保留：它们还管本机柜面的本地上传记录。
         // 副产物：share 支持的桌面宿主从 caps 16/16 满额释放出一格（D-017 的约束松了一格）。
         if (customAvatar) add(MsgTypes.CAP_AVATAR)
+        // wan1 只在显式开启时追加 —— 它是 opt-in 的"这条连接真的建起来了"事实声明，
+        // 未开启时绝不广播（fail-closed）。手机档 13→14，桌面档腾位后仍 16。
+        // 只在预算内追加：任何组合下都不产出超限 profile（超限 = 对端整份拒收）。
+        // 标准桌面档腾位后是 15 项、手机档 13 项，都有余量；万一某宿主把 av1 等条件位
+        // 也叠满导致没余量，宁可不广播 wan1（fail-closed），也不发一份会被整份拒收的档案。
+        if (wanEnabled && size < Limits.CAPS) add(MsgTypes.CAP_WAN)
     }
 
     /**
@@ -581,6 +602,8 @@ data class RelaySettings(
         advertiseAgent: Boolean = false,
         /** 手机 true / 桌面 false（D-017 修订，见 [caps] 的 channelCapable）。 */
         channelCapable: Boolean = true,
+        /** 是否真的建起了引擎 WAN 流；仅此开关为 true 时才广播 wan1（见 [caps]）。 */
+        wanEnabled: Boolean = false,
     ): Profile = Profile.mobile(
         nodeId = nodeId,
         nick = nick.take(LIMIT_NICK),
@@ -607,6 +630,7 @@ data class RelaySettings(
             customAvatar = customAvatar,
             advertiseAgent = advertiseAgent,
             channelCapable = channelCapable,
+            wanEnabled = wanEnabled,
         ),
     )
 

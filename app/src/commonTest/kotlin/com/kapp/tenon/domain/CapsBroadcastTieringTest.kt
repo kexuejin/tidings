@@ -108,4 +108,33 @@ class CapsBroadcastTieringTest {
             "宿主必须声明 atr1 —— 手机的免批表读撤按对端 caps 门控，宿主不声明 = 功能整条死",
         )
     }
+
+    // ---- WAN 腾位（docs/plans/2026-11-30-tenon-wan-design.md）----
+    // 三条原有钉子（≤16 / 无 fch1-scr1 / 恰好16）一字不改；下面补「开启 WAN 后仍守预算」。
+
+    @Test
+    fun desktopWanBroadcastStaysWithinBudgetAndDeclaresWan() {
+        val on = settings().toProfile(
+            host = "mac", ver = "relay-0.1.0", remoteView = true, remoteShare = true,
+            advertiseAgent = true, channelCapable = false, wanEnabled = true,
+        )
+        assertTrue(on.caps.size <= Limits.CAPS, "开启 WAN 后桌面广播仍必须 ≤16：实际 " + on.caps.size)
+        assertTrue(valid(on), "开启 WAN 后桌面广播仍必须过 validateProfile")
+        assertTrue(MsgTypes.CAP_WAN in on.caps, "开启 WAN 必须如实声明 wan1")
+        assertFalse(MsgTypes.CAP_REMOTE_VIEW in on.caps, "WAN 腾位让出 rv1（桌面 16/16 满额）")
+        assertFalse(MsgTypes.CAP_FILE_CHANNEL in on.caps, "fch1 永不广播")
+        assertFalse(MsgTypes.CAP_SCREEN_CHANNEL in on.caps, "scr1 永不广播")
+    }
+
+    @Test
+    fun wanIsNeverBroadcastUnlessEnabled() {
+        val off = settings().caps()
+        assertFalse(MsgTypes.CAP_WAN in off, "未开启 WAN 时绝不声明 wan1（fail-closed）")
+        val desktopOff = settings().toProfile(
+            host = "mac", ver = "relay-0.1.0", remoteView = true, remoteShare = true,
+            advertiseAgent = true, channelCapable = false,
+        )
+        assertFalse(MsgTypes.CAP_WAN in desktopOff.caps)
+        assertTrue(MsgTypes.CAP_REMOTE_VIEW in desktopOff.caps, "未开 WAN 时 rv1 照常声明（行为零变化）")
+    }
 }

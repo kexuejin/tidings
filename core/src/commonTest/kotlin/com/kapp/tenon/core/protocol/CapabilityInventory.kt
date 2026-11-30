@@ -47,6 +47,7 @@ internal object CapabilityInventory {
         "CAP_AGENT_TOOL_RULES" to MsgTypes.CAP_AGENT_TOOL_RULES,
         "CAP_AGENT_INVOKE" to MsgTypes.CAP_AGENT_INVOKE,
         "CAP_AGENT_CHANNEL" to MsgTypes.CAP_AGENT_CHANNEL,
+        "CAP_WAN" to MsgTypes.CAP_WAN,
     )
 
     /** core 的两份 profile 清单合并（去重）：被它们声明的 cap 是"活的"。 */
@@ -78,5 +79,9 @@ internal object CapabilityInventory {
             "由壳按平台能力条件声明（isShareSupported）",
         MsgTypes.CAP_AVATAR to
             "由壳按用户开关条件声明（customAvatar）",
+        MsgTypes.CAP_WAN to
+            "由壳按开关条件声明（RelaySettings.caps 的 wanEnabled）：只有宿主配置了信令端点、"
+                + "对端已在本机信任库、引擎 WAN 流真的建起来时才广播 —— 未开启时绝不声明，"
+                + "桌面 16/16 满额档开启时按 D-018 腾位让出 rv1（见 docs/plans/2026-11-30-tenon-wan-design.md）",
     )
 }
