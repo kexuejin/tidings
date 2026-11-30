@@ -21,7 +21,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * WAN 承载的 framing + 信任门测试（docs/plans/2026-11-30-tenon-wan-design.md）。
+ * WAN 承载的 framing + 信任门测试（见 ARCHITECTURE.md「引擎级 WAN 承载」）。
  *
  * 用 fake [WanStreamIo] 跑真实 [WanStreamTransport] 的帧适配逻辑 —— 不需要真网络或
  * UNIFFI 原生库。核心是不变量：**任何一帧的投递都必须先过本地信任门**。
@@ -60,12 +60,14 @@ class WanStreamTransportTest {
         io: WanStreamIo,
         trusted: () -> Boolean = { true },
         dispatcher: CoroutineDispatcher,
+        redial: (() -> WanStreamIo?)? = null,
     ): WanStreamTransport = WanStreamTransport.forTest(
         io = io,
         expectedFingerprint = "fp-expected",
         trustCheck = WanTrustCheck { _, _ -> trusted() },
         peerPublicKey = peerKey,
         dispatcher = dispatcher,
+        redial = redial,
     )
 
     /**
@@ -224,6 +226,43 @@ class WanStreamTransportTest {
         assertTrue(sink.isEmpty, "启动时不信任 = 连读循环都不开")
         t.stop()
         collector.cancelAndJoin()
+    }
+
+    // ---- restart 语义：断链后不能留一条「canReach=true 但一帧都发不出去」的静默死流 ----
+
+    @Test
+    fun restartRedialsAndKeepsDelivering() = runTest(UnconfinedTestDispatcher()) {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val first = FakeIo()
+        val second = FakeIo()
+        var dials = 0
+        val t = transport(first, dispatcher = dispatcher, redial = { if (++dials == 1) second else null })
+
+        val sink = Channel<ReceivedDatagram>(Channel.UNLIMITED)
+        val collector = collectInto(t, sink)
+        t.start()
+        t.stop()
+
+        second.chunks.add(TcpFrame.encode("after-redial".encodeToByteArray()))
+        t.restart()
+
+        assertEquals("after-redial", sink.receive().bytes.decodeToString(),
+            "重拨成功必须换上新流并继续投递（不能停在旧 io 的 EOF 上）")
+        assertTrue(first.shutdownCount >= 1, "旧流必须被关掉，不许泄漏")
+        t.stop()
+        collector.cancelAndJoin()
+    }
+
+    @Test
+    fun restartWithoutRedialGoesHonestlyDown() = runTest(UnconfinedTestDispatcher()) {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val t = transport(FakeIo(), dispatcher = dispatcher, redial = { null })
+
+        t.start()
+        t.restart()
+
+        assertFalse(t.canReach("h", 1), "重拨失败必须诚实下线（canReach=false），不许假装还连着")
+        t.stop()
     }
 
     @Test

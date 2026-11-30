@@ -2407,7 +2407,7 @@ class RelayController(
         val luciolaConfigured = runCatching { luciolaHost?.configure(profile, settings.udpPort) }.isSuccess
         val luciolaTransport = if (luciolaConfigured) luciolaHost?.transportFactory() else null
         val luciolaDiscovery = if (luciolaConfigured) luciolaHost?.discoveryFactory() else null
-        // 引擎级 WAN 承载（docs/plans/2026-11-30-tenon-wan-design.md）：
+        // 引擎级 WAN 承载（见模块文档的「引擎级 WAN 承载」一节）：
         // 宿主没提供配置 ⇒ wanConfig() 默认 null ⇒ connect 返回 null ⇒ LAN 行为逐字不变。
         // 配置了也没有本机信任 ⇒ connect 内部 fail-closed。整段包 runCatching，原生库/握手
         // 失败不能带走启动路径（与 luciola 装配同款纪律）。

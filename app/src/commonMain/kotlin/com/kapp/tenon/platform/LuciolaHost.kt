@@ -63,7 +63,7 @@ interface LuciolaHost {
     /**
      * 引擎级 WAN 数据面的配置（luciola `connectWanStream`）。
      *
-     * **默认 null = WAN 不可用**（fail-closed，AGENTS 与 docs/plans/2026-11-30-tenon-wan-design.md）。
+     * **默认 null = WAN 不可用**（fail-closed；条款见 SECURITY.md 的 Known Protocol Scope 与模块文档的「引擎级 WAN 承载」一节）。
      * 宿主若支持 WAN，须从**自己的配置目录**读出信令端点/PSK/已配对对端公钥与指纹后返回非空值；
      * tenon core 不硬编码任何 rendezvous 地址。没有实现这一层的宿主（含本轮三端壳）一律返回 null，
      * LAN 行为零变化。

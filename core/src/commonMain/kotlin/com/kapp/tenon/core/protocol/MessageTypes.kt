@@ -216,7 +216,7 @@ object MsgTypes {
 
     /**
      * `wan1` = 本端**显式开启了引擎级 WAN 数据面**（`connectWanStream`，
-     * 见 docs/plans/2026-11-30-tenon-wan-design.md）。
+     * 见 SECURITY.md 的 Known Protocol Scope 与模块文档的「引擎级 WAN 承载」一节）。
      *
      * 这是一个 opt-in 的事实声明，不是"我能打洞"的泛泛承诺：只有宿主配置了
      * rendezvous/信令端点、对端已在本地信任库、WB DID 建流成功时才广播。

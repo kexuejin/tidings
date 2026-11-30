@@ -109,7 +109,7 @@ class CapsBroadcastTieringTest {
         )
     }
 
-    // ---- WAN 腾位（docs/plans/2026-11-30-tenon-wan-design.md）----
+    // ---- WAN 腾位（见 ARCHITECTURE.md「引擎级 WAN 承载」）----
     // 三条原有钉子（≤16 / 无 fch1-scr1 / 恰好16）一字不改；下面补「开启 WAN 后仍守预算」。
 
     @Test

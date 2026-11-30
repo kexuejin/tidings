@@ -4,6 +4,7 @@ package com.kapp.tenon.core.transport
 import com.kapp.tenon.core.ioDispatcher
 import com.kapp.tenon.core.protocol.Limits
 import com.kapp.tenon.core.protocol.TcpFrame
+import kotlin.concurrent.Volatile
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -98,7 +99,7 @@ internal class EngineWanStreamIo(private val stream: WanDataStream) : WanStreamI
 /**
  * 基于 luciola 0.13.0 `connectWanStream` 的 WAN 数据面，实现 [DatagramTransport]。
  *
- * 设计文档：`docs/plans/2026-11-30-tenon-wan-design.md`。
+ * 设计与信任条款见 SECURITY.md 的 Known Protocol Scope 与模块文档中的「引擎级 WAN 承载」一节。
  *
  * 信任模型（fail-closed）：
  * 1. 配置不全 ⇒ 不建流；
@@ -111,11 +112,17 @@ internal class EngineWanStreamIo(private val stream: WanDataStream) : WanStreamI
  * 帧格式与 `SecureChannelTransport` 一致：`TcpFrame` 的 4 字节大端长度前缀 + 正文。
  */
 class WanStreamTransport private constructor(
-    private val io: WanStreamIo,
+    // restart() 会在心跳协程里换成新流，而 send()/读循环在别的线程上读它：需要可见性。
+    @Volatile private var io: WanStreamIo,
     private val expectedFingerprint: String,
     private val trustCheck: WanTrustCheck,
     private val peerPublicKey: ByteArray,
     private val dispatcher: CoroutineDispatcher,
+    /**
+     * 重拨入口（[restart] 用）。null = 无法重拨（测试替身，或配置已不可再用）：
+     * 此时 [restart] 只做诚实下线（`canReach()` 变 false），**绝不假装自愈**。
+     */
+    private val redial: (() -> WanStreamIo?)? = null,
 ) : DatagramTransport {
 
     private val _incoming = MutableSharedFlow<ReceivedDatagram>(
@@ -169,6 +176,29 @@ class WanStreamTransport private constructor(
             if (!fp.equals(input.expectedPeerFingerprint, ignoreCase = true)) return null
             if (!trustCheck(fp, input.peerPublicKey)) return null
 
+            val io = dial(input, fp, trustCheck) ?: return null
+            return WanStreamTransport(
+                io = io,
+                expectedFingerprint = fp,
+                trustCheck = trustCheck,
+                peerPublicKey = input.peerPublicKey,
+                dispatcher = dispatcher,
+                // 心跳判停摆后会调 restart()：必须能真重拨，否则 WAN 一旦断链就是
+                // 「canReach 恒 true + 一帧都发不出去」的静默死流（本仓最贵那类缺陷）。
+                redial = { dial(input, fp, trustCheck) },
+            )
+        }
+
+        /**
+         * 拨一条新流并做完握手后的三道复查；任何一道不过返回 null 且关掉刚建的流。
+         *
+         * 抽出来是为了 [restart] 能走**同一套判据**重拨 —— 重拨绝不能比首次拨号更宽松。
+         */
+        private fun dial(
+            input: WanConfigInput,
+            fp: String,
+            trustCheck: WanTrustCheck,
+        ): WanStreamIo? {
             val config = WanConfig(
                 signalingEndpoint = input.signalingEndpoint.trim(),
                 room = "", // 空 = 引擎按钉住的公钥 + PSK + 当前 epoch 派生
@@ -201,13 +231,7 @@ class WanStreamTransport private constructor(
                 runCatching { stream.shutdown() }
                 return null
             }
-            return WanStreamTransport(
-                io = EngineWanStreamIo(stream),
-                expectedFingerprint = fp,
-                trustCheck = trustCheck,
-                peerPublicKey = input.peerPublicKey,
-                dispatcher = dispatcher,
-            )
+            return EngineWanStreamIo(stream)
         }
 
         /** 只在测试里用：构造一条"已连接"的 fake 承载，跳过 [connect] 的引擎拨号。 */
@@ -217,7 +241,9 @@ class WanStreamTransport private constructor(
             trustCheck: WanTrustCheck,
             peerPublicKey: ByteArray,
             dispatcher: CoroutineDispatcher = ioDispatcher,
-        ): WanStreamTransport = WanStreamTransport(io, expectedFingerprint, trustCheck, peerPublicKey, dispatcher)
+            redial: (() -> WanStreamIo?)? = null,
+        ): WanStreamTransport =
+            WanStreamTransport(io, expectedFingerprint, trustCheck, peerPublicKey, dispatcher, redial)
     }
 
     override suspend fun start() {
@@ -238,8 +264,19 @@ class WanStreamTransport private constructor(
         runCatching { io.shutdown() }
     }
 
+    /**
+     * 自愈：关掉旧流后**重新拨号**，成功了才恢复读循环。
+     *
+     * 为什么不 `stop(); start()`：旧 io 已 shutdown，start() 只会让读循环立刻读到 EOF 然后
+     * 退出，而 `running` 仍是 true ⇒ `canReach()` 恒 true、一帧都发不出去、日志里一句报错
+     * 都没有（心跳会反复判停摆并再调一次 restart，永远转圈）。这是本仓 §3 那类静默缺陷。
+     * 重拨失败就保持下线：`canReach()` = false，调用方能看见「不可达」而不是以为连着。
+     */
     override suspend fun restart() {
         stop()
+        // 重拨是阻塞的 JNI 调用（握手最长几十秒），不能在心跳协程所在的线程上直接压着跑。
+        val fresh = withContext(dispatcher) { redial?.invoke() } ?: return
+        io = fresh
         start()
     }
 

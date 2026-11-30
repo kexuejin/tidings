@@ -53,9 +53,12 @@ CHECKSUM_CALL = re.compile(r"Method\s+(uniffi_luciola_uniffi_checksum_\w+):\(\)S
 SIPUSH = re.compile(r"\bsipush\s+(-?\d+)")
 BIPUSH = re.compile(r"\bbipush\s+(-?\d+)")
 CONTRACT_FN = "ffi_luciola_uniffi_uniffi_contract_version"
-# 公开 luciola-jvm 0.11.0 bindings 的实测项数（N0 证据：85 项 / contract 29）。
+# bindings 的实测项数。0.11.0 = 85 项 / contract 29；0.13.0 = 129 项 / contract 29
+# （新增 WAN FFI 面：connectWanStream / WanDataStream / WanConfig / WanRelayConfig /
+# WanChannelKind / identityFingerprint / WanFfiException 三个子类）。
+# 升版必须显式改这个数字并记证据，**不许**靠放宽项数让门禁变绿。
 # 与 gradle/libs.versions.toml 的版本钉同源；升版必须一起改，并在证据里写新读数。
-EXPECTED_CHECKSUM_COUNT = 85
+EXPECTED_CHECKSUM_COUNT = 129
 
 
 def find_javap(explicit: str | None) -> str:

@@ -82,6 +82,6 @@ internal object CapabilityInventory {
         MsgTypes.CAP_WAN to
             "由壳按开关条件声明（RelaySettings.caps 的 wanEnabled）：只有宿主配置了信令端点、"
                 + "对端已在本机信任库、引擎 WAN 流真的建起来时才广播 —— 未开启时绝不声明，"
-                + "桌面 16/16 满额档开启时按 D-018 腾位让出 rv1（见 docs/plans/2026-11-30-tenon-wan-design.md）",
+                + "桌面 16/16 满额档开启时按 D-018 腾位让出 rv1（见 ARCHITECTURE.md「引擎级 WAN 承载」与 SECURITY.md 的 Known Protocol Scope）",
     )
 }

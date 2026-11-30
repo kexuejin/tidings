@@ -476,7 +476,7 @@ data class RelaySettings(
         channelCapable: Boolean = true,
         /**
          * 本机是否**真的**建起了一条引擎 WAN 流（`connectWanStream`，
-         * 见 docs/plans/2026-11-30-tenon-wan-design.md）。默认 false = 全端行为零变化。
+         * 见 SECURITY.md 的 Known Protocol Scope 与模块文档的「引擎级 WAN 承载」一节）。默认 false = 全端行为零变化。
          *
          * 只有宿主配置了信令端点、对端已在本机信任库、握手成功时才传 true。
          * 开启时广播 `wan1`；桌面 16/16 满额档按 D-018 同一套腾位裁决让出 `rv1`，
@@ -560,7 +560,7 @@ data class RelaySettings(
         // caps() 是手机/桌面共用的一个函数，无条件删行会把手机的有效声明一起删掉
         // （lnk1/att1 的「常数在、生效清单没有」形状）。
         if (channelCapable) add(MsgTypes.CAP_AGENT_CHANNEL)
-        // WAN 腾位（D-018 同款分级裁决，见 docs/plans/2026-11-30-tenon-wan-design.md）：
+        // WAN 腾位（D-018 同款分级裁决，见 SECURITY.md 的 Known Protocol Scope 与模块文档的「引擎级 WAN 承载」一节）：
         // 桌面广播档 16/16 满额，开启 WAN 时要加 wan1 必有一项让位。让 rv1（屏幕查看）——
         // 它是平台/共享条件声明，让位只影响远程看屏这一窄路径；wan1 是本轮显式开启的
         // 新数据面事实声明。腾位后桌面仍是 16 项，CapsBroadcastTieringTest 三条钉子不动。
