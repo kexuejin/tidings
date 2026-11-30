@@ -6,7 +6,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.IntSize
-import com.kapp.tenon.core.protocol.Limits
 import com.kapp.tenon.core.protocol.Protocol
 import kotlin.math.roundToInt
 

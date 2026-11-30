@@ -18,7 +18,6 @@ import com.kapp.tenon.core.protocol.GroupMeta
 import com.kapp.tenon.core.protocol.withLocalExtras
 import com.kapp.tenon.core.protocol.GroupOps
 import com.kapp.tenon.core.protocol.Limits
-import com.kapp.tenon.core.protocol.Protocol
 import com.kapp.tenon.core.protocol.newId
 import com.kapp.tenon.core.session.NodeRuntime
 import com.kapp.tenon.core.transport.SendOutcome
