@@ -113,9 +113,26 @@ destructive action: conservative, never implicit.
 
 ### Known Protocol Scope & Non-Goals
 
-- **No centralized routing / cloud signaling.** Public reachability uses direct IPv6; we do no
-  NAT traversal or hole punching. The peer's router must allow inbound IPv6 — that is the user's
-  network to configure, not ours.
+- **Direct public IPv6 path (opt-in default).** By default public reachability still uses direct
+  IPv6: the peer's router must allow inbound IPv6 — that is the user's network to configure, not
+  ours. **On top of that, an opt-in engine-relay WAN path now exists**: luciola's
+  `connectWanStream` performs rendezvous-assisted NAT traversal / hole punching (or an
+  end-to-end-encrypted relay fallback) to reach one already-paired peer. It is **off unless the
+  host supplies a signaling/rendezvous endpoint in configuration** (never hardcoded); with no
+  endpoint the LAN/direct-IPv6 behaviour is unchanged (fail-closed). Design and rule text is
+  inlined below; the working note (`docs/plans/…`, gitignored by repo rule) is not shipped.
+  - **This needs a rendezvous/signaling service** (reusing an existing signaling endpoint via
+    configuration). We do not operate or guarantee one; unavailability simply disables WAN.
+  - **No implicit router changes**: hole punching is best-effort; we never alter the user's
+    router/NAT settings, and a relay may be used when policy permits (declared honestly via the
+    engine's channel type).
+  - **Trust never comes from the network**: the engine only pins the peer's Ed25519 identity.
+    A WAN peer must already be in the local pairing/trust store; a peer's claim or a
+    `PairingResponse` never writes local trust. WAN frames are delivered only while local trust
+    holds, and every frame is re-checked.
+  - **Verification caveat**: local verification used an **unpublished luciola 0.13.0 from
+    mavenLocal**; that is not a publishable/reproducible state (AGENTS §2.7-1) until 0.13.0 is
+    published to a public repository and the temporary `mavenLocal()` entry is removed.
 - **Cloud push is designed, not implemented** (`docs/cloud-push-design.md`).
 - **Cross-network screen sharing is not implemented** — screen assistance still requires the same
   LAN. Cross-network *file* transfer is implemented (second TCP connection, reusing `file-ctl` /

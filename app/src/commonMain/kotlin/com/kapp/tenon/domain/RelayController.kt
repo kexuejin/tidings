@@ -47,6 +47,7 @@ import com.kapp.tenon.core.transport.PeerRecord
 import com.kapp.tenon.core.transport.PeerRegistry
 import com.kapp.tenon.core.transport.SendOutcome
 import com.kapp.tenon.core.transport.UnavailableTransport
+import com.kapp.tenon.core.transport.WanStreamTransport
 import com.kapp.tenon.core.transport.TransferEvent
 import com.kapp.tenon.core.transport.dedupLogPath
 import com.kapp.tenon.core.transport.linkDiagnosticsJson
@@ -2406,6 +2407,18 @@ class RelayController(
         val luciolaConfigured = runCatching { luciolaHost?.configure(profile, settings.udpPort) }.isSuccess
         val luciolaTransport = if (luciolaConfigured) luciolaHost?.transportFactory() else null
         val luciolaDiscovery = if (luciolaConfigured) luciolaHost?.discoveryFactory() else null
+        // 引擎级 WAN 承载（docs/plans/2026-11-30-tenon-wan-design.md）：
+        // 宿主没提供配置 ⇒ wanConfig() 默认 null ⇒ connect 返回 null ⇒ LAN 行为逐字不变。
+        // 配置了也没有本机信任 ⇒ connect 内部 fail-closed。整段包 runCatching，原生库/握手
+        // 失败不能带走启动路径（与 luciola 装配同款纪律）。
+        val wanTransport = if (luciolaConfigured) {
+            runCatching {
+                luciolaHost?.wanConfig()?.let { cfg ->
+                    WanStreamTransport.connect(cfg, luciolaHost.wanTrustCheck(), ioDispatcher)
+                }
+            }.getOrNull()
+        } else null
+        val wanEnabled = wanTransport != null
         // 发现引擎的 extra 必须用运行时 selfProfile(含 luciolaPort):工厂构造时的静态
         // profile 没有那个字段,对端会拿发现临时端口来拨号(真机实测拨错)。
         // 判据只看**传输工厂**：它是必需的那一半。
@@ -2441,6 +2454,8 @@ class RelayController(
                 // D-017 修订：桌面（advertiseAgent）不声明 agc1 —— caps 预算 16/16 满额，
                 // 且桌面↔桌面网道今天没有消费者；手机声明（误指名回诚实拒绝）。
                 channelCapable = !advertiseAgent,
+                // WAN 是 opt-in 事实声明：只有真建起引擎流才广播 wan1（桌面腾位让出 rv1）。
+                wanEnabled = wanEnabled,
             ),
         )
         if (capsAligned != settings) {
@@ -2465,6 +2480,7 @@ class RelayController(
             remoteShare = isShareSupported,
             advertiseAgent = advertiseAgent,
             channelCapable = !advertiseAgent,
+            wanEnabled = wanEnabled,
         )
         // profile 变了要重配（身份/端口不变，但工厂持有 profile 快照）；失败同上，别带走启动。
         if (luciolaMode) {
@@ -2527,7 +2543,10 @@ class RelayController(
             keepNode = { nodeId -> _state.value.settings.groups.any { nodeId in it.members } },
             // luciola 传输与发现。装配失败时给一条**死路**（UnavailableTransport）而不是
             // legacy 明文：节点照旧起来（历史/设置可用），横幅说明通信不可用。
-            messengerTransportFactory = luciolaTransport
+            // WAN 开启时用已认证的 WAN 流作数据面（opt-in，失败时上面已回退到 LAN 工厂）；
+            // 未开启则逐字沿用既有 luciola 工厂。
+            messengerTransportFactory = wanTransport?.let { wan -> { _: PeerRegistry -> wan } }
+                ?: luciolaTransport
                 ?: { _: PeerRegistry -> UnavailableTransport("luciola-unavailable") },
             extraDiscoveryFactory = luciolaDiscovery,
             // 文件字节走加密信道（fch1）：只有加密信道真的起来时才建路由器。

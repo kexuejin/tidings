@@ -7,6 +7,8 @@ import com.kapp.tenon.core.transport.PeerRegistry
 import com.kapp.tenon.core.transport.ScreenChannelHost
 import com.kapp.tenon.core.protocol.DeviceTrustPolicies
 import com.kapp.tenon.core.protocol.Profile
+import com.kapp.tenon.core.transport.WanConfigInput
+import com.kapp.tenon.core.transport.WanTrustCheck
 import com.kapp.tenon.domain.LuciolaQrInfo
 import kotlinx.coroutines.CoroutineScope
 
@@ -57,6 +59,24 @@ interface LuciolaHost {
 
     /** 拒绝一条申请（对端会在自己的重试窗口里放弃）。 */
     fun rejectSecretlessPairing(nodeId: String): Boolean = false
+
+    /**
+     * 引擎级 WAN 数据面的配置（luciola `connectWanStream`）。
+     *
+     * **默认 null = WAN 不可用**（fail-closed，AGENTS 与 docs/plans/2026-11-30-tenon-wan-design.md）。
+     * 宿主若支持 WAN，须从**自己的配置目录**读出信令端点/PSK/已配对对端公钥与指纹后返回非空值；
+     * tenon core 不硬编码任何 rendezvous 地址。没有实现这一层的宿主（含本轮三端壳）一律返回 null，
+     * LAN 行为零变化。
+     */
+    fun wanConfig(): WanConfigInput? = null
+
+    /**
+     * WAN 信任判据：只查本机配对/信任库，判定 [fingerprint] / [publicKey] 是否为已信任对端。
+     *
+     * 默认 `{ _, _ -> false }` = 一个都不信（fail-closed）。宿主若支持 WAN 必须覆盖它，
+     * 且它的实现**绝不能写信任** —— 对端声明或 `PairingResponse` 都不能改变本机信任库（R8 等价规则）。
+     */
+    fun wanTrustCheck(): WanTrustCheck = WanTrustCheck { _, _ -> false }
 
     /** 传输面装配（NodeRuntime 注入用）。 */
     fun transportFactory(): ((PeerRegistry) -> DatagramTransport)?
