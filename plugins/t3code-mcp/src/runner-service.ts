@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 import { randomUUID } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import {
+  BoundedJobRegistry,
+  atomicWriteJson0600,
+  loadJsonWithCorruptBackup,
+} from "../../../packages/plugin-core/src/index.ts";
 import {
   discoverLocalT3Catalog,
   discoverLocalT3Projects,
@@ -75,7 +78,7 @@ export class RunnerService {
   private defaultProvider?: string;
   private defaultModel?: string;
   private readonly explicitTargets?: TargetConfig[];
-  private readonly jobs = new Map<string, RunnerJobRecord>();
+  private readonly jobs = new BoundedJobRegistry<RunnerJobRecord>();
   private readonly activeHandles = new Map<string, RunningHandle>();
   private lastUiNotice = "已自动读取本机 T3 Code 启用的智能体与可见模型；留空则跟随 T3 Code 默认设置";
   private lastUiTone: "muted" | "success" | "danger" = "muted";
@@ -682,58 +685,39 @@ export class RunnerService {
   }
 
   private loadPersistedSettings(): void {
-    if (!this.configPath || !existsSync(this.configPath)) return;
-    try {
-      const parsed = JSON.parse(readFileSync(this.configPath, "utf8")) as {
-        scratchProject?: string;
-        defaultProject?: string;
-        defaultProvider?: string;
-        defaultModel?: string;
-      };
-      if (typeof parsed.scratchProject === "string" && parsed.scratchProject.trim()) {
-        this.scratchProject = parsed.scratchProject.trim();
-      }
-      if (typeof parsed.defaultProject === "string") {
-        this.defaultProject = parsed.defaultProject.trim() || undefined;
-      }
-      if (typeof parsed.defaultProvider === "string") {
-        this.defaultProvider = parsed.defaultProvider.trim() || undefined;
-      }
-      if (typeof parsed.defaultModel === "string") {
-        this.defaultModel = parsed.defaultModel.trim() || undefined;
-      }
-    } catch {
-      // Ignore corrupt local settings file.
+    if (!this.configPath) return;
+    const loaded = loadJsonWithCorruptBackup<{
+      scratchProject?: string;
+      defaultProject?: string;
+      defaultProvider?: string;
+      defaultModel?: string;
+    }>(this.configPath, () => ({}));
+    if (loaded.warning) {
+      console.warn(`[t3code-mcp] ${loaded.warning}`);
+    }
+    const parsed = loaded.data;
+    if (typeof parsed.scratchProject === "string" && parsed.scratchProject.trim()) {
+      this.scratchProject = parsed.scratchProject.trim();
+    }
+    if (typeof parsed.defaultProject === "string") {
+      this.defaultProject = parsed.defaultProject.trim() || undefined;
+    }
+    if (typeof parsed.defaultProvider === "string") {
+      this.defaultProvider = parsed.defaultProvider.trim() || undefined;
+    }
+    if (typeof parsed.defaultModel === "string") {
+      this.defaultModel = parsed.defaultModel.trim() || undefined;
     }
   }
 
   private persistSettings(): void {
     if (!this.configPath) return;
-    mkdirSync(dirname(this.configPath), { recursive: true });
-    const tmp = `${this.configPath}.tmp`;
-    const body =
-      JSON.stringify(
-        {
-          scratchProject: this.scratchProject,
-          defaultProject: this.defaultProject ?? "",
-          defaultProvider: this.defaultProvider ?? "",
-          defaultModel: this.defaultModel ?? "",
-        },
-        null,
-        2,
-      ) + "\n";
-    writeFileSync(tmp, body, { encoding: "utf8", mode: 0o600 });
-    try {
-      chmodSync(tmp, 0o600);
-    } catch {
-      // Non-POSIX fallback.
-    }
-    renameSync(tmp, this.configPath);
-    try {
-      chmodSync(this.configPath, 0o600);
-    } catch {
-      // Non-POSIX fallback.
-    }
+    atomicWriteJson0600(this.configPath, {
+      scratchProject: this.scratchProject,
+      defaultProject: this.defaultProject ?? "",
+      defaultProvider: this.defaultProvider ?? "",
+      defaultModel: this.defaultModel ?? "",
+    });
   }
 
   private loadSession(sessionId: string): RunnerSessionRecord | null {

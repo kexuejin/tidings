@@ -1,6 +1,87 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+import { lookup } from "node:dns/promises";
+import { isIP } from "node:net";
 import { DatabaseSync } from "node:sqlite";
+
+export function isPrivateOrReservedIp(ipRaw: string): boolean {
+  const ip = ipRaw.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  if (!ip) return true;
+
+  // Handle IPv4-mapped IPv6 addresses: dotted-quad (::ffff:127.0.0.1) or WHATWG URL hex form (::ffff:7f00:1)
+  if (ip.startsWith("::ffff:")) {
+    const mapped = ip.slice("::ffff:".length);
+    if (isIP(mapped) === 4) return isPrivateOrReservedIp(mapped);
+    const hexParts = mapped.split(":");
+    if (hexParts.length === 2 && hexParts.every((h) => /^[0-9a-f]{1,4}$/.test(h))) {
+      const hi = parseInt(hexParts[0], 16);
+      const lo = parseInt(hexParts[1], 16);
+      const ipv4 = `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
+      return isPrivateOrReservedIp(ipv4);
+    }
+    return true;
+  }
+
+  const version = isIP(ip);
+  if (version === 4) {
+    const parts = ip.split(".").map((p) => Number(p));
+    if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return true;
+    const [a, b] = parts;
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 169 && b === 254) return true; // link-local & cloud metadata
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
+    if (a >= 224) return true; // multicast & reserved
+    return false;
+  }
+
+  if (version === 6) {
+    if (ip === "::" || ip === "::1") return true;
+    // Block NAT64 well-known prefix (64:ff9b::/96) and full-form IPv4-mapped (0:0:0:0:0:ffff:...)
+    if (ip.startsWith("64:ff9b:") || ip.includes(":ffff:")) return true;
+    const firstHextet = parseInt(ip.split(":")[0] || "0", 16);
+    if ((firstHextet & 0xfe00) === 0xfc00) return true; // fc00::/7 unique local
+    if ((firstHextet & 0xffc0) === 0xfe80) return true; // fe80::/10 link-local
+    if ((firstHextet & 0xff00) === 0xff00) return true; // ff00::/8 multicast
+    return false;
+  }
+
+  return true;
+}
+
+export async function assertPublicHttpUrl(rawUrl: string): Promise<URL> {
+  const trimmed = rawUrl.trim();
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new Error(`Invalid feed URL '${trimmed}'`);
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error(`Invalid feed URL '${trimmed}': only http:// and https:// are allowed`);
+  }
+  const hostname = parsed.hostname.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  if (!hostname || hostname === "localhost" || hostname.endsWith(".localhost") || hostname.endsWith(".local")) {
+    throw new Error(`Forbidden feed host '${hostname}': loopback/local addresses are not allowed`);
+  }
+  if (isIP(hostname) !== 0) {
+    if (isPrivateOrReservedIp(hostname)) {
+      throw new Error(`Forbidden feed IP '${hostname}': private or reserved IP ranges are not allowed`);
+    }
+    return parsed;
+  }
+  const resolved = await lookup(hostname, { all: true });
+  if (!resolved.length) {
+    throw new Error(`Unable to resolve feed host '${hostname}'`);
+  }
+  for (const addr of resolved) {
+    if (isPrivateOrReservedIp(addr.address)) {
+      throw new Error(`Forbidden feed host '${hostname}': resolves to private/reserved IP ${addr.address}`);
+    }
+  }
+  return parsed;
+}
 
 export interface FeedRecord {
   url: string;

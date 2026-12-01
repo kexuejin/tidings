@@ -167,7 +167,7 @@ public class McpHostManager {
         val parent = targetFile.parent
         if (parent != null) Files.createDirectories(parent)
         val encoded = json.encodeToString(StandardMcpConfigFile.serializer(), config)
-        val tmp = targetFile.resolveSibling("${targetFile.fileName}.tmp")
+        val tmp = targetFile.resolveSibling("${targetFile.fileName}.tmp.${ProcessHandle.current().pid()}.${System.nanoTime()}")
         Files.writeString(tmp, encoded, Charsets.UTF_8)
         applyOwnerOnlyPermissions(tmp)
         Files.move(tmp, targetFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)

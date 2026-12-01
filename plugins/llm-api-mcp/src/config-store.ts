@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { atomicWriteJson0600, loadJsonWithCorruptBackup } from "../../../packages/plugin-core/src/index.ts";
 
 export type LlmProviderPreset = "openai" | "ollama" | "custom";
 
@@ -51,12 +50,19 @@ export class LlmConfigStore {
       ...overrides,
     };
 
-    if (filePath && existsSync(filePath)) {
-      try {
-        const parsed = JSON.parse(readFileSync(filePath, "utf8")) as Partial<LlmApiConfig>;
-        this.current = this.mergeValidated(this.current, parsed);
-      } catch {
-        // Keep defaults if persisted config is corrupt.
+    if (filePath) {
+      const loaded = loadJsonWithCorruptBackup<Partial<LlmApiConfig>>(filePath, () => ({}));
+      if (loaded.warning) {
+        console.warn(`[llm-api-mcp] ${loaded.warning}`);
+      }
+      if (Object.keys(loaded.data).length > 0) {
+        try {
+          this.current = this.mergeValidated(this.current, loaded.data);
+        } catch (err) {
+          console.warn(
+            `[llm-api-mcp] invalid persisted config in '${filePath}': ${err instanceof Error ? err.message : String(err)}`,
+          );
+        }
       }
     }
   }
@@ -99,19 +105,6 @@ export class LlmConfigStore {
 
   private persist(): void {
     if (!this.filePath) return;
-    mkdirSync(dirname(this.filePath), { recursive: true });
-    const tmp = `${this.filePath}.tmp`;
-    writeFileSync(tmp, JSON.stringify(this.current, null, 2) + "\n", { encoding: "utf8", mode: 0o600 });
-    try {
-      chmodSync(tmp, 0o600);
-    } catch {
-      // Best-effort on non-POSIX filesystems.
-    }
-    renameSync(tmp, this.filePath);
-    try {
-      chmodSync(this.filePath, 0o600);
-    } catch {
-      // Best-effort on non-POSIX filesystems.
-    }
+    atomicWriteJson0600(this.filePath, this.current);
   }
 }

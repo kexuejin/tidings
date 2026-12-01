@@ -11,6 +11,48 @@ import {
 } from "../../../packages/agent-cli-sdk/src/index.ts";
 import { AgentCliConfigStore, type DriverUserConfig } from "./config-store.ts";
 
+function splitQuotedArgs(raw: string): string[] {
+  const args: string[] = [];
+  let current = "";
+  let quote: "'" | '"' | null = null;
+  let escaping = false;
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (escaping) {
+      current += ch;
+      escaping = false;
+      continue;
+    }
+    if (ch === "\\" && quote !== "'") {
+      escaping = true;
+      continue;
+    }
+    if (quote) {
+      if (ch === quote) {
+        quote = null;
+      } else {
+        current += ch;
+      }
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      continue;
+    }
+    if (/\s/.test(ch)) {
+      if (current.length > 0) {
+        args.push(current);
+        current = "";
+      }
+      continue;
+    }
+    current += ch;
+  }
+  if (escaping) current += "\\";
+  if (current.length > 0) args.push(current);
+  return args;
+}
+
 const A2UI_CATALOG_ID = "https://tenon.app/catalogs/relay-v0.9.json";
 
 const DRIVER_HOME_ENV_META: Record<string, { envKey: string; label: string; placeholder: string; description: string }> = {
@@ -500,7 +542,7 @@ export class AgentCliRunnerService {
         typeof data.displayNameOverride === "string" ? data.displayNameOverride.trim() : prev.displayNameOverride;
       const extraArgs =
         typeof data.extraArgsText === "string"
-          ? data.extraArgsText.trim().split(/\s+/).filter(Boolean)
+          ? splitQuotedArgs(data.extraArgsText)
           : Array.isArray(data.extraArgs)
             ? data.extraArgs.filter((x): x is string => typeof x === "string" && x.trim().length > 0)
             : prev.extraArgs;
@@ -690,10 +732,11 @@ export class AgentCliRunnerService {
   getSettingsSurface(): unknown[] {
     const cfg = this.configStore.get();
     const installed = this.cachedCatalog.filter((d) => d.installed);
+    const totalCount = this.cachedCatalog.length;
     return [
       {
         version: "v0.9",
-        createSurface: { surfaceId: "agent-cli-mcp-settings", catalogId: A2UI_CATALOG_ID },
+        createSurface: { surfaceId: "agent-cli-mcp-settings", catalogId: A2UI_CATALOG_ID, rootId: "root" },
       },
       {
         version: "v0.9",
@@ -705,14 +748,14 @@ export class AgentCliRunnerService {
             {
               id: "sub",
               component: "Text",
-              text: `默认提供方：${cfg.defaultDriverId} · 权限：${cfg.defaultPermissionProfile} · 已探测 ${installed.length}/${this.cachedCatalog.length || 6} 项`,
+              text: `默认提供方：${cfg.defaultDriverId} · 权限：${cfg.defaultPermissionProfile} · 已探测 ${installed.length}/${totalCount} 项`,
               variant: "caption",
             },
             {
               id: "btn-scan",
               component: "Button",
               label: "重新检查提供方",
-              action: { name: "rescan_drivers" },
+              actionId: "rescan_drivers",
             },
           ],
         },

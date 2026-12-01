@@ -92,6 +92,8 @@ public class BotRegistry(
     private val botIdByTokenHash = HashMap<String, String>()
     private val pluginTokenHashById = HashMap<String, String>()
     private val pluginIdByTokenHash = HashMap<String, String>()
+    private val webhookSecretByBotId = HashMap<String, String>()
+    private val webhookSecretByPluginId = HashMap<String, String>()
     private val changeListeners = CopyOnWriteArrayList<() -> Unit>()
 
     init {
@@ -159,10 +161,17 @@ public class BotRegistry(
         botSpecs: List<ManifestBotSpec>,
         deliveryMode: BotDeliveryMode = BotDeliveryMode.WEBHOOK,
         webhookUrl: String? = null,
+        webhookSecret: String? = null,
     ): MintedPluginCredentials = lock.write {
         val cleanPluginId = pluginId.trim()
         require(cleanPluginId.isNotEmpty()) { "pluginId must not be blank" }
         validateDelivery(deliveryMode, webhookUrl)
+        val cleanSecret = webhookSecret?.trim()?.takeIf { it.isNotEmpty() }
+        if (cleanSecret != null) {
+            webhookSecretByPluginId[cleanPluginId] = cleanSecret
+        } else {
+            webhookSecretByPluginId.remove(cleanPluginId)
+        }
 
         val normalizedIds = botSpecs.map { normalizeBotId(it.botId) }
         require(normalizedIds.size == normalizedIds.toSet().size) {
@@ -205,6 +214,11 @@ public class BotRegistry(
             botsById[botId] = entry
             botTokenHashById[botId] = botHash
             botIdByTokenHash[botHash] = botId
+            if (cleanSecret != null) {
+                webhookSecretByBotId[botId] = cleanSecret
+            } else {
+                webhookSecretByBotId.remove(botId)
+            }
             mintedBots += MintedBotCredential(bot = entry, senderId = senderId, botToken = botToken)
         }
         persistToDiskLocked()
@@ -248,8 +262,10 @@ public class BotRegistry(
             for (oldId in toRemove) {
                 botsById.remove(oldId)
                 botTokenHashById.remove(oldId)?.let { botIdByTokenHash.remove(it) }
+                webhookSecretByBotId.remove(oldId)
             }
 
+            val inheritedSecret = webhookSecretByPluginId[cleanPluginId]
             val result = ArrayList<RegisteredBot>(botSpecs.size)
             for (spec in botSpecs) {
                 val botId = normalizeBotId(spec.botId)
@@ -268,6 +284,9 @@ public class BotRegistry(
                     avatarFilePath = spec.avatarFilePath?.trim()?.takeIf { it.isNotEmpty() },
                 )
                 botsById[botId] = entry
+                if (inheritedSecret != null) {
+                    webhookSecretByBotId[botId] = inheritedSecret
+                }
                 if (!botTokenHashById.containsKey(botId)) {
                     val botToken = mintToken("tbot")
                     val botHash = sha256Hex(botToken)
@@ -306,6 +325,7 @@ public class BotRegistry(
             val clean = normalizeBotId(botId)
             val ok = botsById.remove(clean) != null
             botTokenHashById.remove(clean)?.let { botIdByTokenHash.remove(it) }
+            webhookSecretByBotId.remove(clean)
             if (ok) persistToDiskLocked()
             ok
         }
@@ -315,6 +335,12 @@ public class BotRegistry(
 
     public fun getBot(botId: String): RegisteredBot? = lock.read {
         botsById[normalizeBotIdOrNull(botId) ?: return null]
+    }
+
+    public fun resolveWebhookSecret(botId: String): String? = lock.read {
+        val clean = normalizeBotIdOrNull(botId) ?: return null
+        webhookSecretByBotId[clean]
+            ?: botsById[clean]?.pluginId?.let { webhookSecretByPluginId[it] }
     }
 
     public fun listPublicCatalog(): List<PublicBotDescriptor> = lock.read {

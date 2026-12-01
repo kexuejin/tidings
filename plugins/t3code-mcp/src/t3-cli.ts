@@ -540,17 +540,32 @@ export class RealT3CliExecutor implements T3CliExecutor {
       child.stdout.on("data", (c: Buffer) => out.push(c));
       child.stderr.on("data", (c: Buffer) => err.push(c));
 
+      let killTimer: ReturnType<typeof setTimeout> | null = null;
       const timer = setTimeout(() => {
         child.kill("SIGTERM");
+        killTimer = setTimeout(() => {
+          try {
+            child.kill("SIGKILL");
+          } catch {
+            // Ignore if already exited.
+          }
+        }, 2500);
+        killTimer.unref?.();
       }, timeoutMs);
+      timer.unref?.();
+
+      const clearTimers = () => {
+        clearTimeout(timer);
+        if (killTimer) clearTimeout(killTimer);
+      };
 
       child.on("error", (e) => {
-        clearTimeout(timer);
+        clearTimers();
         resolve({ exitCode: -1, stdout: "", stderr: e.message });
       });
 
       child.on("close", (exitCode) => {
-        clearTimeout(timer);
+        clearTimers();
         resolve({
           exitCode,
           stdout: Buffer.concat(out).toString("utf8"),

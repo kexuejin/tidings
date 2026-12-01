@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { atomicWriteJson0600, loadJsonWithCorruptBackup } from "../../../packages/plugin-core/src/index.ts";
 import type { PermissionProfile, TransportMode } from "../../../packages/agent-cli-sdk/src/index.ts";
 
 export interface CustomModelEntry {
@@ -256,55 +255,45 @@ export class AgentCliConfigStore {
   }
 
   private load(): AgentCliPluginConfig {
-    if (!this.filePath || !existsSync(this.filePath)) {
+    if (!this.filePath) {
       return { ...DEFAULT_CONFIG, drivers: {} };
     }
-    try {
-      const parsed = JSON.parse(readFileSync(this.filePath, "utf8")) as Partial<AgentCliPluginConfig>;
-      const rawDrivers = parsed.drivers && typeof parsed.drivers === "object" ? parsed.drivers : {};
-      return {
-        schemaVersion: 1,
-        defaultDriverId: typeof parsed.defaultDriverId === "string" && parsed.defaultDriverId.trim()
-          ? parsed.defaultDriverId.trim().toLowerCase()
-          : DEFAULT_CONFIG.defaultDriverId,
-        defaultPermissionProfile:
-          parsed.defaultPermissionProfile &&
-          ["default", "workspace-write", "read-only", "full-auto"].includes(parsed.defaultPermissionProfile)
-            ? parsed.defaultPermissionProfile
-            : DEFAULT_CONFIG.defaultPermissionProfile,
-        preferredTransport:
-          parsed.preferredTransport && ["auto", "acp", "cli"].includes(parsed.preferredTransport)
-            ? parsed.preferredTransport
-            : DEFAULT_CONFIG.preferredTransport,
-        defaultTimeoutSeconds:
-          typeof parsed.defaultTimeoutSeconds === "number" && Number.isFinite(parsed.defaultTimeoutSeconds)
-            ? Math.max(30, Math.min(3600, Math.trunc(parsed.defaultTimeoutSeconds)))
-            : DEFAULT_CONFIG.defaultTimeoutSeconds,
-        autoWorktree: typeof parsed.autoWorktree === "boolean" ? parsed.autoWorktree : DEFAULT_CONFIG.autoWorktree,
-        drivers: Object.fromEntries(
-          Object.entries(rawDrivers).map(([k, v]) => [k, normalizeDriverConfig(v)]),
-        ),
-      };
-    } catch {
-      return { ...DEFAULT_CONFIG, drivers: {} };
+    const loaded = loadJsonWithCorruptBackup<Partial<AgentCliPluginConfig>>(
+      this.filePath,
+      () => ({ ...DEFAULT_CONFIG, drivers: {} }),
+    );
+    if (loaded.warning) {
+      console.warn(`[agent-cli-mcp] ${loaded.warning}`);
     }
+    const parsed = loaded.data;
+    const rawDrivers = parsed.drivers && typeof parsed.drivers === "object" ? parsed.drivers : {};
+    return {
+      schemaVersion: 1,
+      defaultDriverId: typeof parsed.defaultDriverId === "string" && parsed.defaultDriverId.trim()
+        ? parsed.defaultDriverId.trim().toLowerCase()
+        : DEFAULT_CONFIG.defaultDriverId,
+      defaultPermissionProfile:
+        parsed.defaultPermissionProfile &&
+        ["default", "workspace-write", "read-only", "full-auto"].includes(parsed.defaultPermissionProfile)
+          ? parsed.defaultPermissionProfile
+          : DEFAULT_CONFIG.defaultPermissionProfile,
+      preferredTransport:
+        parsed.preferredTransport && ["auto", "acp", "cli"].includes(parsed.preferredTransport)
+          ? parsed.preferredTransport
+          : DEFAULT_CONFIG.preferredTransport,
+      defaultTimeoutSeconds:
+        typeof parsed.defaultTimeoutSeconds === "number" && Number.isFinite(parsed.defaultTimeoutSeconds)
+          ? Math.max(30, Math.min(3600, Math.trunc(parsed.defaultTimeoutSeconds)))
+          : DEFAULT_CONFIG.defaultTimeoutSeconds,
+      autoWorktree: typeof parsed.autoWorktree === "boolean" ? parsed.autoWorktree : DEFAULT_CONFIG.autoWorktree,
+      drivers: Object.fromEntries(
+        Object.entries(rawDrivers).map(([k, v]) => [k, normalizeDriverConfig(v)]),
+      ),
+    };
   }
 
   private save(): void {
     if (!this.filePath) return;
-    mkdirSync(dirname(this.filePath), { recursive: true });
-    const tmp = `${this.filePath}.tmp`;
-    writeFileSync(tmp, JSON.stringify(this.config, null, 2) + "\n", { encoding: "utf8", mode: 0o600 });
-    try {
-      chmodSync(tmp, 0o600);
-    } catch {
-      // non-POSIX fallback
-    }
-    renameSync(tmp, this.filePath);
-    try {
-      chmodSync(this.filePath, 0o600);
-    } catch {
-      // non-POSIX fallback
-    }
+    atomicWriteJson0600(this.filePath, this.config);
   }
 }

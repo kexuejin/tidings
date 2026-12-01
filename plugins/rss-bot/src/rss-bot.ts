@@ -1,11 +1,101 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 import { createHash } from "node:crypto";
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { FeedStore, parseFeedXml, type FeedItem } from "./feed-store.ts";
+import type { Server } from "node:http";
+import {
+  authorizeUiRequest,
+  authorizeWebhookRequest,
+  createSafeHttpServer,
+  readBoundedBody,
+  writeJson,
+} from "../../../packages/plugin-core/src/index.ts";
+import { assertPublicHttpUrl, FeedStore, parseFeedXml, type FeedItem } from "./feed-store.ts";
 
 const A2UI_CATALOG_ID = "https://tenon.app/catalogs/relay-v0.9.json";
 const MAX_BODY_BYTES = 256 * 1024;
+const DEFAULT_MAX_FEED_BYTES = 2 * 1024 * 1024;
+const MAX_REDIRECT_HOPS = 3;
+const DEFAULT_FETCH_CONCURRENCY = 4;
+
+export interface RssBotServiceOptions {
+  /** Only for unit tests using loopback fake feed servers. Production always defaults to false. */
+  allowPrivateUrls?: boolean;
+  maxFeedBytes?: number;
+  fetchConcurrency?: number;
+}
+
+export interface RssBotHttpOptions {
+  uiToken?: string;
+  webhookSecret?: string;
+}
+
+async function readBoundedResponseText(res: Response, maxBytes: number): Promise<string | null> {
+  const cl = Number(res.headers.get("content-length") ?? "0");
+  if (Number.isFinite(cl) && cl > maxBytes) {
+    try {
+      await res.body?.cancel();
+    } catch {
+      // ignore cancel errors
+    }
+    return null;
+  }
+  if (!res.body) return "";
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+async function fetchFeedXmlSafely(
+  initialUrl: string,
+  signal: AbortSignal,
+  allowPrivateUrls: boolean,
+  maxBytes: number,
+): Promise<string | null> {
+  let currentUrl = initialUrl;
+  for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop++) {
+    if (!allowPrivateUrls) {
+      await assertPublicHttpUrl(currentUrl);
+    }
+    const res = await fetch(currentUrl, { method: "GET", signal, redirect: "manual" });
+    if (res.status >= 300 && res.status < 400) {
+      const loc = res.headers.get("location");
+      try {
+        await res.body?.cancel();
+      } catch {
+        // ignore
+      }
+      if (!loc || hop === MAX_REDIRECT_HOPS) return null;
+      currentUrl = new URL(loc, currentUrl).toString();
+      continue;
+    }
+    if (!res.ok) {
+      try {
+        await res.body?.cancel();
+      } catch {
+        // ignore
+      }
+      return null;
+    }
+    return readBoundedResponseText(res, maxBytes);
+  }
+  return null;
+}
 
 export interface RssInboundEvent {
   schemaVersion: number;
@@ -63,13 +153,19 @@ export class HttpRssBotSender implements RssBotSender {
 export class RssBotService {
   private readonly store: FeedStore;
   private readonly sender: RssBotSender;
+  private readonly allowPrivateUrls: boolean;
+  private readonly maxFeedBytes: number;
+  private readonly fetchConcurrency: number;
   private latestItems: FeedItem[] = [];
   private lastUiNotice = "支持任意 RSS 2.0 或 Atom 订阅源，零大模型依赖";
   private lastUiTone: "muted" | "success" | "danger" = "muted";
 
-  constructor(store: FeedStore, sender: RssBotSender) {
+  constructor(store: FeedStore, sender: RssBotSender, options: RssBotServiceOptions = {}) {
     this.store = store;
     this.sender = sender;
+    this.allowPrivateUrls = options.allowPrivateUrls === true;
+    this.maxFeedBytes = options.maxFeedBytes ?? DEFAULT_MAX_FEED_BYTES;
+    this.fetchConcurrency = Math.max(1, options.fetchConcurrency ?? DEFAULT_FETCH_CONCURRENCY);
   }
 
   async handleEvent(event: RssInboundEvent): Promise<void> {
@@ -89,6 +185,9 @@ export class RssBotService {
         const url = args[0] ?? "";
         const name = args.slice(1).join(" ").trim() || undefined;
         try {
+          if (!this.allowPrivateUrls) {
+            await assertPublicHttpUrl(url);
+          }
           const added = this.store.addFeed(url, name);
           await this.reply(event, `Subscribed to **${added.name}** (\`${added.url}\`).`, "add-ok");
         } catch (err) {
@@ -166,6 +265,9 @@ export class RssBotService {
       try {
         const url = typeof data.newFeedUrl === "string" ? data.newFeedUrl : "";
         const name = typeof data.newFeedName === "string" ? data.newFeedName : undefined;
+        if (!this.allowPrivateUrls) {
+          await assertPublicHttpUrl(url);
+        }
         const added = this.store.addFeed(url, name);
         this.lastUiNotice = `已添加订阅源：${added.name}`;
         this.lastUiTone = "success";
@@ -197,21 +299,38 @@ export class RssBotService {
 
   async fetchAllLatest(maxTotal = 6): Promise<FeedItem[]> {
     const feeds = this.store.listFeeds();
-    const collected: FeedItem[] = [];
-    for (const feed of feeds) {
-      const ac = new AbortController();
-      const timer = setTimeout(() => ac.abort(), 5000);
-      try {
-        const res = await fetch(feed.url, { method: "GET", signal: ac.signal });
-        if (!res.ok) continue;
-        const xml = await res.text();
-        collected.push(...parseFeedXml(xml, feed.name, 4));
-      } catch {
-        // Ignore unreachable individual feed so healthy feeds still render.
-      } finally {
-        clearTimeout(timer);
-      }
+    if (feeds.length === 0) {
+      this.latestItems = [];
+      return this.latestItems;
     }
+    const perFeed: FeedItem[][] = new Array(feeds.length);
+    let cursor = 0;
+    const workerCount = Math.min(this.fetchConcurrency, feeds.length);
+    await Promise.all(
+      Array.from({ length: workerCount }, async () => {
+        while (cursor < feeds.length) {
+          const idx = cursor++;
+          const feed = feeds[idx];
+          const ac = new AbortController();
+          const timer = setTimeout(() => ac.abort(), 5000);
+          try {
+            const xml = await fetchFeedXmlSafely(
+              feed.url,
+              ac.signal,
+              this.allowPrivateUrls,
+              this.maxFeedBytes,
+            );
+            perFeed[idx] = xml ? parseFeedXml(xml, feed.name, 4) : [];
+          } catch {
+            // Ignore unreachable or forbidden individual feed so healthy feeds still render.
+            perFeed[idx] = [];
+          } finally {
+            clearTimeout(timer);
+          }
+        }
+      }),
+    );
+    const collected = perFeed.flat();
     this.latestItems = collected.slice(0, maxTotal);
     return this.latestItems;
   }
@@ -452,39 +571,10 @@ export class RssBotService {
   }
 }
 
-function writeJson(res: ServerResponse, status: number, payload: unknown): void {
-  const body = JSON.stringify(payload);
-  res.writeHead(status, {
-    "Content-Type": "application/json; charset=utf-8",
-    "Content-Length": Buffer.byteLength(body),
-  });
-  res.end(body);
-}
-
-function readBoundedBody(req: IncomingMessage, maxBytes: number): Promise<string | null> {
-  return new Promise((resolve, reject) => {
-    const chunks: Buffer[] = [];
-    let total = 0;
-    let over = false;
-    req.on("data", (c: Buffer) => {
-      if (over) return;
-      total += c.length;
-      if (total > maxBytes) {
-        over = true;
-        resolve(null);
-        return;
-      }
-      chunks.push(c);
-    });
-    req.on("end", () => {
-      if (!over) resolve(Buffer.concat(chunks).toString("utf8"));
-    });
-    req.on("error", reject);
-  });
-}
-
-export function createRssBotServer(service: RssBotService): Server {
-  return createServer(async (req, res) => {
+export function createRssBotServer(service: RssBotService, options: RssBotHttpOptions = {}): Server {
+  const expectedUiToken = options.uiToken?.trim() || "";
+  const expectedWebhookSecret = options.webhookSecret?.trim() || "";
+  return createSafeHttpServer(async (req, res) => {
     const url = req.url ?? "/";
     const method = req.method ?? "GET";
 
@@ -494,6 +584,7 @@ export function createRssBotServer(service: RssBotService): Server {
     }
 
     if (url.startsWith("/ui/surface") && method === "GET") {
+      if (!authorizeUiRequest(req, res, expectedUiToken, false).ok) return;
       const parsedUrl = new URL(url, "http://127.0.0.1");
       const page = parsedUrl.searchParams.get("page") ?? "settings";
       writeJson(res, 200, service.getUiSurface(page));
@@ -501,6 +592,7 @@ export function createRssBotServer(service: RssBotService): Server {
     }
 
     if (url === "/ui/action" && method === "POST") {
+      if (!authorizeUiRequest(req, res, expectedUiToken, false).ok) return;
       const raw = await readBoundedBody(req, MAX_BODY_BYTES);
       if (raw === null) {
         writeJson(res, 413, { ok: false, error: "payload_too_large" });
@@ -526,6 +618,7 @@ export function createRssBotServer(service: RssBotService): Server {
     }
 
     if (url === "/bot/event" && method === "POST") {
+      if (!authorizeWebhookRequest(req, res, expectedWebhookSecret)) return;
       const raw = await readBoundedBody(req, MAX_BODY_BYTES);
       if (raw === null) {
         writeJson(res, 413, { ok: false, error: "payload_too_large" });

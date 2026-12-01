@@ -15,6 +15,7 @@ function loadTargets(configPath?: string): TargetConfig[] | undefined {
 const host = process.env.TENON_PLUGIN_HOST ?? process.env.T3CODE_MCP_HOST ?? "127.0.0.1";
 const port = Number(process.env.TENON_MCP_PORT ?? process.env.TENON_PLUGIN_PORT ?? process.env.T3CODE_MCP_PORT ?? "41201");
 const token = process.env.TENON_MCP_TOKEN ?? process.env.T3CODE_MCP_TOKEN ?? "";
+const uiToken = process.env.TENON_UI_TOKEN ?? "";
 const dataDir = process.env.TENON_DATA_DIR ?? join(process.cwd(), ".data");
 const dbPath = process.env.T3CODE_MCP_DB ?? join(dataDir, "t3code-mcp.sqlite");
 const configPath = process.env.T3CODE_MCP_CONFIG_FILE ?? join(dataDir, "t3code-mcp-config.json");
@@ -32,7 +33,7 @@ const service = new RunnerService(executor, {
   targets: loadTargets(process.env.T3CODE_TARGETS_FILE),
 });
 
-const server = createMcpHttpServer(service, { host, port, token });
+const server = createMcpHttpServer(service, { host, port, token, uiToken });
 
 server.listen(port, host, () => {
   console.log(`[t3code-mcp] listening on http://${host}:${port}/mcp (db=${dbPath})`);

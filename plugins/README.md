@@ -5,20 +5,26 @@
 
 ## 目录结构
 
+- `../packages/plugin-core/`：零外部依赖共享底座（fail-closed HTTP/UI/Webhook/Bearer 鉴权、Streamable HTTP MCP JSON-RPC 2.0 路由、`0600` 原子配置落盘 + 损坏备份、`BoundedJobRegistry` TTL/容量淘汰）。
+- `../packages/agent-cli-sdk/`：零外部依赖本地智能体 CLI 编排 SDK（6 家手写驱动 + `specs/drivers.json` 声明式驱动，含 ACP/CLI 传输、stdout 2 MiB 有界缓冲、进程组取消）。
+- `agent-cli-mcp/`：统一本地智能体 CLI 执行插件（Runner MCP + Web 配置页 + A2UI 回退页），封装 `@tenon/agent-cli-sdk`。
 - `t3code-mcp/`：厂商中立的执行插件（标准 MCP JSON-RPC 2.0 Streamable HTTP），封装官方 `t3` CLI 暴露 5 个异步 `runner_*` 工具，默认支持无目录 Scratch 对话。
 - `llm-api-mcp/`：第二个独立执行插件（兼容 OpenAI / DeepSeek / OpenRouter / 本地 Ollama `/v1/chat/completions`），同样暴露 5 个异步 `runner_*` 工具，并自带 A2UI `settings` 独立配置页（配置 Base URL / `0600` API Key / Model / Temperature / 测试连通性）。
-- `team-bot/`：多角色群聊/私聊编排 Bot 插件（GrokBot / DS-Bot 形态），读取 `roles.json`、`mcp.json` 与 `skills/*.md`，按 `(serverId, toolName)` 同时路由调用多个 Runner MCP，自带 A2UI `board` 看板页与 `settings` 角色热切配置页。
-- `rss-bot/`：非 Agent 试金石 Bot 插件（零 LLM、零 MCP 依赖），内置 SQLite 订阅存储与 RSS 2.0 / Atom 解析器，提供 `/feeds` `/add` `/remove` `/latest` 命令、A2UI `digest` 看板页、`settings` 订阅配置页及群聊 A2UI 摘要卡片，验证 Tenon `:bot-host` 底座与 Agent 完全解耦。
+- `team-bot/`：多角色群聊/私聊编排 Bot 插件（GrokBot / DS-Bot 形态），读取 `roles.json`、`mcp.json`（支持 `mtimeMs` 热重载）与 `skills/*.md`，按 `(serverId, toolName)` 同时路由调用多个 Runner MCP，自带 A2UI `board` 看板页与 `settings` 角色热切配置页。
+- `rss-bot/`：非 Agent 试金石 Bot 插件（零 LLM、零 MCP 依赖），内置 SQLite 订阅存储、SSRF 防护、2 MiB 有界响应流与 RSS 2.0 / Atom 解析器，提供 `/feeds` `/add` `/remove` `/latest` 命令、A2UI `digest` 看板页、`settings` 订阅配置页及群聊 A2UI 摘要卡片，验证 Tenon `:bot-host` 底座与 Agent 完全解耦。
 - `examples/long-poll-echo-bot.ts`：极简外部长轮询 Bot 示例（无需打包插件目录、无需监听端口），演示本地 BotFather 手工建号后仅凭 `TENON_BOT_TOKEN` 拉取 `GET /v1/bot/updates` 接入 Tenon。
 - `mock-tenon-host/`：本地 Mock Tenon 纯 Bot 宿主（含鉴权、`botId` 归属、32 KiB 帧预算与防回声），用于独立调试和真 T3 冒烟。
 
 ## 单元测试
 
 ```bash
-cd plugins/t3code-mcp  && node --test test/*.test.ts
-cd plugins/llm-api-mcp && node --test test/*.test.ts
-cd plugins/team-bot    && node --test test/*.test.ts
-cd plugins/rss-bot     && node --test test/*.test.ts
+cd packages/plugin-core    && node --test test/*.test.ts
+cd packages/agent-cli-sdk  && node --test test/*.test.ts
+cd plugins/agent-cli-mcp   && node --test test/*.test.ts
+cd plugins/t3code-mcp      && node --test test/*.test.ts
+cd plugins/llm-api-mcp     && node --test test/*.test.ts
+cd plugins/team-bot        && node --test test/*.test.ts
+cd plugins/rss-bot         && node --test test/*.test.ts
 ```
 
 ## 真 T3 Code 端到端冒烟（自动建临时仓、跑 Chief → Coder(worktree) → Reviewer、自动清理）

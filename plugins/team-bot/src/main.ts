@@ -26,6 +26,7 @@ const port = Number(process.env.TENON_BOT_PORT ?? process.env.TENON_PLUGIN_PORT 
 const tenonControlUrl = process.env.TENON_CONTROL_URL ?? "http://127.0.0.1:41100";
 const tenonPluginToken = process.env.TENON_PLUGIN_TOKEN ?? "";
 const tenonUiToken = process.env.TENON_UI_TOKEN ?? "";
+const tenonWebhookSecret = process.env.TENON_WEBHOOK_SECRET ?? "";
 
 if (dbPath !== ":memory:") {
   mkdirSync(dirname(dbPath), { recursive: true });
@@ -53,7 +54,7 @@ const generateTeamSchema = JSON.parse(
 ) as Record<string, unknown>;
 
 const store = new TeamStateStore(dbPath);
-const runners = new HttpMcpClient(mcpConfig);
+const runners = new HttpMcpClient(mcpConfig, mcpPath);
 const sender = new HttpBotSender(tenonControlUrl, tenonPluginToken);
 const orchestrator = new TeamOrchestrator({
   config,
@@ -81,7 +82,7 @@ const orchestrator = new TeamOrchestrator({
   },
 });
 
-const server = createTeamBotServer(orchestrator, { uiToken: tenonUiToken });
+const server = createTeamBotServer(orchestrator, { uiToken: tenonUiToken, webhookSecret: tenonWebhookSecret });
 server.listen(port, host, () => {
   console.log(
     `[team-bot] listening on http://${host}:${port}/bot/event -> Tenon ${tenonControlUrl} (runners=${runners.listServerIds().join(",")}, roles=${orchestrator.getRosterStore().listCustomRoles().length}, asyncDispatch=${process.env.TEAM_BOT_ASYNC_DISPATCH !== "0"})`,

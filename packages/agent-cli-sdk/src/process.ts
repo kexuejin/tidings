@@ -25,6 +25,30 @@ export interface SpawnedDriverRun {
 }
 
 const MAX_STDERR_CHARS = 8_000;
+const MAX_STDOUT_BUFFER_BYTES = 2 * 1024 * 1024;
+const STDOUT_TRUNCATION_NOTICE = "[stdout truncated: exceeded 2 MiB buffer limit]\n";
+
+function appendBoundedChunk(
+  chunks: string[],
+  state: { bytes: number; truncated: boolean },
+  text: string,
+  maxBytes: number,
+): void {
+  const len = Buffer.byteLength(text, "utf8");
+  chunks.push(text);
+  state.bytes += len;
+  while (state.bytes > maxBytes && chunks.length > 1) {
+    const removed = chunks.shift()!;
+    state.bytes -= Buffer.byteLength(removed, "utf8");
+    state.truncated = true;
+  }
+  if (state.bytes > maxBytes && chunks.length === 1) {
+    const buf = Buffer.from(chunks[0], "utf8");
+    chunks[0] = buf.subarray(Math.max(0, buf.length - maxBytes)).toString("utf8");
+    state.bytes = Buffer.byteLength(chunks[0], "utf8");
+    state.truncated = true;
+  }
+}
 
 function terminateProcessGroup(child: ChildProcess): void {
   const pid = child.pid;
@@ -81,8 +105,10 @@ export function spawnDriverCommand(params: {
   let lastTool: string | null = null;
   let lastProgress: string | null = null;
   const deltaChunks: string[] = [];
+  const deltaState = { bytes: 0, truncated: false };
   let explicitFinalText: string | null = null;
   const plainStdoutLines: string[] = [];
+  const plainState = { bytes: 0, truncated: false };
   let stderrBuf = "";
   let lineBuffer = "";
 
@@ -93,6 +119,9 @@ export function spawnDriverCommand(params: {
     stdio: ["pipe", "pipe", "pipe"],
   });
 
+  child.stdin.on("error", () => {
+    // Ignore EPIPE when a fast-exiting child closes stdin before write completes.
+  });
   if (params.built.stdin !== undefined) {
     child.stdin.write(params.built.stdin, "utf8");
   }
@@ -104,7 +133,7 @@ export function spawnDriverCommand(params: {
     const events = params.parseLine(line);
     if (events.length === 0) {
       if (!line.startsWith("{")) {
-        plainStdoutLines.push(line);
+        appendBoundedChunk(plainStdoutLines, plainState, line, MAX_STDOUT_BUFFER_BYTES);
       }
       return;
     }
@@ -118,7 +147,7 @@ export function spawnDriverCommand(params: {
           if (ev.final) {
             explicitFinalText = ev.text;
           } else if (ev.text) {
-            deltaChunks.push(ev.text);
+            appendBoundedChunk(deltaChunks, deltaState, ev.text, MAX_STDOUT_BUFFER_BYTES);
           }
           break;
         case "tool_call":
@@ -199,8 +228,10 @@ export function spawnDriverCommand(params: {
         lineBuffer = "";
       }
       cleanup();
-      const combinedDelta = deltaChunks.join("");
-      const plain = plainStdoutLines.join("\n").trim();
+      const rawDelta = deltaChunks.join("");
+      const combinedDelta = deltaState.truncated ? `${STDOUT_TRUNCATION_NOTICE}${rawDelta}` : rawDelta;
+      const rawPlain = plainStdoutLines.join("\n").trim();
+      const plain = plainState.truncated ? `${STDOUT_TRUNCATION_NOTICE}${rawPlain}` : rawPlain;
       const finalText = (explicitFinalText ?? (combinedDelta || plain)).trim();
       resolveRun({
         exitCode: typeof code === "number" ? code : -1,

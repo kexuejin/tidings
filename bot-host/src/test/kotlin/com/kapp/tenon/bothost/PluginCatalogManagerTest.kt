@@ -222,7 +222,7 @@ class PluginCatalogManagerTest {
 
             val deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(15)
             var restartedLlm: ManagedPluginHandle? = null
-            var restartedTeam: ManagedPluginHandle? = null
+            var refreshedMcpText = ""
             while (System.nanoTime() < deadline) {
                 val curLlm = sup.status("llm-api-mcp")
                 val curTeam = sup.status("team-bot")
@@ -231,25 +231,29 @@ class PluginCatalogManagerTest {
                     curLlm.state == ManagedPluginState.RUNNING &&
                     curLlm.port != firstLlm.port &&
                     curTeam != null &&
-                    curTeam.state == ManagedPluginState.RUNNING &&
-                    curTeam.port != firstTeam.port
+                    curTeam.state == ManagedPluginState.RUNNING
                 ) {
-                    restartedLlm = curLlm
-                    restartedTeam = curTeam
-                    break
+                    val cfg = runCatching {
+                        Files.readString(
+                            managedDir.resolve("team-bot").resolve("mcp-servers.json"),
+                            Charsets.UTF_8,
+                        )
+                    }.getOrDefault("")
+                    if (cfg.contains("127.0.0.1:${curLlm.port}/mcp")) {
+                        restartedLlm = curLlm
+                        refreshedMcpText = cfg
+                        break
+                    }
                 }
                 Thread.sleep(50)
             }
-            assertTrue(restartedLlm != null, "expected llm-api-mcp to auto-restart on a new port")
-            assertTrue(restartedTeam != null, "expected bound consumer team-bot to restart with refreshed MCP config")
-
-            val mcpConfigText = Files.readString(
-                managedDir.resolve("team-bot").resolve("mcp-servers.json"),
-                Charsets.UTF_8,
-            )
+            assertTrue(restartedLlm != null, "expected llm-api-mcp to auto-restart on a new port and hot-refresh team-bot mcp-servers.json")
+            val curTeamAfter = sup.status("team-bot")
+            assertEquals(ManagedPluginState.RUNNING, curTeamAfter?.state)
+            assertEquals(firstTeam.port, curTeamAfter?.port, "expected bound consumer team-bot to stay alive without cascading restart")
             assertTrue(
-                mcpConfigText.contains("127.0.0.1:${restartedLlm.port}/mcp"),
-                "expected refreshed mcp-servers.json to point to new port ${restartedLlm.port}, got: $mcpConfigText",
+                refreshedMcpText.contains("127.0.0.1:${restartedLlm.port}/mcp"),
+                "expected refreshed mcp-servers.json to point to new port ${restartedLlm.port}, got: $refreshedMcpText",
             )
 
             val logFile = managedDir.resolve("llm-api-mcp").resolve(ManagedPluginSupervisor.LOG_FILE_NAME)

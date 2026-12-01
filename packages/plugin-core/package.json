@@ -1,0 +1,16 @@
+{
+  "name": "@tenon/plugin-core",
+  "version": "0.1.0",
+  "description": "Zero-dependency shared runtime guardrails for Tenon plugins: fail-closed HTTP auth, Streamable HTTP MCP JSON-RPC router, atomic 0600 JSON config storage with corrupt backup, and bounded TTL job registry.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.ts"
+  },
+  "license": "GPL-3.0-only"
+}

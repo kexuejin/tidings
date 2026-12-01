@@ -443,22 +443,27 @@ public class PluginCatalogManager(
         val restarted = runCatching { enablePlugin(pluginId) }.getOrNull() ?: return
         val serverId = restarted.mcpServerId ?: return
 
-        // Restart running consumer plugins bound to this MCP server so their 0600 mcp-servers.json
-        // receives the fresh loopback port and bearer token.
-        val consumersToRestart = lock.read {
-            enabledPlugins.filter { consumerId ->
-                if (consumerId == pluginId) return@filter false
-                if (supervisor.status(consumerId)?.state != ManagedPluginState.RUNNING) return@filter false
+        // Hot-reload each running consumer's 0600 mcp-servers.json in place instead of
+        // force-restarting consumers, preserving in-flight tasks (e.g., team-bot tickets).
+        val consumersToRefresh = lock.read {
+            val activeServers = mcpHost.listServers().map { it.serverId }.toSet()
+            enabledPlugins.mapNotNull { consumerId ->
+                if (consumerId == pluginId) return@mapNotNull null
+                if (supervisor.status(consumerId)?.state != ManagedPluginState.RUNNING) return@mapNotNull null
                 val explicitBindings = consumerMcpBindings[consumerId].orEmpty()
                 val agentRunner = effectiveAgentBindingFor(consumerId).runnerServerId
-                serverId in explicitBindings || agentRunner == serverId
+                if (serverId !in explicitBindings && agentRunner != serverId) return@mapNotNull null
+                val effective = LinkedHashSet(explicitBindings)
+                if (agentRunner.isNotEmpty() && agentRunner in activeServers) {
+                    effective += agentRunner
+                }
+                consumerId to effective.filter { it in activeServers }
             }
         }
-        for (consumerId in consumersToRestart) {
+        for ((consumerId, bindings) in consumersToRefresh) {
             if (closed) return
             runCatching {
-                supervisor.stopPlugin(consumerId)
-                enablePlugin(consumerId)
+                supervisor.refreshInjectedMcpConfig(consumerId, bindings)
             }
         }
     }
@@ -509,7 +514,7 @@ public class PluginCatalogManager(
             unpinnedNavPlugins = unpinnedNavPlugins.toSet(),
         )
         val encoded = json.encodeToString(PersistedCatalogState.serializer(), snap)
-        val tmp = path.resolveSibling("${path.fileName}.tmp")
+        val tmp = path.resolveSibling("${path.fileName}.tmp.${ProcessHandle.current().pid()}.${System.nanoTime()}")
         Files.writeString(tmp, encoded, Charsets.UTF_8)
         runCatching { Files.setPosixFilePermissions(tmp, PosixFilePermissions.fromString("rw-------")) }
         Files.move(tmp, path, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)

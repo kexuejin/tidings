@@ -135,6 +135,7 @@ export function normalizeProjectKey(projectPath: string | null | undefined): str
 
 export class TeamStateStore {
   private readonly db: DatabaseSync;
+  private anchorWriteCount = 0;
 
   constructor(dbPath = ":memory:") {
     this.db = new DatabaseSync(dbPath);
@@ -1025,15 +1026,17 @@ export class TeamStateStore {
         input.runId ?? null,
         now,
       );
-    // Keep anchor table bounded to 4000 most recent messages.
-    this.db
-      .prepare(
-        `DELETE FROM message_anchors
-         WHERE message_id NOT IN (
-           SELECT message_id FROM message_anchors ORDER BY created_at DESC LIMIT 4000
-         )`,
-      )
-      .run();
+    // Amortize anchor table pruning: batch-prune every 100 writes to keep most recent 4000 messages.
+    if (++this.anchorWriteCount % 100 === 0) {
+      this.db
+        .prepare(
+          `DELETE FROM message_anchors
+           WHERE message_id NOT IN (
+             SELECT message_id FROM message_anchors ORDER BY created_at DESC LIMIT 4000
+           )`,
+        )
+        .run();
+    }
   }
 
   findAnchorByMessageId(messageId: string): MessageAnchorRecord | null {
@@ -1172,19 +1175,29 @@ export class TeamStateStore {
   findNeedByTicketId(ticketId: string): NeedRecord | null {
     const clean = ticketId.trim().toUpperCase();
     if (!clean) return null;
-    for (const n of this.listNeeds({ includeArchived: true, limit: 200 })) {
-      if (n.ticketIds.includes(clean)) return n;
-    }
-    return null;
+    const row = this.db
+      .prepare(
+        `SELECT n.* FROM needs n, json_each(n.tickets_json) j
+         WHERE j.value = ?
+         ORDER BY n.updated_at DESC
+         LIMIT 1`,
+      )
+      .get(clean) as Record<string, unknown> | undefined;
+    return row ? this.mapNeedRow(row) : null;
   }
 
   findNeedByRunId(runId: string): NeedRecord | null {
     const clean = runId.trim();
     if (!clean) return null;
-    for (const n of this.listNeeds({ includeArchived: true, limit: 200 })) {
-      if (n.runIds.includes(clean)) return n;
-    }
-    return null;
+    const row = this.db
+      .prepare(
+        `SELECT n.* FROM needs n, json_each(n.runs_json) j
+         WHERE j.value = ?
+         ORDER BY n.updated_at DESC
+         LIMIT 1`,
+      )
+      .get(clean) as Record<string, unknown> | undefined;
+    return row ? this.mapNeedRow(row) : null;
   }
 
   attachTicketToNeed(needId: string, ticketId: string, runId?: string | null): NeedRecord | null {

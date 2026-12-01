@@ -179,7 +179,12 @@ class BotRouterAndNonAgentTouchstoneTest {
         val http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build()
 
         try {
-            val handle = supervisor.startPlugin(PluginLaunchOptions(pluginDir = rssBotDir))
+            val handle = supervisor.startPlugin(
+                PluginLaunchOptions(
+                    pluginDir = rssBotDir,
+                    extraEnv = mapOf("RSS_BOT_ALLOW_PRIVATE_URLS" to "1"),
+                ),
+            )
             assertEquals(ManagedPluginState.RUNNING, handle.state)
             assertEquals(listOf("rss"), handle.registeredBotIds)
             assertTrue(mcpHost.listServers().isEmpty(), "rss-bot requires zero MCP servers")

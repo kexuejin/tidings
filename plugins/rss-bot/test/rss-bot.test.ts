@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import test from "node:test";
-import { FeedStore, parseFeedXml } from "../src/feed-store.ts";
-import { RssBotService, type RssBotSender, type RssOutboundMessage } from "../src/rss-bot.ts";
+import { assertPublicHttpUrl, FeedStore, isPrivateOrReservedIp, parseFeedXml } from "../src/feed-store.ts";
+import { createRssBotServer, RssBotService, type RssBotSender, type RssOutboundMessage } from "../src/rss-bot.ts";
 
 function startFakeFeedServer(): Promise<{ server: Server; rssUrl: string; atomUrl: string }> {
   const server = createServer((req, res) => {
@@ -58,7 +58,7 @@ test("rss-bot subscribes via A2UI settings and emits A2UI v0.9 digest card on /l
     },
   };
   const store = new FeedStore(":memory:");
-  const service = new RssBotService(store, sender);
+  const service = new RssBotService(store, sender, { allowPrivateUrls: true });
 
   try {
     // 1. Add feed through A2UI settings page action.
@@ -108,5 +108,84 @@ test("rss-bot subscribes via A2UI settings and emits A2UI v0.9 digest card on /l
   } finally {
     store.close();
     await new Promise<void>((r) => fake.server.close(() => r()));
+  }
+});
+
+test("rss-bot blocks SSRF private/loopback/metadata IPs and enforces UI & webhook auth", async () => {
+  assert.equal(isPrivateOrReservedIp("127.0.0.1"), true);
+  assert.equal(isPrivateOrReservedIp("169.254.169.254"), true);
+  assert.equal(isPrivateOrReservedIp("10.0.0.1"), true);
+  assert.equal(isPrivateOrReservedIp("172.16.5.1"), true);
+  assert.equal(isPrivateOrReservedIp("192.168.1.1"), true);
+  assert.equal(isPrivateOrReservedIp("::1"), true);
+  assert.equal(isPrivateOrReservedIp("fc00::1"), true);
+  assert.equal(isPrivateOrReservedIp("fe80::1"), true);
+  assert.equal(isPrivateOrReservedIp("::ffff:127.0.0.1"), true);
+  assert.equal(isPrivateOrReservedIp("93.184.216.34"), false);
+
+  await assert.rejects(() => assertPublicHttpUrl("http://127.0.0.1:8080/feed.xml"));
+  await assert.rejects(() => assertPublicHttpUrl("http://169.254.169.254/latest/meta-data/"));
+  await assert.rejects(() => assertPublicHttpUrl("http://[::ffff:127.0.0.1]/feed.xml"));
+  await assert.rejects(() => assertPublicHttpUrl("http://[::ffff:169.254.169.254]/latest/meta-data/"));
+  await assert.rejects(() => assertPublicHttpUrl("http://[::ffff:10.0.0.1]/feed.xml"));
+  await assert.rejects(() => assertPublicHttpUrl("http://localhost/feed.xml"));
+  await assert.rejects(() => assertPublicHttpUrl("file:///etc/passwd"));
+
+  const store = new FeedStore(":memory:");
+  const sender: RssBotSender = { async send() {} };
+  const service = new RssBotService(store, sender);
+  const server = createRssBotServer(service, { uiToken: "tui_rss_secret", webhookSecret: "twh_rss_secret" });
+
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+  const { port } = server.address() as AddressInfo;
+  const base = `http://127.0.0.1:${port}`;
+  try {
+    // Missing UI token -> 401
+    assert.equal((await fetch(`${base}/ui/surface?page=settings`)).status, 401);
+    // Cross-site Origin -> 403
+    assert.equal(
+      (await fetch(`${base}/ui/surface?page=settings`, {
+        headers: { "X-Tenon-UI-Token": "tui_rss_secret", Origin: "https://evil.example" },
+      })).status,
+      403,
+    );
+    // Valid UI token -> 200
+    assert.equal(
+      (await fetch(`${base}/ui/surface?page=settings`, {
+        headers: { "X-Tenon-UI-Token": "tui_rss_secret" },
+      })).status,
+      200,
+    );
+    // Missing webhook secret -> 401
+    assert.equal(
+      (await fetch(`${base}/bot/event`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ eventId: "e1" }),
+      })).status,
+      401,
+    );
+    // Valid webhook secret -> 202
+    assert.equal(
+      (await fetch(`${base}/bot/event`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Tenon-Webhook-Token": "twh_rss_secret" },
+        body: JSON.stringify({
+          schemaVersion: 1,
+          eventId: "e1",
+          type: "message",
+          botId: "rss",
+          conversationId: "dm:owner",
+          messageId: "m1",
+          senderId: "bot:rss",
+          text: "hi",
+          ts: Date.now(),
+        }),
+      })).status,
+      202,
+    );
+  } finally {
+    store.close();
+    await new Promise<void>((r) => server.close(() => r()));
   }
 });

@@ -4,6 +4,7 @@ package com.kapp.tenon.bothost
 
 import com.kapp.tenon.core.protocol.BotSenderId
 import kotlinx.serialization.json.Json
+import java.net.ConnectException
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -12,6 +13,7 @@ import java.security.MessageDigest
 import java.time.Duration
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.locks.LockSupport
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
@@ -21,28 +23,64 @@ public fun interface BotMessageSink {
 
 public fun interface WebhookDispatcher {
     /**
-     * Delivers [event] JSON to a loopback [webhookUrl]. Returns true if acknowledged (2xx).
+     * Delivers [eventJson] to a loopback [webhookUrl]. Returns true if acknowledged (2xx).
      */
-    public fun deliver(webhookUrl: String, botId: String, eventJson: String): Boolean
+    public fun deliver(
+        webhookUrl: String,
+        botId: String,
+        eventJson: String,
+        webhookSecret: String?,
+    ): Boolean
 }
 
 public class LoopbackHttpWebhookDispatcher(
     private val timeoutMs: Long = 5_000L,
+    private val retryDelaysMs: List<Long> = listOf(300L, 900L),
 ) : WebhookDispatcher {
     private val client: HttpClient = HttpClient.newBuilder()
         .connectTimeout(Duration.ofMillis(timeoutMs))
         .build()
 
-    override fun deliver(webhookUrl: String, botId: String, eventJson: String): Boolean {
-        val req = HttpRequest.newBuilder()
+    override fun deliver(
+        webhookUrl: String,
+        botId: String,
+        eventJson: String,
+        webhookSecret: String?,
+    ): Boolean {
+        val builder = HttpRequest.newBuilder()
             .uri(URI.create(webhookUrl))
             .timeout(Duration.ofMillis(timeoutMs))
             .header("Content-Type", "application/json; charset=utf-8")
             .header("X-Tenon-Bot-Id", botId)
+        if (!webhookSecret.isNullOrBlank()) {
+            builder.header("X-Tenon-Webhook-Token", webhookSecret)
+        }
+        val req = builder
             .POST(HttpRequest.BodyPublishers.ofString(eventJson, Charsets.UTF_8))
             .build()
-        val res = client.send(req, HttpResponse.BodyHandlers.discarding())
-        return res.statusCode() in 200..299
+
+        var attempt = 0
+        while (true) {
+            try {
+                val res = client.send(req, HttpResponse.BodyHandlers.discarding())
+                return res.statusCode() in 200..299
+            } catch (err: Exception) {
+                if (!isConnectFailure(err) || attempt >= retryDelaysMs.size) {
+                    throw err
+                }
+                val delayMs = retryDelaysMs[attempt++]
+                LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(delayMs))
+            }
+        }
+    }
+
+    private fun isConnectFailure(err: Throwable): Boolean {
+        var cur: Throwable? = err
+        while (cur != null) {
+            if (cur is ConnectException) return true
+            cur = cur.cause
+        }
+        return false
     }
 }
 
@@ -146,7 +184,8 @@ public class BotDeliveryBus(
                 val url = bot.webhookUrl
                     ?: return InboundDispatchResult.WebhookFailed(bot.botId, "missing webhookUrl")
                 val payload = json.encodeToString(BotInboundEvent.serializer(), normalizedEvent)
-                val ok = runCatching { webhookDispatcher.deliver(url, bot.botId, payload) }
+                val webhookSecret = registry.resolveWebhookSecret(bot.botId)
+                val ok = runCatching { webhookDispatcher.deliver(url, bot.botId, payload, webhookSecret) }
                     .getOrElse { err ->
                         return InboundDispatchResult.WebhookFailed(
                             bot.botId,

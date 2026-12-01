@@ -21,6 +21,8 @@ import java.time.Instant
 import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.LockSupport
 
@@ -74,6 +76,8 @@ public class ManagedPluginSupervisor(
     private val dataRootDir: Path,
     private val controlUrlProvider: () -> String,
     private val entrypointResolver: (List<String>) -> List<String> = { it },
+    private val healthCheckIntervalMs: Long = DEFAULT_HEALTH_CHECK_INTERVAL_MS,
+    private val healthCheckFailureThreshold: Int = DEFAULT_HEALTH_CHECK_FAILURE_THRESHOLD,
 ) : AutoCloseable {
 
     private val json = Json { prettyPrint = true; encodeDefaults = true; ignoreUnknownKeys = true }
@@ -95,10 +99,26 @@ public class ManagedPluginSupervisor(
         val logThread: Thread,
         @Volatile var state: ManagedPluginState,
         @Volatile var intentionalStop: Boolean = false,
+        @Volatile var consecutiveHealthFailures: Int = 0,
     )
 
     private val running = ConcurrentHashMap<String, RunningPlugin>()
     private val unexpectedExitListeners = CopyOnWriteArrayList<(String, Int) -> Unit>()
+    private val healthScheduler: ScheduledExecutorService? =
+        if (healthCheckIntervalMs > 0L && healthCheckFailureThreshold > 0) {
+            Executors.newSingleThreadScheduledExecutor { runnable ->
+                Thread(runnable, "tenon-plugin-healthz").apply { isDaemon = true }
+            }.also { scheduler ->
+                scheduler.scheduleWithFixedDelay(
+                    { probeRunningPlugins() },
+                    healthCheckIntervalMs,
+                    healthCheckIntervalMs,
+                    TimeUnit.MILLISECONDS,
+                )
+            }
+        } else {
+            null
+        }
 
     public fun addUnexpectedExitListener(listener: (pluginId: String, exitCode: Int) -> Unit): AutoCloseable {
         unexpectedExitListeners += listener
@@ -191,11 +211,13 @@ public class ManagedPluginSupervisor(
         val registeredBotIds = ArrayList<String>()
         if (manifest.bots.isNotEmpty()) {
             val webhookUrl = "http://127.0.0.1:$port/bot/event"
+            val webhookSecret = mintSecret("twh")
             val creds = registry.registerPluginBots(
                 pluginId = pluginId,
                 botSpecs = manifest.bots,
                 deliveryMode = BotDeliveryMode.WEBHOOK,
                 webhookUrl = webhookUrl,
+                webhookSecret = webhookSecret,
             )
             registeredBotIds += creds.bots.map { it.bot.botId }
             val tokensFile = pluginDataDir.resolve("bot-tokens.json")
@@ -213,6 +235,7 @@ public class ManagedPluginSupervisor(
             env["TENON_BOT_PORT"] = port.toString()
             env["TENON_PLUGIN_TOKEN"] = creds.pluginToken
             env["TENON_BOT_TOKENS_FILE"] = tokensFile.toAbsolutePath().toString()
+            env["TENON_WEBHOOK_SECRET"] = webhookSecret
         }
 
         if (options.boundMcpServerIds.isNotEmpty()) {
@@ -233,9 +256,9 @@ public class ManagedPluginSupervisor(
             )
         }
 
-        // Apply caller overrides last (cannot override pluginId, loopback host, or minted UI token).
+        // Apply caller overrides last (cannot override pluginId, loopback host, or minted UI/webhook tokens).
         for ((k, v) in options.extraEnv) {
-            if (k != "TENON_PLUGIN_ID" && k != "TENON_PLUGIN_HOST" && k != "TENON_UI_TOKEN") {
+            if (k != "TENON_PLUGIN_ID" && k != "TENON_PLUGIN_HOST" && k != "TENON_UI_TOKEN" && k != "TENON_WEBHOOK_SECRET") {
                 env[k] = v
             }
         }
@@ -245,6 +268,17 @@ public class ManagedPluginSupervisor(
             .directory(options.pluginDir.toFile())
             .redirectErrorStream(true)
         val childEnv = pb.environment()
+        val firstBinName = resolvedArgv.firstOrNull()?.let { Path.of(it).fileName?.toString()?.lowercase() }.orEmpty()
+        if (firstBinName == "node" || firstBinName == "node.exe") {
+            val existingNodeOpts = (env["NODE_OPTIONS"] ?: childEnv["NODE_OPTIONS"])?.trim().orEmpty()
+            if (!existingNodeOpts.contains("--max-old-space-size")) {
+                env["NODE_OPTIONS"] = if (existingNodeOpts.isEmpty()) {
+                    DEFAULT_NODE_MAX_OLD_SPACE_FLAG
+                } else {
+                    "$existingNodeOpts $DEFAULT_NODE_MAX_OLD_SPACE_FLAG"
+                }
+            }
+        }
         val effectivePath = augmentChildPath(env["PATH"] ?: childEnv["PATH"])
         if (effectivePath.isNotEmpty()) {
             childEnv["PATH"] = effectivePath
@@ -360,6 +394,18 @@ public class ManagedPluginSupervisor(
 
     public fun listManaged(): List<ManagedPluginHandle> = running.values.map(::snapshotOf)
 
+    public fun refreshInjectedMcpConfig(pluginId: String, boundMcpServerIds: List<String>? = null): Boolean {
+        val cleanId = pluginId.trim()
+        val entry = running[cleanId] ?: return false
+        if (entry.state != ManagedPluginState.RUNNING || !entry.process.isAlive) return false
+        if (boundMcpServerIds != null) {
+            mcpHost.bindConsumer(cleanId, boundMcpServerIds)
+        }
+        val targetFile = dataRootDir.resolve(cleanId).resolve("mcp-servers.json")
+        mcpHost.writeInjectedConfig(cleanId, targetFile)
+        return true
+    }
+
     public fun stopAll() {
         for (id in running.keys.toList()) {
             stopPlugin(id)
@@ -367,7 +413,44 @@ public class ManagedPluginSupervisor(
     }
 
     override fun close() {
+        healthScheduler?.shutdownNow()
         stopAll()
+    }
+
+    private fun probeRunningPlugins() {
+        for (entry in running.values) {
+            if (entry.intentionalStop || entry.state != ManagedPluginState.RUNNING || !entry.process.isAlive) {
+                continue
+            }
+            val url = "http://127.0.0.1:${entry.port}/healthz"
+            val healthy = runCatching {
+                val res = http.send(
+                    HttpRequest.newBuilder()
+                        .uri(URI.create(url))
+                        .timeout(Duration.ofMillis(HEALTH_CHECK_TIMEOUT_MS))
+                        .GET()
+                        .build(),
+                    HttpResponse.BodyHandlers.discarding(),
+                )
+                res.statusCode() in 200..299
+            }.getOrDefault(false)
+
+            if (healthy) {
+                entry.consecutiveHealthFailures = 0
+            } else {
+                val failures = entry.consecutiveHealthFailures + 1
+                entry.consecutiveHealthFailures = failures
+                if (failures >= healthCheckFailureThreshold && !entry.intentionalStop && entry.process.isAlive) {
+                    val notice = "[${Instant.now()}] [supervisor] healthz failed $failures consecutive times; terminating hung plugin '${entry.pluginId}'"
+                    appendLogLine(entry.logFile, notice)
+                    synchronized(entry.logRing) {
+                        if (entry.logRing.size >= 80) entry.logRing.removeFirst()
+                        entry.logRing.addLast(notice)
+                    }
+                    terminateProcessTree(entry.process.toHandle(), entry.process)
+                }
+            }
+        }
     }
 
     private fun snapshotOf(entry: RunningPlugin): ManagedPluginHandle {
@@ -462,7 +545,7 @@ public class ManagedPluginSupervisor(
     }
 
     private fun writeOwnerOnlyFile(target: Path, content: String) {
-        val tmp = target.resolveSibling("${target.fileName}.tmp")
+        val tmp = target.resolveSibling("${target.fileName}.tmp.${ProcessHandle.current().pid()}.${System.nanoTime()}")
         Files.writeString(tmp, content, Charsets.UTF_8)
         runCatching { Files.setPosixFilePermissions(tmp, PosixFilePermissions.fromString("rw-------")) }
         Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
@@ -550,6 +633,10 @@ public class ManagedPluginSupervisor(
         public const val PID_FILE_NAME: String = "process.pid"
         public const val LOG_FILE_NAME: String = "plugin.log"
         private const val MAX_LOG_FILE_BYTES: Long = 2L * 1024L * 1024L
+        private const val DEFAULT_HEALTH_CHECK_INTERVAL_MS: Long = 15_000L
+        private const val DEFAULT_HEALTH_CHECK_FAILURE_THRESHOLD: Int = 3
+        private const val HEALTH_CHECK_TIMEOUT_MS: Long = 2_000L
+        private const val DEFAULT_NODE_MAX_OLD_SPACE_FLAG: String = "--max-old-space-size=512"
         private const val PID_START_TOLERANCE_MS: Long = 2_000L
     }
 }

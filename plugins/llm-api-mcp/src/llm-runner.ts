@@ -2,6 +2,7 @@
 
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
+import { BoundedJobRegistry } from "../../../packages/plugin-core/src/index.ts";
 import { LlmConfigStore, maskApiKey, type LlmProviderPreset } from "./config-store.ts";
 
 const A2UI_CATALOG_ID = "https://tenon.app/catalogs/relay-v0.9.json";
@@ -115,15 +116,21 @@ function extractJsonObject(raw: string): unknown {
 export class LlmRunnerService {
   private readonly configStore: LlmConfigStore;
   private readonly db: DatabaseSync;
-  private readonly jobs = new Map<string, LlmJobRecord>();
+  private readonly jobs = new BoundedJobRegistry<LlmJobRecord>();
   private readonly controllers = new Map<string, AbortController>();
+  private readonly requestTimeoutMs: number;
   private discoveredModels: string[] = [];
   private lastUiStatus = "配置接口地址与密钥后，点击「测试连接并拉取模型」自动获取真实可用模型";
   private lastUiTone: "muted" | "success" | "danger" = "muted";
   private closed = false;
 
-  constructor(configStore: LlmConfigStore, dbPath = ":memory:") {
+  constructor(configStore: LlmConfigStore, dbPath = ":memory:", requestTimeoutMs?: number) {
     this.configStore = configStore;
+    const envTimeout = Number(process.env.LLM_API_TIMEOUT_MS);
+    this.requestTimeoutMs = Math.max(
+      1_000,
+      requestTimeoutMs ?? (Number.isFinite(envTimeout) && envTimeout >= 1_000 ? envTimeout : 300_000),
+    );
     this.db = new DatabaseSync(dbPath);
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS llm_sessions (
@@ -141,6 +148,9 @@ export class LlmRunnerService {
         content TEXT NOT NULL,
         ts INTEGER NOT NULL
       );
+
+      CREATE INDEX IF NOT EXISTS idx_llm_messages_session_id
+        ON llm_messages(session_id, id DESC);
     `);
   }
 
@@ -522,6 +532,13 @@ export class LlmRunnerService {
       };
     }
 
+    let timedOut = false;
+    const timeoutTimer = setTimeout(() => {
+      timedOut = true;
+      ac.abort();
+    }, this.requestTimeoutMs);
+    timeoutTimer.unref?.();
+
     try {
       const res = await fetch(`${cfg.baseUrl}/chat/completions`, {
         method: "POST",
@@ -555,8 +572,12 @@ export class LlmRunnerService {
       this.controllers.delete(job.jobId);
       if (this.closed || job.status === "cancelled") return;
       job.status = "failed";
-      job.error = err instanceof Error ? err.message : String(err);
+      job.error = timedOut
+        ? `LLM API request timed out after ${this.requestTimeoutMs}ms`
+        : (err instanceof Error ? err.message : String(err));
       job.finishedAt = Date.now();
+    } finally {
+      clearTimeout(timeoutTimer);
     }
   }
 

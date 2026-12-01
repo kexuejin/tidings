@@ -1,7 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-import { timingSafeEqual } from "node:crypto";
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import type { Server } from "node:http";
+import {
+  authorizeUiRequest,
+  authorizeWebhookRequest,
+  createSafeHttpServer,
+  readBoundedBody,
+  safeDecodeURIComponent,
+  writeHtml,
+  writeJson,
+} from "../../../packages/plugin-core/src/index.ts";
 import type {
   BotInboundEvent,
   BotOutboundMessage,
@@ -15,88 +23,10 @@ import { renderTeamWebConsoleHtml } from "./web-console.ts";
 
 const MAX_EVENT_BODY_BYTES = 256 * 1024;
 const MAX_UPLOAD_BODY_BYTES = 900 * 1024;
-const UI_COOKIE_NAME = "tenon_ui_token";
 
 export interface TeamBotHttpOptions {
   uiToken?: string;
-}
-
-function tokensMatch(actual: string, expected: string): boolean {
-  const a = Buffer.from(actual, "utf8");
-  const b = Buffer.from(expected, "utf8");
-  if (a.length !== b.length) return false;
-  return timingSafeEqual(a, b);
-}
-
-function readCookie(cookieHeader: string | undefined, name: string): string {
-  if (!cookieHeader) return "";
-  for (const part of cookieHeader.split(";")) {
-    const idx = part.indexOf("=");
-    if (idx < 0) continue;
-    const k = part.slice(0, idx).trim();
-    if (k === name) return decodeURIComponent(part.slice(idx + 1).trim());
-  }
-  return "";
-}
-
-function isLoopbackOriginAllowed(req: IncomingMessage): boolean {
-  const fetchSite = req.headers["sec-fetch-site"];
-  if (typeof fetchSite === "string" && fetchSite.toLowerCase() === "cross-site") {
-    return false;
-  }
-  const origin = req.headers.origin;
-  if (!origin) return true;
-  try {
-    const parsed = new URL(origin);
-    if (parsed.protocol !== "http:") return false;
-    if (parsed.hostname !== "127.0.0.1" && parsed.hostname !== "localhost" && parsed.hostname !== "[::1]") {
-      return false;
-    }
-    const hostHeader = req.headers.host?.trim();
-    if (hostHeader && parsed.host !== hostHeader) {
-      return false;
-    }
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function authorizeUiRequest(
-  req: IncomingMessage,
-  res: ServerResponse,
-  expectedUiToken: string,
-  allowQueryToken: boolean,
-): { ok: boolean; setCookie: boolean } {
-  if (!isLoopbackOriginAllowed(req)) {
-    writeJson(res, 403, { ok: false, error: "forbidden_origin", message: "Cross-origin loopback access is forbidden" });
-    return { ok: false, setCookie: false };
-  }
-  if (!expectedUiToken) {
-    return { ok: true, setCookie: false };
-  }
-  const headerVal = req.headers["x-tenon-ui-token"];
-  const headerToken = typeof headerVal === "string" ? headerVal.trim() : "";
-  if (headerToken && tokensMatch(headerToken, expectedUiToken)) {
-    return { ok: true, setCookie: false };
-  }
-  const cookieToken = readCookie(req.headers.cookie, UI_COOKIE_NAME);
-  if (cookieToken && tokensMatch(cookieToken, expectedUiToken)) {
-    return { ok: true, setCookie: false };
-  }
-  if (allowQueryToken) {
-    try {
-      const parsed = new URL(req.url ?? "/", "http://127.0.0.1");
-      const queryToken = parsed.searchParams.get("uiToken")?.trim() ?? "";
-      if (queryToken && tokensMatch(queryToken, expectedUiToken)) {
-        return { ok: true, setCookie: true };
-      }
-    } catch {
-      // ignore malformed URL
-    }
-  }
-  writeJson(res, 401, { ok: false, error: "unauthorized", message: "Missing or invalid UI token" });
-  return { ok: false, setCookie: false };
+  webhookSecret?: string;
 }
 
 export class HttpBotSender implements BotSender {
@@ -194,56 +124,13 @@ export class HttpBotSender implements BotSender {
   }
 }
 
-function readBoundedBody(req: IncomingMessage, maxBytes: number): Promise<string | null> {
-  return new Promise((resolve, reject) => {
-    const chunks: Buffer[] = [];
-    let total = 0;
-    let exceeded = false;
-    req.on("data", (c: Buffer) => {
-      if (exceeded) return;
-      total += c.length;
-      if (total > maxBytes) {
-        exceeded = true;
-        resolve(null);
-        return;
-      }
-      chunks.push(c);
-    });
-    req.on("end", () => {
-      if (!exceeded) resolve(Buffer.concat(chunks).toString("utf8"));
-    });
-    req.on("error", reject);
-  });
-}
-
-function writeJson(res: ServerResponse, status: number, payload: unknown): void {
-  const body = JSON.stringify(payload);
-  res.writeHead(status, {
-    "Content-Type": "application/json; charset=utf-8",
-    "Content-Length": Buffer.byteLength(body),
-  });
-  res.end(body);
-}
-
-function writeHtml(res: ServerResponse, html: string, setUiCookieToken?: string): void {
-  const headers: Record<string, string | number> = {
-    "Content-Type": "text/html; charset=utf-8",
-    "Content-Length": Buffer.byteLength(html),
-    "Cache-Control": "no-store",
-  };
-  if (setUiCookieToken) {
-    headers["Set-Cookie"] = `${UI_COOKIE_NAME}=${encodeURIComponent(setUiCookieToken)}; HttpOnly; SameSite=Strict; Path=/`;
-  }
-  res.writeHead(200, headers);
-  res.end(html);
-}
-
 export function createTeamBotServer(
   orchestrator: TeamOrchestrator,
   options: TeamBotHttpOptions = {},
 ): Server {
   const expectedUiToken = options.uiToken?.trim() || "";
-  return createServer(async (req, res) => {
+  const expectedWebhookSecret = options.webhookSecret?.trim() || "";
+  return createSafeHttpServer(async (req, res) => {
     const url = req.url ?? "/";
     const method = req.method ?? "GET";
 
@@ -268,7 +155,11 @@ export function createTeamBotServer(
     if (url.startsWith("/avatars/") && method === "GET") {
       if (!authorizeUiRequest(req, res, expectedUiToken, true).ok) return;
       const parsedUrl = new URL(url, "http://127.0.0.1");
-      const roleId = decodeURIComponent(parsedUrl.pathname.slice("/avatars/".length));
+      const roleId = safeDecodeURIComponent(parsedUrl.pathname.slice("/avatars/".length));
+      if (roleId === null) {
+        writeJson(res, 400, { ok: false, error: "invalid_uri_encoding" });
+        return;
+      }
       const img = orchestrator.getRosterStore().readRoleAvatarImage(roleId);
       if (!img) {
         writeJson(res, 404, { ok: false, error: "avatar_not_found" });
@@ -285,7 +176,11 @@ export function createTeamBotServer(
 
     if (url.startsWith("/ui/api/roles/") && url.endsWith("/avatar") && method === "POST") {
       if (!authorizeUiRequest(req, res, expectedUiToken, false).ok) return;
-      const roleId = decodeURIComponent(url.slice("/ui/api/roles/".length, -"/avatar".length));
+      const roleId = safeDecodeURIComponent(url.slice("/ui/api/roles/".length, -"/avatar".length));
+      if (roleId === null) {
+        writeJson(res, 400, { ok: false, error: "invalid_uri_encoding" });
+        return;
+      }
       const raw = await readBoundedBody(req, MAX_UPLOAD_BODY_BYTES);
       if (raw === null) {
         writeJson(res, 413, { ok: false, error: "payload_too_large" });
@@ -348,6 +243,7 @@ export function createTeamBotServer(
     }
 
     if (url === "/bot/event" && method === "POST") {
+      if (!authorizeWebhookRequest(req, res, expectedWebhookSecret)) return;
       const raw = await readBoundedBody(req, MAX_EVENT_BODY_BYTES);
       if (raw === null) {
         writeJson(res, 413, { ok: false, error: "payload_too_large" });

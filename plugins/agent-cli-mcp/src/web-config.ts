@@ -322,7 +322,8 @@ let logoutConfirmFor = null;
 let loginModal = null;
 let loginPollTimer = null;
 
-const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const esc = s => String(s ?? '').replace(/[&<>"'\\\\]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;','\\\\':'&#92;'}[c]));
+const isSafeHttpUrl = u => /^https?:\\/\\//i.test(String(u ?? '').trim());
 let toastTimer = null;
 function showToast(msg, isErr){
   const el = document.getElementById('toast');
@@ -584,7 +585,7 @@ function render(){
               ? (cur.envEntries||[]).map(e =>
                   '<div class="env-item">' +
                     '<div class="flex-row"><span class="mono" style="font-weight:600">'+esc(e.key)+'</span><span class="mono" style="color:var(--sub)">'+esc(e.valuePreview)+'</span>'+(e.isSecret?'<span class="pill">已脱敏</span>':'')+'</div>' +
-                    '<button class="icon-btn" title="删除" onclick="callAction(\\'delete_driver_env:'+esc(cur.driverId)+'\\',{key:\\''+esc(e.key)+'\\'})">✕</button>' +
+                    '<button class="icon-btn" title="删除" data-act="delete-env" data-driver="'+esc(cur.driverId)+'" data-key="'+esc(e.key)+'">✕</button>' +
                   '</div>'
                 ).join('')
               : '') +
@@ -794,7 +795,7 @@ function renderModal(){
   } else if(method?.kind === 'terminal_guide'){
     bodyHtml =
       (method.commandHint
-        ? '<div class="env-item"><span class="mono">'+esc(method.commandHint)+'</span><button class="btn xs" onclick="copyText(\\''+esc(method.commandHint)+'\\',\\'命令\\')">复制命令</button></div>'
+        ? '<div class="env-item"><span class="mono">'+esc(method.commandHint)+'</span><button class="btn xs" data-act="copy-text" data-copy="'+esc(method.commandHint)+'" data-label="命令">复制命令</button></div>'
         : '') +
       '<div class="flex-row" style="justify-content:flex-end">' +
         '<button class="btn" onclick="closeLoginModal(false)">关闭</button>' +
@@ -811,10 +812,12 @@ function renderModal(){
             (sess.verificationUrl || sess.userCode
               ? '<div class="device-box">' +
                   (sess.userCode
-                    ? '<div class="between" style="width:100%"><div><div class="rs-desc">一次性设备码</div><div class="device-code">'+esc(sess.userCode)+'</div></div><button class="btn xs" onclick="copyText(\\''+esc(sess.userCode)+'\\',\\'设备码\\')">复制验证码</button></div>'
+                    ? '<div class="between" style="width:100%"><div><div class="rs-desc">一次性设备码</div><div class="device-code">'+esc(sess.userCode)+'</div></div><button class="btn xs" data-act="copy-text" data-copy="'+esc(sess.userCode)+'" data-label="设备码">复制验证码</button></div>'
                     : '') +
                   (sess.verificationUrl
-                    ? '<div class="between" style="width:100%;gap:8px"><a class="btn pri" href="'+esc(sess.verificationUrl)+'" target="_blank" rel="noopener noreferrer">打开授权页面 ↗</a><span class="mono rs-desc" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1">'+esc(sess.verificationUrl)+'</span></div>'
+                    ? (isSafeHttpUrl(sess.verificationUrl)
+                        ? '<div class="between" style="width:100%;gap:8px"><a class="btn pri" href="'+esc(sess.verificationUrl)+'" target="_blank" rel="noopener noreferrer">打开授权页面 ↗</a><span class="mono rs-desc" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1">'+esc(sess.verificationUrl)+'</span></div>'
+                        : '<div class="between" style="width:100%;gap:8px"><span class="mono rs-desc" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1">'+esc(sess.verificationUrl)+'</span></div>')
                     : '') +
                 '</div>'
               : '<div class="env-item"><span class="rs-desc">正在等待 CLI 返回授权链接或设备码…</span></div>') +
@@ -838,7 +841,7 @@ function renderModal(){
         '</div>' +
         '<div class="tab-bar">' +
           methods.map(m =>
-            '<button class="tab-btn '+(m.id===method?.id?'active':'')+'" onclick="if(loginModal.session?.status===\\'running\\')return;loginModal.methodId=\\''+esc(m.id)+'\\';loginModal.session=null;renderModal()">'+esc(m.label)+'</button>'
+            '<button class="tab-btn '+(m.id===method?.id?'active':'')+'" data-act="select-login-method" data-method-id="'+esc(m.id)+'">'+esc(m.label)+'</button>'
           ).join('') +
         '</div>' +
         '<div class="rs-desc">'+esc(method?.description || '')+'</div>' +
@@ -846,6 +849,24 @@ function renderModal(){
       '</div>' +
     '</div>';
 }
+
+document.addEventListener('click', (ev) => {
+  const target = ev.target && ev.target.closest ? ev.target.closest('[data-act]') : null;
+  if (!target) return;
+  const act = target.getAttribute('data-act');
+  if (act === 'delete-env') {
+    const driverId = target.getAttribute('data-driver') || '';
+    const key = target.getAttribute('data-key') || '';
+    if (driverId && key) callAction('delete_driver_env:' + driverId, { key });
+  } else if (act === 'copy-text') {
+    copyText(target.getAttribute('data-copy') || '', target.getAttribute('data-label') || '内容');
+  } else if (act === 'select-login-method') {
+    if (!loginModal || loginModal.session?.status === 'running') return;
+    loginModal.methodId = target.getAttribute('data-method-id') || '';
+    loginModal.session = null;
+    renderModal();
+  }
+});
 
 loadInitial();
 </script>
