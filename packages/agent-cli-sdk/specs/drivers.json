@@ -1,0 +1,172 @@
+{
+  "schemaVersion": 1,
+  "note": "SDK 侧驱动的声明式真源。加一家 CLI = 加一条 driver + 选一个 parser，不改 spec-driver.ts、不改 index.ts。argv 里的 ${prompt}/${model}/${session} 是占位符：${model} 由 modelFlag 展开，${session} 由 resume 模板展开。verified 记录这份 argv 的来源：agent-contract/driver-specs.json 表示与宿主真源同源；docs:<url> 表示取自官方文档；unverified-argv 表示只确认了二进制名，argv 需一次真实冒烟后才能改成 docs。手写驱动（dsh/claude/codex/opencode/agy/gemini）不在此文件：它们带声明表达不了的行为，登记在 src/drivers/index.ts 的 HAND_WRITTEN_DRIVERS；同名即配置错误，createBuiltinDrivers 会抛错。结构化输出能力由 schemaFlag/schemaFileFlag 推导，不要在这里写 supportsNativeSchema（解析器不读未知键，写了等于没写）。",
+  "drivers": [
+    {
+      "id": "codebuddy",
+      "displayName": "CodeBuddy",
+      "vendor": "tencent",
+      "bin": "codebuddy",
+      "envVar": "TENON_CODEBUDDY_CLI",
+      "extraAbsoluteCandidates": [
+        "/Applications/WorkBuddy.app/Contents/Resources/app.asar.unpacked/cli/bin/codebuddy"
+      ],
+      "envKeys": ["CODEBUDDY_API_KEY", "CODEBUDDY_AUTH_TOKEN", "CODEBUDDY_BASE_URL"],
+      "parser": "claude-stream-json",
+      "supportsResume": true,
+      "supportsAcp": false,
+      "modelFlag": "--model",
+      "models": [],
+      "argv": {
+        "plain": ["-p", "${prompt}", "--output-format", "stream-json", "--verbose", "${model}"],
+        "sandbox": ["-p", "${prompt}", "--output-format", "stream-json", "--verbose", "-y", "${model}"],
+        "resumePlain": ["--resume", "${session}", "-p", "${prompt}", "--output-format", "stream-json", "--verbose", "${model}"],
+        "resumeSandbox": ["--resume", "${session}", "-p", "${prompt}", "--output-format", "stream-json", "--verbose", "-y", "${model}"]
+      },
+      "auth": {
+        "kind": "env-hint",
+        "detail": "登录态靠 CODEBUDDY_API_KEY / CODEBUDDY_AUTH_TOKEN；宿主真源明确不按 auth 探测猜结论"
+      },
+      "verified": "agent-contract/driver-specs.json",
+      "note": "argv 与宿主真源逐字一致；输出为 claude 同族 stream-json，复用 claude-stream-json parser。模型目录未实测，models 留空而不是编一份。"
+    },
+    {
+      "id": "zcode",
+      "displayName": "ZCode",
+      "vendor": "zhipu",
+      "bin": "zcode",
+      "envVar": "TENON_ZCODE_CLI",
+      "extraAbsoluteCandidates": [
+        "/Applications/ZCode.app/Contents/Resources/glm/zcode.cjs"
+      ],
+      "envKeys": ["ZCODE_API_KEY", "ZHIPU_API_KEY"],
+      "parser": "json-or-text",
+      "supportsResume": false,
+      "supportsAcp": false,
+      "modelFlag": null,
+      "models": [],
+      "argv": {
+        "plain": ["-p", "${prompt}", "--mode", "yolo", "--json", "--no-color"]
+      },
+      "auth": {
+        "kind": "env-hint",
+        "detail": "只有 setting.json 里选过模型这个弱信号，宿主真源恒 HINT，不画绿灯"
+      },
+      "verified": "agent-contract/driver-specs.json",
+      "note": "不支持按次选模型，模板刻意不含 ${model}。--json 的真实行格式未实测，用 json-or-text：认不出结构就按原文当 text，绝不静默丢回执。"
+    },
+    {
+      "id": "copilot",
+      "displayName": "GitHub Copilot CLI",
+      "vendor": "github",
+      "bin": "copilot",
+      "envVar": "TENON_COPILOT_CLI",
+      "envKeys": ["COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"],
+      "parser": "json-or-text",
+      "supportsResume": true,
+      "supportsAcp": false,
+      "modelFlag": "--model",
+      "models": [],
+      "argv": {
+        "plain": ["-p", "${prompt}", "--output-format", "json", "-s", "${model}"],
+        "sandbox": ["-p", "${prompt}", "--output-format", "json", "-s", "--allow-all", "${model}"],
+        "resumePlain": ["--resume=${session}", "-p", "${prompt}", "--output-format", "json", "-s", "${model}"],
+        "resumeSandbox": ["--resume=${session}", "-p", "${prompt}", "--output-format", "json", "-s", "--allow-all", "${model}"]
+      },
+      "auth": {
+        "kind": "env-hint",
+        "detail": "COPILOT_GITHUB_TOKEN > GH_TOKEN > GITHUB_TOKEN，官方文档给出的优先级"
+      },
+      "verified": "docs:https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-programmatic-reference",
+      "note": "官方写明 --output-format json 输出 JSONL；行内结构未逐字段公开，用 json-or-text 兜底。"
+    },
+    {
+      "id": "cursor",
+      "displayName": "Cursor CLI",
+      "vendor": "cursor",
+      "bin": "cursor-agent",
+      "envVar": "TENON_CURSOR_CLI",
+      "envKeys": ["CURSOR_API_KEY"],
+      "parser": "json-or-text",
+      "supportsResume": false,
+      "supportsAcp": false,
+      "modelFlag": "--model",
+      "models": [],
+      "argv": {
+        "plain": ["-p", "${prompt}", "--output-format", "stream-json", "${model}"]
+      },
+      "auth": {
+        "kind": "env-hint",
+        "detail": "cursor-agent login 落盘登录态，或 CURSOR_API_KEY；两者都无则 unknown"
+      },
+      "verified": "docs:https://cursor.com/docs/cli/headless",
+      "note": "只确认了 -p / --output-format stream-json；resume 与权限开关未在官方文档确认，因此不声明，避免猜一个不存在的 flag。"
+    },
+    {
+      "id": "qwen",
+      "displayName": "Qwen Code",
+      "vendor": "alibaba",
+      "bin": "qwen",
+      "envVar": "TENON_QWEN_CLI",
+      "envKeys": ["OPENAI_API_KEY", "QWEN_API_KEY"],
+      "parser": "gemini-stream-json",
+      "supportsResume": false,
+      "supportsAcp": false,
+      "modelFlag": null,
+      "models": [],
+      "argv": {
+        "plain": ["-p", "${prompt}", "--output-format", "stream-json"]
+      },
+      "auth": {
+        "kind": "env-hint",
+        "detail": "OPENAI_API_KEY / 自定义 provider；登录态在 ~/.qwen 下，官方文档未给探测命令"
+      },
+      "verified": "docs:https://qwenlm.github.io/qwen-code-docs/en/users/configuration/settings/",
+      "note": "output.format 取值域确认含 stream-json，与 gemini-cli 同族；--model 未在文档确认，模板不含 ${model}。"
+    },
+    {
+      "id": "kimi",
+      "displayName": "Kimi CLI",
+      "vendor": "moonshot",
+      "bin": "kimi",
+      "envVar": "TENON_KIMI_CLI",
+      "envKeys": ["MOONSHOT_API_KEY", "KIMI_API_KEY"],
+      "parser": "json-or-text",
+      "supportsResume": false,
+      "supportsAcp": false,
+      "modelFlag": null,
+      "models": [],
+      "argv": {
+        "plain": ["-p", "${prompt}", "--output-format", "stream-json"]
+      },
+      "auth": {
+        "kind": "env-hint",
+        "detail": "MOONSHOT_API_KEY；登录态由 kimi 自身管理，未给探测命令"
+      },
+      "verified": "docs:https://www.kimi.com/code/docs/kimi-code-cli/reference/kimi-command.html",
+      "note": "-p 与 --output-format stream-json 来自官方命令参考；续接是 `kimi -c`（最近一次）而不是按 session id，因此不声明 resume。"
+    },
+    {
+      "id": "iflow",
+      "displayName": "iFlow CLI",
+      "vendor": "iflow",
+      "bin": "iflow",
+      "envVar": "TENON_IFLOW_CLI",
+      "envKeys": ["IFLOW_API_KEY"],
+      "parser": "json-or-text",
+      "supportsResume": false,
+      "supportsAcp": false,
+      "modelFlag": null,
+      "models": [],
+      "argv": {
+        "plain": ["-p", "${prompt}"]
+      },
+      "auth": {
+        "kind": "env-hint",
+        "detail": "iflow 首次运行走交互式登录（Login with iFlow），登录态无法离线判定"
+      },
+      "verified": "unverified-argv",
+      "note": "只确认二进制名与交互式登录方式，-p 的无头用法未在官方文档确认。这一条必须跑一次 scripts/smoke-driver.ts 才能改成 docs；未验证前 UI 显示 unknown 而不是假装在线。"
+    }
+  ]
+}

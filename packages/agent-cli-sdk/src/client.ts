@@ -104,7 +104,9 @@ function readGitStatusShort(dirPath: string | null): string {
  * Standalone, zero-Tenon-dependency Agent CLI SDK client.
  *
  * Features:
- * - Unified multi-CLI orchestration (`dsh`, `claude`, `codex`, `opencode`, `agy`, `gemini` + custom drivers)
+ * - Unified multi-CLI orchestration: 6 hand-written drivers (`dsh`, `claude`, `codex`,
+ *   `opencode`, `agy`, `gemini`) plus every spec-declared vendor in `specs/drivers.json`
+ *   (codebuddy, zcode, copilot, cursor, qwen, kimi, iflow) and any custom driver
  * - Decoupled logical sessions vs per-driver native resume IDs
  * - Canonical transcript + automatic cross-agent handoff bridge (`switchDriver`) while keeping the same git worktree
  * - Multi-turn message delivery modes (`queue` | `steer` | `restart`) + `forkSession`

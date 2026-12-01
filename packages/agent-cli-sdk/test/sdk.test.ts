@@ -13,6 +13,7 @@ import {
   CodexDriver,
   createAcpDriver,
   createAgentCliClient,
+  createBuiltinDrivers,
   DshDriver,
   extractAuthHints,
   extractJsonFromText,
@@ -309,7 +310,10 @@ test("schema extraction and validation handle fenced JSON cleanly", () => {
   });
   assert.equal(errs.length, 0);
   const registry = new AgentDriverRegistry();
-  assert.equal(registry.list().length, 6);
+  // 内置集合 = 6 个手写驱动 + specs/drivers.json 里的厂商；这里只钉「注册表与工厂同源」，
+  // 具体有哪些家由 spec-driver.test.ts 的清单守卫负责（否则每加一家都要改两处）。
+  assert.equal(registry.list().length, createBuiltinDrivers().length);
+  assert.ok(registry.list().length >= 6);
 });
 
 test("ACP v1 transport supports grouped model discovery, set_config_option, permissions, resume, cancel, and cross-agent handoff", async () => {

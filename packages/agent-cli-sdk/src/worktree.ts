@@ -2,7 +2,7 @@
 
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
 
@@ -91,8 +91,12 @@ export function createIsolatedWorktree(params: {
   const repoName = sanitizeBranchSlug(basename(repoAbs)) || "repo";
   const rootDir = params.worktreeRoot ?? join(homedir(), ".agent-cli-sdk", "worktrees", repoName);
   mkdirSync(rootDir, { recursive: true });
+  // 路径必须是规范化的：macOS 的 tmpdir 是 /var/...，而子进程 cwd 与 git 报出来的是
+  // /private/var/...。不归一化的话 session 里存一条、实际进程跑在另一条，做「同 worktree」
+  // 判断和取消清理时会指向两个路径（SDK 测试里就因此红过）。
+  const canonicalRoot = realpathSync(rootDir);
   const folderName = `${branch.replace(/\//g, "-")}-${suffix}`;
-  const worktreePath = join(rootDir, folderName);
+  const worktreePath = join(canonicalRoot, folderName);
 
   // Verify baseRef exists; fall back to HEAD if requested baseRef isn't found
   let effectiveBase = baseRef;

@@ -1,7 +1,7 @@
 {
   "name": "@tenon/agent-cli-sdk",
-  "version": "0.1.0",
-  "description": "Zero-dependency standalone Node/TypeScript SDK for orchestrating local coding agent CLIs (DSH, Claude Code, Codex, OpenCode, Antigravity, Gemini) with unified streaming events, session resume, git worktree isolation, structured output, and process-group cancellation.",
+  "version": "0.2.0",
+  "description": "Zero-dependency standalone Node/TypeScript SDK for orchestrating local coding agent CLIs (DSH, Claude Code, Codex, OpenCode, Antigravity, Gemini, plus spec-driven CodeBuddy/ZCode/Copilot/Cursor/Qwen/Kimi/iFlow) with unified streaming events, session resume, git worktree isolation, structured output, and process-group cancellation.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"

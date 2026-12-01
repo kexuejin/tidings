@@ -246,6 +246,146 @@ export function getBuiltinAuthMethods(driverId: DriverId): {
           },
         ],
       };
+    case "codebuddy":
+      return {
+        supportsLogout: false,
+        authMethods: [
+          {
+            id: "api-key",
+            kind: "api_key",
+            label: "CODEBUDDY_API_KEY",
+            description: "将 API Key 保存到本驱动 0600 环境变量覆盖中（可与 CODEBUDDY_BASE_URL 搭配）。",
+            envVarName: "CODEBUDDY_API_KEY",
+          },
+          {
+            id: "terminal-guide",
+            kind: "terminal_guide",
+            label: "终端登录 CodeBuddy",
+            description: "在终端运行 `codebuddy` 完成一次账号登录，完成后点击「重新探测」。",
+            commandHint: "codebuddy",
+          },
+        ],
+      };
+    case "zcode":
+      return {
+        supportsLogout: false,
+        authMethods: [
+          {
+            id: "api-key",
+            kind: "api_key",
+            label: "ZCODE_API_KEY",
+            description: "将智谱 API Key 保存到本驱动 0600 环境变量覆盖中。",
+            envVarName: "ZCODE_API_KEY",
+          },
+          {
+            id: "terminal-guide",
+            kind: "terminal_guide",
+            label: "终端登录 ZCode",
+            description: "在终端运行 `zcode` 并完成登录；ZCode 不支持按次选模型，模型在它自己的设置里选。",
+            commandHint: "zcode",
+          },
+        ],
+      };
+    case "copilot":
+      return {
+        supportsLogout: false,
+        authMethods: [
+          {
+            id: "api-key",
+            kind: "api_key",
+            label: "COPILOT_GITHUB_TOKEN",
+            description: "官方优先级 COPILOT_GITHUB_TOKEN > GH_TOKEN > GITHUB_TOKEN；写入本驱动 0600 覆盖。",
+            envVarName: "COPILOT_GITHUB_TOKEN",
+          },
+          {
+            id: "terminal-guide",
+            kind: "terminal_guide",
+            label: "终端登录 Copilot CLI",
+            description: "在终端运行 `copilot` 后使用 /login 完成 GitHub 授权，完成后点击「重新探测」。",
+            commandHint: "copilot",
+          },
+        ],
+      };
+    case "cursor":
+      return {
+        supportsLogout: false,
+        authMethods: [
+          {
+            id: "api-key",
+            kind: "api_key",
+            label: "CURSOR_API_KEY",
+            description: "将 Cursor API Key 保存到本驱动 0600 环境变量覆盖中。",
+            envVarName: "CURSOR_API_KEY",
+          },
+          {
+            id: "terminal-guide",
+            kind: "terminal_guide",
+            label: "cursor-agent login",
+            description: "在终端运行 `cursor-agent login` 完成浏览器登录；无桌面环境时设 NO_OPEN_BROWSER=1 打印链接。",
+            commandHint: "cursor-agent login",
+          },
+        ],
+      };
+    case "qwen":
+      return {
+        supportsLogout: false,
+        authMethods: [
+          {
+            id: "api-key",
+            kind: "api_key",
+            label: "OPENAI_API_KEY",
+            description: "Qwen Code 走 OpenAI 兼容协议，可写入 OPENAI_API_KEY 与 OPENAI_BASE_URL。",
+            envVarName: "OPENAI_API_KEY",
+          },
+          {
+            id: "terminal-guide",
+            kind: "terminal_guide",
+            label: "终端 /auth 登录",
+            description: "在终端运行 `qwen` 后用 /auth 选择 Qwen 账号或配置 provider，完成后点击「重新探测」。",
+            commandHint: "qwen",
+          },
+        ],
+      };
+    case "kimi":
+      return {
+        supportsLogout: false,
+        authMethods: [
+          {
+            id: "api-key",
+            kind: "api_key",
+            label: "MOONSHOT_API_KEY",
+            description: "将 Moonshot API Key 保存到本驱动 0600 环境变量覆盖中。",
+            envVarName: "MOONSHOT_API_KEY",
+          },
+          {
+            id: "terminal-guide",
+            kind: "terminal_guide",
+            label: "终端登录 Kimi",
+            description: "在终端运行 `kimi` 完成一次登录，完成后点击「重新探测」。",
+            commandHint: "kimi",
+          },
+        ],
+      };
+    case "iflow":
+      return {
+        supportsLogout: false,
+        authMethods: [
+          {
+            id: "terminal-guide",
+            kind: "terminal_guide",
+            label: "Login with iFlow",
+            description: "iFlow CLI 首次运行走交互式登录（Login with iFlow），在终端跑一次 `iflow` 完成即可。",
+            commandHint: "iflow",
+          },
+          {
+            id: "api-key",
+            kind: "api_key",
+            label: "IFLOW_API_KEY",
+            description: "将 iFlow API Key 保存到本驱动 0600 环境变量覆盖中。",
+            envVarName: "IFLOW_API_KEY",
+          },
+        ],
+      };
     default:
       return {
         supportsLogout: false,

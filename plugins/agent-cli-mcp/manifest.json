@@ -1,8 +1,8 @@
 {
   "pluginId": "agent-cli-mcp",
   "name": "智能体提供方",
-  "version": "0.1.0",
-  "description": "管理本机 Codex / Claude / OpenCode / Antigravity / DSH / Gemini 提供方、账号认证、环境变量与可用模型",
+  "version": "0.2.0",
+  "description": "管理本机 Codex / Claude / CodeBuddy / Copilot / Cursor / OpenCode / Antigravity / DSH / Gemini / Qwen / Kimi / iFlow 等提供方、账号认证、环境变量与可用模型",
   "entrypoint": "node src/main.ts",
   "bots": [],
   "ui": {

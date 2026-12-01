@@ -285,6 +285,13 @@ const ICONS = {
   agy: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#4F8DF5" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19L12 5l7 14"/><path d="M8.5 14.5c1.8-1.4 5.2-1.4 7 0" stroke="#34A853"/></svg>',
   dsh: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14c2-4 5-4 7 0 2-4 5-4 7 0 1.2-2.4 2.8-3 4-1.5"/><path d="M3 14c2 2 5 2 7 0 2 2 5 2 7 0"/></svg>',
   gemini: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#60A5FA" stroke-width="1.9"><path d="M12 3c.8 4.8 4.2 8.2 9 9-4.8.8-8.2 4.2-9 9-.8-4.8-4.2-8.2-9-9 4.8-.8 8.2-4.2 9-9z"/></svg>',
+  codebuddy: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="12" rx="3.5"/><path d="M8 21l2.2-4M16 21l-2.2-4"/><circle cx="9" cy="11" r="1.1" fill="currentColor" stroke="none"/><circle cx="15" cy="11" r="1.1" fill="currentColor" stroke="none"/></svg>',
+  zcode: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 6h12l-12 12h12"/></svg>',
+  copilot: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8" width="16" height="9" rx="4.5"/><path d="M12 4.5v3.5M8.5 13h.01M15.5 13h.01" stroke-width="2.2"/></svg>',
+  cursor: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M6 3.5l13 8.2-5.6 1.3-2.4 5.4z"/></svg>',
+  qwen: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="6"/><path d="M15.6 15.6L21 21"/></svg>',
+  kimi: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M15.5 3.5a8.5 8.5 0 100 17 9.5 9.5 0 010-17z"/></svg>',
+  iflow: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 9c3-3.5 6-3.5 9 0s6 3.5 9 0"/><path d="M3 15c3-3.5 6-3.5 9 0s6 3.5 9 0"/></svg>',
 };
 
 const ENV_PRESETS = {
@@ -294,6 +301,13 @@ const ENV_PRESETS = {
   opencode: ['OPENCODE_API_KEY', 'OPENAI_BASE_URL'],
   agy: ['AGY_APP_DATA_DIR'],
   gemini: ['GEMINI_API_KEY'],
+  codebuddy: ['CODEBUDDY_API_KEY', 'CODEBUDDY_BASE_URL'],
+  zcode: ['ZCODE_API_KEY', 'ZHIPU_API_KEY'],
+  copilot: ['COPILOT_GITHUB_TOKEN', 'GH_TOKEN'],
+  cursor: ['CURSOR_API_KEY'],
+  qwen: ['OPENAI_API_KEY', 'OPENAI_BASE_URL'],
+  kimi: ['MOONSHOT_API_KEY'],
+  iflow: ['IFLOW_API_KEY'],
 };
 
 let S = null;

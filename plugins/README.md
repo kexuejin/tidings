@@ -39,3 +39,35 @@ cd plugins/team-bot && node src/main.ts
 # 终端 3：启动本地 Mock Tenon 宿主 REPL
 cd plugins/mock-tenon-host && node src/host.ts --repl
 ```
+
+## 给 `agent-cli-mcp` 加一家 CLI（只改 JSON）
+
+`agent-cli-mcp` 的驱动全部来自 `packages/agent-cli-sdk`。其中 6 家（`dsh` / `claude` /
+`codex` / `opencode` / `agy` / `gemini`）是手写类，因为带声明表达不了的行为（codex 的临时
+schema 文件与 resume 子命令、dsh 的 patch 文件）；**其余厂商一律由
+`packages/agent-cli-sdk/specs/drivers.json` 声明**，加一家不改任何 `.ts`。
+
+1. 在 `specs/drivers.json` 的 `drivers` 里加一条：`id` / `displayName` / `vendor` / `bin` /
+   `envVar` / `envKeys` / `parser` / `argv` / `auth`。`argv.plain` 必须含 `${prompt}`；
+   `${model}` 由 `modelFlag` 展开，`${session}` 由 resume 模板展开。
+2. 选 `parser`：`claude-stream-json`（claude / codebuddy 同族）、`gemini-stream-json`
+   （gemini-cli 同族）、`codex-jsonl`、`plain-text`；**没实测过行格式就选 `json-or-text`**，
+   它认不出结构时把整行当 text，不会静默丢回执。
+3. 跑一次真实冒烟，把 `verified` 从 `unverified-argv` 改成对应证据：
+
+```bash
+node packages/agent-cli-sdk/scripts/smoke-driver.ts <driverId> "说一句话"
+```
+
+4. 加单测：`packages/agent-cli-sdk/test/spec-driver.test.ts` 里的清单守卫会强制
+   每一条 spec 都写 `verified`；与宿主 `agent-contract/driver-specs.json` 同名的驱动还会
+   逐字对拍 `bin` / `envVar` / `argv.plain` / `modelFlag`，漂移即红。
+
+声明 `acp: { "args": ["agent", "stdio"] }` 的驱动自动获得 ACP 传输（`transport=auto` 时优先走
+ACP）；不声明则 `buildAcpCommand` 明确抛错，不会静默退回 CLI。
+
+**不要再新增手写驱动类。** 现有 6 家（`dsh` / `claude` / `codex` / `opencode` / `agy` / `gemini`）
+登记在 `packages/agent-cli-sdk/src/drivers/index.ts` 的 `HAND_WRITTEN_DRIVERS` 里，每条都写了
+「为什么声明表达不了」。守卫会钉住三件事：白名单不许悄悄增删、手写与 spec 不许同名（同名直接抛错）、
+宿主 `driver-specs.json` 里的每一家都必须在注册表里。
+

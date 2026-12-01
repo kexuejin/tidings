@@ -26,13 +26,38 @@ export type {
 export { buildSearchPathDirs, resolveCliBinary, runProbeCommand } from "./discovery.ts";
 export type { ExecProbeResult } from "./discovery.ts";
 export {
+  parseClaudeStreamJson,
+  parseCodexJsonl,
+  parseGeminiStreamJson,
+  parseJsonOrText,
+  parsePlainText,
+  parserFor,
+} from "./parsers.ts";
+export {
+  defaultDriverSpecPath,
+  loadDriverSpecs,
+  PARSER_FAMILIES,
+  parseDriverSpecFile,
+} from "./spec.ts";
+export type {
+  DriverAuthSignal,
+  DriverSpec,
+  DriverSpecArgv,
+  DriverSpecAuth,
+  DriverSpecFile,
+  ParserFamily,
+} from "./spec.ts";
+export { SpecDriver } from "./spec-driver.ts";
+export {
   AgentDriverRegistry,
   AgyDriver,
   ClaudeDriver,
   CodexDriver,
   createBuiltinDrivers,
+  createSpecDrivers,
   DshDriver,
   GeminiDriver,
+  HAND_WRITTEN_DRIVERS,
   OpenCodeDriver,
   parseDshModelSpec,
   resolveDshApiKey,

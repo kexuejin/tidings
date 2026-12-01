@@ -1,6 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-export type BuiltinDriverId = "dsh" | "claude" | "codex" | "opencode" | "agy" | "gemini";
+export type BuiltinDriverId =
+  | "dsh"
+  | "claude"
+  | "codex"
+  | "opencode"
+  | "agy"
+  | "gemini"
+  | "codebuddy"
+  | "zcode"
+  | "copilot"
+  | "cursor"
+  | "qwen"
+  | "kimi"
+  | "iflow";
 export type DriverId = BuiltinDriverId | (string & {});
 
 export type AuthStatus = "authenticated" | "not_authenticated" | "hint" | "unknown";
