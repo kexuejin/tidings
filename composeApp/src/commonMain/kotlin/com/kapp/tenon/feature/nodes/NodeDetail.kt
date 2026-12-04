@@ -195,6 +195,7 @@ internal fun NodeDetailBody(
     onReconnectPeer: ((ManualPeerEntry) -> Unit)? = null,
     isPaired: Boolean = true,
     outboundSas: String? = null,
+    resolveOutboundSas: ((host: String, port: Int) -> String?)? = null,
     onPairNode: ((host: String, port: Int) -> Unit)? = null,
     remotePluginUiActions: RemotePluginUiActions? = null,
     /**
@@ -210,6 +211,16 @@ internal fun NodeDetailBody(
     val presence = item.presence
     val nodeId = item.nodeId
     var pluginPagesSheetOpen by remember(nodeId) { mutableStateOf(false) }
+    var pairingInitiated by remember(nodeId) { mutableStateOf(false) }
+    var liveSas by remember(nodeId, outboundSas) { mutableStateOf(outboundSas) }
+    LaunchedEffect(pairingInitiated, item.host, item.port) {
+        if (!pairingInitiated) return@LaunchedEffect
+        repeat(40) {
+            val sas = resolveOutboundSas?.invoke(item.host, item.port)
+            if (sas != null) liveSas = sas
+            kotlinx.coroutines.delay(400)
+        }
+    }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -256,22 +267,28 @@ internal fun NodeDetailBody(
 
         SendMessageButton(target = nodeId, onOpenChat = onOpenChat)
 
-        if (!isPaired && item.online && onPairNode != null) {
+        if ((!isPaired || pairingInitiated) && item.online && onPairNode != null) {
             DetailCard {
                 CardGroupHeader("配对与信任")
                 Text(
-                    text = if (outboundSas != null) {
-                        "核对码：$outboundSas · 请在对方设备「设置 → 设备信任」中核对同码并批准"
-                    } else {
-                        "局域网已发现此设备，配对后即可发消息并访问节点插件（两端核对 6 位码，无需扫码）。"
+                    text = when {
+                        liveSas != null ->
+                            "核对码：$liveSas · 请在对方设备弹窗或「设置 → 设备信任」中核对同码并批准"
+                        pairingInitiated ->
+                            "正在建立握手并生成 6 位核对码…"
+                        else ->
+                            "局域网已发现此设备，配对后即可发消息并访问节点插件（两端核对 6 位码，无需扫码）。"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = sp.md, vertical = sp.xs),
                 )
                 AppButton(
-                    text = if (outboundSas != null) "重新发送配对请求" else "配对（6 位核对码）",
-                    onClick = { onPairNode(item.host, item.port) },
+                    text = if (pairingInitiated || liveSas != null) "重新发送配对请求" else "配对（6 位核对码）",
+                    onClick = {
+                        pairingInitiated = true
+                        onPairNode(item.host, item.port)
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(start = sp.md, end = sp.md, bottom = sp.md),

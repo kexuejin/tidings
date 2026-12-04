@@ -330,6 +330,7 @@ fun NodesScreen(
                 onReconnectPeer = onReconnectPeer,
                 isPaired = isEndpointPaired(detailItem.host, detailItem.port),
                 outboundSas = outboundPairingSas(detailItem.host, detailItem.port),
+                resolveOutboundSas = outboundPairingSas,
                 onPairNode = onPairNode,
                 remotePluginUiActions = remotePluginUiActions,
                 // 详情页的「最近」要跟着时钟走 —— 时间戳进模型、文案在渲染层算。

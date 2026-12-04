@@ -1358,6 +1358,54 @@ fun RelayApp(
                         onDismiss = { showWsQrFor = null },
                     )
                 }
+
+                // 全局待审批无密钥配对弹窗：局域网发起 6 位核对码配对时，接收方无需翻进
+                // 「设置 → 设备信任」，直接在当前界面弹出核对码与批准/拒绝按钮。
+                var pendingPairing by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+                LaunchedEffect(Unit) {
+                    while (true) {
+                        pendingPairing = controller.pendingPairingRequests()
+                        kotlinx.coroutines.delay(1_000)
+                    }
+                }
+                pendingPairing.entries.firstOrNull()?.let { (reqNodeId, detail) ->
+                    val parts = detail.split('|')
+                    val reqName = parts.getOrNull(0)?.ifBlank { null } ?: reqNodeId.take(8)
+                    val reqHost = parts.getOrNull(1).orEmpty()
+                    val reqSas = parts.getOrNull(2).orEmpty()
+                    androidx.compose.material3.AlertDialog(
+                        onDismissRequest = {},
+                        title = { androidx.compose.material3.Text("设备配对申请") },
+                        text = {
+                            androidx.compose.material3.Text(
+                                buildString {
+                                    append(reqName)
+                                    if (reqHost.isNotBlank()) append("（$reqHost）")
+                                    append(" 请求配对。")
+                                    if (reqSas.isNotBlank()) {
+                                        append("\n\n6 位核对码：$reqSas\n请确认发起端显示相同核对码后再批准。")
+                                    }
+                                },
+                            )
+                        },
+                        confirmButton = {
+                            androidx.compose.material3.TextButton(
+                                onClick = {
+                                    controller.approveSecretlessPairing(reqNodeId)
+                                    pendingPairing = controller.pendingPairingRequests()
+                                },
+                            ) { androidx.compose.material3.Text("批准") }
+                        },
+                        dismissButton = {
+                            androidx.compose.material3.TextButton(
+                                onClick = {
+                                    controller.rejectSecretlessPairing(reqNodeId)
+                                    pendingPairing = controller.pendingPairingRequests()
+                                },
+                            ) { androidx.compose.material3.Text("拒绝") }
+                        },
+                    )
+                }
             }
         }
     }
