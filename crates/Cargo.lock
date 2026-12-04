@@ -989,10 +989,10 @@ dependencies = [
  "ed25519-dalek",
  "futures-util",
  "hkdf",
- "luciola-ip",
- "luciola-net",
- "luciola-proto",
- "luciola-transfer",
+ "luciola-ip 0.11.0",
+ "luciola-net 0.11.0",
+ "luciola-proto 0.11.0",
+ "luciola-transfer 0.11.0",
  "percent-encoding",
  "rand 0.8.8",
  "rustls",
@@ -1009,10 +1009,46 @@ dependencies = [
 ]
 
 [[package]]
+name = "luciola"
+version = "0.18.0"
+source = "git+https://github.com/kexuejin/luciola?rev=8e89bdc95b7c84a48f28fdd5a10b22de1331870b#8e89bdc95b7c84a48f28fdd5a10b22de1331870b"
+dependencies = [
+ "aes-gcm",
+ "curve25519-dalek",
+ "ed25519-dalek",
+ "futures-util",
+ "hkdf",
+ "luciola-ip 0.18.0",
+ "luciola-net 0.18.0",
+ "luciola-proto 0.18.0",
+ "luciola-transfer 0.18.0",
+ "percent-encoding",
+ "rand 0.8.8",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2",
+ "socket2 0.5.10",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-rustls",
+ "tokio-tungstenite",
+ "tracing",
+ "webpki-roots 0.26.11",
+ "x25519-dalek",
+ "zeroize",
+]
+
+[[package]]
 name = "luciola-ip"
 version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e83665aa4b8e4c0e7adabc9205ead5046c6a27506e8aa10c1b32713e7d5b05e7"
+
+[[package]]
+name = "luciola-ip"
+version = "0.18.0"
+source = "git+https://github.com/kexuejin/luciola?rev=8e89bdc95b7c84a48f28fdd5a10b22de1331870b#8e89bdc95b7c84a48f28fdd5a10b22de1331870b"
 
 [[package]]
 name = "luciola-net"
@@ -1020,8 +1056,20 @@ version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "35d46c5585d44497107b5caf9ac3d91aebd5710c16a288bdaa2837bea2d0886e"
 dependencies = [
- "luciola-ip",
- "luciola-proto",
+ "luciola-ip 0.11.0",
+ "luciola-proto 0.11.0",
+ "network-interface",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
+name = "luciola-net"
+version = "0.18.0"
+source = "git+https://github.com/kexuejin/luciola?rev=8e89bdc95b7c84a48f28fdd5a10b22de1331870b#8e89bdc95b7c84a48f28fdd5a10b22de1331870b"
+dependencies = [
+ "luciola-ip 0.18.0",
+ "luciola-proto 0.18.0",
  "network-interface",
  "thiserror 2.0.21",
  "tracing",
@@ -1040,12 +1088,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "luciola-proto"
+version = "0.18.0"
+source = "git+https://github.com/kexuejin/luciola?rev=8e89bdc95b7c84a48f28fdd5a10b22de1331870b#8e89bdc95b7c84a48f28fdd5a10b22de1331870b"
+dependencies = [
+ "rand 0.8.8",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "luciola-transfer"
 version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a8b09b404b40816176379fdd2e2799efe4d6b5598f042d0bd3939f083b6c901f"
 dependencies = [
- "luciola-proto",
+ "luciola-proto 0.11.0",
+ "sha2",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "luciola-transfer"
+version = "0.18.0"
+source = "git+https://github.com/kexuejin/luciola?rev=8e89bdc95b7c84a48f28fdd5a10b22de1331870b#8e89bdc95b7c84a48f28fdd5a10b22de1331870b"
+dependencies = [
+ "luciola-proto 0.18.0",
  "sha2",
  "thiserror 2.0.21",
  "tokio",
@@ -1801,7 +1872,7 @@ dependencies = [
 name = "tenon-platform-io"
 version = "0.1.0"
 dependencies = [
- "luciola",
+ "luciola 0.11.0",
  "network-interface",
  "serde_json",
  "sha2",
@@ -1831,7 +1902,7 @@ dependencies = [
 name = "tenon-transport"
 version = "0.1.0"
 dependencies = [
- "luciola",
+ "luciola 0.18.0",
  "serde_json",
  "sha2",
  "tenon-protocol",

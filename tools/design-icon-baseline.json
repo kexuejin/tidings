@@ -1,7 +1,7 @@
 {
  "source": {
   "path": "prototype/relay.html",
-  "sha256": "f7b00d7091f1"
+  "sha256": "cf1616409eac"
  },
  "symbols": {
   "back": "复用",
@@ -17,6 +17,7 @@
   "chev": "复用",
   "chevd": "复用",
   "clip": "复用",
+  "clock": "复用",
   "close": "复用",
   "copy": "复用",
   "down": "复用",
@@ -79,7 +80,7 @@
   "chev": "复用",
   "chevd": "复用",
   "clip": "复用",
-  "clock": "未使用",
+  "clock": "复用",
   "close": "复用",
   "copy": "复用",
   "down": "复用",
@@ -131,21 +132,19 @@
  "unused": [
   "alert",
   "box",
-  "clock",
   "filter",
   "sun"
  ],
  "missing": [],
  "codeOnlyVectors": [
-  "ic_clock_pending",
   "ic_mic",
   "ic_plus"
  ],
  "callSites": {
-  "library": 22,
-  "resource": 291,
-  "total": 313,
-  "rate": 0.9297124600638977
+  "library": 21,
+  "resource": 259,
+  "total": 280,
+  "rate": 0.925
  },
- "reason": "批次4 组件复用去重：桌面 @ 候选行从内联副本改为调用共享 MentionDropdownItems，ic_groups/ic_bot/ic_user 三处 painterResource 调用从桌面移到共享组件（同一资源、同一渲染），资源调用点 294->291、总调用点 316->313 是删除重复实现的预期结果；没有把资源换回 Icons.*，58 个被引用 symbol 保真分母不变。此后棘轮照旧生效。"
+ "reason": "94ecc807（Plugin-First 纯 IM Bot 底座重构）删掉旧代理卡与产物预览 UI（AgentCards.kt 1687 行、ArtifactPreview.kt 349 行等，共 7527 行删除），连带 33 个 painterResource 调用点一起退场；同一批里 symbol「clock」从闲置变为被引用。消费率 291/313(93.0%) → 258/279(92.5%) 是分母缩得比分子快，不是有人把 painterResource 换回 Icons.*（library 22→21，方向相反）。"
 }

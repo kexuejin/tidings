@@ -84,6 +84,8 @@ import com.kapp.tenon.generated.resources.set_keep_alive_desc
 import com.kapp.tenon.generated.resources.set_keep_alive_title
 import com.kapp.tenon.generated.resources.set_conn_subtitle
 import com.kapp.tenon.generated.resources.settings_copy_done
+import com.kapp.tenon.domain.WanHostStatus
+import com.kapp.tenon.domain.RemoteRelayStatus
 import com.kapp.tenon.ui.ContentWidths
 import com.kapp.tenon.ui.SectionCard
 import com.kapp.tenon.ui.centerCapped
@@ -127,6 +129,23 @@ fun SettingsConnectionSubpage(
     keepAliveSupported: Boolean = false,
     keepAliveEnabled: Boolean = true,
     onKeepAliveChange: (Boolean) -> Unit = {},
+    /**
+     * 跨网承载：本宿主支不支持这一层、本机已有的配置、以及「保存后重连」的出口。
+     *
+     * 可空槽（同 CIDR 卡纪律）：本发行版没有跨网能力时传 null，整张卡不画 ——
+     * 画一张什么也不做的卡等于骗用户「这里有路」。卡片是**只读**的。
+     */
+    wanStatus: WanHostStatus? = null,
+    /**
+     * 公网中继（另一条跨网路）：本机有没有条件连、存了什么、这次连上没有。
+     *
+     * 可空槽，理由同 CIDR 卡：宿主拿不出这份读数时不画整张卡，而不是画一张「未配置」
+     * 却按什么都没反应的卡。三个槽必须同时给出（状态 + 保存 + 清除），任一为 null 即不画 ——
+     * 只有读没有写的卡只会让人以为配置入口在别处。
+     */
+    remoteRelayStatus: RemoteRelayStatus? = null,
+    onSubmitRemoteRelay: ((url: String, token: String, nodeId: String?, nick: String?) -> Unit)? = null,
+    onClearRemoteRelay: (() -> Unit)? = null,
     onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     /**
@@ -551,6 +570,24 @@ fun SettingsConnectionSubpage(
                         },
                     )
                 }
+            }
+
+            // 「跨网承载」：**只读**。条件在扫码配对时自动备好（见 SettingsWanCard 的 KDoc），
+            // 用户不填任何一格；null = 本发行版没有这一层，整张卡不画。
+            wanStatus?.let { SettingsWanCard(status = it) }
+
+            // 「公网中继」：与上一张卡是**两条不同的跨网路**（这张是「你自建/运营方给的中继
+            // 服务器」，上一张是引擎级 WAN 承载）。放在它后面，是因为这条路由用户自己把关，
+            // 而 WAN 那层是配对时自动备好的。
+            //
+            // 三个槽都在才画：只有状态没有保存/清除的卡，会让用户以为入口在别处 ——
+            // 本仓为此付过代价（可空槽而非空 lambda，见 SettingsConnectionSlotsGuardTest）。
+            if (remoteRelayStatus != null && onSubmitRemoteRelay != null && onClearRemoteRelay != null) {
+                SettingsRemoteRelayCard(
+                    status = remoteRelayStatus,
+                    onSubmit = onSubmitRemoteRelay,
+                    onClear = onClearRemoteRelay,
+                )
             }
 
         }

@@ -15,6 +15,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertTrue
+import com.kapp.tenon.core.testing.TestPorts
 import org.junit.Before
 
 /**
@@ -53,6 +54,10 @@ class SecureChunkSenderTest {
         val phoneTransport = phone.createTransport(phoneRegistry)
         hostTransport.start()
         phoneTransport.start()
+        // start() 是异步落监听：先证实端口真被占住再配对/发送，否则负载轮里会拨到"还没人听"
+        // 的端口（判据见 TestPorts）。
+        assertTrue(TestPorts.awaitTcpHeld(hostPort), "主机的安全信道 3s 内没占住端口 $hostPort")
+        assertTrue(TestPorts.awaitTcpHeld(phonePort), "手机的安全信道 3s 内没占住端口 $phonePort")
 
         val transferId = "t-lost-chunk"
         val chunkSize = 64 * 1024
@@ -66,10 +71,11 @@ class SecureChunkSenderTest {
         try {
             // 握手+配对是异步的:全量并发跑时 10s 会偶发不够(实测过一次)。
             // 这里用"一直重发到主机信任"的判据,而不是单次调用 + 固定等待。
-            withTimeout(25_000) {
+            // 两个窗口都是观测预算（见 [LuciolaTestBudgets]），断言是下面的字节对账。
+            withTimeout(LuciolaTestBudgets.CONNECT_MS) {
                 while (!phoneTransport.requestPairing("127.0.0.1", hostPort, "phone")) delay(50)
             }
-            withTimeout(25_000) { phoneTransport.pairingResults.first() }
+            withTimeout(LuciolaTestBudgets.CONNECT_MS) { phoneTransport.pairingResults.first() }
 
             // 接收端:按 offset 落盘 + 连续前缀 ACK;故意丢一块(offset = chunkSize)的第一次。
             val receiver = launch {

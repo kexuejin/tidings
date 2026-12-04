@@ -19,6 +19,7 @@ import java.net.DatagramSocket
 import java.net.InetAddress
 import java.util.Collections
 import kotlin.concurrent.thread
+import kotlin.jvm.Volatile
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -73,7 +74,12 @@ class RelayControllerNetworkTest {
         try {
             controller.start()
             awaitUntil("启动时没有向手动节点打招呼") { received.isNotEmpty() }
-            assertEquals(1, monitor.subscribers, "控制器没有订阅网络变化：换网后本机地址会一直是旧的")
+            // start() 是非阻塞的：发出第一包 entry 在订阅网络变化之前。首包到达 ≠ 已订阅，
+            // 全量串行下这里会偶发读到 0（稳定性门 run3 复现）。等订阅成立再发换网事件，
+            // 否则事件本身也会丢 —— 断言的语义（必须订阅）一字不改。
+            awaitUntil("控制器没有订阅网络变化：换网后本机地址会一直是旧的") {
+                monitor.subscribers == 1
+            }
 
             val before = received.size
             monitor.emit(
@@ -292,7 +298,7 @@ class RelayControllerNetworkTest {
 
     /** 假订阅源：把回调留住，让测试自己决定"网络刚刚发生了什么"。 */
     private class RecordingNetworkMonitor : NetworkMonitor {
-        var subscribers = 0
+        @Volatile var subscribers = 0
             private set
         private var onChange: ((NetworkSnapshot) -> Unit)? = null
 

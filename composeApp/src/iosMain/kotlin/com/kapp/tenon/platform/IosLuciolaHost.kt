@@ -12,6 +12,12 @@ import com.kapp.tenon.core.transport.LuciolaTransportFactory
 import com.kapp.tenon.core.transport.PeerRegistry
 import com.kapp.tenon.core.transport.ScreenChannelHost
 import com.kapp.tenon.core.transport.SecureStateStore
+import com.kapp.tenon.core.transport.WanConfigInput
+import com.kapp.tenon.core.transport.WanHostConfigRules
+import com.kapp.tenon.core.transport.WanHostDefaults
+import com.kapp.tenon.core.transport.WanHostSetup
+import com.kapp.tenon.core.transport.WanHostSetupCodec
+import com.kapp.tenon.core.transport.WanTrustCheck
 import com.kapp.tenon.domain.LuciolaQrInfo
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
@@ -78,11 +84,19 @@ import kotlin.io.encoding.Base64
  */
 class IosLuciolaHost(
     private val enabled: Boolean = true,
+    /** 发行方提供的基础设施缺省；默认空 = 本发行版没有跨网能力（LAN 行为零变化）。 */
+    private val wanInfrastructure: WanHostDefaults = WanHostDefaults.publisher,
 ) : LuciolaHost {
 
     private val lock = IosHostLock()
     private var factory: LuciolaTransportFactory? = null
     private var configuredProfile: Profile? = null
+
+    /**
+     * 进程内的 WAN 配置副本：钥匙串写失败时本次会话仍可用，但**不**假装已持久化
+     * （[saveWanSetup] 照样返回 false）。
+     */
+    private var wanSetupInProcess: WanHostSetup? = null
 
     override fun configure(profile: Profile, udpPort: Int) {
         if (!enabled) return
@@ -107,14 +121,30 @@ class IosLuciolaHost(
     }
 
     override fun pairingInfo(): LuciolaQrInfo? =
-        factory?.let { LuciolaQrInfo.of(it.publicKey, it.pairSecretBytes()) }
+        factory?.let { LuciolaQrInfo.of(
+            it.publicKey,
+            it.pairSecretBytes(),
+            // 把自己的跨网端点带进码里：换部署不用发版，也不靠客户端内置地址猜。
+            WanHostConfigRules.pairingHostOf(wanInfrastructure.signalingEndpoint),
+        ) }
 
     override fun pairPeer(host: String, port: Int, info: LuciolaQrInfo): Boolean {
         val f = factory ?: return false
         // 二维码里是 base64url 无填充（省字节形态），不是标准 base64。
         val publicKey = runCatching { Base64.UrlSafe.decode(info.publicKey) }.getOrNull() ?: return false
         val secret = runCatching { Base64.UrlSafe.decode(info.secret) }.getOrNull() ?: return false
-        return runCatching { f.pairPeer(host, port, publicKey, secret = secret) }.isSuccess
+        val ok = runCatching { f.pairPeer(host, port, publicKey, secret = secret) }.isSuccess
+        // 配对成功即自动写下跨网条件（公钥来自这张码，共享密钥由配对密钥派生）。
+        if (ok && secret.isNotEmpty()) {
+            WanHostConfigRules.setupFromPairing(
+                publicKey,
+                secret,
+                wanInfrastructure,
+                signalingHost = info.signalingHost,
+            )
+                ?.let { if (!saveWanSetup(it)) println("[luciola] wan auto-provision failed") }
+        }
+        return ok
     }
 
     override fun transportFactory(): ((PeerRegistry) -> DatagramTransport)? =
@@ -132,6 +162,55 @@ class IosLuciolaHost(
         factory?.let { f ->
             ({ registry: PeerRegistry -> f.createScreenChannelHost(registry, scope, listenPort ?: -1) })
         }
+
+    // ---------------------------------------------------------------- WAN 配置
+
+    /**
+     * 引擎级 WAN 配置：读钥匙串里保存的宿主配置后交给工厂做 fail-closed 装配
+     * （配置缺失 / 字段不合法 / 对端非 Full 信任 ⇒ null，LAN 行为不变）。
+     */
+    override fun wanDefaults(): WanHostDefaults = wanInfrastructure
+
+    override fun wanConfig(): WanConfigInput? = factory?.wanConfigFrom(
+        setup = wanSetup(),
+        nodeDataDir = platform.Foundation.NSHomeDirectory() + "/Library/Application Support/tenon-luciola-node",
+    )
+
+    /** WAN 信任判据：只查本机 TrustStore，不写信任。未装配工厂时一个都不信。 */
+    override fun wanTrustCheck(): WanTrustCheck =
+        factory?.wanTrustCheck() ?: WanTrustCheck { _, _ -> false }
+
+    /**
+     * 已保存的 WAN 宿主配置，落在钥匙串同一 service 的独立 account。
+     *
+     * 只读钥匙串本身，**不**走 seed 那条 NSUserDefaults 回退：那份回退是为未签名
+     * 模拟器上「身份要稳定」准备的，PSK 是密钥材料，明文落盘比「本次会话可用、
+     * 重启失效」更糟。读不出来 / 损坏一律 null（= 未配置，fail-closed）。
+     */
+    override fun wanSetup(): WanHostSetup? = runCatching {
+        WanHostSetupCodec.decode(keychainReadRaw(ACCOUNT_WAN)) ?: wanSetupInProcess
+    }.getOrNull()
+
+    /**
+     * 保存 / 清除 WAN 宿主配置。写失败时与 seed 同口径：进程内记住、日志如实说
+     * 「未持久化」、返回 false（不假装成功）。
+     */
+    override fun saveWanSetup(setup: WanHostSetup?): Boolean {
+        if (setup == null) {
+            wanSetupInProcess = null
+            val cleared = runCatching { keychainDelete(ACCOUNT_WAN) }.getOrDefault(false)
+            if (!cleared) println("[luciola] wan config NOT cleared — keychain delete failed")
+            return cleared
+        }
+        wanSetupInProcess = setup
+        val persisted = runCatching {
+            keychainWrite(ACCOUNT_WAN, WanHostSetupCodec.encode(setup), allowPlaintextFallback = false)
+        }.getOrDefault(false)
+        if (!persisted) {
+            println("[luciola] wan config NOT persisted — keychain write failed; effective for this session only")
+        }
+        return persisted
+    }
 
     // ------------------------------------------------------------------ seed
 
@@ -205,7 +284,15 @@ class IosLuciolaHost(
      * 表现是"每次启动 nodeId 都不一样"（模拟器上实测到 09f33d47… → 1d8314c5…）。
      * 身份不持久化不会报错，只会让所有对端把你当成新设备，是最难归因的一类故障。
      */
-    private fun keychainWrite(account: String, value: String): Boolean {
+    private fun keychainWrite(
+        account: String,
+        value: String,
+        /**
+         * 允许在钥匙串不可用时回退到 NSUserDefaults。**只给身份 seed / 信任库用**
+         * （未签名模拟器上让身份稳定）；密钥材料（WAN PSK）必须传 false。
+         */
+        allowPlaintextFallback: Boolean = true,
+    ): Boolean {
         val bytes = value.encodeToByteArray()
         var ok = false
         memScoped {
@@ -231,16 +318,39 @@ class IosLuciolaHost(
             )
             ok = status == 0
             if (!ok) {
-                println("[luciola] keychain unavailable account=" + account + " status=" + status + " -> fallback")
+                val next = if (allowPlaintextFallback) " -> fallback" else " (no plaintext fallback)"
+                println("[luciola] keychain unavailable account=" + account + " status=" + status + next)
             }
         }
         if (!ok) {
+            if (!allowPlaintextFallback) return false
             fallbackWrite(account, value)
             // 回退写成功也算"存住了"：否则日志会说"没持久化"，而身份其实稳定，
             // 排障时会朝完全错误的方向走（模拟器上实测到过这条误导）。
             return fallbackRead(account) == value
         }
         return true
+    }
+
+    /**
+     * 删除钥匙串条目。`true` = 条目已不存在（含本来就删干净）。
+     *
+     * `errSecItemNotFound` 也算成功：清除的目标状态已经成立，不该报失败。
+     */
+    private fun keychainDelete(account: String): Boolean {
+        var ok = false
+        memScoped {
+            val status = SecItemDelete(
+                cfDictionary(
+                    kSecClass to kSecClassGenericPassword,
+                    kSecAttrService to cfString(SERVICE),
+                    kSecAttrAccount to cfString(account),
+                ),
+            )
+            ok = status == 0 || status == ERR_SEC_ITEM_NOT_FOUND
+            if (!ok) println("[luciola] keychain delete failed account=" + account + " status=" + status)
+        }
+        return ok
     }
 
     /**
@@ -285,10 +395,14 @@ class IosLuciolaHost(
         const val SERVICE = "com.kapp.tenon.luciola"
         const val ACCOUNT_SEED = "ed25519-seed-hex"
         const val ACCOUNT_STATE = "trust-state-json"
+        /** WAN 宿主配置（含 PSK）：只进钥匙串，**不**进 NSUserDefaults 回退。 */
+        const val ACCOUNT_WAN = "wan-config-json"
         const val SEED_BYTES = 32
         const val SEED_HEX_CHARS = 64
         const val FALLBACK_PREFIX = "luciola.fallback."
         const val CHANNEL_PORT_KEY = "luciola.channelPort"
+        /** Security.framework 的 errSecItemNotFound。 */
+        const val ERR_SEC_ITEM_NOT_FOUND = -25300
     }
 }
 

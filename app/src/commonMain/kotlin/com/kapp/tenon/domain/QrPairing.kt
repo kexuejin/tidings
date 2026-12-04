@@ -42,13 +42,32 @@ data class PeerCandidate(
 public data class LuciolaQrInfo(
     val publicKey: String,
     val secret: String,
+    /**
+     * 主机的跨网信令端点，**主机名形态**（`host[:port][/path]`，无 scheme）。
+     *
+     * 为什么放进二维码：客户端内置地址只有两种结局 —— 要么绑死在一个我们运营不了、
+     * 在部分网络不可达的域名上（`*.workers.dev` 实测被劫持），要么换域名就得发版。
+     * 由出码的那台机器把自己当前用的端点带出来，扫码方拿来即用：换部署不用发版，
+     * 也绕开「客户端连不上自己不知道」这种状态。空 = 用扫码方自己的构建缺省。
+     *
+     * 只写主机名不写整条 URL：二维码预算 153 字节，`wss://` 与 `/ws` 是两端共同约定。
+     */
+    val signalingHost: String? = null,
 ) {
     public companion object {
         /** 公钥 32 字节、secret 16 字节;长度不对返回 null（宁可不写,不写坏码）。 */
-        public fun of(publicKey: ByteArray, secret: ByteArray): LuciolaQrInfo? {
+        public fun of(
+            publicKey: ByteArray,
+            secret: ByteArray,
+            signalingHost: String? = null,
+        ): LuciolaQrInfo? {
             if (publicKey.size != ED25519_PUBLIC_KEY_SIZE) return null
             if (secret.size != PAIR_SECRET_BYTES) return null
-            return LuciolaQrInfo(base64UrlEncode(publicKey), base64UrlEncode(secret))
+            return LuciolaQrInfo(
+                base64UrlEncode(publicKey),
+                base64UrlEncode(secret),
+                signalingHost?.trim()?.ifBlank { null },
+            )
         }
 
         /**
@@ -57,9 +76,13 @@ public data class LuciolaQrInfo(
          * 用途是设备接入的 `auto` / `verify` 档：扫码方拿到公钥就能建加密会话，
          * 但没有密钥 ⇒ 走宿主策略判定，而不是「扫过码就自动全信」。
          */
-        public fun ofPublicKeyOnly(publicKey: ByteArray): LuciolaQrInfo? {
+        public fun ofPublicKeyOnly(publicKey: ByteArray, signalingHost: String? = null): LuciolaQrInfo? {
             if (publicKey.size != ED25519_PUBLIC_KEY_SIZE) return null
-            return LuciolaQrInfo(base64UrlEncode(publicKey), "")
+            return LuciolaQrInfo(
+                base64UrlEncode(publicKey),
+                "",
+                signalingHost?.trim()?.ifBlank { null },
+            )
         }
 
         internal const val ED25519_PUBLIC_KEY_SIZE = 32
@@ -390,6 +413,9 @@ public fun pairingPayloadForAddresses(
  */
 public const val QR_PAYLOAD_MAX_BYTES: Int = 153
 
+/** `"k":"…",` 在载荷里的固定开销（键名、两个引号、冒号、逗号）。 */
+private const val NICK_KEY_OVERHEAD: Int = 7
+
 /**
  * 本机地址 → **二维码用的**候选池：按前缀折叠 → 按类型轮转 → 裁到字节预算内。
  *
@@ -426,17 +452,64 @@ public fun qrCandidatesFor(
     /** 将要写进载荷的 luciola 段;预算必须把它算进去(同 [tlsPin] / [nick] 的纪律)。 */
     luciola: LuciolaQrInfo? = null,
 ): List<PeerCandidate> {
+    return fitQrPayload(
+        nodeId = nodeId,
+        addresses = addresses,
+        port = port,
+        budgetBytes = budgetBytes,
+        tlsPin = tlsPin,
+        nick = nick,
+        luciola = luciola,
+    ).candidates
+}
+
+/** 装进码里的两半：留下的候选，以及**按剩余预算裁过**的昵称（可能整个丢掉）。 */
+private data class QrPayloadParts(val candidates: List<PeerCandidate>, val nick: String?)
+
+/**
+ * 候选裁剪 + 昵称裁剪的**唯一**实现。
+ *
+ * 为什么昵称也要一起裁：预算的**量纲是字节**（[QR_PAYLOAD_MAX_BYTES] 是编码器的容量），
+ * 而 `"k":"<昵称>"` 与地址候选抢同一笔账。三件事必须一次算完，否则会出现
+ * 「候选裁剪时说装得下、加上昵称之后超预算」—— 编码器直接抛异常，界面只剩「二维码过长」，
+ * 码画不出来（真机翻过一次，见 [qrCandidatesFor] 的 `tlsPin` 参数说明）。
+ *
+ * 顺序是**候选优先**：昵称只影响配对前显示的 `node-xxxx`（配对成功后会被真名顶掉），
+ * 候选决定这张码能不能真的连上。所以先试候选，再把剩下的字节给昵称。
+ */
+private fun fitQrPayload(
+    nodeId: String,
+    addresses: List<String>,
+    port: Int,
+    budgetBytes: Int,
+    tlsPin: String?,
+    nick: String?,
+    luciola: LuciolaQrInfo?,
+): QrPayloadParts {
     val ranked = roundRobinByType(collapseSamePrefix(peerCandidatesFrom(addresses, port)))
+    // 带端点时昵称一律不写（见 [multiCandidatePairingPayload]）；其余情况按剩余预算裁。
+    val nickSource = nick?.takeIf { !it.isBlank() && luciola?.signalingHost == null }
     val out = mutableListOf<PeerCandidate>()
+    var fittedNick: String? = null
     for (c in ranked) {
         val trial = out + c
+        val withoutNick = multiCandidatePairingPayload(
+            nodeId, nick = null, tlsPin = tlsPin, candidates = trial, luciola = luciola,
+        ).encodeToByteArray().size
+        // `"k":"…",` 的固定开销：键名 3 + 两个引号 2 + 冒号 1 + 逗号 1 = 7（空昵称时只多 7）。
+        val nickAllowance = budgetBytes - withoutNick - NICK_KEY_OVERHEAD
+        val cappedNick = nickSource?.let { src ->
+            val maxBytes = minOf(QR_NICK_MAX_BYTES, nickAllowance)
+            if (maxBytes <= 0) null else clampNickToQrBudget(src, maxBytes)
+        }
         val trialLen = multiCandidatePairingPayload(
-            nodeId, nick = nick, tlsPin = tlsPin, candidates = trial, luciola = luciola,
-        ).length
+            nodeId, nick = cappedNick, tlsPin = tlsPin, candidates = trial, luciola = luciola,
+        ).encodeToByteArray().size
         if (trialLen > budgetBytes) continue
         out += c
+        fittedNick = cappedNick
     }
-    return out
+    return QrPayloadParts(out, fittedNick)
 }
 
 /**
@@ -459,16 +532,35 @@ public fun qrPairingPayloadForAddresses(
     nick: String? = null,
     luciola: LuciolaQrInfo? = null,
 ): String? {
-    val candidates = qrCandidatesFor(
-        addresses, port, nodeId, budgetBytes, tlsPin = tlsPin, nick = nick, luciola = luciola,
-    )
-    if (candidates.isEmpty()) return null
     // tlsPin **必须带**（task-86 真机）：公网长连接的拨号目标要求 `pin != null`（fail-closed），
     // 二维码是主机→手机单向的 ⇒ 不在这里交出主机 pin，手机就永远建不出公网目标，
     // 只剩局域网明文那条 ⇒ 手机在蜂窝上一直 connect-timeout（真机 9 次全砸在 192.168.x）。
-    return multiCandidatePairingPayload(
-        nodeId, nick = nick, tlsPin = tlsPin, candidates = candidates, luciola = luciola,
-    )
+    fun build(section: LuciolaQrInfo?): String? {
+        // 必须用这里裁过的昵称去生成载荷：`qrCandidatesFor` 按剩余预算裁过一次，
+        // 再拿原始昵称拼回去就会超预算（编码器抛异常 = 码画不出来）。
+        val parts = fitQrPayload(
+            nodeId = nodeId,
+            addresses = addresses,
+            port = port,
+            budgetBytes = budgetBytes,
+            tlsPin = tlsPin,
+            nick = nick,
+            luciola = section,
+        )
+        if (parts.candidates.isEmpty()) return null
+        return multiCandidatePairingPayload(
+            nodeId, nick = parts.nick, tlsPin = tlsPin, candidates = parts.candidates, luciola = section,
+        )
+    }
+
+    build(luciola)?.let { return it }
+    // **最后一档降级：丢掉端点，保住这张码。** 码内端点优先于本机构建缺省，但它绝不能
+    // 优先于「有一张能扫的码」—— 自建部署的主机名可以长到把 153 字节预算整个吃掉，
+    // 而那时两端只要同版本，缺省端点本来就一致，局域网配对更是一点不受影响。
+    // 反过来（为了端点数不出码）用户会看到「二维码过长」，连配都配不上。
+    val withoutEndpoint = luciola?.takeIf { it.signalingHost != null }?.copy(signalingHost = null)
+        ?: return null
+    return build(withoutEndpoint)
 }
 
 /**
@@ -640,7 +732,16 @@ internal fun parseQr(content: String, myAddresses: List<String> = emptyList()): 
                     val nick = (json["k"] ?: json["nick"])?.jsonPrimitive?.contentOrNull?.trim()?.ifEmpty { null }
                     // luciola 段是**可选**的:解析失败只丢这一段,整张码照旧可用
                     // （老主机不会发它;发坏了也不该让用户看到"二维码内容不认识"）。
-                    val luciola = json["l"]?.jsonPrimitive?.contentOrNull?.let { decodeLuciolaQrInfo(it) }
+                    // `as? JsonPrimitive` 而不是 `.jsonPrimitive`：后者在值是对象/数组时**抛异常**，
+                    // 会被外层 catch 吞成「整张码不认识」—— 与上面「坏段只丢这一段」的约定相反。
+                    // 长度也要卡：一个 4 KiB 的 `w` 没有理由被当成主机名。
+                    val signalingHost = (json["w"] as? JsonPrimitive)
+                        ?.contentOrNull?.trim()?.ifEmpty { null }
+                        ?.takeIf { it.length <= MAX_SIGNALING_HOST_CHARS }
+                    // 端点只有跟 luciola 段一起才有意义（没有公钥就用不上跨网）。
+                    val luciola = (json["l"] as? JsonPrimitive)?.contentOrNull
+                        ?.let { decodeLuciolaQrInfo(it) }
+                        ?.copy(signalingHost = signalingHost)
                     val best = choosePeerCandidate(candidates, myAddresses) ?: candidates.first()
                     return ParsedQr.LanPeer(
                         host = best.host,
@@ -811,7 +912,7 @@ public fun multiCandidatePairingPayload(
     // （解析端缺省回退到 Protocol.DEFAULT_UDP_PORT，与不写完全同义）。
     val sharedPort = usable.map { it.port }.distinct().singleOrNull()
     val implicitPort = if (sharedPort == Protocol.DEFAULT_UDP_PORT) null else sharedPort
-    return buildJsonObject {
+    fun render(): String = buildJsonObject {
         // ---- 键名与编码全部为**扫码密度**服务（见 QR_PAYLOAD_MAX_BYTES 的长 KDoc）----
         // v = 载荷版本。2 起：nodeId / pin / 地址都是 base64url 的**二进制**形态。
         // 缺省（没有 v）= 老的长键载荷，解析端两套都读（见 parseQr）。
@@ -819,7 +920,15 @@ public fun multiCandidatePairingPayload(
         // nodeId 是 UUIDv4 时压成 16 字节 = 22 个字符（原 36）；不是合法 UUID 就原样写，
         // 宁可多 14 字节也不能把一个合法身份压坏。
         put("n", encodeNodeId(nodeId))
-        if (!nick.isNullOrBlank()) put("k", nick)
+        // 昵称**不进码**的条件有两个，且都是"让位给功能"：
+        //  1. 码里带了跨网端点（`w`）—— 端点决定跨网能不能找到对方，昵称只影响配对**之前**
+        //     列表里显示 `node-xxxx`；配对成功后 nodeId → 真名的替换会把它顶掉
+        //     （见 PeerRegistry.replacesSyntheticName）。两者抢的是同一笔 153 字节预算。
+        //  2. 昵称本身超长 —— 截断而不是"照写"，否则一个 60 字段名字会把地址候选整条挤掉，
+        //     用户看到的是「码能扫，但连不上」。
+        if (!nick.isNullOrBlank() && luciola?.signalingHost == null) {
+            put("k", clampNickToQrBudget(nick))
+        }
         // pin 与 luciola 段**互斥**（预算 153 字节，装不下两者）：
         //  - 没开 luciola ⇒ 照旧写 pin（legacy K2 公网长连接的信任根）；
         //  - 开了 luciola ⇒ 写 l、不写 p：这个节点不跑 K2 明文/TLS 通道，pin 在这条
@@ -833,6 +942,10 @@ public fun multiCandidatePairingPayload(
             // luciola 段："<公钥 b64url>:<配对密钥 b64url>"。端口不写（= 候选自带的端口，
             // 同号不同协议）；写坏就不写 —— 一张能扫的旧码好过一张新端也读不出的坏码。
             encodeLuciolaQrInfo(luciola)?.let { put("l", it) }
+            // 信令端点跟着码走（见 [LuciolaQrInfo.signalingHost]）：老端读不懂这个键会忽略它，
+            // 新端拿到就按它拨号。放在 `l` 之后 —— 预算不够时裁剪循环先丢地址候选，
+            // 而不是把「跨网怎么找到对方」这条唯一不可替代的信息丢掉。
+            luciola.signalingHost?.takeIf { it.isNotBlank() }?.let { put("w", it) }
         }
         if (implicitPort != null) put("o", implicitPort)
         put("a", buildJsonArray {
@@ -844,6 +957,48 @@ public fun multiCandidatePairingPayload(
             }
         })
     }.toString()
+
+    return render()
+}
+
+/**
+ * 昵称在二维码里的**字节上限**。
+ *
+ * 为什么要有上限：`"k":"<昵称>"` 与地址候选抢同一笔 153 字节预算，而候选被挤掉的表现是
+ * 「码能扫、但手机连不上那台机器」—— 比昵称短一点难看得多。32 字节 ≈ 10 个汉字，
+ * 足够认出「客厅那台 Mac mini」这类名字。
+ */
+public const val QR_NICK_MAX_BYTES: Int = 32
+
+/**
+ * `w`（信令端点主机）在码里的最大字符数。
+ *
+ * 码本身只有 153 字节（[QR_PAYLOAD_MAX_BYTES]），这个上限只是防「解析端把一段垃圾当主机名」，
+ * 不是预算判据 —— 预算由候选裁剪循环逐条试装。
+ */
+internal const val MAX_SIGNALING_HOST_CHARS: Int = 255
+
+/**
+ * 按 UTF-8 **字节**裁昵称，但只在码点边界上切 —— 直接 `substring` 会把一个汉字劈成
+ * 半个字符，载荷写出去既是乱码，也可能让解析端把整段 JSON 判坏。
+ */
+internal fun clampNickToQrBudget(nick: String, maxBytes: Int = QR_NICK_MAX_BYTES): String {
+    if (nick.encodeToByteArray().size <= maxBytes) return nick
+    val out = StringBuilder()
+    var used = 0
+    var i = 0
+    while (i < nick.length) {
+        // 代理对（星平面字符，如 emoji）必须整个取走：单独一个高代理编不出合法 UTF-8，
+        // 切开的结果既超上限、也会让解析端把整段 JSON 判坏。
+        val paired = nick[i].isHighSurrogate() && i + 1 < nick.length && nick[i + 1].isLowSurrogate()
+        val chunk = if (paired) nick.substring(i, i + 2) else nick[i].toString()
+        val size = chunk.encodeToByteArray().size
+        if (used + size > maxBytes) break
+        out.append(chunk)
+        used += size
+        i += if (paired) 2 else 1
+    }
+    return out.toString()
 }
 
 /**

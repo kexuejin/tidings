@@ -121,8 +121,40 @@ destructive action: conservative, never implicit.
   host supplies a signaling/rendezvous endpoint in configuration** (never hardcoded); with no
   endpoint the LAN/direct-IPv6 behaviour is unchanged (fail-closed). Design and rule text is
   inlined below; the working note (`docs/plans/…`, gitignored by repo rule) is not shipped.
-  - **This needs a rendezvous/signaling service** (reusing an existing signaling endpoint via
-    configuration). We do not operate or guarantee one; unavailability simply disables WAN.
+  - **This needs a rendezvous/signaling service.** The default is luciola's publicly deployed
+    Worker (upstream's own endpoint, the same one Firefly ships); `-Ptenon.wan.signaling=` points a
+    build at a different deployment and `-Ptenon.wan.offline=true` removes WAN entirely. We do not
+    operate the default service and guarantee nothing about its availability — if it is unreachable
+    (e.g. a hijacked `*.workers.dev` resolver), WAN silently stays unusable while the LAN path is
+    untouched.
+  - **The endpoint travels with the pairing code.** The machine showing the code writes its own
+    current signaling endpoint into the QR payload (`w`, host form only — `wss://` and `/ws` are by
+    convention), and the scanning side prefers it over its own build default. That keeps
+    re-deployments and self-hosted relays working without shipping a new client, and avoids the
+    "client dials the default while the host waits on another domain" mismatch. The code-carried
+    value is validated like any other endpoint; if it is present but unparseable the setup is
+    **not** written (never silently fall back to a different endpoint). The QR payload is capped at
+    153 bytes, so a code that carries the endpoint carries no nickname at all (the nickname only
+    shows `node-xxxx` before pairing; the peer's real name replaces it once paired), and a nickname
+    in a code without the endpoint is truncated at 32 bytes on character boundaries. A hostname too
+    long to fit degrades to a code without the endpoint — a scannable code beats a field that does
+    not fit. Concretely, a code-carried hostname is limited to **20 ASCII characters** including
+    `:port` and `/path`; the long default (`…workers.dev`, 37 characters) therefore never travels
+    with a code, and a self-hosted deployment needs a shorter name (e.g. `sig.example.com`) for
+    scanning peers to adopt it.
+    Older peers ignore the unknown key and pair by address exactly as before.
+  - **Where the setup lives, and how it gets there.** Nothing is typed by the user: the screen is
+    read-only. Infrastructure defaults (signaling endpoint, relay endpoints, STUN, punch budget)
+    come from the publisher through `WanHostDefaults` at host construction; the per-peer half is
+    derived automatically on a successful QR pairing — the peer's public key comes from the code,
+    and the shared key is `HMAC-SHA256("tenon-wan-psk-v1", pairing secret)`. That derivation is
+    domain separation on purpose: the pairing secret is shown on screen, photographed and copied,
+    so it must not double as a long-lived data-plane key. The result is stored in each host's own
+    secure storage (Android app-private `luciola/wan.json`, desktop data-dir `wan.json` best-effort
+    0600, iOS keychain under a dedicated account, never the plaintext NSUserDefaults fallback) and
+    never goes into the exportable `settings.json`. With no pairing, no setup exists,
+    `wanConfig()` stays null and the LAN/direct-IPv6 path is unchanged. A complete
+    setup still promises no NAT traversal success; the card says only what actually happened.
   - **No implicit router changes**: hole punching is best-effort; we never alter the user's
     router/NAT settings, and a relay may be used when policy permits (declared honestly via the
     engine's channel type).

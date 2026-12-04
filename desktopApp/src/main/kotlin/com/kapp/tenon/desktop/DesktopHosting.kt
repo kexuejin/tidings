@@ -56,6 +56,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -1127,6 +1128,16 @@ internal fun DesktopSettingsPane(
     // 与手机端同一条路径。这里只留一页级的开关。
     var showImeSmoke by remember { mutableStateOf(false) }
 
+    // 跨网承载的可达性会随后台拨号 / 退避重拨 / 撤销信任而变化，必须**订阅**（与手机侧
+    // `App.kt` 的 `wanStatusFlow.collectAsState()` 同一条路）。此前这里传的是
+    // `controller.wanStatus()` 的一次读数：卡上「对端还不可达 / 等待会合」会永远停在
+    // 打开设置那一刻，与 `WanHostStatus.active` 自称的「本次运行的事实」相反。
+    val wanStatus by controller.wanStatusFlow.collectAsState()
+
+    // 公网中继：与手机侧同一个流（App.kt 的 `remoteRelayStatusFlow.collectAsState()`）。
+    // 探活每 15 秒一轮、由 refreshPeers 的 2 秒轮询带出来，所以这里订阅而不是读一次快照。
+    val remoteRelayStatus by controller.remoteRelayStatusFlow.collectAsState()
+
     // 占用数字与移动端同一条路：只在用户真的进这一屏时数一次，且在后台线程。
     val usage by produceState<Pair<Long, Long>?>(null) {
         value = withContext(Dispatchers.Default) {
@@ -1246,6 +1257,18 @@ internal fun DesktopSettingsPane(
                                             onRestart = { controller.requestRestart() },
                                             // 网段探测桌面也真的能做（控制器实现现成）：
                                             // 以前不传，页面上那排按钮按下去什么都不发生。
+                                            // 跨网承载：桌面宿主有自己的 wan.json（与手机分开存），
+                                            // 状态同样走控制器缓存 —— 读侧不碰文件。卡片只读：
+                                            // 条件在扫码配对时自动备好。
+                                            wanStatus = wanStatus,
+                                            // 公网中继：三个槽一起接（状态 + 保存 + 清除）。
+                                            // 桌面与手机共用同一张卡，理由同 §2.6「内容共享、
+                                            // 外壳参数化」：这张卡没有桌面独占的结构。
+                                            remoteRelayStatus = remoteRelayStatus,
+                                            onSubmitRemoteRelay = { url, token, nodeId, nick ->
+                                                controller.setRemoteRelay(url, token, nodeId, nick)
+                                            },
+                                            onClearRemoteRelay = { controller.clearRemoteRelay() },
                                             onBack = null,
                                         )
                                     }

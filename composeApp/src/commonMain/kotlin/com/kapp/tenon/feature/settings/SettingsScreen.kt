@@ -10,6 +10,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
+import com.kapp.tenon.domain.WanHostStatus
+import com.kapp.tenon.domain.RemoteRelayStatus
 import com.kapp.tenon.domain.RelaySettings
 import com.kapp.tenon.domain.NodeSlice
 import com.kapp.tenon.domain.PluginCatalog
@@ -86,6 +88,12 @@ fun SettingsScreen(
     keepAliveSupported: Boolean = false,
     keepAliveEnabled: Boolean = true,
     onKeepAliveChange: (Boolean) -> Unit = {},
+    /** 跨网承载卡：能力/配置/问题一次读数；null = 宿主没实现这一层，整张卡不画。 */
+    wanStatus: WanHostStatus? = null,
+    /** 公网中继卡：读数 + 保存 + 清除；三者任一为 null 即整张卡不画（同 CIDR 卡纪律）。 */
+    remoteRelayStatus: RemoteRelayStatus? = null,
+    onSubmitRemoteRelay: ((url: String, token: String, nodeId: String?, nick: String?) -> Unit)? = null,
+    onClearRemoteRelay: (() -> Unit)? = null,
     onDismissBanner: () -> Unit,
     onClearNote: () -> Unit,
     modifier: Modifier = Modifier,
@@ -151,6 +159,10 @@ fun SettingsScreen(
                 keepAliveSupported = keepAliveSupported,
                 keepAliveEnabled = keepAliveEnabled,
                 onKeepAliveChange = onKeepAliveChange,
+                wanStatus = wanStatus,
+                remoteRelayStatus = remoteRelayStatus,
+                onSubmitRemoteRelay = onSubmitRemoteRelay,
+                onClearRemoteRelay = onClearRemoteRelay,
                 onBack = { subpage = null },
                 modifier = modifier,
             )

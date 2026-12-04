@@ -8,6 +8,8 @@ import com.kapp.tenon.core.transport.ScreenChannelHost
 import com.kapp.tenon.core.protocol.DeviceTrustPolicies
 import com.kapp.tenon.core.protocol.Profile
 import com.kapp.tenon.core.transport.WanConfigInput
+import com.kapp.tenon.core.transport.WanHostDefaults
+import com.kapp.tenon.core.transport.WanHostSetup
 import com.kapp.tenon.core.transport.WanTrustCheck
 import com.kapp.tenon.domain.LuciolaQrInfo
 import kotlinx.coroutines.CoroutineScope
@@ -69,6 +71,33 @@ interface LuciolaHost {
      * LAN 行为零变化。
      */
     fun wanConfig(): WanConfigInput? = null
+
+    /**
+     * 本发行版提供的**基础设施缺省**（信令端点、中继端点、STUN、打洞预算）。
+     *
+     * 默认空 = 这个发行版没有跨网承载能力（fail-closed，LAN 行为零变化）。
+     * 这些值属于**发行方**，不属于用户：设置页从不让人填它们（见 [WanHostDefaults] 的 KDoc）。
+     * 每台对端的条件（公钥、共享密钥）由配对自动派生，走
+     * [com.kapp.tenon.core.transport.WanHostConfigRules.setupFromPairing]。
+     */
+    fun wanDefaults(): WanHostDefaults = WanHostDefaults.publisher
+
+    /**
+     * 已保存的 WAN 宿主配置（引擎级外部条件：信令端点 + 对端公钥 + 共享密钥）。
+     *
+     * 默认 null = 本机没有这份配置（WAN 不可用）。它**不是**连接偏好开关：
+     * 见 [com.kapp.tenon.core.transport.WanHostSetup] 的 KDoc 与 AGENTS §2.5（传输形态是协议
+     * 事实，不是设置项；这里声明的是「外部条件在不在」）。敏感字段由宿主存进自己的安全存储。
+     */
+    fun wanSetup(): WanHostSetup? = null
+
+    /**
+     * 保存/清除 WAN 宿主配置。`false` = 本宿主不支持这一层，或写入失败。
+     *
+     * 调用方必须把 false 当成「没保存」如实报错 —— 默认实现就是 false，因为一个
+     * 没有安全存储的宿主不该假装存下了密钥。
+     */
+    fun saveWanSetup(setup: WanHostSetup?): Boolean = false
 
     /**
      * WAN 信任判据：只查本机配对/信任库，判定 [fingerprint] / [publicKey] 是否为已信任对端。

@@ -14,7 +14,7 @@ crate-type = ["rlib", "staticlib"]
 
 [dependencies]
 # N2：生产依赖（不再像 S3 那样只在 dev-dependencies 调一个 stub 函数）。
-luciola = "0.11.0"
+luciola = { git = "https://github.com/kexuejin/luciola", rev = "8e89bdc95b7c84a48f28fdd5a10b22de1331870b" }
 tokio = { version = "1", features = ["full"] }
 serde_json = "1"
 sha2 = "0.10"

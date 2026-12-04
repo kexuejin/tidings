@@ -34,7 +34,9 @@ import com.kapp.tenon.core.protocol.Protocol
 import com.kapp.tenon.core.protocol.Timings
 import com.kapp.tenon.core.session.NodeRuntime
 import com.kapp.tenon.core.persist.PersistStores
+import com.kapp.tenon.core.transport.DatagramTransport
 import com.kapp.tenon.core.transport.DedupStore
+import com.kapp.tenon.core.transport.DualPathTransport
 import com.kapp.tenon.core.transport.LocalFile
 import com.kapp.tenon.core.transport.ManualPeer
 import com.kapp.tenon.core.transport.MessageStatusKinds
@@ -45,6 +47,8 @@ import com.kapp.tenon.core.transport.SYNTHETIC_NICK_PREFIX
 import com.kapp.tenon.core.transport.PeerEvent
 import com.kapp.tenon.core.transport.PeerRecord
 import com.kapp.tenon.core.transport.PeerRegistry
+import com.kapp.tenon.core.transport.WanHostConfigRules
+import com.kapp.tenon.core.transport.WanHostSetup
 import com.kapp.tenon.core.transport.SendOutcome
 import com.kapp.tenon.core.transport.UnavailableTransport
 import com.kapp.tenon.core.transport.WanStreamTransport
@@ -56,6 +60,7 @@ import com.kapp.tenon.platform.CameraUnavailableException
 import com.kapp.tenon.platform.NetworkSnapshot
 import com.kapp.tenon.platform.ReceivedFileActions
 // DesktopPaneActions 现在在同一个包（领域侧）：它是外壳动作面，不属于某一屏。
+import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -1077,6 +1082,62 @@ class RelayController(
      */
     internal var remoteRelayHealthy: Boolean = false
 
+
+    /**
+     * 本次运行装配到的那条 WAN 流（没有则为 null）。
+     *
+     * 状态行里的 `active` **读这条流的实时可达性**，不读上面那个「装配时是否成功」的快照：
+     * 流会在换网/休眠后断掉并自动重拨（[WanStreamTransport] 的退避重试），如果界面继续显示
+     * 「本次已建起跨网流」，用户看到的就是一个自相矛盾的读数（AGENTS §2.5 诊断字段纪律）。
+     */
+    @Volatile
+    private var wanTransportRef: WanStreamTransport? = null
+
+    /**
+     * 设置页要读的 WAN 快照。
+     *
+     * 为什么不让界面每次重组都调 [wanStatus] 现算：现算要读宿主的持久化文件
+     * （桌面/Android 是 `wan.json`，iOS 是 Keychain），而设置页在重组时会读它 ——
+     * 那是 UI 线程上的文件 IO（AGENTS §2.6/R9 同一类）。所以只在 `start()` 与
+     * `saveWanSetup()` 这两个「配置真的变了」的时机刷新一次，读侧零 IO。
+     */
+    private var wanStatusCache: WanHostStatus = WanHostStatus(false, null, null, false)
+
+    /**
+     * 界面订阅的 WAN 快照（[WanHostStatus]）。`active` 会随流是否真的可达变化 ——
+     * 拨号在后台完成、断链会退避重拨，所以它必须是一个可被观察的值，而不是启动那一刻的定格。
+     */
+    private val _wanStatusFlow = MutableStateFlow(WanHostStatus(false, null, null, false))
+    val wanStatusFlow: StateFlow<WanHostStatus> = _wanStatusFlow.asStateFlow()
+
+    /**
+     * 设置页要读的公网中继快照（见 [RemoteRelayStatus]）。
+     *
+     * 为什么不从 `peers` 里按 nodeId 反查：手填的中继通常没有 nodeId，而
+     * [remoteRelayPeer] 在 nodeId 为空时**根本不注入**那条节点 —— 反查不到就等于谎报离线。
+     * 这里直接给出一份自洽读数：配了什么、探活结果、本机有没有条件连。
+     */
+    private val _remoteRelayStatusFlow = MutableStateFlow(RemoteRelayStatus())
+    val remoteRelayStatusFlow: StateFlow<RemoteRelayStatus> = _remoteRelayStatusFlow.asStateFlow()
+
+    /**
+     * 刷新中继快照。[refreshPeers] 每 2 秒跑一次，探活每 15 秒一轮，
+     * 所以在线状态最多 2 秒就跟上界面 —— 各家 handler 不必各自记得来推一格。
+     */
+    private fun publishRemoteRelayStatus() {
+        val next = RemoteRelayStatus(
+            configured = _state.value.settings.remoteRelay,
+            online = remoteRelayHealthy,
+            // 如实报「本机连不了」：平台层回落到占位 HTTP 实现时，每个请求都会抛
+            // PlatformCapabilityUnavailable，而 RemoteRelayClient 把它吞成 false / 空表，
+            // 界面上就只剩「配好了但一直离线」这一句没有出处的话。
+            problem = remoteRelayProblemFor(
+                hasHttpPath = platform.httpClient !is com.kapp.tenon.platform.UnavailableSimpleHttpClient,
+            ),
+        )
+        if (next != _remoteRelayStatusFlow.value) _remoteRelayStatusFlow.value = next
+    }
+
     // ------------------------------------------------------------------ 委托动作：设置
     fun updatePersistMessages(enabled: Boolean) = settingsCtl.handleUpdatePersistMessages(enabled)
     fun updateThemeMode(wire: String) = settingsCtl.handleUpdateThemeMode(wire)
@@ -1086,6 +1147,75 @@ class RelayController(
     fun updateNotifyMentionOnly(enabled: Boolean) = settingsCtl.handleUpdateNotifyMentionOnly(enabled)
     fun updateNotifyQuietHours(enabled: Boolean) = settingsCtl.handleUpdateNotifyQuietHours(enabled)
     fun updateKeepConnectionAlive(enabled: Boolean) = settingsCtl.handleUpdateKeepConnectionAlive(enabled)
+
+    /**
+     * 保存/清除 WAN 承载的宿主配置（引擎级外部条件，不是连接开关）。
+     *
+     * 返回 false = 本宿主没实现这一层或写入失败 —— 界面必须把 false 当成「没保存」，
+     * 不许显示已保存。成功后会重启节点：`wanConfig()` 只在 `start()` 里被问一次，
+     * 不重启就只是把文件写进了磁盘。
+     */
+    fun saveWanSetup(setup: WanHostSetup?): Boolean {
+        val host = platform.luciolaHost ?: return false
+        if (!host.saveWanSetup(setup)) return false
+        // 先把「存进去了什么」反映到状态行，再重启（重启是异步的，用户不该盯着旧配置等）。
+        refreshWanStatus()
+        // 重启会重新装配传输面：WAN 建起来则 caps 声明 wan1（profileRev 随之自动 bump），
+        // 建不起来则回落 LAN —— 两种情况用户都能从状态行看出结果。
+        scope.launch {
+            restart()
+            publishWanStatus()
+        }
+        return true
+    }
+
+    /**
+     * 设置页的 WAN 快照（不探测网络、不读盘：配置与问题是缓存的，`active` 读流的实时可达性）。
+     *
+     * `canReach` 只读一个 volatile 布尔，没有网络往返，UI 线程调用安全。
+     */
+    fun wanStatus(): WanHostStatus = wanStatusCache.copy(active = wanTransportRef?.canReach("", 0) == true)
+
+    /**
+     * 重算 WAN 快照。判据只来自本机配置与本机信任库，**不打网络** —— 跨网能不能通
+     * 由引擎在 `start()` 里试，试成了才让 [active] 为 true。
+     */
+    private fun refreshWanStatus() {
+        val host = platform.luciolaHost
+        if (host == null) {
+            wanStatusCache = WanHostStatus(supported = false, setup = null, problem = null, active = false)
+            publishWanStatus()
+            return
+        }
+        val setup = host.wanSetup()
+        // 本发行版有没有跨网能力：基础设施缺省为空且没有已配对条件 ⇒ 不画这张卡。
+        // 这一条必须在这里判（而不是「宿主存在就画」）：空卡会让用户以为「这里本该有东西」。
+        val supported = host.wanDefaults().available || setup != null
+        if (!supported) {
+            wanStatusCache = WanHostStatus(supported = false, setup = null, problem = null, active = false)
+            publishWanStatus()
+            return
+        }
+        val trust = host.wanTrustCheck()
+        val problem = setup?.let {
+            WanHostConfigRules.runnableProblem(it) { publicKey ->
+                trust.invoke(WanHostConfigRules.fingerprintOf(publicKey), publicKey)
+            }
+        }
+        wanStatusCache = WanHostStatus(
+            supported = true,
+            setup = setup,
+            problem = problem,
+            active = wanTransportRef?.canReach("", 0) == true,
+        )
+        publishWanStatus()
+    }
+    /** 把「可达性」这一格的最新读数推给界面；其余三格只在配置变化时重算。 */
+    private fun publishWanStatus() {
+        val next = wanStatus()
+        if (next != _wanStatusFlow.value) _wanStatusFlow.value = next
+    }
+
     override fun updateAssistantEnabled(enabled: Boolean) = settingsCtl.handleUpdateAssistantEnabled(enabled)
     override fun updateAllowExternalPrivateChat(enabled: Boolean) = settingsCtl.handleUpdateAllowExternalPrivateChat(enabled)
     var onTriggerAutomationTask: ((task: AutomationTask) -> Unit)? = null
@@ -2411,14 +2541,25 @@ class RelayController(
         // 宿主没提供配置 ⇒ wanConfig() 默认 null ⇒ connect 返回 null ⇒ LAN 行为逐字不变。
         // 配置了也没有本机信任 ⇒ connect 内部 fail-closed。整段包 runCatching，原生库/握手
         // 失败不能带走启动路径（与 luciola 装配同款纪律）。
+        // `connect` 只做纯本机判据（配置齐全、指纹自洽、本机信任），**不拨号**：
+        // 拨号由流自己在后台做（握手最长 punchTimeout，同步做会把 UI 线程压到 ANR）。
         val wanTransport = if (luciolaConfigured) {
             runCatching {
-                luciolaHost?.wanConfig()?.let { cfg ->
-                    WanStreamTransport.connect(cfg, luciolaHost.wanTrustCheck(), ioDispatcher)
-                }
+                val cfg = luciolaHost?.wanConfig()
+                cfg?.let { WanStreamTransport.connect(it, luciolaHost.wanTrustCheck(), ioDispatcher) }
             }.getOrNull()
         } else null
         val wanEnabled = wanTransport != null
+        // 设置页的状态行读它：与下面广播的 wan1 是同一事实，不另算一次。
+        wanTransportRef = wanTransport
+        refreshWanStatus()
+        // WAN 是后台拨号 + 退避重拨的：可达性会自己变，界面订阅得往后能看见变化。
+        jobs += scope.launch {
+            while (isActive) {
+                delay(WAN_STATUS_POLL_MS)
+                publishWanStatus()
+            }
+        }
         // 发现引擎的 extra 必须用运行时 selfProfile(含 luciolaPort):工厂构造时的静态
         // profile 没有那个字段,对端会拿发现临时端口来拨号(真机实测拨错)。
         // 判据只看**传输工厂**：它是必需的那一半。
@@ -2454,7 +2595,10 @@ class RelayController(
                 // D-017 修订：桌面（advertiseAgent）不声明 agc1 —— caps 预算 16/16 满额，
                 // 且桌面↔桌面网道今天没有消费者；手机声明（误指名回诚实拒绝）。
                 channelCapable = !advertiseAgent,
-                // WAN 是 opt-in 事实声明：只有真建起引擎流才广播 wan1（桌面腾位让出 rv1）。
+                // WAN 是 opt-in 事实声明：宿主配置齐备且本机信任对端才广播 wan1
+                // （桌面腾位让出 rv1）。声明的是「本端配好了这条承载」，**不是**「此刻已连通」：
+                // 拨号在后台进行，能否连通由状态行如实显示（wanStatusFlow）。
+                // 不在这里等拨号结果 —— 那是阻塞调用（最长 punchTimeout），会把启动压到 ANR。
                 wanEnabled = wanEnabled,
             ),
         )
@@ -2543,11 +2687,19 @@ class RelayController(
             keepNode = { nodeId -> _state.value.settings.groups.any { nodeId in it.members } },
             // luciola 传输与发现。装配失败时给一条**死路**（UnavailableTransport）而不是
             // legacy 明文：节点照旧起来（历史/设置可用），横幅说明通信不可用。
-            // WAN 开启时用已认证的 WAN 流作数据面（opt-in，失败时上面已回退到 LAN 工厂）；
-            // 未开启则逐字沿用既有 luciola 工厂。
-            messengerTransportFactory = wanTransport?.let { wan -> { _: PeerRegistry -> wan } }
-                ?: luciolaTransport
-                ?: { _: PeerRegistry -> UnavailableTransport("luciola-unavailable") },
+            // WAN 是一条**并联**承载，不是替换：`NodeRuntime` 全节点只有一条数据面，
+            // 直接返回 WAN 会在它拨不通时把局域网整条也停掉（同屋的另一部手机也发不出去）。
+            // 所以这里给的是双路包装 —— 跨网通就优先走它，不通自动落回局域网。
+            messengerTransportFactory = run {
+                val lan: (PeerRegistry) -> DatagramTransport =
+                    luciolaTransport ?: { _: PeerRegistry -> UnavailableTransport("luciola-unavailable") }
+                val wan = wanTransport
+                if (wan == null) {
+                    lan
+                } else {
+                    { registry -> DualPathTransport(primary = wan, fallback = lan(registry), scope = scope) }
+                }
+            },
             extraDiscoveryFactory = luciolaDiscovery,
             // 文件字节走加密信道（fch1）：只有加密信道真的起来时才建路由器。
             fileChannelEnabled = luciolaMode,
@@ -3184,6 +3336,24 @@ class RelayController(
                         )
                         recordPairingOutcome(parsed.nodeId, parsed.host, parsed.port, pairOk = false, frameSent = false)
                     } else {
+                        // 配对即得：宿主在这一步顺手把跨网条件写下来了（公钥取自二维码、
+                        // 共享密钥由配对密钥派生，见各端 `pairPeer`）。立刻重算一次状态，
+                        // 让设置页那张只读卡当场从「未备好」变成「条件齐备」。
+                        val wanSetupBefore = wanStatusCache.setup
+                        refreshWanStatus()
+                        // **条件变了就得重建一次承载**：`wanConfig()` 只在节点装配时被问一次，
+                        // 不重建的话卡片会一直显示「等待与对端会合」，而实际上没有任何流在拨号
+                        // （用户按提示等下去永远等不到 —— 界面报的状态与行为不符）。
+                        // 重建放在配对自证之后（见下面的 launch 末尾）：restart() 会换掉整条
+                        // 传输面，抢在自证帧之前会把这次配对自己打断。
+                        val wanSetupChanged = wanStatusCache.setup != null &&
+                            wanStatusCache.setup != wanSetupBefore
+                        // 对端在码里声明了跨网端点（`w`），本机却一条都没存下 ⇒ 宿主写盘失败。
+                        // **必须说出来**：否则用户看到「配对成功」，而设置页永远写着「未备好」，
+                        // 全程没有任何原因（本仓最贵的形状：成功侧一切正常，配置侧什么都没有）。
+                        if (parsed.luciola?.signalingHost != null && wanStatusCache.setup == null) {
+                            warn(BannerMessage.ScanFailed("wan-not-provisioned"))
+                        }
                         val rt = runtime
                         if (rt == null) {
                             warn(BannerMessage.ScanFailed("runtime-not-started"))
@@ -3201,6 +3371,10 @@ class RelayController(
                                 // 只发一次的话，人点得慢一点就白批（真机：宿主回 `awaiting-approval`，
                                 // 之后双方都没有下一个动作，界面永远停在「没有回应」）。
                                 awaitPairingDecision(rt, parsed.nodeId, parsed.host, parsed.port)
+                                if (wanSetupChanged) {
+                                    restart()
+                                    publishWanStatus()
+                                }
                             }
                         }
                     }
@@ -3496,6 +3670,9 @@ class RelayController(
                 )
             }
         }
+        // 中继读数跟着这一轮刷新一起发布：探活结果本来就只在轮询协程里变，
+        // 而这里每 2 秒必跑 —— 不必再给每个 handler 各加一次调用点。
+        publishRemoteRelayStatus()
     }
 
     /** 推一次状态。改表之后唯一的通知方式（见 [RelayStateWriter]）。 */
@@ -3516,6 +3693,8 @@ class RelayController(
 
     companion object {
         internal const val PEER_POLL_MS = 2_000L
+        /** WAN 可达性推给界面的轮询间隔（只读 volatile，不触网）。 */
+        internal const val WAN_STATUS_POLL_MS = 1_500L
         internal const val PRUNE_INTERVAL_MS = 10 * 60 * 1000L
         internal const val MAX_AGENT_EVENTS = 200
 

@@ -8,6 +8,7 @@ import com.kapp.tenon.core.fs.openRandomAccess
 import com.kapp.tenon.core.fs.pathJoin
 import com.kapp.tenon.core.testing.createTempDir
 import com.kapp.tenon.core.testing.removeRecursively
+import com.kapp.tenon.core.testing.TestPorts
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -18,6 +19,7 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 /**
  * F1 跨网文件传输的**主机侧 + 客户端侧端到端**（task-39，真 TLS、真 pin、真文件）。
@@ -105,6 +107,11 @@ class CrossNetworkTlsTransferTest {
                 connection.close()
             }
             assertNotNull(port, "原始 TLS 监听必须起得来")
+            // `startRawServer(0)` 返回的是"打算听的端口"，accept 循环起来是异步的：
+            // 直接拨号会在负载轮里撞上「9ms 就被 RST」（稳定性门实测：
+            // `PullException: socket-error: tried 127.0.0.1:58900 tls 9ms`）。
+            // 用反证等它真的占住端口，再去 pull —— 判据见 [com.kapp.tenon.core.testing.TestPorts]。
+            assertTrue(TestPorts.awaitTcpHeld(port), "原始 TLS 监听 3s 内没占住端口 $port")
 
             runCatching {
             pullTransfer(

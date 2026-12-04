@@ -23,6 +23,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import com.kapp.tenon.core.testing.ManualDiscovery
+import com.kapp.tenon.core.testing.TestPorts
 import com.kapp.tenon.core.testing.udpTestTransport
 
 /**
@@ -39,7 +40,16 @@ import com.kapp.tenon.core.testing.udpTestTransport
  */
 class QuestStreamLinkE2ETest {
 
-    private fun profile(nodeId: String, caps: List<String>) = Profile(
+    /**
+     * 档案必须声明 `tlsPort`：JVM 的 [LinkTransport] 是 TLS 双向 pin（`isSecure=true`），
+     * 而 `LinkClient.linkTargets` 只在 `profile.tlsPort != null && pin != null` 时才给出目标。
+     * 只写 `tcpPort` 是老明文时代的写法 —— 会变成 `attempts=0 / skipReason=peer-has-no-tls-port`，
+     * 表现为「等 90s 也没连上」，加预算、加 nudge 都没用（稳定性门实测过）。
+     *
+     * 端口经 [TestPorts.freeTcp] 现选，避免与并行用例抢固定端口；
+     * 起完 [NodeRuntime.start] 后要用 [TestPorts.awaitTcpHeld] 证实 TLS 服务端真的占住了它。
+     */
+    private fun profile(nodeId: String, caps: List<String>, tlsPort: Int? = null) = Profile(
         nodeId = nodeId,
         nick = nodeId,
         company = "",
@@ -50,15 +60,34 @@ class QuestStreamLinkE2ETest {
         host = "127.0.0.1",
         platform = "linux",
         tcpPort = 17879,
+        tlsPort = tlsPort,
         ver = "relay-0.1.0",
         caps = caps,
     )
 
-    // 60s = 观测预算不是断言（§2.7-6）：真链路测试在稳定性门第 1 轮（冷 JVM +
-    // 全量串行）偶发超窗、第 2/3 轮恒绿 —— 与 LinkK1Test 同一档冷启动放宽。
-    private suspend fun awaitTrue(what: String, timeoutMs: Long = 60_000, condition: () -> Boolean) {
-        withTimeout(timeoutMs) {
-            while (!condition()) delay(20)
+    // 观测预算不是断言（§2.7-6）：真链路测试在稳定性门第 1 轮（冷 JVM + 全量串行）偶发超窗，
+    // 与 LinkK1Test 同一档 —— 统一见 [LuciolaTestBudgets]。
+    //
+    // [nudge] 同 LinkK1Test：`LinkClient` 的拨号退避上限 60s，冷轮里早期几次拨号失败会把下一次
+    // 推得很远；产品侧"换网回来"的信号是 `requestImmediateDial()`，测试每 ~2s 调一次。
+    private suspend fun awaitTrue(
+        what: String,
+        timeoutMs: Long = LuciolaTestBudgets.CONNECT_MS,
+        nudge: (() -> Unit)? = null,
+        condition: () -> Boolean,
+    ) {
+        val startedAt = System.currentTimeMillis()
+        var ticks = 0
+        try {
+            withTimeout(timeoutMs) {
+                while (!condition()) {
+                    if (nudge != null && ++ticks % 100 == 0) nudge()
+                    delay(20)
+                }
+            }
+        } catch (t: kotlinx.coroutines.TimeoutCancellationException) {
+            val waited = System.currentTimeMillis() - startedAt
+            throw AssertionError("「$what」在 ${timeoutMs}ms 预算内没成立（实测等了 ${waited}ms）", t)
         }
     }
 
@@ -97,9 +126,10 @@ class QuestStreamLinkE2ETest {
     fun streamSubAndChunkAndCancelTraverseTheLinkBothWays() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val discoveries = mutableMapOf<String, ManualDiscovery>()
+        val hostTlsPort = TestPorts.freeTcp()
         val host = NodeRuntime(
             messengerTransportFactory = udpTestTransport(),
-            profile = profile("stream-host", listOf(MsgTypes.CAP_LINK)),
+            profile = profile("stream-host", listOf(MsgTypes.CAP_LINK), tlsPort = hostTlsPort),
             udpPort = 0,
             bindHost = "127.0.0.1",
             tcpPort = 0,
@@ -120,6 +150,7 @@ class QuestStreamLinkE2ETest {
         phone.linkEnabled = true
         host.start(scope)
         phone.start(scope)
+        assertTrue(TestPorts.awaitTcpHeld(hostTlsPort), "宿主 TLS 服务端 3s 内没占住 $hostTlsPort")
         var diagAt = 0L
         try {
             discoveries.getValue(host.profile.nodeId)
@@ -127,7 +158,7 @@ class QuestStreamLinkE2ETest {
             discoveries.getValue(phone.profile.nodeId)
                 .introduce(host.profile.nodeId, "127.0.0.1", host.boundPort, host.profile)
             try {
-                awaitTrue("长连接没建起来") {
+                awaitTrue("长连接没建起来", nudge = { phone.linkClient?.requestImmediateDial() }) {
                     if (System.currentTimeMillis() - diagAt > 10_000) {
                         diagAt = System.currentTimeMillis()
                         println("[stream-e2e-diag] phone dialStats=" + phone.linkClient?.dialStats() +

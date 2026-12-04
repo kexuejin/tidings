@@ -5,12 +5,17 @@ package com.kapp.tenon.core.transport
 import com.kapp.tenon.core.protocol.Limits
 import com.kapp.tenon.core.protocol.TcpFrame
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import uniffi.luciola_uniffi.WanChannelKind
@@ -37,6 +42,15 @@ class WanStreamTransportTest {
         val written = mutableListOf<ByteArray>()
         var shutdownCount = 0
         var timeoutBurst = 0
+
+        /**
+         * 「队列空时抛 Timeout 而不是返回 EOF」。
+         *
+         * 为什么需要它：`timeoutBurst` 是**先抛再取**，设成一个大值会让已经塞进队列的帧
+         * 永远读不到（重拨成功这件事就验不了）。而返回 EOF 又会让读循环把这次重拨判成
+         * 又一次断链。两个都要：空了就当成「暂时没数据」，有数据就照常交付。
+         */
+        var neverEof = false
         var lastState = "connected"
         var peerFp = "fp-expected"
 
@@ -45,7 +59,10 @@ class WanStreamTransportTest {
                 timeoutBurst--
                 throw WanFfiException.Timeout("no data this round")
             }
-            return chunks.removeFirstOrNull() ?: ByteArray(0)
+            val next = chunks.removeFirstOrNull()
+            if (next != null) return next
+            if (neverEof) throw WanFfiException.Timeout("no data this round")
+            return ByteArray(0)
         }
         override fun write(data: ByteArray, deadlineMs: ULong) { written.add(data) }
         override fun shutdown() { shutdownCount++ }
@@ -61,6 +78,7 @@ class WanStreamTransportTest {
         trusted: () -> Boolean = { true },
         dispatcher: CoroutineDispatcher,
         redial: (() -> WanStreamIo?)? = null,
+        redialBackoffStartMs: Long = WanStreamTransport.REDIAL_BACKOFF_START_MS,
     ): WanStreamTransport = WanStreamTransport.forTest(
         io = io,
         expectedFingerprint = "fp-expected",
@@ -68,6 +86,7 @@ class WanStreamTransportTest {
         peerPublicKey = peerKey,
         dispatcher = dispatcher,
         redial = redial,
+        redialBackoffStartMs = redialBackoffStartMs,
     )
 
     /**
@@ -165,8 +184,10 @@ class WanStreamTransportTest {
     }
 
     @Test
-    fun sendRejectsEmptyAndOversizedBodies() = runTest(UnconfinedTestDispatcher()) {
-        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+    fun sendRejectsEmptyAndOversizedBodies() = runTest(StandardTestDispatcher()) {
+        // Standard：start() 只把读循环排进队列，不在这里就跑完 —— 断言的是 send() 自己的
+        // 帧预算判据，而不是"读循环恰好读到 EOF 之后的行为"。
+        val dispatcher = StandardTestDispatcher(testScheduler)
         val io = FakeIo()
         val t = transport(io, dispatcher = dispatcher)
         t.start()
@@ -262,6 +283,76 @@ class WanStreamTransportTest {
         t.restart()
 
         assertFalse(t.canReach("h", 1), "重拨失败必须诚实下线（canReach=false），不许假装还连着")
+        t.stop()
+    }
+
+    /**
+     * 流自己断了（读循环 EOF，例如换网/对端掉线）必须能自己回来。
+     *
+     * 真机现场：手机从 Wi-Fi 切蜂窝时读循环 EOF，一次重拨恰好赶上没有网络 ⇒ 失败；
+     * 而 `NodeRuntime.healTransport` 只重建局域网传输，WAN 这条流没人重试，
+     * 于是一次失败 = 永久死流，直到用户手动重启节点。自动重拨就是补这一个缺口。
+     *
+     * 用真调度器 + 轮询（不用虚拟时间）：这条逻辑的全部意义就是「在真实时间里等网络回来」，
+     * 虚拟时间下它只会把一个无限重试循环推进到永远，测不到东西（runTest 收尾永不返回）。
+     */
+    @Test
+    fun streamLossRedialsAutomaticallyAndResumesDelivery() = runBlocking {
+        val first = FakeIo()
+        // 与 `redialKeepsRetrying…` 同一条纪律：第二血流绝不能自己 EOF。它若在「healed 帧
+        // 塞进去之前」先 EOF，读循环会把这次重拨判成又一次断链 —— 在真时间 + 10ms 退避下
+        // 就是「每 3 轮红 1 次」的那类偶发红（`testStabilityGate` 抓的就是它）。
+        val second = FakeIo().apply { neverEof = true }
+        var dials = 0
+        val t = transport(
+            first,
+            dispatcher = Dispatchers.Default,
+            redial = { if (++dials == 1) second else null },
+            redialBackoffStartMs = 10L,
+        )
+
+        val sink = Channel<ReceivedDatagram>(Channel.UNLIMITED)
+        val collector = launch(Dispatchers.Default) { t.incoming.collect { sink.send(it) } }
+        t.start()
+
+        withTimeout(5_000L) { while (t.canReach("h", 1)) delay(5L) }
+        assertFalse(t.canReach("h", 1), "读循环已 EOF：canReach 必须先诚实变 false，不能假装还连着")
+
+        second.chunks.add(TcpFrame.encode("healed".encodeToByteArray()))
+        val got = withTimeout(5_000L) { sink.receive() }
+
+        assertEquals("healed", got.bytes.decodeToString(),
+            "退避到点后必须自己重拨成功并继续投递，不需要外部再调 restart()")
+        assertTrue(first.shutdownCount >= 1, "坏掉的旧流必须关掉，不许泄漏")
+        t.stop()
+        collector.cancelAndJoin()
+    }
+
+    @Test
+    fun redialKeepsRetryingUntilItSucceeds() = runBlocking {
+        val first = FakeIo()
+        val second = FakeIo()
+        // 重拨成功之后这条流必须**一直活着**，否则 canReach 只是闪一下 true：
+        // 空的 FakeIo 一被读就 EOF，读循环转手就把 running 置 false 再挂下一次重拨，
+        // 于是下面那个轮询能不能看到 true 全靠调度运气（稳定性门上就是这样偶发红的）。
+        // 让它在无数据时报 Timeout（= 正常的"本轮没数据"）而不是 EOF，判据才落在
+        // 「重拨成功了」而不是「轮询恰好撞进了那个窗口」。
+        second.timeoutBurst = Int.MAX_VALUE
+        var dials = 0
+        // 前两次拨不上（模拟「网络还没回来」），第三次恢复。
+        val t = transport(
+            first,
+            dispatcher = Dispatchers.Default,
+            redial = { if (++dials < 3) null else second },
+            redialBackoffStartMs = 10L,
+        )
+        t.start()
+
+        withTimeout(5_000L) { while (!t.canReach("h", 1)) delay(5L) }
+
+        // 失败两次后第三次成：断言「到成功那一刻至少试了 3 次」。不写 == 3 —— 重拨成功后
+        // 循环已经退出，但 `dials` 是跨线程读的计数，多读一次不该让断言变红。
+        assertTrue(dials >= 3, "拨不上要持续重试（退避翻倍），网络回来那一刻要能抓住（实际 $dials 次）")
         t.stop()
     }
 

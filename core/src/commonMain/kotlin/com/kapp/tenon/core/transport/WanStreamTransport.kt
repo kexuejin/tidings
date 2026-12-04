@@ -8,19 +8,32 @@ import kotlin.concurrent.Volatile
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import uniffi.luciola_uniffi.LuciolaNode
+import uniffi.luciola_uniffi.NodeConfigDto
+import uniffi.luciola_uniffi.NodeEventListener
+import uniffi.luciola_uniffi.NodeFfiException
+import uniffi.luciola_uniffi.NodePeerSnapshotDto
+import uniffi.luciola_uniffi.NodeRouteKind
+import uniffi.luciola_uniffi.NodeStream
+import uniffi.luciola_uniffi.NodeTransportPolicyDto
+import uniffi.luciola_uniffi.NodeWanPolicyDto
+import uniffi.luciola_uniffi.TrustLevel
 import uniffi.luciola_uniffi.WanChannelKind
-import uniffi.luciola_uniffi.WanConfig
-import uniffi.luciola_uniffi.WanDataStream
 import uniffi.luciola_uniffi.WanFfiException
-import uniffi.luciola_uniffi.WanRelayConfig
-import uniffi.luciola_uniffi.connectWanStream
 import uniffi.luciola_uniffi.identityFingerprint
+
+/** Optional platform wrapper around blocking WAN stream opens (e.g. Android VPN bypass). */
+interface WanDialScope {
+    fun <T> run(block: () -> T): T
+}
 
 /**
  * WAN 承载的最小、无 UNIFFI 依赖的配置输入（宿主侧装配，core 侧消费）。
@@ -45,6 +58,12 @@ data class WanConfigInput(
     val enableHolePunching: Boolean = true,
     val tcpPort: UShort = 0u,
     val progressive: Boolean = false,
+    /** Optional directory for unified LuciolaNode state (enables standby mailbox wakeup and overlay failover). */
+    val nodeDataDir: String? = null,
+    /** Optional HTTP CONNECT proxy URL for WAN signaling (e.g. from Android system proxy). */
+    val proxy: String? = null,
+    /** Optional platform wrapper around blocking WAN stream opens (e.g. Android VPN bypass). */
+    val wanDialScope: WanDialScope? = null,
 ) {
     /** 配置不完整时返回可读原因，完整返回 null。 */
     fun validationError(): String? = when {
@@ -84,20 +103,25 @@ interface WanStreamIo {
     fun remoteAddr(): String?
 }
 
-/** 把生产 [WanDataStream] 适配成可注入的 [WanStreamIo]。 */
-internal class EngineWanStreamIo(private val stream: WanDataStream) : WanStreamIo {
+/** Adapt unified `LuciolaNode` multiplexed [NodeStream] to [WanStreamIo]. */
+internal class EngineNodeStreamIo(private val stream: NodeStream) : WanStreamIo {
     override fun read(maxBytes: UInt, timeoutMs: ULong): ByteArray = stream.read(maxBytes, timeoutMs)
     override fun write(data: ByteArray, deadlineMs: ULong) = stream.write(data, deadlineMs)
     override fun shutdown() = stream.shutdown()
-    override fun channelType(): WanChannelKind = stream.channelType()
+    override fun channelType(): WanChannelKind = when (stream.route()) {
+        NodeRouteKind.WAN_HOLE_PUNCHED -> WanChannelKind.HOLE_PUNCHED_DIRECT
+        NodeRouteKind.WAN_RELAY -> WanChannelKind.RELAY_FORWARDED
+        NodeRouteKind.LAN_DIRECT, NodeRouteKind.OVERLAY_DIRECT -> WanChannelKind.LAN_DIRECT
+        NodeRouteKind.OFFLINE -> WanChannelKind.UNKNOWN
+    }
     override fun isInitiator(): Boolean = stream.isInitiator()
-    override fun lastState(): String = stream.lastState()
+    override fun lastState(): String = "connected"
     override fun peerFingerprint(): String = stream.peerFingerprint()
-    override fun remoteAddr(): String? = stream.remoteAddr()
+    override fun remoteAddr(): String? = stream.route().name
 }
 
 /**
- * 基于 luciola 0.13.0 `connectWanStream` 的 WAN 数据面，实现 [DatagramTransport]。
+ * 基于 luciola 0.18.0 (`LuciolaNode` / `connectWanStream`) 的跨网数据面，实现 [DatagramTransport]。
  *
  * 设计与信任条款见 SECURITY.md 的 Known Protocol Scope 与模块文档中的「引擎级 WAN 承载」一节。
  *
@@ -112,8 +136,9 @@ internal class EngineWanStreamIo(private val stream: WanDataStream) : WanStreamI
  * 帧格式与 `SecureChannelTransport` 一致：`TcpFrame` 的 4 字节大端长度前缀 + 正文。
  */
 class WanStreamTransport private constructor(
-    // restart() 会在心跳协程里换成新流，而 send()/读循环在别的线程上读它：需要可见性。
-    @Volatile private var io: WanStreamIo,
+    // 拨号在后台进行、断链后会被换成新流，而 send()/读循环在别的线程上读它：需要可见性。
+    // null = 目前没有可用的流（尚未拨通，或刚断开）；此时 send() 诚实返回 false。
+    @Volatile private var io: WanStreamIo?,
     private val expectedFingerprint: String,
     private val trustCheck: WanTrustCheck,
     private val peerPublicKey: ByteArray,
@@ -123,6 +148,10 @@ class WanStreamTransport private constructor(
      * 此时 [restart] 只做诚实下线（`canReach()` 变 false），**绝不假装自愈**。
      */
     private val redial: (() -> WanStreamIo?)? = null,
+    /** 自动重拨的首次等待；测试用小值。翻倍退避，封顶 [REDIAL_BACKOFF_MAX_MS]。 */
+    private val redialBackoffStartMs: Long = REDIAL_BACKOFF_START_MS,
+    /** Optional unified LuciolaNode lifecycle hook (standby mailbox + overlay failover). */
+    private val nodeConfig: WanConfigInput? = null,
 ) : DatagramTransport {
 
     private val _incoming = MutableSharedFlow<ReceivedDatagram>(
@@ -142,6 +171,40 @@ class WanStreamTransport private constructor(
     @Volatile
     private var lastRemoteAddr: String? = null
 
+    /**
+     * 断链后的自动重拨协程。
+     *
+     * 为什么需要它：`healTransport` 只会重建**局域网传输**（`NodeRuntime` 的
+     * `healTransport` 只调 `transport.restart()`），WAN 这条流没有别的主人。真机现场：手机换网（关 Wi-Fi 走蜂窝）
+     * 后读循环 EOF，一次重拨恰好赶上没有网络 ⇒ 失败；此后**再也没有人重试**，
+     * `canReach()` 恒 false 直到用户手动重启节点。WAN 是「条件齐备就会合」的承载，
+     * 网络回来它必须自己回来。
+     */
+    @Volatile
+    private var retryJob: Job? = null
+
+    /** 首次/重启拨号的单飞任务（拨号是阻塞 JNI 调用，只许在后台跑一份）。 */
+    @Volatile
+    private var dialJob: Job? = null
+
+    /**
+     * 本端是否想要这条流（start=true / stop=false）。与 [running] 分开：`running` 表示
+     * 「读循环真的在跑」，拨号期间它必须诚实地是 false，而 `desired` 表示「还想连」。
+     */
+    @Volatile
+    private var desired = false
+
+    /**
+     * 是否还想要这条流。与 [running] 分开：`stop()` 是「故意停下」，此时即使流已经断开
+     * 也不许再自动重拨 —— 否则读循环恰好在 stop() 之后报 EOF 时，会启动一个没人取消的
+     * 重拨循环（测试里表现为虚拟时间无限推进、runTest 收尾永远不返回）。
+     */
+    @Volatile
+    private var autoRetry = false
+
+    @Volatile
+    private var managedNode: LuciolaNode? = null
+
     /** 引擎实际选择的数据面（快照，连接时读一次）。 */
     @Volatile
     var channelKind: WanChannelKind = WanChannelKind.UNKNOWN
@@ -160,10 +223,20 @@ class WanStreamTransport private constructor(
         const val WRITE_DEADLINE_MS: ULong = 30_000uL
         private const val PENDING_INBOUND = 1024
 
+        /** 断链自动重拨的退避：首轮 2s，逐轮翻倍，封顶 60s（会合窗口是分钟级，不必更快）。 */
+        const val REDIAL_BACKOFF_START_MS: Long = 2_000L
+        const val REDIAL_BACKOFF_MAX_MS: Long = 60_000L
+
         /**
-         * 生产入口：按 [input] 与本地信任判据建立一条 WAN 流。
+         * 生产入口：按 [input] 与本地信任判据装配一条 WAN 流。
          *
-         * 返回 null = WAN 不可用/不受信/建流失败（fail-closed，调用方继续走 LAN 路径）。
+         * 返回 null = 本机**根本不该有**这条路（配置不合法 / 指纹不自洽 / 信任库不认它）。
+         * 这是装配前的判据，**不包含网络结果**。
+         *
+         * **不返回 null 的第二种情况**：配置合法但一时拨不通。那种情况返回的是一条
+         * 「还没连上」的传输（`canReach() == false`），由 [start] 安排后台拨号 + 退避重拨。
+         * 调用方**不要**再指望「拿到 null 就回退 LAN」—— 回退不在这一层，
+         * 装配层用的是 `DualPathTransport`（跨网在前、局域网在后，两条同时活着）。
          */
         fun connect(
             input: WanConfigInput,
@@ -176,62 +249,16 @@ class WanStreamTransport private constructor(
             if (!fp.equals(input.expectedPeerFingerprint, ignoreCase = true)) return null
             if (!trustCheck(fp, input.peerPublicKey)) return null
 
-            val io = dial(input, fp, trustCheck) ?: return null
+            if (input.nodeDataDir.isNullOrBlank()) return null
             return WanStreamTransport(
-                io = io,
+                io = null,
                 expectedFingerprint = fp,
                 trustCheck = trustCheck,
                 peerPublicKey = input.peerPublicKey,
                 dispatcher = dispatcher,
-                // 心跳判停摆后会调 restart()：必须能真重拨，否则 WAN 一旦断链就是
-                // 「canReach 恒 true + 一帧都发不出去」的静默死流（本仓最贵那类缺陷）。
-                redial = { dial(input, fp, trustCheck) },
+                redial = null,
+                nodeConfig = input,
             )
-        }
-
-        /**
-         * 拨一条新流并做完握手后的三道复查；任何一道不过返回 null 且关掉刚建的流。
-         *
-         * 抽出来是为了 [restart] 能走**同一套判据**重拨 —— 重拨绝不能比首次拨号更宽松。
-         */
-        private fun dial(
-            input: WanConfigInput,
-            fp: String,
-            trustCheck: WanTrustCheck,
-        ): WanStreamIo? {
-            val config = WanConfig(
-                signalingEndpoint = input.signalingEndpoint.trim(),
-                room = "", // 空 = 引擎按钉住的公钥 + PSK + 当前 epoch 派生
-                epoch = 0uL,
-                psk = input.psk,
-                identitySeed = input.identitySeed,
-                myPublicKey = input.myPublicKey,
-                peerPublicKey = input.peerPublicKey,
-                relay = WanRelayConfig(
-                    allowRelay = input.allowRelay,
-                    allowWanSignaling = input.allowWanSignaling,
-                    relayEndpoints = input.relayEndpoints,
-                    connectionTimeoutMs = 5_000uL,
-                ),
-                stunServer = input.stunServer,
-                punchTimeoutMs = input.punchTimeoutMs,
-                enableHolePunching = input.enableHolePunching,
-                tcpPort = input.tcpPort,
-                progressive = input.progressive,
-            )
-            val stream = runCatching {
-                connectWanStream(config, CHUNK_BYTES, MAX_INBOUND_BYTES)
-            }.getOrNull() ?: return null
-
-            // 握手后复查：连接态 + 指纹一致 + 信任仍在（撤销必须生效）。
-            val connected = stream.lastState().equals("connected", ignoreCase = true)
-            val peerFp = runCatching { stream.peerFingerprint() }.getOrNull().orEmpty()
-            val stillTrusted = peerFp.equals(fp, ignoreCase = true) && trustCheck(peerFp, input.peerPublicKey)
-            if (!connected || !stillTrusted) {
-                runCatching { stream.shutdown() }
-                return null
-            }
-            return EngineWanStreamIo(stream)
         }
 
         /** 只在测试里用：构造一条"已连接"的 fake 承载，跳过 [connect] 的引擎拨号。 */
@@ -242,26 +269,136 @@ class WanStreamTransport private constructor(
             peerPublicKey: ByteArray,
             dispatcher: CoroutineDispatcher = ioDispatcher,
             redial: (() -> WanStreamIo?)? = null,
+            redialBackoffStartMs: Long = REDIAL_BACKOFF_START_MS,
         ): WanStreamTransport =
-            WanStreamTransport(io, expectedFingerprint, trustCheck, peerPublicKey, dispatcher, redial)
+            WanStreamTransport(
+                io, expectedFingerprint, trustCheck, peerPublicKey, dispatcher, redial, redialBackoffStartMs,
+            )
     }
 
+    /**
+     * 开始投递。**不阻塞**：没有可用流时只排一次后台拨号（[ensureDial]）就返回。
+     *
+     * 为什么必须这样：`connectWanStream` 是会合阻塞调用（真机实测最长压住调用线程 60s），
+     * 而 `start()` 由 `NodeRuntime` 在站起节点时调用、最终落在 UI 线程上 —— 同步拨号会让
+     * 首帧响应迟到 60 秒（真机现场：`Input dispatching timed out … waited 5006ms` 加
+     * `spent 62668ms processing FocusEvent`）。拨号期间 `canReach()` = false、`send()` = false，
+     * 界面读到的是「还没连上」而不是假的在线。
+     */
     override suspend fun start() {
-        if (running) return
+        if (desired) return
         // 启动前最后一道信任门：被撤销就不投任何一帧。
         if (!trustCheck(expectedFingerprint, peerPublicKey)) return
-        running = true
-        channelKind = runCatching { io.channelType() }.getOrDefault(WanChannelKind.UNKNOWN)
-        initiator = runCatching { io.isInitiator() }.getOrDefault(false)
-        lastRemoteAddr = runCatching { io.remoteAddr() }.getOrNull()
-        readerJob = scope.launch { readLoop() }
+        desired = true
+        autoRetry = true
+        val stream = io
+        if (stream != null) {
+            beginReading(stream)
+        } else {
+            ensureNodeStarted()
+            ensureDial()
+        }
+    }
+
+    private fun ensureNodeStarted() {
+        val cfg = nodeConfig ?: return
+        val dir = cfg.nodeDataDir?.takeIf { it.isNotBlank() } ?: return
+        if (managedNode != null) return
+        val endpoint = cfg.signalingEndpoint.trim()
+        val isLoopback = endpoint.startsWith("ws://127.0.0.1") ||
+            endpoint.startsWith("ws://localhost") ||
+            endpoint.startsWith("ws://[::1]")
+        val node = runCatching {
+            LuciolaNode.start(
+                config = NodeConfigDto(
+                    product = "tenon",
+                    deviceName = "tenon-node",
+                    dataDir = dir,
+                    identitySeed = cfg.identitySeed.copyOf(),
+                    discoveryPort = 0u,
+                    tcpPort = 0u,
+                    transport = NodeTransportPolicyDto(
+                        enableLan = false,
+                        enableOverlay = false,
+                        wan = NodeWanPolicyDto(
+                            enabled = cfg.allowWanSignaling && endpoint.isNotBlank(),
+                            signalingEndpoint = endpoint,
+                            allowRelay = cfg.allowRelay,
+                            enableHolePunching = cfg.enableHolePunching,
+                            proxy = cfg.proxy ?: if (isLoopback) "" else null,
+                        ),
+                    ),
+                ),
+                listener = object : NodeEventListener {
+                    override fun onPeerChanged(peer: NodePeerSnapshotDto) {}
+                    override fun onMessage(fingerprint: String, route: NodeRouteKind, payload: ByteArray) {}
+                    override fun onStreamOpened(stream: NodeStream) {
+                        acceptInboundNodeStream(stream)
+                    }
+                    override fun onHealthChanged(code: String, detail: String) {}
+                },
+            )
+        }.getOrNull() ?: return
+        runCatching { node.setTrust("peer", cfg.peerPublicKey.copyOf(), TrustLevel.FULL) }
+        managedNode = node
+    }
+
+    private fun acceptInboundNodeStream(stream: NodeStream) {
+        if (!desired) {
+            runCatching { stream.shutdown() }
+            return
+        }
+        val peerFp = runCatching { stream.peerFingerprint() }.getOrNull().orEmpty()
+        if (!peerFp.equals(expectedFingerprint, ignoreCase = true) || !trustCheck(peerFp, peerPublicKey)) {
+            runCatching { stream.shutdown() }
+            return
+        }
+        if (running && io != null) {
+            runCatching { stream.shutdown() }
+            return
+        }
+        val wrapped = EngineNodeStreamIo(stream)
+        io = wrapped
+        beginReading(wrapped)
+    }
+
+    private fun dialActiveStream(): WanStreamIo? {
+        val node = managedNode
+        if (node != null) {
+            val stream = runCatching {
+                val scope = nodeConfig?.wanDialScope
+                if (scope != null) {
+                    scope.run { node.openStream(expectedFingerprint, "tenon-wire") }
+                } else {
+                    node.openStream(expectedFingerprint, "tenon-wire")
+                }
+            }.getOrNull() ?: return null
+            val peerFp = runCatching { stream.peerFingerprint() }.getOrNull().orEmpty()
+            if (!peerFp.equals(expectedFingerprint, ignoreCase = true) || !trustCheck(peerFp, peerPublicKey)) {
+                runCatching { stream.shutdown() }
+                return null
+            }
+            return EngineNodeStreamIo(stream)
+        }
+        return redial?.invoke()
     }
 
     override fun stop() {
+        desired = false
+        autoRetry = false
         running = false
         readerJob?.cancel()
         readerJob = null
-        runCatching { io.shutdown() }
+        retryJob?.cancel()
+        retryJob = null
+        dialJob?.cancel()
+        dialJob = null
+        val stream = io
+        io = null
+        runCatching { stream?.shutdown() }
+        val node = managedNode
+        managedNode = null
+        runCatching { node?.shutdown() }
     }
 
     /**
@@ -270,36 +407,100 @@ class WanStreamTransport private constructor(
      * 为什么不 `stop(); start()`：旧 io 已 shutdown，start() 只会让读循环立刻读到 EOF 然后
      * 退出，而 `running` 仍是 true ⇒ `canReach()` 恒 true、一帧都发不出去、日志里一句报错
      * 都没有（心跳会反复判停摆并再调一次 restart，永远转圈）。这是本仓 §3 那类静默缺陷。
-     * 重拨失败就保持下线：`canReach()` = false，调用方能看见「不可达」而不是以为连着。
+     * 重拨失败就保持下线：`canReach()` = false，调用方能看见「不可达」而不是以为连着；
+     * 同时交给 [scheduleRedial] 自动重试 —— 否则一次失败等于永久死流。
+     *
+     * 拨号是阻塞的 JNI 调用，这里只排队、立刻返回（心跳协程不能被它压住）。
      */
     override suspend fun restart() {
-        stop()
-        // 重拨是阻塞的 JNI 调用（握手最长几十秒），不能在心跳协程所在的线程上直接压着跑。
-        val fresh = withContext(dispatcher) { redial?.invoke() } ?: return
-        io = fresh
-        start()
+        val keepNode = managedNode
+        desired = false
+        autoRetry = false
+        running = false
+        readerJob?.cancel()
+        readerJob = null
+        retryJob?.cancel()
+        retryJob = null
+        dialJob?.cancel()
+        dialJob = null
+        val stream = io
+        io = null
+        runCatching { stream?.shutdown() }
+        desired = true
+        autoRetry = true
+        if (keepNode != null) {
+            runCatching { withContext(dispatcher) { keepNode.notifyNetworkChanged() } }
+        } else {
+            ensureNodeStarted()
+        }
+        ensureDial()
     }
 
     override fun canReach(host: String, port: Int): Boolean = running
 
     override suspend fun send(bytes: ByteArray, host: String, port: Int): Boolean {
+        val stream = io ?: return false
         if (!running || bytes.isEmpty() || bytes.size > Limits.MAX_FRAME_BYTES) return false
         // 每帧发送前都过一次本地信任门 —— 撤销发生在这条连接的生命周期内也必须生效。
         if (!trustCheck(expectedFingerprint, peerPublicKey)) return false
         val framed = TcpFrame.encode(bytes)
         return withContext(dispatcher) {
-            runCatching { io.write(framed, WRITE_DEADLINE_MS) }.isSuccess
+            runCatching { stream.write(framed, WRITE_DEADLINE_MS) }.isSuccess
+        }
+    }
+
+    /** 流就绪后开始读；已有读循环则不重复起。 */
+    private fun beginReading(stream: WanStreamIo) {
+        if (running) return
+        running = true
+        channelKind = runCatching { stream.channelType() }.getOrDefault(WanChannelKind.UNKNOWN)
+        initiator = runCatching { stream.isInitiator() }.getOrDefault(false)
+        lastRemoteAddr = runCatching { stream.remoteAddr() }.getOrNull()
+        readerJob = scope.launch { readLoop() }
+    }
+
+    /**
+     * 在后台拨号（单飞）。失败交给 [scheduleRedial] 退避重试。
+     *
+     * 拨号期间 [desired] 可能已变 false（用户停掉/改了配置）—— 成功也要马上关掉，不许装上。
+     */
+    private fun ensureDial() {
+        if (redial == null && managedNode == null) return
+        if (!desired) return
+        if (dialJob?.isActive == true) return
+        dialJob = scope.launch {
+            val fresh = runCatching { withContext(dispatcher) { dialActiveStream() } }.getOrNull()
+            if (fresh == null) {
+                scheduleRedial()
+                return@launch
+            }
+            if (!desired) {
+                runCatching { fresh.shutdown() }
+                return@launch
+            }
+            // 拨号期间信任可能被撤销：首拨与重拨走同一道门，撤销的信任不能靠拨号复活。
+            if (!trustCheck(expectedFingerprint, peerPublicKey)) {
+                runCatching { fresh.shutdown() }
+                return@launch
+            }
+            io = fresh
+            beginReading(fresh)
         }
     }
 
     private suspend fun readLoop() {
         var pending = ByteArray(0)
         while (running) {
+            val stream = io ?: break
             val chunk = try {
-                io.read(CHUNK_BYTES, READ_TIMEOUT_MS)
+                stream.read(CHUNK_BYTES, READ_TIMEOUT_MS)
             } catch (t: WanFfiException.Timeout) {
                 continue // 本轮超时只是没有数据，不是 EOF/错误。
+            } catch (t: NodeFfiException.Timeout) {
+                continue
             } catch (t: WanFfiException) {
+                break
+            } catch (t: NodeFfiException) {
                 break
             } catch (t: Throwable) {
                 break
@@ -319,7 +520,8 @@ class WanStreamTransport private constructor(
                     // 攻击者可构造一个坏前缀让接收端重新同步到他伪造的帧上。
                     // 置 running=false ⇒ 读循环退出、canReach() 变 false；shutdown 唤醒对端。
                     running = false
-                    runCatching { io.shutdown() }
+                    io = null
+                    runCatching { stream.shutdown() }
                     return
                 }
                 val frameEnd = TcpFrame.LENGTH_PREFIX_BYTES + len
@@ -330,6 +532,46 @@ class WanStreamTransport private constructor(
                 // 投递前再查一次信任：撤销后这一帧绝不进 incoming。
                 if (!trustCheck(expectedFingerprint, peerPublicKey)) return
                 _incoming.emit(ReceivedDatagram(body, lastRemoteAddr.orEmpty(), 0))
+            }
+        }
+        // 读循环自然结束（EOF / 引擎报错）= 链路断了。
+        // stop() 主动停下时 running 已经是 false，这里不再重拨。
+        if (running) {
+            running = false
+            val stream = io
+            io = null
+            runCatching { stream?.shutdown() }
+            if (desired) scheduleRedial()
+        }
+    }
+
+    /**
+     * 断链后的自动重拨：指数退避，直到成功、被 [stop]/[restart] 取消，或本端不再需要这条流。
+     *
+     * 退避而不是紧循环：换网后的一瞬间往往还没有可用网络（真机现场是 DNS 直接失败），
+     * 紧循环既打不满也刷屏。成功一次即清零退避量。
+     */
+    private fun scheduleRedial() {
+        if (redial == null && managedNode == null) return
+        if (!autoRetry || !desired) return
+        if (retryJob?.isActive == true) return
+        retryJob = scope.launch {
+            var backoff = redialBackoffStartMs
+            while (autoRetry && desired && !running && isActive) {
+                delay(backoff)
+                if (running || !desired) return@launch
+                val fresh = runCatching { withContext(dispatcher) { dialActiveStream() } }.getOrNull()
+                if (fresh != null) {
+                    // 重拨成功也要再过一遍信任门：连接期间撤销的信任不能靠重拨复活。
+                    if (!trustCheck(expectedFingerprint, peerPublicKey)) {
+                        runCatching { fresh.shutdown() }
+                        return@launch
+                    }
+                    io = fresh
+                    beginReading(fresh)
+                    return@launch
+                }
+                backoff = (backoff * 2).coerceAtMost(REDIAL_BACKOFF_MAX_MS)
             }
         }
     }

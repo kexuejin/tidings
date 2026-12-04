@@ -76,7 +76,7 @@ class SecureScreenChannelTest {
 
     private suspend fun readExactly(wire: ScreenWire, size: Int): ByteArray {
         val buf = ByteArray(size)
-        val ok = withTimeoutOrNull(30_000) { wire.read.readFully(buf, 0, size) }
+        val ok = withTimeoutOrNull(LuciolaTestBudgets.SETTLE_MS) { wire.read.readFully(buf, 0, size) }
         assertNotNull(ok, "读满 $size 字节超时（信道把字节弄丢或弄乱了）")
         return buf
     }
@@ -89,7 +89,7 @@ class SecureScreenChannelTest {
             // screen-open）。先 await 再写会永远等在一个还没建立的会话上。
             val first = ByteArray(37) { (it + 1).toByte() }
             f.viewerWire.write.writeFully(first)
-            val sharerWire = withTimeoutOrNull(20_000) { f.accepted.await() }
+            val sharerWire = withTimeoutOrNull(LuciolaTestBudgets.CONNECT_MS) { f.accepted.await() }
             if (sharerWire == null) {
                 println("DIAG viewer: " + f.viewer.diagnostics())
                 println("DIAG sharer: " + f.sharer.diagnostics())
@@ -116,7 +116,7 @@ class SecureScreenChannelTest {
             // 投屏的真实方向是这一条：Sharer 回 screen-ready + 画面帧。
             // 先让 viewer 发一点字节（触发拨号并登记入站会话），Sharer 才知道往哪回。
             f.viewerWire.write.writeFully(ByteArray(8) { 1 })
-            val sharerWire = withTimeout(30_000) { f.accepted.await() }
+            val sharerWire = withTimeout(LuciolaTestBudgets.CONNECT_MS) { f.accepted.await() }
             readExactly(sharerWire, 8)
 
             val ready = ByteArray(64) { (it * 3 % 251).toByte() }
@@ -135,7 +135,7 @@ class SecureScreenChannelTest {
         val f = fixture()
         try {
             f.viewerWire.write.writeFully(ByteArray(16) { 9 })
-            val sharerWire = withTimeout(30_000) { f.accepted.await() }
+            val sharerWire = withTimeout(LuciolaTestBudgets.CONNECT_MS) { f.accepted.await() }
             readExactly(sharerWire, 16)
             f.viewerWire.close()
             // 关掉之后写端再写不该把测试炸掉（上层按"投屏已断开"收摊）。

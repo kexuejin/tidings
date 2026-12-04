@@ -369,6 +369,57 @@ class LuciolaTransportFactory(
             rustTrustStore.entries().any { it.fingerprint == fingerprint } ||
             endpoints.values().any { identityFingerprint(it) == fingerprint }
 
+    /**
+     * 该公钥是否被本机信任为 **Full 档**（WAN 拨号判据）。
+     *
+     * 只读本机 TrustStore：对端在握手或 `PairingResponse` 里声明自己可信，不会让这里变 true
+     * （R8 等价规则）。等级而不是「在不在账本里」：PARTIAL 是「见过面」，
+     * 不足以让本机把整条数据面交给它。
+     *
+     * 引擎内部出错时返回 false —— 判据坏了必须闭，不能开。
+     */
+    fun isFullTrusted(publicKey: ByteArray): Boolean = try {
+        rustTrustStore.levelOf(publicKey) == TrustLevel.FULL
+    } catch (_: Throwable) {
+        false
+    }
+
+    /**
+     * WAN 信任判据：指纹与公钥自洽 **且** Full 档。**只读**，绝不写信任库。
+     *
+     * 指纹自洽这一条在 [WanStreamTransport] 里还有一道，这里再判一次是因为
+     * 它同时被用作「本机是否愿意把数据面交给这个对端」的对外口径。
+     */
+    fun wanTrustCheck(): WanTrustCheck = WanTrustCheck { fingerprint, publicKey ->
+        val derived = try {
+            identityFingerprint(publicKey)
+        } catch (_: Throwable) {
+            null
+        }
+        derived != null &&
+            derived.equals(fingerprint.trim(), ignoreCase = true) &&
+            isFullTrusted(publicKey)
+    }
+
+    /**
+     * 宿主侧 WAN 装配：配置缺失/不合法/对端非 Full 信任 ⇒ null（LAN 行为零变化）。
+     *
+     * 三端壳只需要实现「把哪份配置读出来」（安全存储不同），装配规则全在这里，
+     * 避免三份复制各自漂移。
+     */
+    fun wanConfigFrom(
+        setup: WanHostSetup?,
+        nodeDataDir: String? = null,
+        proxy: String? = null,
+        wanDialScope: WanDialScope? = null,
+    ): WanConfigInput? =
+        WanHostConfigRules.toConfigInput(
+            setup = setup,
+            myPublicKey = publicKey,
+            identitySeed = identity.seed,
+            isFullTrusted = ::isFullTrusted,
+        )?.copy(nodeDataDir = nodeDataDir, proxy = proxy, wanDialScope = wanDialScope)
+
     // ------------------------------------------------------------------ 装配
 
     /**

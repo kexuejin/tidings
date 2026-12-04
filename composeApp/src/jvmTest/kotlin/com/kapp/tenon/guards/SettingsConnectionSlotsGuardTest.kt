@@ -107,4 +107,68 @@ class SettingsConnectionSlotsGuardTest {
             "桌面连接页必须接上 controller::triggerCidrScan。",
         )
     }
+
+    /**
+     * 公网中继卡：三个槽必须同时是**可空槽**、整卡被三者门住、两个壳都接线。
+     *
+     * 为什么单列一条：这张卡与 CIDR 卡踩的是同一个坑，但后果更隐蔽 —— 只有状态没有
+     * 保存/清除时，卡会被画出来、按钮都在、按下去什么都不发生（因为宿主没给出口），
+     * 而用户会以为「中继配好了」，然后对着永远离线的节点找网络问题。
+     *
+     * 反向验证：把三个参数改回非空的 `= {}` 默认值、或删掉任一壳的接线，这条立刻变红。
+     */
+    @Test
+    fun remoteRelaySlotsAreNullableAndWiredOnBothShells() {
+        val connText = GuardSourceScan.stripComments(GuardSourceScan.read(conn))
+        assertTrue(
+            connText.contains(
+                "onSubmitRemoteRelay: ((url: String, token: String, nodeId: String?, nick: String?) -> Unit)? = null",
+            ),
+            "onSubmitRemoteRelay 必须是可空槽（null = 整张卡不画），不能是空 lambda。",
+        )
+        assertTrue(
+            connText.contains("onClearRemoteRelay: (() -> Unit)? = null"),
+            "onClearRemoteRelay 必须是可空槽。",
+        )
+        // 卡片整块被「三者都在」门住。
+        val gated = GuardSourceScan.bracedBlockAfter(
+            connText,
+            "if (remoteRelayStatus != null && onSubmitRemoteRelay != null && onClearRemoteRelay != null)",
+        )
+        assertTrue(
+            gated.contains("SettingsRemoteRelayCard("),
+            "中继卡必须整体包在「三个槽都已接上」的判据里。",
+        )
+        assertTrue(
+            gated.contains("onSubmit = onSubmitRemoteRelay") && gated.contains("onClear = onClearRemoteRelay"),
+            "中继卡必须调用宿主递进来的真实动作。",
+        )
+
+        // 移动壳：参数可空 + 原样转发。
+        val screenText = GuardSourceScan.stripComments(GuardSourceScan.read(screen))
+        assertTrue(
+            screenText.contains(
+                "onSubmitRemoteRelay: ((url: String, token: String, nodeId: String?, nick: String?) -> Unit)? = null",
+            ),
+            "SettingsScreen 的转发参数也必须是可空槽。",
+        )
+        val mobileCall = GuardSourceScan.parenBlockAfter(screenText, "SettingsConnectionSubpage(")
+        assertTrue(
+            mobileCall.contains("onSubmitRemoteRelay = onSubmitRemoteRelay") &&
+                mobileCall.contains("onClearRemoteRelay = onClearRemoteRelay"),
+            "SettingsScreen 必须把中继的两个出口原样转发给连接子页。",
+        )
+
+        // 桌面壳：直接调子页，必须接真实方法（否则桌面没有这张卡的入口）。
+        val desktopText = GuardSourceScan.read(desktopHosting)
+        val desktopCall = GuardSourceScan.parenBlockAfter(desktopText, "SettingsConnectionSubpage(")
+        assertTrue(
+            desktopCall.contains("controller.setRemoteRelay("),
+            "桌面连接页必须接上 controller.setRemoteRelay —— 不接的话桌面上没有中继录入入口。",
+        )
+        assertTrue(
+            desktopCall.contains("controller.clearRemoteRelay()"),
+            "桌面连接页必须接上 controller.clearRemoteRelay。",
+        )
+    }
 }

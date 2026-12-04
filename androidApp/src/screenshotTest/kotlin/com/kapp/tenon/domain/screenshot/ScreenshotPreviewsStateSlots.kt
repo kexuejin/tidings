@@ -647,6 +647,10 @@ private fun SettingsConnPhonePreview() {
                 onRemoveScanRange = {},
                 onTriggerCidrScan = {},
                 onBack = {},
+                // 武装中继卡：三个槽任一不传，整张卡不画（与 CIDR 卡同一条纪律）。
+                remoteRelayStatus = RelayStatusPreview,
+                onSubmitRemoteRelay = { _, _, _, _ -> },
+                onClearRemoteRelay = {},
                 modifier = inner)
         }
     }
@@ -696,6 +700,61 @@ private fun SettingsConnKeepAlivePhonePreview() {
                 keepAliveSupported = true,
                 keepAliveEnabled = true,
                 onBack = {},
+                // 武装中继卡：三个槽任一不传，整张卡不画（与 CIDR 卡同一条纪律）。
+                remoteRelayStatus = RelayStatusPreview,
+                onSubmitRemoteRelay = { _, _, _, _ -> },
+                onClearRemoteRelay = {},
+                modifier = inner)
+        }
+    }
+}
+
+/**
+ * 屏配对补充帧：设置二级页**连接**最底部的「公网中继」卡。
+ *
+ * ## 为什么必须单独一帧、而且必须最高
+ *
+ * 这张卡排在这一页的最后一张（端口 → 二维码 → 网段 → 后台接收 → 跨网承载 → 中继）。
+ * `settings-conn-phone`（852）在二维码卡就到底了；`settings-conn-keepalive`（1200）
+ * 到「后台接收」的下圆角为止。**只把中继那三个槽传进上面两帧是没用的** ——
+ * 参数改了、像素不变，因为整张卡在视口之外（本仓为「拉高才看得见」付过两次代价：
+ * `settings-conn-keepalive` 与 `settings-more-update-error` 的 KDoc 都写着这一条）。
+ *
+ * 所以给一张**专用加高帧** `heightDp = 2000`：录完用逐行色带量过，内容（含中继卡
+ * 下圆角）到 1786dp 为止，再往下是底部导航栏；短于 1900 会切掉卡的下半截。
+ *
+ * ## 造假数据
+ *
+ * `RelayStatusPreview` 是一份**已配置但连不上**的读数（`online = false` +
+ * `problem = NoHttpClient`），这也是 Android 上当下的真实情形：`AndroidAppPlatform`
+ * 没有实现 `AppPlatform.httpClient`，中继只能存配置、连不上。这一帧钉的是那张**诚实**
+ * 的样子 —— 卡上要写清「本机没有 HTTP 通路」，而不是画成已连上。
+ * 其余参数与 `settings-conn-keepalive` 逐字一致（同一支夹具，只是画幅更高）。
+ */
+@PreviewTest
+@Preview(name = "settings-conn-relay", widthDp = 393, heightDp = 2000, showBackground = true, locale = "zh-rCN")
+@Composable
+private fun SettingsConnRelayPhonePreview() {
+    val state = RelayUiState(
+        settings = selfSettings,
+        network = runningNetwork,
+        peers = listOf(humanPeer),
+    )
+    AppTheme(darkTheme = false) {
+        StateSlotScreen(AppRoutes.SETTINGS, badges = navBadges(previewSlicesOf(state).chat, previewSlicesOf(state).agent, previewSlicesOf(state).node, previewSlicesOf(state).settings)) { inner ->
+            SettingsConnectionSubpage(chromeSlice = previewSlicesOf(state).chrome,settingsSlice = previewSlicesOf(state).settings,nodeSlice = previewSlicesOf(state).node,
+                defaultPort = null,
+                onSavePorts = { _, _ -> },
+                onRestart = {},
+                onAddScanRange = {},
+                onRemoveScanRange = {},
+                onTriggerCidrScan = {},
+                keepAliveSupported = true,
+                keepAliveEnabled = true,
+                onBack = {},
+                remoteRelayStatus = RelayStatusPreview,
+                onSubmitRemoteRelay = { _, _, _, _ -> },
+                onClearRemoteRelay = {},
                 modifier = inner)
         }
     }

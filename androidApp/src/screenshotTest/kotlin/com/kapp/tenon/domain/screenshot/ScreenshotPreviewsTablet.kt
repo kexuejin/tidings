@@ -282,6 +282,10 @@ private fun TabletSettingsOverlay(darkTheme: Boolean = false) {
                 onClearNote = {},
                 // 武装这一支：可空出口不传则依赖它的界面根本不渲染（截图证据里没有它）。
                 onRemovePickedAvatar = {},
+                // 武装中继卡：三个槽任一不传，整张卡不画（与 CIDR 卡同一条纪律）。
+                remoteRelayStatus = RelayStatusPreview,
+                onSubmitRemoteRelay = { _, _, _, _ -> },
+                onClearRemoteRelay = {},
                 modifier = Modifier.fillMaxSize())
         }
     }

@@ -32,14 +32,22 @@ class LinkStatsBindingContractTest {
     @Test
     fun statsIsCallableAndExposesAllCounters() {
         val session = uniffi.luciola_uniffi.SecureSession(ByteArray(32) { 7 })
-        val stats = session.stats()
-        // 只是读一遍：若 Kotlin 绑定比本地库多字段，这里就会抛 BufferUnderflowException。
-        assertEquals(0L, stats.framesSent.toLong())
-        assertEquals(0L, stats.framesReceived.toLong())
-        assertEquals(0L, stats.connectionsEstablished.toLong())
-        assertEquals(0L, stats.reconnectAttempts.toLong())
-        assertEquals(0L, stats.framesEnqueued.toLong())
-        assertEquals(0L, stats.framesDequeued.toLong())
+        try {
+            val stats = session.stats()
+            // 只是读一遍：若 Kotlin 绑定比本地库多字段，这里就会抛 BufferUnderflowException。
+            assertEquals(0L, stats.framesSent.toLong())
+            assertEquals(0L, stats.framesReceived.toLong())
+            assertEquals(0L, stats.connectionsEstablished.toLong())
+            assertEquals(0L, stats.reconnectAttempts.toLong())
+            assertEquals(0L, stats.framesEnqueued.toLong())
+            assertEquals(0L, stats.framesDequeued.toLong())
+        } finally {
+            // 会话必须显式收掉：它持有引擎的运行时线程，留在同一个测试 JVM 里会累加。
+            // 本仓真引擎用例在同一 JVM 里串行跑 1000+ 条，泄漏的会话越多，后面依赖
+            // 握手的用例（吞吐/发现/信令）越容易被饿到超时 —— 现象是"每轮红的不一样"。
+            // 这条会话从未连接过，disconnect 的返回值/异常都不必进断言（收掉即可）。
+            runCatching { session.disconnect() }
+        }
     }
 
     /**

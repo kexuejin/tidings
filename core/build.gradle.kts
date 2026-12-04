@@ -274,3 +274,57 @@ val jvmAcceptanceTest = tasks.register<Test>("jvmAcceptanceTest") {
 tasks.named<Test>("jvmTest") {
     exclude("**/ChannelFileTransferE2ETest*")
 }
+// ── 发行方基础设施：WAN 信令 / 中继 / STUN ────────────────────────────────────────
+//
+// 这三个地址属于「谁发布这个包」，不属于用户 —— 用户既不知道也不该知道。
+// 但它们同样**不属于仓库**：公开仓不该带自己的部署地址（同 §2.7-1 的可复现性口径，
+// 且地址一进仓就再也删不掉）。所以走构建期注入：
+//
+//     ./gradlew :androidApp:assembleRelease -Ptenon.wan.signaling=wss://…/ws \
+//         -Ptenon.wan.relay=wss://…/ws -Ptenon.wan.stun=stun:…
+//
+// **缺省值就是下面这行 `luciolaPublicSignaling`**（不是空串）：不传任何 `-P` 时，
+// 发布/调试包一律带这条公共信令地址，`WanHostDefaults.available` 为 true。
+// 换部署传 `-Ptenon.wan.signaling=wss://…`；`-Ptenon.wan.offline=true` 则是唯一的
+// 「整段关闭」通道（企业内网/离线分发包用：端点空串 ⇒ 卡不画、WAN 不装配、直连行为逐字不变）。
+// 生成物落在 build/ 下，不进版本库。
+// 这个地址是**上游（luciola）对外提供的公共 Worker**，不是本仓自己的部署（与 Firefly 的
+// `DEFAULT_SIGNALING_ENDPOINT` 同一个）。它在部分网络下会被 DNS 劫持（`*.workers.dev`
+// 在实测网络里 TLS 直接 reset），所以自建部署必须走 `-P`/离线两档，不能指望它可达。
+val luciolaPublicSignaling: String = "wss://luciola-signaling.kexuejin.workers.dev/ws"
+val wanOffline: Boolean = (findProperty("tenon.wan.offline") as String?)?.toBoolean() == true
+val wanSignaling: String = if (wanOffline) {
+    ""
+} else {
+    (findProperty("tenon.wan.signaling") as String?).orEmpty().ifBlank { luciolaPublicSignaling }
+}
+val wanRelay: String = (findProperty("tenon.wan.relay") as String?).orEmpty()
+val wanStun: String = (findProperty("tenon.wan.stun") as String?).orEmpty()
+
+val generateWanPublisherDefaults = tasks.register("generateWanPublisherDefaults") {
+    val outDir = layout.buildDirectory.dir("generated/wan/commonMain/kotlin")
+    inputs.property("signaling", wanSignaling)
+    inputs.property("relay", wanRelay)
+    inputs.property("stun", wanStun)
+    outputs.dir(outDir)
+    doLast {
+        fun lit(s: String) = s.replace("\\", "\\\\").replace("\"", "\\\"").replace("$", "\\$")
+        val file = outDir.get().file("com/kapp/tenon/core/transport/WanPublisherDefaults.kt").asFile
+        file.parentFile.mkdirs()
+        file.writeText(
+            """
+            // 生成文件 —— 不要手改，改 core/build.gradle.kts 的 `tenon.wan.*` 注入。
+            package com.kapp.tenon.core.transport
+
+            internal object WanPublisherDefaults {
+                const val SIGNALING_ENDPOINT: String = "${lit(wanSignaling)}"
+                const val RELAY_ENDPOINT: String = "${lit(wanRelay)}"
+                const val STUN_SERVER: String = "${lit(wanStun)}"
+            }
+
+            """.trimIndent(),
+        )
+    }
+}
+
+kotlin.sourceSets.commonMain { kotlin.srcDir(generateWanPublisherDefaults) }

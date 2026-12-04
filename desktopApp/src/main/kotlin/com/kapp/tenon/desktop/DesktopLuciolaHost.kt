@@ -9,6 +9,12 @@ import com.kapp.tenon.core.transport.LuciolaTransportFactory
 import com.kapp.tenon.core.transport.PeerRegistry
 import com.kapp.tenon.core.transport.ScreenChannelHost
 import com.kapp.tenon.core.transport.SecureStateStore
+import com.kapp.tenon.core.transport.WanConfigInput
+import com.kapp.tenon.core.transport.WanHostConfigRules
+import com.kapp.tenon.core.transport.WanHostDefaults
+import com.kapp.tenon.core.transport.WanHostSetup
+import com.kapp.tenon.core.transport.WanHostSetupCodec
+import com.kapp.tenon.core.transport.WanTrustCheck
 import com.kapp.tenon.domain.LuciolaQrInfo
 import com.kapp.tenon.platform.LuciolaHost
 import kotlinx.coroutines.CoroutineScope
@@ -34,6 +40,11 @@ import java.util.Base64
  */
 class DesktopLuciolaHost(
     private val dataDirectory: () -> String,
+    /**
+     * 发行方提供的基础设施缺省（信令/中继/STUN/打洞预算）。默认空 = 本发行版没有跨网能力。
+     * 桌面与手机同一套缺省，避免「同一张网里两端对 WAN 的认知不一样」。
+     */
+    private val wanInfrastructure: WanHostDefaults = WanHostDefaults.publisher,
 ) : LuciolaHost {
     private val lock = Any()
     private var factory: LuciolaTransportFactory? = null
@@ -78,14 +89,31 @@ class DesktopLuciolaHost(
     }
 
     override fun pairingInfo(): LuciolaQrInfo? =
-        factory?.let { LuciolaQrInfo.of(it.publicKey, it.pairSecretBytes()) }
+        factory?.let { LuciolaQrInfo.of(
+            it.publicKey,
+            it.pairSecretBytes(),
+            // 把自己的跨网端点带进码里：换部署不用发版，也不靠客户端内置地址猜。
+            WanHostConfigRules.pairingHostOf(wanInfrastructure.signalingEndpoint),
+        ) }
 
     override fun pairPeer(host: String, port: Int, info: LuciolaQrInfo): Boolean {
         val f = factory ?: return false
         // LuciolaQrInfo 里是 **base64url 无填充**（二维码省字节形态）,不是标准 base64。
         val publicKey = runCatching { Base64.getUrlDecoder().decode(info.publicKey) }.getOrNull() ?: return false
         val secret = runCatching { Base64.getUrlDecoder().decode(info.secret) }.getOrNull() ?: return false
-        return runCatching { f.pairPeer(host, port, publicKey, secret = secret) }.isSuccess
+        val ok = runCatching { f.pairPeer(host, port, publicKey, secret = secret) }.isSuccess
+        // 配对成功即自动写下跨网条件（公钥来自这张码，共享密钥由配对密钥派生）——
+        // 设置页不提供任何填写入口。后配的对端覆盖前一条（WAN 同时只服务一个对端）。
+        if (ok && secret.isNotEmpty()) {
+            WanHostConfigRules.setupFromPairing(
+                publicKey,
+                secret,
+                wanInfrastructure,
+                signalingHost = info.signalingHost,
+            )
+                ?.let { if (!saveWanSetup(it)) println("[luciola] wan auto-provision failed") }
+        }
+        return ok
     }
 
     private fun currentFactory(): LuciolaTransportFactory? = synchronized(lock) { factory }
@@ -104,6 +132,91 @@ class DesktopLuciolaHost(
 
     override fun rejectSecretlessPairing(nodeId: String): Boolean =
         currentFactory()?.rejectSecretlessPairing(nodeId) ?: false
+
+    // ------------------------------------------------------------------ WAN 配置
+
+    /**
+     * 引擎级 WAN 配置：读本机保存的宿主配置后交给工厂做 fail-closed 装配
+     * （配置缺失 / 字段不合法 / 对端非 Full 信任 ⇒ null，LAN 行为不变）。
+     */
+    override fun wanDefaults(): WanHostDefaults = wanInfrastructure
+
+    override fun wanConfig(): WanConfigInput? = factory?.wanConfigFrom(
+        setup = wanSetup(),
+        nodeDataDir = File(File(dataDirectory(), "luciola"), "node").apply { mkdirs() }.absolutePath,
+    )
+
+    /** WAN 信任判据：只查本机 TrustStore，不写信任。未装配工厂时一个都不信。 */
+    override fun wanTrustCheck(): WanTrustCheck =
+        factory?.wanTrustCheck() ?: WanTrustCheck { _, _ -> false }
+
+    /**
+     * 已保存的 WAN 宿主配置，落在数据目录根部的 `wan.json`（与 `luciola/` 下的 seed /
+     * 信任库同一套应用目录，不是设置文件）。
+     *
+     * 读不出来 / 文件损坏 / IO 异常一律 null —— 视为「未配置」，绝不宽松放行。
+     */
+    override fun wanSetup(): WanHostSetup? {
+        val file = wanSetupFile()
+        if (!file.isFile) return null
+        return try {
+            WanHostSetupCodec.decode(file.readText())
+        } catch (e: Throwable) {
+            println("[luciola] wan config unreadable: " + e::class.simpleName)
+            null
+        }
+    }
+
+    /**
+     * 保存 / 清除 WAN 宿主配置。任何异常都返回 false（调用方必须如实报「没保存」）。
+     *
+     * 先写 `wan.json.tmp` 再 rename：中途失败不会留下半截 JSON（那份会被解码成 null，
+     * 下次启动看起来像「用户没配置过」）。写完尽力把权限收到 600 —— 非 POSIX 平台
+     * 不支持就忽略（`setPosixFilePermissions` 抛异常，被 runCatching 吞掉）。
+     *
+     * 这份文件里有共享密钥，失败日志只打异常类型，绝不打内容。
+     */
+    override fun saveWanSetup(setup: WanHostSetup?): Boolean {
+        val file = wanSetupFile()
+        return try {
+            if (setup == null) {
+                // 目标状态已经成立（本来就没有配置文件）也算清除成功。
+                if (!file.exists()) return true
+                val deleted = file.delete()
+                if (!deleted) println("[luciola] wan config clear failed")
+                deleted
+            } else {
+                file.parentFile?.mkdirs()
+                val tmp = File(file.absolutePath + WAN_TMP_SUFFIX)
+                tmp.writeText(WanHostSetupCodec.encode(setup))
+                tightenFilePermissions(tmp)
+                // 目标已存在时 Windows 上 renameTo 会失败：先删再试一次（POSIX 上首次即成功）。
+                val renamed = tmp.renameTo(file) || (file.delete() && tmp.renameTo(file))
+                if (!renamed) {
+                    tmp.delete()
+                    println("[luciola] wan config save failed: rename")
+                    return false
+                }
+                tightenFilePermissions(file)
+                true
+            }
+        } catch (e: Throwable) {
+            println("[luciola] wan config save failed: " + e::class.simpleName)
+            false
+        }
+    }
+
+    private fun wanSetupFile(): File = File(dataDirectory(), WAN_FILE_NAME)
+
+    /** 尽力用于密钥文件：仅 POSIX 平台会生效，失败不影响功能。 */
+    private fun tightenFilePermissions(file: File) {
+        runCatching {
+            java.nio.file.Files.setPosixFilePermissions(
+                file.toPath(),
+                java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"),
+            )
+        }
+    }
 
     override fun transportFactory(): ((PeerRegistry) -> DatagramTransport)? =
         factory?.let { f -> ({ registry: PeerRegistry -> f.createTransport(registry) }) }
@@ -126,6 +239,12 @@ class DesktopLuciolaHost(
     }
 
     companion object {
+        /** WAN 宿主配置文件名（数据目录根部）。 */
+        private const val WAN_FILE_NAME = "wan.json"
+
+        /** 原子写的中转后缀：先写它再 rename，避免半截文件。 */
+        private const val WAN_TMP_SUFFIX = ".tmp"
+
         /**
          * 让 JNA/uniffi 找到原生库:安装包内置在 `compose.application.resources.dir/native`,
          * 开发机可用 TENON_LUCIOLA_NATIVE 指到 Rust 构建产物。必须在首次触碰

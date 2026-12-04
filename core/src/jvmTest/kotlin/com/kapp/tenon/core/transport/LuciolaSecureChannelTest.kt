@@ -428,7 +428,10 @@ class LuciolaSecureChannelTest {
         strangerTransport.start()
         try {
             val garbage = frame("node-stranger", "not-a-pairing-frame")
-            deliverRepeatedly(times = 20) { strangerTransport.send(garbage, "127.0.0.1", portHost) }
+            // 20 帧/1s 的刺激窗在冷 JVM 全量串行下不够：`SecureSession.listen` 的 bind
+            // 异步落地时，前 1s 的帧会全进黑洞，负向断言只能等 30s 超时（稳定性门 run1）。
+            // 放宽的是"刺激的节奏"，断言（超时未配对必须断开并计数）一字不动。
+            deliverRepeatedly(times = 60, gapMs = 100) { strangerTransport.send(garbage, "127.0.0.1", portHost) }
             awaitTrue(timeoutMs = 30_000) { hostTransport.rejectedInbound >= 1 }
             assertTrue(hostTransport.rejectedInbound >= 1, "超时未配对必须断开并计数")
         } finally {

@@ -348,8 +348,18 @@ fun handleSetRemoteRelay(
     nodeId: String? = null,
     nick: String? = null,
 ) {
+    // 校验闸放在**领域层**而不是只放界面，理由与 [handleSavePorts] 同一条：
+    // 设置连接子页没有横幅宿主，界面侧拒绝只能就地标红；而这条入口现在有手填这一路
+    // （用户会打出 `relay.example.com:8788`、`ws://…`、带空格的粘贴串），脏值必须
+    // 在**落盘前**被拒 —— 否则配置已经写进 store、`RemoteRelayClient` 拼出的地址
+    // 却没有 scheme，症状是「配好了但永远离线」，与本仓「诊断字段要么如实」相悖。
+    val normalized = normalizeRemoteRelayUrl(url)
+    if (normalized == null) {
+        host.warn(BannerMessage.InvalidHost)
+        return
+    }
     val config = RemoteRelayConfig(
-        url = url.trim(),
+        url = normalized,
         token = token.trim(),
         nodeId = nodeId?.trim()?.ifEmpty { null },
         nick = nick?.trim()?.ifEmpty { null },

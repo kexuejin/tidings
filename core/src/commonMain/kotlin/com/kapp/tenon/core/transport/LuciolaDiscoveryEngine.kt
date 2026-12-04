@@ -6,6 +6,7 @@ import com.kapp.tenon.core.withLock
 import io.github.kexuejin.luciola.DiscoveryEventUi
 import io.github.kexuejin.luciola.PeerUiModel
 import io.github.kexuejin.luciola.UniffiEngineAdapter
+import io.github.kexuejin.luciola.luciolaOverlayBroadcasts
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -88,9 +89,11 @@ class LuciolaDiscoveryEngine(
         if (started) return
         started = true
         val self = selfProfile()
+        val overlayPeers = luciolaOverlayBroadcasts().map { it to udpPort.toUShort() }
         val adapter = UniffiEngineAdapter(
             sessionName = self.nick,
             discoveryPort = udpPort.toUShort(),
+            manualPeers = overlayPeers,
             product = PRODUCT,
             extra = json.encodeToString(Profile.serializer(), self),
             nodeId = engineNodeId ?: self.nodeId,

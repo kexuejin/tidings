@@ -330,6 +330,7 @@ private fun NodesMergedPhonePreview() {
                 // 没反应的入口」）。帧要拍生产的样子，所以这里必须传。
                 onOpenPeerDetail = {},
                 onSetPeerRemark = { _, _ -> },
+                remotePluginUiActions = previewRemotePluginUiActions,
                 modifier = inner,
                 now = PREVIEW_NOW)
         }
@@ -377,6 +378,7 @@ private fun NodesMyQrSheetPhonePreview() {
                     onRetryStart = {},
                     onDismissBanner = {},
                     onOpenChat = {},
+                    remotePluginUiActions = previewRemotePluginUiActions,
                     modifier = inner,
                     now = PREVIEW_NOW)
                 MyQrSheet(
@@ -446,6 +448,7 @@ private fun AddNodeSheetFilledPhonePreview() {
                     onRetryStart = {},
                     onDismissBanner = {},
                     onOpenChat = {},
+                    remotePluginUiActions = previewRemotePluginUiActions,
                     modifier = inner,
                     now = PREVIEW_NOW)
                 AddNodeSheet(nodeSlice = previewSlicesOf(nodesState).node,
@@ -520,6 +523,7 @@ private fun NodesEmptyOffPhonePreview() {
                 onOpenChat = {},
                 onOpenPeerDetail = {},
                 onSetPeerRemark = { _, _ -> },
+                remotePluginUiActions = previewRemotePluginUiActions,
                 modifier = inner,
                 now = PREVIEW_NOW)
         }
@@ -563,6 +567,7 @@ private fun NodesDetailPhonePreview() {
                 onOpenPeerDetail = {},
                 onSetPeerRemark = { _, _ -> },
                 detailPeerId = zhou.nodeId,
+                remotePluginUiActions = previewRemotePluginUiActions,
                 modifier = inner,
                 now = PREVIEW_NOW)
         }
@@ -601,6 +606,7 @@ private fun NodesDetailUnreachablePhonePreview() {
                 onOpenPeerDetail = {},
                 onSetPeerRemark = { _, _ -> },
                 detailPeerId = "192.168.1.90:17878",
+                remotePluginUiActions = previewRemotePluginUiActions,
                 modifier = inner,
                 now = PREVIEW_NOW)
         }

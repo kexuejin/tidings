@@ -231,10 +231,16 @@ class NodeRuntimeTcpBindTest {
         override suspend fun stop() = Unit
     }
 
-    /** 端口上有没有人在听：连得上 = 有人在听。 */
+    /**
+     * 端口上有没有人在听：连得上 = 有人在听。
+     *
+     * 连接预算 2s 不是断言：八模块串行跑（`--max-workers=1`）时本机 SASL/回环握手会明显变慢，
+     * 300ms 会得到「每几轮红一次、单跑恒绿」（AGENTS §2.7-6：等待上限是观测预算）。
+     * 「一直连不上」照样会红 —— 那是真缺陷。
+     */
     private fun canConnect(port: Int): Boolean = try {
         java.net.Socket().use { s ->
-            s.connect(java.net.InetSocketAddress("127.0.0.1", port), 300)
+            s.connect(java.net.InetSocketAddress("127.0.0.1", port), 2_000)
         }
         true
     } catch (_: java.io.IOException) {

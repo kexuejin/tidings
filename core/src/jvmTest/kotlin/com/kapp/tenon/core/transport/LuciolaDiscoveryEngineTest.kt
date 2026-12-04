@@ -27,7 +27,6 @@ class LuciolaDiscoveryEngineTest {
     private val enginePort4 = freeUdpPort(); private val peerPort4 = freeUdpPort()
     private val enginePort5 = freeUdpPort(); private val peerPort5 = freeUdpPort()
 
-
     /** 真引擎用例：本机没有 luciola 原生库时跳过（不是失败），配了却用不了则失败。 */
     @Before
     fun requireLuciolaNative() = LuciolaNativeGuard.assumeAvailable()
@@ -41,7 +40,7 @@ class LuciolaDiscoveryEngineTest {
      * **订阅必须先于触发**。`PeerRegistry.events` 是无 replay 的 `MutableSharedFlow`：
      * 事件在订阅者到位之前 `tryEmit` 会被直接丢掉，之后再也等不到 —— 症状正是
      * 「单跑绿、连跑 3 轮偶发 30 s 超时」。触发动作只在 `onSubscription` 探针确认
-     * 订阅建立之后才执行；`first` 的谓词与 `OBSERVE_MS` 一字不改，断言不放宽。
+     * 订阅建立之后才执行；`first` 的谓词与 `LuciolaTestBudgets.OBSERVE_MS` 一字不改，断言不放宽。
      */
     private suspend fun awaitPeerEvent(
         registry: PeerRegistry,
@@ -50,11 +49,11 @@ class LuciolaDiscoveryEngineTest {
     ): PeerEvent = coroutineScope {
         val subscribed = CompletableDeferred<Unit>()
         val event = async {
-            withTimeout(OBSERVE_MS) {
+            withTimeout(LuciolaTestBudgets.OBSERVE_MS) {
                 registry.events.onSubscription { subscribed.complete(Unit) }.first(predicate)
             }
         }
-        withTimeout(OBSERVE_MS) { subscribed.await() }
+        withTimeout(LuciolaTestBudgets.OBSERVE_MS) { subscribed.await() }
         trigger()
         event.await()
     }
@@ -235,4 +234,3 @@ class LuciolaDiscoveryEngineTest {
  */
 private fun freeUdpPort(): Int = java.net.DatagramSocket(0).use { it.localPort }
 
-private const val OBSERVE_MS: Long = 30_000

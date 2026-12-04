@@ -163,6 +163,10 @@ fun RelayApp(
     val settingsSlice by controller.settingsFlow.collectAsState()
     val chromeSlice by controller.chromeFlow.collectAsState()
     val avatarSlice by controller.avatarFlow.collectAsState()
+    // WAN 可达性会随后台拨号/退避重拨变化，所以订阅而不是在重组时读一次快照。
+    val wanStatus by controller.wanStatusFlow.collectAsState()
+    // 公网中继的「探活结果」同样会变（每 15 秒一轮），设置页要跟着刷新。
+    val remoteRelayStatus by controller.remoteRelayStatusFlow.collectAsState()
     val transferSlice by controller.transferFlow.collectAsState()
 
     // 设备接入那一档的窄口（五项，见 DeviceTrustHandle 的 KDoc）。
@@ -870,6 +874,16 @@ fun RelayApp(
                             keepAliveSupported = controller.backgroundConnectionSupported,
                             keepAliveEnabled = settingsSlice.settings.keepConnectionAlive,
                             onKeepAliveChange = controller::updateKeepConnectionAlive,
+                            // 跨网承载：状态由控制器缓存（读侧零 IO），宿主没实现这一层时
+                            // supported=false ⇒ 连接子页整张卡不画。
+                            wanStatus = wanStatus,
+                            // 公网中继：三个槽一起给（状态 + 保存 + 清除），连接子页才画那张卡。
+                            // 清除走 controller.clearRemoteRelay()，与扫码配好之后那条清除路径同一个。
+                            remoteRelayStatus = remoteRelayStatus,
+                            onSubmitRemoteRelay = { url, token, nodeId, nick ->
+                                controller.setRemoteRelay(url, token, nodeId, nick)
+                            },
+                            onClearRemoteRelay = { controller.clearRemoteRelay() },
                             onDismissBanner = controller::dismissBanner,
                             onClearNote = controller::clearSettingsNote,
                             onOpenPage = { settingsPage = it },
