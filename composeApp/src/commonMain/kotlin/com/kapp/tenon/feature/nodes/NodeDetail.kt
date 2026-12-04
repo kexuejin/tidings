@@ -193,6 +193,9 @@ internal fun NodeDetailBody(
      * `null` = 这个壳没接这条路，不画（按了没反应的按钮比没有更糟）。
      */
     onReconnectPeer: ((ManualPeerEntry) -> Unit)? = null,
+    isPaired: Boolean = true,
+    outboundSas: String? = null,
+    onPairNode: ((host: String, port: Int) -> Unit)? = null,
     remotePluginUiActions: RemotePluginUiActions? = null,
     /**
      * 渲染「最近」那一行用的当前时刻。
@@ -253,7 +256,30 @@ internal fun NodeDetailBody(
 
         SendMessageButton(target = nodeId, onOpenChat = onOpenChat)
 
-        if (remotePluginUiActions != null && nodeId != null && item.isAgent && item.online) {
+        if (!isPaired && item.online && onPairNode != null) {
+            DetailCard {
+                CardGroupHeader("配对与信任")
+                Text(
+                    text = if (outboundSas != null) {
+                        "核对码：$outboundSas · 请在对方设备「设置 → 设备信任」中核对同码并批准"
+                    } else {
+                        "局域网已发现此设备，配对后即可发消息并访问节点插件（两端核对 6 位码，无需扫码）。"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = sp.md, vertical = sp.xs),
+                )
+                AppButton(
+                    text = if (outboundSas != null) "重新发送配对请求" else "配对（6 位核对码）",
+                    onClick = { onPairNode(item.host, item.port) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = sp.md, end = sp.md, bottom = sp.md),
+                )
+            }
+        }
+
+        if (remotePluginUiActions != null && nodeId != null && item.isAgent && item.online && isPaired) {
             DetailCard {
                 CardGroupHeader(stringResource(Res.string.remote_plugin_ui_section_title))
                 Text(

@@ -576,7 +576,10 @@ class Messenger(
         if (acceptQueueFor?.invoke(peerId) != false) {
             queueStore.enqueue(envelope.id, peerId, Codec.encode(envelope), nowMillis())
         }
-        registry.markOffline(peerId)
+        val currentRecord = registry.get(peerId)
+        if (currentRecord == null || transport.dialable(currentRecord.ip, currentRecord.udpPort)) {
+            registry.markOffline(peerId)
+        }
         _status.tryEmit(MessageStatus(peerId, envelope.id, MessageStatusKinds.QUEUED))
         return SendOutcome.QUEUED
     }
@@ -899,13 +902,13 @@ class Messenger(
                 }
                 if (!ok) {
                     // 补发失败 = 这条数据路径现在不通。必须把对端标离线（与
-                    // [sendUserMessage] 失败时同一条纪律）：
-                    //  · 在线状态才是诚实的（否则 /v1/peers 一直显示在线，用户以为没问题）；
-                    //  · 对端下一次 presence/entry 会产生一次「离线→在线」转变，补发被重新触发
-                    //    —— 这正是"在线但卡住"能自愈的关键。
-                    // 不标的话，flush 失败后 online 永远留在 true，再也不会有转变，
-                    // 队列就卡到天荒地老（真机 28 条十几分钟的现场）。
-                    registry.markOffline(peerId)
+                    // [sendUserMessage] 失败时同一条纪律）；但若对端只是尚未配对
+                    // （dialable == false，send 被拒绝为 no session / unpaired），
+                    // 不该把局域网在线设备打成离线。
+                    val currentRecord = registry.get(peerId)
+                    if (currentRecord == null || transport.dialable(currentRecord.ip, currentRecord.udpPort)) {
+                        registry.markOffline(peerId)
+                    }
                     return false
                 }
                 queueStore.remove(item.msgId, peerId)

@@ -164,8 +164,14 @@ public fun DeviceTrustContent(
             )
         } else {
             pending.forEach { (nodeId, detail) ->
-                val name = detail.substringBefore('|').ifBlank { nodeId.take(8) }
-                val host = detail.substringAfter('|', "")
+                val parts = detail.split('|')
+                val name = parts.getOrNull(0)?.ifBlank { null } ?: nodeId.take(8)
+                val host = parts.getOrNull(1).orEmpty()
+                val sas = parts.getOrNull(2).orEmpty()
+                val subtitle = buildList {
+                    add(host.ifBlank { nodeId })
+                    if (sas.isNotEmpty()) add("核对码 $sas")
+                }.joinToString(" · ")
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -179,7 +185,7 @@ public fun DeviceTrustContent(
                     ) {
                         Text(text = name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                         Text(
-                            text = if (host.isBlank()) nodeId else host,
+                            text = subtitle,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

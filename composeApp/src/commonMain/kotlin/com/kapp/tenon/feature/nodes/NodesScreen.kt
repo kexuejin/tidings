@@ -201,6 +201,10 @@ fun NodesScreen(
      * 保存按钮不画 —— 而不是给一颗按了不落盘的按钮。
      */
     onSetPeerRemark: ((String, String) -> Unit)? = null,
+    isEndpointPaired: (host: String, port: Int) -> Boolean = { _, _ -> true },
+    outboundPairingSas: (host: String, port: Int) -> String? = { _, _ -> null },
+    onPairNode: ((host: String, port: Int) -> Unit)? = null,
+    onImportQrText: ((String) -> Unit)? = null,
     remotePluginUiActions: RemotePluginUiActions? = null,
     /**
      * Phase 4 订阅面切片（蓝图 §4.4）：本屏只读这三片。
@@ -324,6 +328,9 @@ fun NodesScreen(
                 onRemovePeer = onRemovePeer,
                 // 同上直通：手动地址的「连接」就在详情页里（判重滤掉了列表里的 mDNS 行）。
                 onReconnectPeer = onReconnectPeer,
+                isPaired = isEndpointPaired(detailItem.host, detailItem.port),
+                outboundSas = outboundPairingSas(detailItem.host, detailItem.port),
+                onPairNode = onPairNode,
                 remotePluginUiActions = remotePluginUiActions,
                 // 详情页的「最近」要跟着时钟走 —— 时间戳进模型、文案在渲染层算。
                 now = now,
@@ -537,6 +544,7 @@ fun NodesScreen(
         AddNodeSheet(
             nodeSlice = nodeSlice,
             onShowMyQr = { myQrOpen = true },
+            onImportQrText = onImportQrText,
             // **不在这里关弹层**：连接是异步握手，「发出」不等于「连上」。上一版同拍
             // `sheetOpen = false`，于是弹层里那套"3.2 秒超时红字 + 原地重试"在生产上
             // 一次都走不到 —— 用户点完「连接」弹层直接消失，连没连上全靠去列表里找。

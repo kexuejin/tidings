@@ -62,6 +62,12 @@ interface LuciolaHost {
     /** 拒绝一条申请（对端会在自己的重试窗口里放弃）。 */
     fun rejectSecretlessPairing(nodeId: String): Boolean = false
 
+    /** 指定端点是否已经完成配对（钉住公钥）。 */
+    fun isEndpointPaired(host: String, port: Int): Boolean = true
+
+    /** 发起侧算出的 6 位核对码（TOFU 学到对端公钥后非空）。 */
+    fun outboundPairingSas(host: String, port: Int): String? = null
+
     /**
      * 引擎级 WAN 数据面的配置（luciola `connectWanStream`）。
      *

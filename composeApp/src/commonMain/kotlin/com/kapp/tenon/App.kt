@@ -1012,6 +1012,10 @@ fun RelayApp(
                                         // 桌面/平板两个一起是 null，弹层里两颗按钮一起不画。
                                         // 授权：Lead 批准 W2 在本文件加这一行（task-16）。
                                         onImportQrFromImage = importQrFromImage,
+                                        isEndpointPaired = controller::isEndpointPaired,
+                                        outboundPairingSas = controller::outboundPairingSas,
+                                        onPairNode = controller::pairNodeByAddress,
+                                        onImportQrText = controller::handleQrCodeAsync,
                                         onDismissBanner = controller::dismissBanner,
                                         // 行尾 ⋯ 菜单的「发消息」：节点是"对端"，会话是"跟它的对话"，
                                         // 点一行就该进会话 —— 走的是与 Agent 控制台同一条 `openChat`。

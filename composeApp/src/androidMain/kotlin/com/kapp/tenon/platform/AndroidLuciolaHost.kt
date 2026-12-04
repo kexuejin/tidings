@@ -142,6 +142,12 @@ class AndroidLuciolaHost(
     override fun rejectSecretlessPairing(nodeId: String): Boolean =
         currentFactory()?.rejectSecretlessPairing(nodeId) ?: false
 
+    override fun isEndpointPaired(host: String, port: Int): Boolean =
+        currentFactory()?.isPaired(host, port) ?: true
+
+    override fun outboundPairingSas(host: String, port: Int): String? =
+        currentFactory()?.outboundPairingSas(host, port)
+
     // ------------------------------------------------------------------ WAN 配置
 
     override fun wanDefaults(): WanHostDefaults = wanInfrastructure

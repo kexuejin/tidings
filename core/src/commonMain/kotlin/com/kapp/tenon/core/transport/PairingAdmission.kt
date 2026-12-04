@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.kapp.tenon.core.transport
 
+import com.kapp.tenon.core.crypto.sha256Hex
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import com.kapp.tenon.core.protocol.DeviceTrustPolicies
@@ -79,6 +80,26 @@ data class PairingResult(
     val host: String,
     val port: Int,
 )
+
+/**
+ * 计算双方公钥的 6 位核对码（SAS）：把两端公钥按字典序排序后做 SHA-256，
+ * 取前 4 字节无符号整数对 1_000_000 取模并补零到 6 位。双方输入顺序无关，算出的码必一致。
+ */
+fun pairingSasCode6(keyA: ByteArray, keyB: ByteArray): String {
+    val (first, second) = if (compareBytesLex(keyA, keyB) <= 0) keyA to keyB else keyB to keyA
+    val hex = sha256Hex(first + second)
+    val num = hex.substring(0, 8).toLong(16)
+    return (num % 1_000_000L).toString().padStart(6, '0')
+}
+
+private fun compareBytesLex(a: ByteArray, b: ByteArray): Int {
+    val len = minOf(a.size, b.size)
+    for (i in 0 until len) {
+        val diff = (a[i].toInt() and 0xFF) - (b[i].toInt() and 0xFF)
+        if (diff != 0) return diff
+    }
+    return a.size - b.size
+}
 
 /** 传输层配对控制帧的线格式(magic + JSON)。 */
 object PairingFrame {

@@ -3267,6 +3267,20 @@ class RelayController(
     fun rejectSecretlessPairing(nodeId: String): Boolean =
         platform.luciolaHost?.rejectSecretlessPairing(nodeId) ?: false
 
+    fun isEndpointPaired(host: String, port: Int): Boolean =
+        platform.luciolaHost?.isEndpointPaired(host, port) ?: true
+
+    fun outboundPairingSas(host: String, port: Int): String? =
+        platform.luciolaHost?.outboundPairingSas(host, port)
+
+    /** 对局域网已发现但未配对的节点直接发起 TOFU 握手配对（6 位核对码在两端一致展示）。 */
+    fun pairNodeByAddress(host: String, port: Int) {
+        if (host.isBlank() || port !in 1..65535) return
+        scope.launch {
+            runtime?.requestLuciolaPairingByAddress(host, port)
+        }
+    }
+
     internal suspend fun handleQrCode(raw: String): Boolean {
         // 本机地址表只用来决定"多候选码里先打哪个"（同网段优先 lan、跨网选 public_v6）；
         // 单地址码与手填那条路不看它。

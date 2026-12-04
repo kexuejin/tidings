@@ -237,8 +237,9 @@ class LuciolaTransportFactory(
             name: String?,
             remoteHost: String?,
         ) {
-            pendingPairing[nodeId] = (name ?: nodeId) + "|" + (remoteHost ?: "")
-            println("[luciola] pairing requested node=" + nodeId + " host=" + remoteHost)
+            val sas = pairingSasCode6(identity.publicKey, publicKey)
+            pendingPairing[nodeId] = listOf(name ?: nodeId, remoteHost ?: "", sas).joinToString("|")
+            println("[luciola] pairing requested node=" + nodeId + " host=" + remoteHost + " sas=" + sas)
         }
 
         override fun onPaired(nodeId: String, publicKey: ByteArray, name: String?) {
@@ -356,6 +357,11 @@ class LuciolaTransportFactory(
 
     fun isPaired(host: String, port: Int): Boolean =
         stateLock.withLock { endpoints.containsKey(endpointKey(host, port)) }
+
+    /** 发起侧算出的 6 位核对码（TOFU 学习到对端公钥后即可展示，与接收方审批弹窗同码）。 */
+    fun outboundPairingSas(host: String, port: Int): String? =
+        stateLock.withLock { endpoints[endpointKey(host, port)] }
+            ?.let { pairingSasCode6(identity.publicKey, it) }
 
     /** 当前信任账本(按公钥去重)。 */
     fun entries(): List<TrustedDeviceInfo> = rustTrustStore.entries()

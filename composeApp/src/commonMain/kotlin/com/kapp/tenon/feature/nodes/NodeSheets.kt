@@ -316,6 +316,7 @@ fun AddNodeSheet(
      * 谁也不该替谁决定画不画。
      */
     onImportQrFromImage: (suspend () -> Boolean)? = null,
+    onImportQrText: ((String) -> Unit)? = null,
     /**
      * 弹层打开时停在「扫码」段还是「填地址」段。
      *
@@ -387,6 +388,7 @@ fun AddNodeSheet(
     // B21（WP-A0）：提交中禁用 —— 连点会把超时钟重置，红字反而更晚出现，
     // 用户更确信「没点上」。形状与 `SettingsConnectionSubpage` 的「正在重启…」一致。
     var connecting by remember { mutableStateOf(false) }
+    var qrText by remember { mutableStateOf("") }
 
     // **超时钟只挂在「这一次尝试」上**（`attempted` / `attemptGen` 变化才重走）。
     // 上一版把它和成功判定合在一条 `LaunchedEffect(attempted, nodeSlice.peers)` 里 ——
@@ -524,6 +526,26 @@ fun AddNodeSheet(
                         onClick = {
                             onDismiss()
                             onShowMyQr()
+                        },
+                        modifier = Modifier.fillMaxWidth().padding(bottom = LocalAppSpacing.current.md10),
+                    )
+                }
+                if (onImportQrText != null) {
+                    OutlinedTextField(
+                        value = qrText,
+                        onValueChange = { qrText = it },
+                        label = { Text("粘贴配对码 / 信任串") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().padding(bottom = LocalAppSpacing.current.sm),
+                    )
+                    AppOutlinedButton(
+                        text = "使用配对码",
+                        enabled = qrText.isNotBlank(),
+                        onClick = {
+                            val raw = qrText.trim()
+                            qrText = ""
+                            onImportQrText(raw)
+                            onDismiss()
                         },
                         modifier = Modifier.fillMaxWidth().padding(bottom = LocalAppSpacing.current.md10),
                     )
