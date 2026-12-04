@@ -7,8 +7,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.media.projection.MediaProjectionManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -135,6 +137,24 @@ class MainActivity : ComponentActivity() {
 
             LaunchedEffect(permissionBridge) {
                 permissionBridge.attach { permission -> permissionLauncher.launch(permission) }
+            }
+
+            val localNetworkLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.RequestPermission(),
+            ) { granted ->
+                if (granted) {
+                    app.controller.requestRestart()
+                }
+            }
+            LaunchedEffect(Unit) {
+                if (Build.VERSION.SDK_INT >= 37 &&
+                    ContextCompat.checkSelfPermission(
+                        this@MainActivity,
+                        "android.permission.ACCESS_LOCAL_NETWORK",
+                    ) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    localNetworkLauncher.launch("android.permission.ACCESS_LOCAL_NETWORK")
+                }
             }
 
             // 投屏授权：系统的"立即开始/取消"确认框。结果（resultCode + data）经桥
