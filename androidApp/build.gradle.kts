@@ -80,7 +80,9 @@ android {
     defaultConfig {
         applicationId = "com.kapp.tenon"
         minSdk = libs.versions.android.minSdk.get().toInt()
-        targetSdk = libs.versions.android.compileSdk.get().toInt()
+        // compileSdk 37 is only for Compose build-time APIs; keep targetSdk at 36 so Android 17
+        // does not block mDNS/LAN discovery behind the new ACCESS_LOCAL_NETWORK runtime gate.
+        targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
     }
