@@ -323,6 +323,19 @@ internal fun NodeDetailBody(
             }
         }
 
+        if (isPaired && !pairingInitiated && item.online && onPairNode != null) {
+            AppOutlinedButton(
+                text = "重新配对（6 位核对码）",
+                onClick = {
+                    pairingInitiated = true
+                    onPairNode(item.host, item.port)
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = sp.sm),
+            )
+        }
+
         // 管理动作收在详情页底部（原型把行尾 ⋯ 菜单从列表撤掉时留下的判据：
         // 「管理动作不进主列表」）。复制对任何行都有；移除对两种行都有，但**含义不同**。
         // `manualEntry` / `nodeId` 先落进局部 val：编译器穿不过 lambda 里的智能转换，
